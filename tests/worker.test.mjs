@@ -678,9 +678,9 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     ok(/o\.fallbackTimeoutMs \|\| HUMAN_FALLBACK_TIMEOUT_MS/.test(src) && /o\.fallbackUser \|\| user/.test(src), 'the fallback call uses the short timeout and the trimmed prompt');
     const seen = [];
     const big = { ...gBase, excerpt: ('[Page 2] ' + 'x'.repeat(200) + '\n').repeat(120) };
-    const e = { ...env, AI: { run: async (m, o) => { seen.push([m, o.messages[1].content.length]); if (m !== '@cf/meta/llama-3.1-8b-instruct-fp8') throw new Error('No such model'); return { response: JSON.stringify({ text: PAD }) }; } } };
+    const e = { ...env, AI: { run: async (m, o) => { seen.push([m, o.messages[1].content.length]); if (m !== '@cf/meta/llama-3.1-8b-instruct-fp8-fast') throw new Error('No such model'); return { response: JSON.stringify({ text: PAD }) }; } } };
     g = await (await hPost(big, e)).json();
-    ok(g.generated === true && g.model === '@cf/meta/llama-3.1-8b-instruct-fp8' && seen.length >= 2 && seen[1][0] === '@cf/meta/llama-3.1-8b-instruct-fp8' && seen[1][1] < seen[0][1] - 10000,
+    ok(g.generated === true && g.model === '@cf/meta/llama-3.1-8b-instruct-fp8-fast' && seen.length >= 2 && seen[1][0] === '@cf/meta/llama-3.1-8b-instruct-fp8-fast' && seen[1][1] < seen[0][1] - 10000,
       'a failed primary falls back to the 8B model with a shorter excerpt (' + JSON.stringify(seen) + ')');
     const origFetch = globalThis.fetch;
     globalThis.fetch = async () => { const err = new Error('This operation was aborted'); err.name = 'AbortError'; throw err; };
@@ -1253,7 +1253,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
       ok(out.recs.length === 1, 'narrate ' + c.name + ': exactly one [VO-WRITER-ROUTE] record (' + out.recs.length + ')');
       const rec = parseLog(out.recs[0] || '');
       ok(rec && Object.keys(rec).join(',') === LOG_KEYS, 'narrate ' + c.name + ': the record carries only the metadata fields (' + (rec && Object.keys(rec).join(',')) + ')');
-      ok(rec && rec.route === 'narrate' && rec.error === c.error && rec.errorName === 'Error' && rec.model === '@cf/meta/llama-3.1-8b-instruct-fp8' && typeof rec.elapsedMs === 'number',
+      ok(rec && rec.route === 'narrate' && rec.error === c.error && rec.errorName === 'Error' && rec.model === '@cf/meta/llama-3.1-8b-instruct-fp8-fast' && typeof rec.elapsedMs === 'number',
         'narrate ' + c.name + ': route, mapped error, exception name, model id and elapsedMs are logged');
       ok(rec && rec.message.length <= 120, 'narrate ' + c.name + ': the exception message is truncated to 120 chars (' + (rec && rec.message.length) + ')');
       ok(rec && rec.responseKeys.join(',') === NARRATE_FAIL_KEYS, 'narrate ' + c.name + ': the record names the response top-level keys');
@@ -1278,7 +1278,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
       ok(rec && Object.keys(rec).join(',') === LOG_KEYS, 'human-report ' + c.name + ': the record carries only the metadata fields');
       ok(rec && rec.route === 'human-report' && rec.error === c.reason && rec.errorName === (c.reason === 'timeout' ? 'AbortError' : 'Error') && typeof rec.elapsedMs === 'number',
         'human-report ' + c.name + ': route, mapped reason and exception name are logged');
-      ok(rec && rec.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast -> @cf/meta/llama-3.1-8b-instruct-fp8',
+      ok(rec && rec.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast -> @cf/meta/llama-3.1-8b-instruct-fp8-fast',
         'human-report ' + c.name + ': the model ids that failed (primary, then fallback) are named (' + (rec && rec.model) + ')');
       ok(rec && rec.message.length <= 120, 'human-report ' + c.name + ': the exception message is truncated to 120 chars');
       ok(rec && rec.responseKeys.join(',') === HUMAN_FAIL_KEYS, 'human-report ' + c.name + ': the record names the response top-level keys');
@@ -1287,10 +1287,10 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     }
     // A configured HUMAN_REPORT_MODEL var is named when it is the model that failed.
     logs = [];
-    const res = await worker.fetch(mk('/api/v1/ai/human-report', 'POST', JSON.stringify(humanPayload)), { ...aiEnv(async () => { throw new Error('5028'); }), HUMAN_REPORT_MODEL: '@cf/meta/llama-3.1-8b-instruct-fp8' }, {});
+    const res = await worker.fetch(mk('/api/v1/ai/human-report', 'POST', JSON.stringify(humanPayload)), { ...aiEnv(async () => { throw new Error('5028'); }), HUMAN_REPORT_MODEL: '@cf/meta/llama-3.1-8b-instruct-fp8-fast' }, {});
     const hb = await res.json();
     const rec = parseLog(writerLogs()[0] || '');
-    ok(hb.reason === 'ai_unavailable' && rec && rec.model === '@cf/meta/llama-3.1-8b-instruct-fp8', 'human-report: the configured model id is the one logged when it fails with no fallback');
+    ok(hb.reason === 'ai_unavailable' && rec && rec.model === '@cf/meta/llama-3.1-8b-instruct-fp8-fast', 'human-report: the configured model id is the one logged when it fails with no fallback');
     // Non-exception outcomes (no findings) log nothing; the taxonomy strings are unchanged.
     out = await runCase('/api/v1/ai/human-report', { ...humanPayload, findings: [] }, async () => ({ response: '' }));
     ok(out.body.reason === 'no_findings' && out.recs.length === 0, 'human-report no_findings: no model call, no record');

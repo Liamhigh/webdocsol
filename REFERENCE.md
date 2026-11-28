@@ -123,7 +123,7 @@ repository fallback is reached. Bindings: `RULES_KV`
 live in the Cloudflare dashboard and are never committed: `ADMIN_TOKEN`, `RULE_PRIVATE_KEY`, and
 optionally `LLM_API_BASE`, `LLM_API_KEY`, `LLM_MODEL`. `[env.production]` mirrors the top level;
 `tests/wrangler-config.test.mjs` keeps them equal and pins the two routes. Models:
-`@cf/meta/llama-3.1-8b-instruct-fp8` (gatekeep, classify, narrate, and the fallback for assess,
+`@cf/meta/llama-3.1-8b-instruct-fp8-fast` (gatekeep, classify, narrate, and the fallback for assess,
 sweep, the trainer and human-report), `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (assess, sweep,
 curate, the trainer), `HUMAN_REPORT_MODEL` (human-report), `@cf/openai/whisper` (transcribe).
 
