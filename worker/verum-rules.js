@@ -500,7 +500,7 @@ async function handleAdminPublish(request, env2) {
   return json({ ok: true, version: toPublish.version, published_at: toPublish.published_at, rule_counts: counts });
 }
 __name(handleAdminPublish, "handleAdminPublish");
-var AI_MODEL_FAST = "@cf/meta/llama-3.1-8b-instruct-fp8";
+var AI_MODEL_FAST = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 var AI_MODEL_STRONG = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 var MAX_AI_BODY = 16 * 1024;
 var MAX_FINDING_VERIFICATION_BODY = 48 * 1024;

@@ -415,7 +415,7 @@ in `wrangler.toml`.)
 
 ## Workers AI
 
-**Binding**: `AI`. **Models** (`worker/verum-rules.js`): `@cf/meta/llama-3.1-8b-instruct-fp8`
+**Binding**: `AI`. **Models** (`worker/verum-rules.js`): `@cf/meta/llama-3.1-8b-instruct-fp8-fast`
 for gatekeep, classify and narrate, and as the fallback model for assess, the sweep, the
 trainer and the court-ready narrative; `@cf/meta/llama-3.3-70b-instruct-fp8-fast` for assess,
 the Brain 9 sweep, curate and the trainer; `HUMAN_REPORT_MODEL` (default `@cf/meta/llama-4-scout-17b-16e-instruct`) for the
