@@ -133,10 +133,46 @@ ok(/return sw\.length \? sw : null;/.test(html) && /return co\.length \? co : nu
   ok(iLoop > 0 && iEnd > iLoop && /try \{ r = await callSection\(section, batch\); \}/.test(html.slice(iLoop, iEnd)),
     'a failed critical-evidence batch never discards the batches already written');
 }
-ok(/VO_HUMAN_CALL_TIMEOUT_MS = 52000/.test(html) && /HUMAN_TIMEOUT_MS = (?:28000|28e3)/.test(worker) && /HUMAN_FALLBACK_TIMEOUT_MS = (?:15000|15e3)/.test(worker) && /HUMAN_EXTERNAL_TIMEOUT_MS = 14e3/.test(worker) && /const externalMs = boundedTimeout\(HUMAN_EXTERNAL_TIMEOUT_MS\)/.test(worker),
+ok(/VO_HUMAN_CALL_TIMEOUT_MS = 52000/.test(html) && /HUMAN_TIMEOUT_MS = (?:28000|28e3)/.test(worker) && /HUMAN_FALLBACK_TIMEOUT_MS = (?:25000|25e3)/.test(worker) && /HUMAN_EXTERNAL_TIMEOUT_MS = 14e3/.test(worker) && /const externalMs = boundedTimeout\(HUMAN_EXTERNAL_TIMEOUT_MS\)/.test(worker),
   'every external call keeps a 14-second slice; primary and fallback timeouts fit the client wait');
 ok(/const deadlineAt = startedAt \+ HUMAN_ENDPOINT_BUDGET_MS/.test(worker) && /if \(fallbackMs < 8e3\) throw e/.test(worker),
   'the endpoint passes one deadline through primary, fallback and repair');
+ok(/AI_TIMEOUT_MS = 3e4/.test(worker) && /HUMAN_REPAIR_TIMEOUT_MS = 18e3/.test(worker) && /HUMAN_ENDPOINT_BUDGET_MS = 48e3/.test(worker),
+  'narrate stays at 30 seconds, repair at 18 seconds and the endpoint budget at 48 seconds');
+{
+  const constants = ['AI_MODEL_FAST', 'AI_MODEL_HUMAN', 'HUMAN_TIMEOUT_MS', 'HUMAN_FALLBACK_TIMEOUT_MS', 'HUMAN_EXTERNAL_TIMEOUT_MS'];
+  const source = constants.map(name => worker.match(new RegExp('var ' + name + ' = [^;]+;'))[0]).join('\n');
+  const start = worker.indexOf('async function runHumanModel(');
+  const end = worker.indexOf('__name(runHumanModel,', start);
+  for (const elapsed of [0, 28000, 40000, 40001]) {
+    let now = 1000;
+    const calls = [];
+    const primaryError = new Error('primary unavailable');
+    const sandbox = {
+      Date: { now: () => now },
+      tagWriterModel: e => e,
+      callAi: async (_env, model, _system, _user, opts) => {
+        calls.push({ model, timeout: opts.timeoutMs });
+        if (calls.length === 1) { now += elapsed; throw primaryError; }
+        return 'fallback prose';
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(source + '\n' + worker.slice(start, end), sandbox);
+    let result, error;
+    try { result = await sandbox.runHumanModel({}, 'system', 'user', { deadlineAt: 49000, maxTokens: 100 }); }
+    catch (e) { error = e; }
+    ok(calls[0].timeout === 28000, 'primary keeps its 28-second timeout (elapsed ' + elapsed + ')');
+    if (elapsed <= 40000) {
+      ok(result && result.text === 'fallback prose' && calls.length === 2 &&
+        calls[1].model === '@cf/meta/llama-3.1-8b-instruct-fp8-fast' &&
+        calls[1].timeout === Math.min(25000, 48000 - elapsed),
+        'fallback is capped to 25 seconds and the remaining budget, including the 8-second boundary (elapsed ' + elapsed + ')');
+    } else {
+      ok(error === primaryError && calls.length === 1, 'the unchanged guard refuses fallback below 8 seconds remaining');
+    }
+  }
+}
 
 // ---- one external provider slice; no repair inside a dying time envelope ----
 {

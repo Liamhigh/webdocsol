@@ -533,7 +533,7 @@ var MAX_HUMAN_FINDINGS_JSON = 32e3;
 var MAX_HUMAN_TECH_REPORT = 32e3;
 var HUMAN_SECTION_MAX_TOKENS = 2048;
 var HUMAN_TIMEOUT_MS = 28e3; // capped so primary (28 s) + repair (18 s) always fits the 48 s endpoint budget — Sourcery review: a slow primary must not starve the repair pass
-var HUMAN_FALLBACK_TIMEOUT_MS = 15e3;
+var HUMAN_FALLBACK_TIMEOUT_MS = 25e3;
 var HUMAN_EXTERNAL_TIMEOUT_MS = 14e3; // one provider slice; a dead external provider must not consume the whole envelope
 var HUMAN_REPAIR_TIMEOUT_MS = 18e3; // Greensky rerun: 15 s repair calls timed out ("repair_unavailable") on every gated section
 var HUMAN_ENDPOINT_BUDGET_MS = 48e3; // client allows 52 s; 14 s external slice + repair fits inside it
@@ -1643,7 +1643,13 @@ async function handleAiNarrate(request, env2) {
     );
     const parsed = extractJsonObject(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("model reply is not a JSON object");
+      const summary = sanitizeHumanText(text, 5e3);
+      if (!summary) throw new Error("model reply contains no narrative sections");
+      return json({
+        ok: true, summary, findings: "", contradictions: "", impact: "",
+        legalContext: "", evidence: "", seal: "", limits: "",
+        format: "plain", model: "workers-ai"
+      });
     }
     const plain = {
       summary: asStr(parsed.summary, 5e3).trim(),
