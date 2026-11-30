@@ -24934,7 +24934,7 @@ var VO_HUMAN_RECORD_CHARS = 196000;   // page-tagged sealed-bundle text shared b
 var VO_HUMAN_FINDINGS_JSON_CHARS = 32000; // bounded machine-readable confirmation record
 var VO_HUMAN_TECH_REPORT_CHARS = 32000;   // bounded sealed technical-report text (pre-overlay bytes)
 var VO_HUMAN_TECH_REPORT_PAGES = 40;      // enough for the findings and methodology; provenance states if truncated
-var VO_HUMAN_CALL_TIMEOUT_MS = 52000; // server: primary 30 s + 8B fallback 15 s, plus margin
+var VO_HUMAN_CALL_TIMEOUT_MS = 52000; // server: primary 28 s + 8B fallback up to 25 s inside one 48 s endpoint deadline, plus margin
 var VO_HUMAN_TOTAL_BUDGET_MS = 5 * 60 * 1000; // whole-narrative ceiling: sections past it are skipped, never left hanging
 
 function voForensicNarrativeDate(value) {
