@@ -1647,7 +1647,7 @@ async function handleAiNarrate(request, env2) {
       if (!summary) throw new Error("model reply contains no narrative sections");
       return json({
         ok: true, summary, findings: "", contradictions: "", impact: "",
-        legalContext: "", evidence: "", seal: "", limits: "",
+        legalContext: "", evidence: "", seal: "", limits: CLOSING_SENTENCE,
         format: "plain", model: "workers-ai"
       });
     }

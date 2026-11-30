@@ -3014,7 +3014,7 @@ Critical Evidence gives each finding a heading line and three to six anchored se
 `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; `wrangler.toml` deliberately carries no
 `HUMAN_REPORT_MODEL` override, because the former Scout override reintroduced the model already
 known to fail the anchor/language gates. The fast 8B model remains the fallback; temperature is
-0 (PD4). The primary timeout is 28 s and the fallback timeout is 15 s, with a shorter excerpt for
+0 (PD4). The primary timeout is 28 s and the fallback timeout is 25 s, with a shorter excerpt for
 its smaller window. One optional external OpenAI-compatible provider attempt receives at most
 14 s, then falls through to Workers AI. Every external, primary, fallback and repair call is
 bounded by one 48 s endpoint deadline; neither fallback nor repair starts with less than 8 s

@@ -271,10 +271,14 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     const prose = await reply(text);
     ok(JSON.stringify(prose) === JSON.stringify({
       ok: true, summary: text, findings: '', contradictions: '', impact: '',
-      legalContext: '', evidence: '', seal: '', limits: '', format: 'plain', model: 'workers-ai'
-    }), 'prose lands unchanged in summary with every other narrative field empty');
+      legalContext: '', evidence: '', seal: '',
+      limits: 'These findings are stated as fact; the verdict on any named person is for the court.',
+      format: 'plain', model: 'workers-ai'
+    }), 'prose lands unchanged in summary; only the PD16 closing reservation is added, in limits');
     const consumed = sandbox.consume(prose);
-    ok(consumed === 'SUMMARY\n\n' + text, 'the existing consumer receives prose without rewriting or server-side gating');
+    ok(consumed === 'SUMMARY\n\n' + text + '\n\n' + '='.repeat(80) + '\n\nIMPORTANT LIMITS\n\n' +
+      'These findings are stated as fact; the verdict on any named person is for the court.',
+      'the existing consumer receives prose and the reservation without rewriting or server-side gating');
     ok(sandbox.voGatePasses(report._scrubNarrative(consumed)) === passes,
       'the unchanged render-time gate ' + (passes ? 'accepts compliant' : 'rejects non-compliant') + ' prose');
   }
