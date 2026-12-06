@@ -504,6 +504,7 @@
   <!-- Results -->
   <div class="results" id="results">
     <h3>Document Sealed</h3>
+    <div class="ots-status" id="sealRecognitionStatus" style="display:none;line-height:1.7;"></div>
     <div class="ots-status pending" id="otsStatus">&#8987; OpenTimestamps proof pending Bitcoin blockchain confirmation (typically 1-2 hours)</div>
     <div class="ots-status pending" style="display:block;line-height:1.6;border-color:rgba(212,168,67,0.4)">&#128241; This report comes from the website's deterministic engine &mdash; free for everyone, no download needed. For the <strong>full experience</strong> &mdash; the hybrid on-device AI with richer narrative reports, an evidence vault, and the legal chat &mdash; <a href="/index.html#coming-soon" style="color:var(--gold, #d4a843)">get the app that suits you</a> when they release: Android, Windows&nbsp;Lite, or the Fraud Firewall for institutions.</div>
     <div class="ots-status pending" id="asIsNote" style="display:none;">&#128274; This document is password-protected, so it was sealed exactly as-is: the SHA-512 fingerprint and blockchain timestamp cover these exact bytes and verify normally. The watermark, QR and footer could not be stamped inside the locked file &mdash; your Seal Certificate carries the seal record instead.</div>
@@ -21433,6 +21434,112 @@ async function detectExistingSeal(pdfBytes) {
   return chain;
 }
 
+// Whole-input seal recognition is intentionally conservative. A subject is
+// recognized only when all four fields needed for a Verum seal record are
+// well-formed. There is no byte-level check until an accompanying anchor
+// certificate supplies the delivered-file hash.
+function voParseVerumSealSubject(subject) {
+  var s = String(subject || '').trim();
+  var m = s.match(/^VO-SEAL(?:2)?\|([0-9A-Fa-f]{128})\|(VO-[0-9A-F]{12})(?:\|CHAIN:[A-Za-z0-9,\-_]*)?$/);
+  if (!m) return null;
+  return { sealId: m[2].toUpperCase(), sha512: m[1].toLowerCase(), scheme: s.startsWith('VO-SEAL2|') ? 'VO-SEAL2' : 'VO-SEAL' };
+}
+
+async function voInspectSealInput(pdfBytes, candidateFiles, deliveredSha512) {
+  var subject = '';
+  var pdfDoc = null;
+  try {
+    pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    subject = pdfDoc.getSubject() || '';
+  } catch (e) {
+    return { kind: 'fresh', reason: 'PDF could not be read for seal metadata' };
+  }
+
+  var parsed = voParseVerumSealSubject(subject);
+  if (parsed) {
+    var certificate = null;
+    var certificateMismatch = null;
+    var files = candidateFiles || [];
+    for (var i = 0; i < files.length; i++) {
+      try {
+        var certBytes = await voReadFileBytes(files[i]);
+        var certDoc = await PDFDocument.load(certBytes, { ignoreEncryption: true });
+        var certSubject = certDoc.getSubject() || '';
+        var cm = certSubject.match(/^ANCHOR-CERT\|[^|]*\|(VO-[0-9A-F]{12})(?:\|([0-9A-Fa-f]{128}))?$/);
+        if (!cm) continue;
+        certificate = certificate || { sealId: cm[1].toUpperCase(), deliveredSha512: cm[2] ? cm[2].toLowerCase() : null };
+
+        var certHash = certificate.deliveredSha512;
+        if (!certHash) {
+          var latin = '';
+          var len = certBytes.length;
+          for (var b = 0; b < len; b++) latin += String.fromCharCode(certBytes[b]);
+          var hm = latin.match(/[0-9A-Fa-f]{128}/);
+          if (hm) certHash = hm[0].toLowerCase();
+        }
+        if (cm[1].toUpperCase() !== parsed.sealId) {
+          certificateMismatch = 'Anchor certificate seal ID does not match the sealed artifact.';
+          continue;
+        }
+        if (!certHash) continue;
+        if (certHash !== String(deliveredSha512 || '').toLowerCase()) {
+          certificateMismatch = 'Anchor certificate delivered-file hash does not match this sealed artifact.';
+          continue;
+        }
+        return { kind: 'recognized-verified', sealId: parsed.sealId, sha512: parsed.sha512, deliveredSha512: certHash };
+      } catch (e) {}
+    }
+    if (certificateMismatch) return { kind: 'tamper', sealId: parsed.sealId, reason: certificateMismatch };
+    return { kind: 'recognized', sealId: parsed.sealId, sha512: parsed.sha512 };
+  }
+
+  var looksSealed = /VO-SEAL2?\||SEAL-CERT\||ANCHOR-CERT\|/.test(subject);
+  if (!looksSealed) {
+    var raw = '';
+    try {
+      for (var r = 0; r < pdfBytes.length; r++) raw += String.fromCharCode(pdfBytes[r]);
+      looksSealed = /VO-SEAL2?\||SEAL-CERT\|/.test(raw);
+    } catch (e) {}
+  }
+  if (looksSealed) return { kind: 'tamper', reason: 'A seal-looking footer or metadata is malformed or corrupt.' };
+  return { kind: 'fresh' };
+}
+
+function voShowSealRecognitionStatus(state, deliveredSha512) {
+  var results = document.getElementById('results');
+  var status = document.getElementById('sealRecognitionStatus');
+  var heading = results ? results.querySelector('h3') : null;
+  var downloadGrid = document.getElementById('downloadGrid');
+  var otsStatus = document.getElementById('otsStatus');
+  if (downloadGrid) downloadGrid.style.display = 'none';
+  if (otsStatus) otsStatus.style.display = 'none';
+  if (status) {
+    status.style.display = 'block';
+    if (state.kind === 'recognized-verified') {
+      status.style.borderColor = 'rgba(34,197,94,0.35)';
+      status.style.color = '#22c55e';
+      status.textContent = 'Recognized as sealed Verum Omnis artifact ' + state.sealId + ' — verified intact against its anchor certificate.';
+    } else if (state.kind === 'recognized') {
+      status.style.borderColor = 'rgba(212,168,67,0.35)';
+      status.style.color = '#D4A843';
+      status.textContent = 'Recognized as sealed Verum Omnis artifact ' + state.sealId + ' — original seal honoured, not re-sealed. Byte-level verification of this sealed file requires its anchor certificate (verumglobal.foundation/verify.html).';
+    } else {
+      status.style.borderColor = 'rgba(239,68,68,0.35)';
+      status.style.color = '#ef4444';
+      status.textContent = 'TAMPER INDICATOR (packaging-level signal, not a CT finding): ' + state.reason + ' This artifact was not re-sealed.';
+    }
+  }
+  if (heading) heading.textContent = state.kind === 'tamper' ? 'Tamper Indicator' : 'Previously Sealed — Honour Original Seal';
+  var sealIdDisplay = document.getElementById('sealIdDisplay');
+  if (sealIdDisplay) sealIdDisplay.textContent = state.sealId || 'Not available';
+  var sha512Display = document.getElementById('sha512Display');
+  if (sha512Display) sha512Display.textContent = deliveredSha512 || '';
+  if (results) {
+    results.classList.add('visible');
+    results.scrollIntoView({behavior: 'smooth'});
+  }
+}
+
 // ==================== COMMERCIAL DETECTION SYSTEM ====================
 
 const COMMERCIAL_KEYWORDS = [
@@ -22438,7 +22545,7 @@ async function buildAnchorCertificate(opts) {
 
   try { certDoc.setTitle('Verum Omnis Anchor Certificate — ' + (opts.sealId || '')); } catch (e) {}
   try { certDoc.setAuthor('Verum Omnis'); } catch (e) {}
-  try { certDoc.setSubject('ANCHOR-CERT|' + (opts.otsDigest || '') + '|' + (opts.sealId || '')); } catch (e) {}
+  try { certDoc.setSubject('ANCHOR-CERT|' + (opts.otsDigest || '') + '|' + (opts.sealId || '') + '|' + (opts.sealedSha512 || '')); } catch (e) {}
   try { certDoc.setProducer('Verum Omnis Document Sealing Service v1.3.0'); } catch (e) {}
   try { certDoc.setCreationDate(new Date()); } catch (e) {}
   // No object streams: the Info dictionary stays readable to verify.html's
@@ -22930,6 +23037,36 @@ async function voStartSealingRun() {
   // one — otherwise each attempt on a big document piles tens of MB of
   // un-revoked object URLs onto the tab until downloads/share start failing.
   voRevokeAllObjectURLs();
+  window._voRecognitionCandidates = [];
+  var oldRecognitionStatus = document.getElementById('sealRecognitionStatus');
+  if (oldRecognitionStatus) oldRecognitionStatus.style.display = 'none';
+  var oldDownloadGrid = document.getElementById('downloadGrid');
+  if (oldDownloadGrid) oldDownloadGrid.style.display = '';
+  var oldOtsStatus = document.getElementById('otsStatus');
+  if (oldOtsStatus) oldOtsStatus.style.display = '';
+
+  // Recognition with an accompanying anchor certificate: the certificate is
+  // metadata, not another document to merge. Keep it out of the bundle and
+  // let voInspectSealInput verify the exact delivered bytes against it.
+  window._voRecognitionCandidates = [];
+  if (selectedFiles.length > 1) {
+    var recognizedCandidate = null;
+    var anchorCandidates = [];
+    for (var c = 0; c < selectedFiles.length; c++) {
+      try {
+        var cBytes = await voReadFileBytes(selectedFiles[c]);
+        var cDoc = await PDFDocument.load(cBytes, { ignoreEncryption: true });
+        var cSubject = cDoc.getSubject() || '';
+        if (/^ANCHOR-CERT\|/.test(cSubject)) anchorCandidates.push(selectedFiles[c]);
+        else if (voParseVerumSealSubject(cSubject)) recognizedCandidate = selectedFiles[c];
+      } catch (eC) {}
+    }
+    if (recognizedCandidate && anchorCandidates.length === 1) {
+      window._voRecognitionCandidates = anchorCandidates;
+      selectedFiles = [recognizedCandidate];
+      selectedFile = recognizedCandidate;
+    }
+  }
 
   // Multi-document bundle: merge the selected PDFs into one so the seal covers
   // the whole set and the forensic engine analyses them as a single corpus
@@ -23090,6 +23227,22 @@ async function voStartSealingRun() {
     updateStep(4, 'processing', 'Checking for previous seals...');
     chain = await detectExistingSeal(fileBytes);
     updateStep(4, 'processing', chain.length > 0 ? 'Found: ' + chain.map(c => c.sealId).join(', ') : 'No previous seals');
+
+    // Whole-input idempotence: a recognized sealed PDF is honoured and never
+    // receives a second watermark, footer, seal ID, OTS receipt or anchor cert.
+    // A malformed seal or certificate mismatch is a packaging-level tamper
+    // indicator and is likewise never re-sealed.
+    if (selectedFiles.length === 1) {
+      var sealInputCandidates = (window._voRecognitionCandidates && window._voRecognitionCandidates.length)
+        ? window._voRecognitionCandidates : selectedFiles;
+      var sealInputState = await voInspectSealInput(fileBytes, sealInputCandidates, sha512);
+      if (sealInputState.kind !== 'fresh') {
+        updateStep(4, 'complete', sealInputState.kind === 'tamper' ? 'Tamper indicator — no re-seal' : 'Recognized sealed artifact — original seal honoured');
+        voShowSealRecognitionStatus(sealInputState, sha512);
+        document.getElementById('pipeline').classList.remove('visible');
+        return;
+      }
+    }
 
     // === COMMERCIAL DETECTION ===
     updateStep(3, 'processing', 'Scanning document for commercial content...');

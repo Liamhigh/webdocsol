@@ -478,6 +478,7 @@
   <!-- Results -->
   <div class="results" id="results">
     <h3>Document Sealed</h3>
+    <div class="ots-status" id="sealRecognitionStatus" style="display:none;line-height:1.7;"></div>
     <div class="ots-status pending" id="otsStatus">&#8987; OpenTimestamps proof pending Bitcoin blockchain confirmation (typically 1-2 hours)</div>
     <div class="preview-section">
       <h4>What Your Sealed Document Looks Like</h4>
@@ -791,6 +792,103 @@ async function detectExistingSeal(pdfBytes) {
     }
   } catch (e) { console.warn('Seal chain detection failed:', e.message); }
   return chain;
+}
+
+function voParseVerumSealSubject(subject) {
+  var s = String(subject || '').trim();
+  var m = s.match(/^VO-SEAL(?:2)?\|([0-9A-Fa-f]{128})\|(VO-[0-9A-F]{12})(?:\|CHAIN:[A-Za-z0-9,\-_]*)?$/);
+  if (!m) return null;
+  return { sealId: m[2].toUpperCase(), sha512: m[1].toLowerCase(), scheme: s.startsWith('VO-SEAL2|') ? 'VO-SEAL2' : 'VO-SEAL' };
+}
+
+async function voInspectSealInput(pdfBytes, candidateFiles, deliveredSha512) {
+  var subject = '';
+  try {
+    var pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    subject = pdfDoc.getSubject() || '';
+  } catch (e) {
+    return { kind: 'fresh', reason: 'PDF could not be read for seal metadata' };
+  }
+
+  var parsed = voParseVerumSealSubject(subject);
+  if (parsed) {
+    var certificateMismatch = null;
+    var files = candidateFiles || [];
+    for (var i = 0; i < files.length; i++) {
+      try {
+        var certBytes = await voReadFileBytes(files[i]);
+        var certDoc = await PDFDocument.load(certBytes, { ignoreEncryption: true });
+        var certSubject = certDoc.getSubject() || '';
+        var cm = certSubject.match(/^ANCHOR-CERT\|[^|]*\|(VO-[0-9A-F]{12})(?:\|([0-9A-Fa-f]{128}))?$/);
+        if (!cm) continue;
+        var certHash = cm[2] ? cm[2].toLowerCase() : null;
+        if (!certHash) {
+          var latin = '';
+          for (var b = 0; b < certBytes.length; b++) latin += String.fromCharCode(certBytes[b]);
+          var hm = latin.match(/[0-9A-Fa-f]{128}/);
+          if (hm) certHash = hm[0].toLowerCase();
+        }
+        if (cm[1].toUpperCase() !== parsed.sealId) {
+          certificateMismatch = 'Anchor certificate seal ID does not match the sealed artifact.';
+          continue;
+        }
+        if (!certHash) continue;
+        if (certHash !== String(deliveredSha512 || '').toLowerCase()) {
+          certificateMismatch = 'Anchor certificate delivered-file hash does not match this sealed artifact.';
+          continue;
+        }
+        return { kind: 'recognized-verified', sealId: parsed.sealId, sha512: parsed.sha512, deliveredSha512: certHash };
+      } catch (e) {}
+    }
+    if (certificateMismatch) return { kind: 'tamper', sealId: parsed.sealId, reason: certificateMismatch };
+    return { kind: 'recognized', sealId: parsed.sealId, sha512: parsed.sha512 };
+  }
+
+  var looksSealed = /VO-SEAL2?\||SEAL-CERT\||ANCHOR-CERT\|/.test(subject);
+  if (!looksSealed) {
+    var raw = '';
+    try {
+      for (var r = 0; r < pdfBytes.length; r++) raw += String.fromCharCode(pdfBytes[r]);
+      looksSealed = /VO-SEAL2?\||SEAL-CERT\|/.test(raw);
+    } catch (e) {}
+  }
+  if (looksSealed) return { kind: 'tamper', reason: 'A seal-looking footer or metadata is malformed or corrupt.' };
+  return { kind: 'fresh' };
+}
+
+function voShowSealRecognitionStatus(state, deliveredSha512) {
+  var results = document.getElementById('results');
+  var status = document.getElementById('sealRecognitionStatus');
+  var heading = results ? results.querySelector('h3') : null;
+  var downloadGrid = document.getElementById('downloadGrid');
+  var otsStatus = document.getElementById('otsStatus');
+  if (downloadGrid) downloadGrid.style.display = 'none';
+  if (otsStatus) otsStatus.style.display = 'none';
+  if (status) {
+    status.style.display = 'block';
+    if (state.kind === 'recognized-verified') {
+      status.style.borderColor = 'rgba(34,197,94,0.35)';
+      status.style.color = '#22c55e';
+      status.textContent = 'Recognized as sealed Verum Omnis artifact ' + state.sealId + ' — verified intact against its anchor certificate.';
+    } else if (state.kind === 'recognized') {
+      status.style.borderColor = 'rgba(212,168,67,0.35)';
+      status.style.color = '#D4A843';
+      status.textContent = 'Recognized as sealed Verum Omnis artifact ' + state.sealId + ' — original seal honoured, not re-sealed. Byte-level verification of this sealed file requires its anchor certificate (verumglobal.foundation/verify.html).';
+    } else {
+      status.style.borderColor = 'rgba(239,68,68,0.35)';
+      status.style.color = '#ef4444';
+      status.textContent = 'TAMPER INDICATOR (packaging-level signal, not a CT finding): ' + state.reason + ' This artifact was not re-sealed.';
+    }
+  }
+  if (heading) heading.textContent = state.kind === 'tamper' ? 'Tamper Indicator' : 'Previously Sealed — Honour Original Seal';
+  var sealIdDisplay = document.getElementById('sealIdDisplay');
+  if (sealIdDisplay) sealIdDisplay.textContent = state.sealId || 'Not available';
+  var sha512Display = document.getElementById('sha512Display');
+  if (sha512Display) sha512Display.textContent = deliveredSha512 || '';
+  if (results) {
+    results.classList.add('visible');
+    results.scrollIntoView({behavior: 'smooth'});
+  }
 }
 
 // ==================== COMMERCIAL DETECTION SYSTEM ====================
@@ -1576,7 +1674,7 @@ async function buildAnchorCertificate(opts) {
 
   try { certDoc.setTitle('Verum Omnis Anchor Certificate -- ' + (opts.sealId || '')); } catch (e) {}
   try { certDoc.setAuthor('Verum Omnis'); } catch (e) {}
-  try { certDoc.setSubject('ANCHOR-CERT|' + (opts.otsDigest || '') + '|' + (opts.sealId || '')); } catch (e) {}
+  try { certDoc.setSubject('ANCHOR-CERT|' + (opts.otsDigest || '') + '|' + (opts.sealId || '') + '|' + (opts.sealedSha512 || '')); } catch (e) {}
   try { certDoc.setProducer('Verum Omnis Document Sealing Service v1.3.0'); } catch (e) {}
   try { certDoc.setCreationDate(new Date()); } catch (e) {}
   return await certDoc.save();
@@ -1586,6 +1684,12 @@ async function buildAnchorCertificate(opts) {
 
 async function startSealing() {
   if (!selectedFile) return;
+  var oldRecognitionStatus = document.getElementById('sealRecognitionStatus');
+  if (oldRecognitionStatus) oldRecognitionStatus.style.display = 'none';
+  var oldDownloadGrid = document.getElementById('downloadGrid');
+  if (oldDownloadGrid) oldDownloadGrid.style.display = '';
+  var oldOtsStatus = document.getElementById('otsStatus');
+  if (oldOtsStatus) oldOtsStatus.style.display = '';
   maybeRunGatekeep(); // advisory only -- NEVER blocks sealing
   document.getElementById('sealBtn').disabled = true;
   document.getElementById('pipeline').classList.add('visible');
@@ -1662,6 +1766,16 @@ async function startSealing() {
     updateStep(4, 'processing', 'Checking for previous seals...');
     chain = await detectExistingSeal(fileBytes);
     updateStep(4, 'processing', chain.length > 0 ? 'Found: ' + chain.map(c => c.sealId).join(', ') : 'No previous seals');
+
+    if (selectedFiles.length === 1) {
+      var sealInputState = await voInspectSealInput(fileBytes, selectedFiles, sha512);
+      if (sealInputState.kind !== 'fresh') {
+        updateStep(4, 'complete', sealInputState.kind === 'tamper' ? 'Tamper indicator — no re-seal' : 'Recognized sealed artifact — original seal honoured');
+        voShowSealRecognitionStatus(sealInputState, sha512);
+        document.getElementById('pipeline').classList.remove('visible');
+        return;
+      }
+    }
 
     // === COMMERCIAL DETECTION ===
     updateStep(3, 'processing', 'Scanning document for commercial content...');
@@ -2139,6 +2253,7 @@ async function runSealingPipeline() {
         bytes: await buildAnchorCertificate({
           fileName: selectedFile.name,
           sha512: sha512,
+          sealedSha512: window._voDeliveredFileHash || null,
           sealId: sealId,
           otsDigest: otsDigestHex,
           calendars: [window.VoOts ? VoOts.normalizeCalendarUrl(otsResult.calendar) : otsResult.calendar],

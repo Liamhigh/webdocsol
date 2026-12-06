@@ -4,6 +4,66 @@ import { installOfflineGuard, expectNoDocumentEgress, makeSyntheticPdf } from '.
 
 const SYNTHETIC_TEXT = 'Synthetic sealing record total R250.00 dated 2 January 2026.';
 
+async function makePdfWithSubject(page, subject) {
+  const base64 = await page.evaluate(async (subjectValue) => {
+    const doc = await PDFLib.PDFDocument.create();
+    const page = doc.addPage([595.28, 841.89]);
+    page.drawText('Synthetic Verum seal fixture');
+    doc.setSubject(subjectValue);
+    return await doc.save({ useObjectStreams: false }).then((bytes) => btoa(String.fromCharCode(...bytes)));
+  }, subject);
+  return Buffer.from(base64, 'base64');
+}
+
+test('recognized sealed fixture is honoured without resealing', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.goto('/seal-document.html');
+  const sealed = await makePdfWithSubject(page, `VO-SEAL2|${'a'.repeat(128)}|VO-ABC123DEF456`);
+  await page.locator('#fileInput').setInputFiles({ name: 'already-sealed.pdf', mimeType: 'application/pdf', buffer: sealed });
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('Recognized as sealed Verum Omnis artifact VO-ABC123DEF456');
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('original seal honoured, not re-sealed');
+  await expect(page.locator('#downloadGrid')).not.toBeVisible();
+});
+
+test('matching anchor certificate verifies recognized fixture intact', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.goto('/seal-document.html');
+  const sealed = await makePdfWithSubject(page, `VO-SEAL2|${'a'.repeat(128)}|VO-ABC123DEF456`);
+  const deliveredHash = createHash('sha512').update(sealed).digest('hex');
+  const certificate = await makePdfWithSubject(page, `ANCHOR-CERT||VO-ABC123DEF456|${deliveredHash}`);
+  await page.locator('#fileInput').setInputFiles([
+    { name: 'already-sealed.pdf', mimeType: 'application/pdf', buffer: sealed },
+    { name: 'anchor-certificate.pdf', mimeType: 'application/pdf', buffer: certificate }
+  ]);
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('verified intact against its anchor certificate');
+  await expect(page.locator('#downloadGrid')).not.toBeVisible();
+});
+
+test('malformed seal and certificate mismatch are not resealed', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.goto('/seal-document.html');
+  const malformed = await makePdfWithSubject(page, 'VO-SEAL2|bad|VO-bad');
+  await page.locator('#fileInput').setInputFiles({ name: 'corrupt-seal.pdf', mimeType: 'application/pdf', buffer: malformed });
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('TAMPER INDICATOR');
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('This artifact was not re-sealed');
+  await expect(page.locator('#downloadGrid')).not.toBeVisible();
+
+  await page.goto('/seal-document.html');
+  const sealed = await makePdfWithSubject(page, `VO-SEAL2|${'b'.repeat(128)}|VO-ABC123DEF456`);
+  const mismatched = await makePdfWithSubject(page, `ANCHOR-CERT||VO-ABC123DEF456|${'f'.repeat(128)}`);
+  await page.locator('#fileInput').setInputFiles([
+    { name: 'already-sealed.pdf', mimeType: 'application/pdf', buffer: sealed },
+    { name: 'anchor-certificate.pdf', mimeType: 'application/pdf', buffer: mismatched }
+  ]);
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('TAMPER INDICATOR');
+  await expect(page.locator('#sealRecognitionStatus')).toContainText('delivered-file hash does not match');
+  await expect(page.locator('#downloadGrid')).not.toBeVisible();
+});
+
 test('QR query and fragment payloads prefill and show document-free anchor guidance', async ({ page }) => {
   await installOfflineGuard(page);
   const digest = 'a'.repeat(64);

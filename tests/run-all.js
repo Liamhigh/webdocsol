@@ -16,6 +16,7 @@ const suites = [
   'voice-crypto.test.mjs',
   'pdf-encrypt.test.mjs',
   'find-seal.test.mjs',
+  'seal-idempotence.test.mjs',
   'seal-guard.test.mjs',
   'franchise-lease.test.mjs',
   'role-capacity.test.mjs',
