@@ -1,0 +1,267 @@
+From e53c5e412d319917b22ef3921723eec2ee7e7cfb Mon Sep 17 00:00:00 2001
+From: vo <vo@local>
+Date: Mon, 7 Dec 2026 14:44:34 +0800
+Subject: [PATCH] narrator: mask verified quote spans in language gate; bounded
+ no_json format retry; gate_failed diagnostics
+
+---
+ tests/worker.test.mjs | 69 +++++++++++++++++++++++++++++++++++
+ worker/verum-rules.js | 85 ++++++++++++++++++++++++++++++++++++++-----
+ 2 files changed, 145 insertions(+), 9 deletions(-)
+
+diff --git a/tests/worker.test.mjs b/tests/worker.test.mjs
+index 599e5a6..5a6d530 100644
+--- a/tests/worker.test.mjs
++++ b/tests/worker.test.mjs
+@@ -870,6 +870,75 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
+     ok(await kept(t), 'legitimate prose about a statute or the record is kept: ' + t);
+   }
+ }
++
++// --- narrator Patch N (live run, 7 December 2026: five of seven sections
++// gate-failed): the language gate must not scan VERIFIED verbatim quotes
++// (ruling, issue #379 — the banned-word set governs the narrator's own prose,
++// never the record's words); a malformed first answer earns ONE bounded
++// format retry; a gate failure names the gates that fired, in the response
++// and in the worker log.
++{
++  const hPost = (body, e) => worker.fetch(mk('/api/v1/ai/human-report', 'POST', JSON.stringify(body)), e || env, {});
++  const nFindings = [
++    { id: 'F1', type: 'CT02', name: 'Date inconsistency', severity: 4, page: 2, pages: [2], evidence: 'dated 3 March 2026 — yet dated 9 March 2026', quote: 'dated 3 March 2026' }
++  ];
++  const nBase = { section: 'chronology', pageCount: 9, findings: nFindings,
++    excerpt: '[Page 2] The witness stated under oath: "I could not recall the date and it appears the copy was incomplete." The agreement is dated 3 March 2026.' };
++  const nMock = (text) => ({ ...env, AI: { run: async () => ({ response: JSON.stringify({ text }) }) } });
++  const nGate = async (text, body) => (await hPost(body || nBase, nMock(text))).json();
++  const nPad = 'The record states the first finding [F1] (p. 2). ';
++  // A banned word INSIDE a verified verbatim quote is the record's words, not
++  // the narrator's: the sentence survives. Pre-fix the whole sentence — quote
++  // included — was scanned, so quoted evidence killed its own sentence.
++  let n = await nGate(nPad + 'The witness stated under oath: "I could not recall the date and it appears the copy was incomplete." [F1] (p. 2).');
++  ok(n.generated === true && /could not recall/.test(n.text || ''), 'a verified quote carrying banned words ("could", "appears") survives the language gate (issue #379 ruling)');
++  // The same words in the narrator's own voice still die.
++  n = await nGate(nPad + 'The witness could not recall the date [F1] (p. 2).');
++  ok(!/could not recall/.test(String(n.text || '')) && n.gate.dropped === 1, 'the same banned wording in the narrator\'s own voice is still dropped');
++  // A banned word OUTSIDE a verified quote still kills the sentence: the mask
++  // covers the quote span only, not the sentence that carries it.
++  n = await nGate(nPad + 'It seems the witness stated: "I could not recall the date and it appears the copy was incomplete." [F1] (p. 2).');
++  ok(!/It seems/.test(String(n.text || '')) && n.gate.dropped === 1 && n.gate.language === 1, 'a banned word outside the verified quote still kills the sentence — the mask covers the quote span only');
++  // An UNVERIFIED quote earns no mask: it dies at the quote gate regardless.
++  n = await nGate(nPad + 'The witness said: "I could not recall signing anything that day." [F1] (p. 2).');
++  ok(!/signing anything/.test(String(n.text || '')) && n.gate.dropped === 1 && n.gate.quote === 1, 'an unverified quote carrying a banned word dies at the quote gate — no cover for fabrication');
++  // no_json: one bounded format retry, then a clean, logged failure.
++  {
++    let call = 0;
++    const seen = [];
++    const retryEnv = { ...env, AI: { run: async (model, opts) => {
++      call++;
++      seen.push((((opts || {}).messages || []).find((m) => m.role === 'user') || {}).content || '');
++      return call === 1 ? { response: '[{"unparseable": true' } : { response: JSON.stringify({ text: nPad + 'The agreement is dated 3 March 2026 [F1] (p. 2).' }) };
++    } } };
++    n = await (await hPost(nBase, retryEnv)).json();
++    ok(n.generated === true && n.formatRetry === 'repaired' && n.attempts >= 2, 'a malformed first answer earns one format retry that succeeds (formatRetry=' + n.formatRetry + ', attempts=' + n.attempts + ')');
++    ok(seen.length >= 2 && !/FORMAT RETRY/.test(seen[0]) && seen.filter((s) => /FORMAT RETRY/.test(s)).length === 1, 'exactly one prompt carries the format-retry instruction — the retry is bounded');
++    call = 0;
++    const deadEnv = { ...env, AI: { run: async () => { call++; return { response: '[{"still broken":' }; } } };
++    n = await (await hPost(nBase, deadEnv)).json();
++    ok(n.generated === false && n.reason === 'no_json' && n.formatRetry === 'no_json' && call === 2, 'a second malformed answer ends the section as no_json with the failed retry recorded (' + call + ' model calls)');
++  }
++  // gate_failed: the response names which gates fired so the client can print
++  // it verbatim, the repair provenance rides along, and ONE metadata-only
++  // [VO-WRITER-ROUTE] record reaches the worker log.
++  {
++    const banned = 'This may be fraud [F1] (p. 2). It seems likely [F1] (p. 2). Confidence 90%.';
++    const gEnv = { ...env, AI: { run: async () => ({ response: JSON.stringify({ text: banned }) }) } };
++    const realWarn2 = console.warn;
++    const nLogs = [];
++    console.warn = (...a) => { nLogs.push(a.map(String).join(' ')); };
++    try { n = await (await hPost(nBase, gEnv)).json(); } finally { console.warn = realWarn2; }
++    ok(n.generated === false && n.reason === 'gate_failed', 'a draft that never passes the gate ends as gate_failed');
++    ok(typeof n.failureSummary === 'string' && /sentence\(s\)/.test(n.failureSummary), 'the gate_failed response carries a printable failure summary (' + n.failureSummary + ')');
++    ok(n.gate && n.gate.language >= 1 && n.repair === 'repair_gate_failed' && n.attempts === 2, 'the failed gate repair and its counts are recorded in the response (repair=' + n.repair + ', attempts=' + n.attempts + ')');
++    const nRecs = nLogs.filter((l) => l.startsWith('[VO-WRITER-ROUTE] '));
++    const nRec = nRecs.length ? JSON.parse(nRecs[0].slice('[VO-WRITER-ROUTE] '.length)) : null;
++    ok(nRecs.length === 1 && nRec && nRec.route === 'human-report' && nRec.error === 'gate_failed' && nRec.detail && nRec.detail.gate && nRec.detail.gate.language >= 1 && nRec.detail.section === 'chronology',
++      'gate_failed now reaches the worker log with the gate counts (' + (nRec && JSON.stringify(nRec.detail)) + ')');
++    ok(!/may be fraud|It seems likely|could not recall/.test(nLogs.join('\n')), 'no draft, excerpt or finding text reaches the gate_failed log');
++  }
++}
+ // --- the overclaim gate (evidence-bundle-7-docs, 5 October 2026) -----------
+ // A page anchor proves the page exists, not that what the sentence asserts is
+ // established. Only an [F#] finding is "established", "shown", "proved",
+diff --git a/worker/verum-rules.js b/worker/verum-rules.js
+index 00d386a..9cebedb 100644
+--- a/worker/verum-rules.js
++++ b/worker/verum-rules.js
+@@ -1568,7 +1568,7 @@ __name(narrateTemplate, "narrateTemplate");
+ // failed model call. Never pass request text, prompts, document content,
+ // excerpts or finding text here — only the fields named below.
+ var VO_WRITER_ROUTE_TAG = "[VO-WRITER-ROUTE]";
+-function logWriterRouteFailure(route, error, e, model, elapsedMs, body) {
++function logWriterRouteFailure(route, error, e, model, elapsedMs, body, extra) {
+   try {
+     console.warn(VO_WRITER_ROUTE_TAG + " " + JSON.stringify({
+       route,
+@@ -1578,7 +1578,10 @@ function logWriterRouteFailure(route, error, e, model, elapsedMs, body) {
+       elapsedMs: Math.max(0, Math.round(Number(elapsedMs) || 0)),
+       message: String(e && e.message ? e.message : e || "").slice(0, 120),
+       // 200-with-error body shape: top-level key names only, never values.
+-      responseKeys: body && typeof body === "object" ? Object.keys(body) : []
++      responseKeys: body && typeof body === "object" ? Object.keys(body) : [],
++      // Gate/retry counters are metadata (counts and enum strings, never
++      // content): safe to log whole. This is the only place they appear.
++      ...(extra && typeof extra === "object" ? { detail: extra } : {})
+     }));
+   } catch {
+   }
+@@ -2282,6 +2285,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
+         let bad = ac.bad;
+         if (!bad && lawMatchers && lawMatchers.length && /^No candidate law was confirmed for citation\b/i.test(s)) bad = "overclaim";
+         let quoted = false;
++        const verifiedQuoteSpans = [];
+         if (!bad) {
+           const qre = new RegExp(HUMAN_QUOTE_RE.source, "g");
+           let q;
+@@ -2291,6 +2295,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
+             if (needle.length < 10) continue;
+             if (corpusNorm.indexOf(needle) >= 0) {
+               quoted = true;
++              verifiedQuoteSpans.push([q.index, q.index + q[0].length]);
+               continue;
+             }
+             const tolerantNeedle = humanTolerantNorm(rawQuote);
+@@ -2302,13 +2307,29 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
+             // sentence remains untouched and must still clear every gate below.
+             quoted = true;
+             tolerantRescue = true;
++            verifiedQuoteSpans.push([q.index, q.index + q[0].length]);
+             if (tolerantRescueNeedles.indexOf(tolerantNeedle) < 0) tolerantRescueNeedles.push(tolerantNeedle);
+           }
+         }
+         if (!bad && tolerantRescue) {
+           if (!ac.finding) pageContradiction = humanPageContradictionAllowed(s, tolerantPageTextNorms, verifiedTolerantQuotePages, true);
+         }
+-        if (!bad && humanSentenceBanned(s)) bad = "language";
++        // The banned-word set governs the narrator's own prose, never the
++        // record's verbatim words (ruling, issue #379): spans verified against
++        // the sealed text above are masked out before the language scan, so
++        // quoting the record ("could not recall", "appears to have been
++        // made") no longer kills the sentence that cites it. An UNVERIFIED
++        // quote earns no mask — it already failed the quote gate — so an
++        // invented quotation gains no cover here.
++        if (!bad) {
++          let langProbe = s;
++          if (verifiedQuoteSpans.length) {
++            const langChars = s.split("");
++            for (const span of verifiedQuoteSpans) for (let ci = span[0]; ci < span[1]; ci++) langChars[ci] = " ";
++            langProbe = langChars.join("");
++          }
++          if (humanSentenceBanned(langProbe)) bad = "language";
++        }
+         if (!bad && humanOverclaim(s, ac, pageContradiction)) bad = "overclaim";
+         if (!bad && humanPillarBad(s, paraPillars || curPillars, types, pillarMode)) bad = "pillar";
+         if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "anchor";
+@@ -2431,6 +2452,14 @@ function humanRepairBlock(mode, section, gated, findingCount) {
+   return "REPAIR PASS \u2014 rewrite the whole section from scratch.\n" + why + "\nTell the full evidence story the inputs support: actor, act, date where the record gives one, source document and page, the contradiction, and candidate law where supplied.\nFor a contradiction the engine did not list, quote both sides verbatim and anchor them to supplied pages, or cite pages whose quoted statements you have just set out.\nEvery substantive sentence must cite a supplied finding [F#], a supplied page (p. N), a quotation present verbatim in the inputs, or (LEGAL FRAMEWORK only) a verified statute supplied above.\n" + concise + "Do not explain the rewrite. Reply ONLY valid JSON in the agreed shape.\n" + (thin && gated && gated.text ? 'PRIOR GATED DRAFT (safe sentences; expand them, do not merely repeat them):\n"""\n' + sanitizeHumanText(gated.text, 8e3) + '\n"""\n' : "");
+ }
+ __name(humanRepairBlock, "humanRepairBlock");
++// The model answered, just not in the agreed shape ("no_json"). One bounded
++// retry asks for the same answer re-emitted as JSON — cheaper than discarding
++// the section to the fixed template (live run, 7 December 2026: a sealed
++// narrative lost its part 2 to a bare no_json with no second attempt).
++function humanFormatRetryBlock() {
++  return 'FORMAT RETRY — your previous answer could not be parsed as the agreed JSON.\nAnswer the SAME task again, in full. Reply ONLY valid JSON in the agreed shape: {"text":"...","plainTerms":{"F1":"..."}} (plainTerms only when the task asks for it). No code fences, no commentary, nothing before or after the JSON object.\n';
++}
++__name(humanFormatRetryBlock, "humanFormatRetryBlock");
+ function humanDraftBetter(next, cur, section, findingCount) {
+   const nPass = humanGatePasses(next.gated.stats), cPass = humanGatePasses(cur.gated.stats);
+   if (nPass !== cPass) return nPass;
+@@ -2673,7 +2702,7 @@ async function handleAiHumanReport(request, env2) {
+   const idType = new Map(findings.concat(candidates).map((f) => [f.id, HUMAN_HELD_RE.test(String(f.evidence || "")) ? "HELD" : f.type]));
+   const idText = new Map(findings.concat(candidates).map((f) => [f.id, (String(f.name || "") + " " + String(f.evidence || "")).trim()]));
+   const gateDraft = /* @__PURE__ */ __name((d) => d && d.raw ? { draft: d, gated: humanGate(d.raw, ids, pages, corpusNorm, idType, section === "four_pillars", lawMatchers, pageTextNorms, idText, tolerantCorpusNorm, tolerantPageTextNorms) } : null, "gateDraft");
+-  const provenance = /* @__PURE__ */ __name(() => ({ attempts, discardedDrafts, discardedDropped, repair }), "provenance");
++  const provenance = /* @__PURE__ */ __name(() => ({ attempts, discardedDrafts, discardedDropped, repair, formatRetry }), "provenance");
+   const recordContext = {
+     totalPages: sealedRecord.coverage.totalPages,
+     suppliedPageCount: sealedRecord.coverage.suppliedPageCount,
+@@ -2686,7 +2715,7 @@ async function handleAiHumanReport(request, env2) {
+     technicalReportSuppliedPages: technicalReport.suppliedPages,
+     technicalReportTruncated: technicalReport.truncated
+   };
+-  let attempts = 0, discardedDrafts = 0, discardedDropped = 0, repair = null;
++  let attempts = 0, discardedDrafts = 0, discardedDropped = 0, repair = null, formatRetry = null;
+   let modelText = "", modelName = "none";
+   try {
+     attempts++;
+@@ -2700,8 +2729,37 @@ async function handleAiHumanReport(request, env2) {
+     logWriterRouteFailure("human-report", reason, e, e && e.voWriterModel || String(env2.HUMAN_REPORT_MODEL || AI_MODEL_HUMAN), Date.now() - startedAt, failBody);
+     return json(failBody);
+   }
+-  const firstDraft = humanDraftFromModelText(modelText);
+-  if (!firstDraft) return humanFail(section, "no_json", modelName);
++  let firstDraft = humanDraftFromModelText(modelText);
++  if (!firstDraft) {
++    // One bounded format retry: the model answered, just not in the agreed
++    // shape. The same budget rule as the gate repair — never start a call the
++    // client will outlive. A second malformed answer ends the section.
++    const formatMs = Math.min(HUMAN_REPAIR_TIMEOUT_MS, deadlineAt - Date.now());
++    if (formatMs >= 8e3) {
++      try {
++        attempts++;
++        const fr = await runHumanModel(env2, HUMAN_SYSTEM, makeUser(excerpt, humanFormatRetryBlock()), { timeoutMs: formatMs, allowFallback: false, maxTokens: sectionMaxTokens, deadlineAt });
++        const fd = humanDraftFromModelText(fr.text);
++        if (fd) {
++          firstDraft = fd;
++          modelName = fr.model;
++          formatRetry = "repaired";
++        } else {
++          formatRetry = "no_json";
++        }
++      } catch (e) {
++        formatRetry = "unavailable";
++      }
++    } else {
++      formatRetry = "skipped_time_budget";
++    }
++  }
++  if (!firstDraft) {
++    const failBody = humanFailBody(section, "no_json", modelName);
++    if (formatRetry) failBody.formatRetry = formatRetry;
++    logWriterRouteFailure("human-report", "no_json", null, modelName, Date.now() - startedAt, failBody, { formatRetry, attempts });
++    return json(failBody);
++  }
+   if (!firstDraft.raw) return humanFail(section, "empty", modelName);
+   let chosen = gateDraft(firstDraft);
+   if (!chosen) return humanFail(section, "empty", modelName);
+@@ -2758,7 +2816,7 @@ async function handleAiHumanReport(request, env2) {
+     }
+   }
+   if (!humanGatePasses(chosen.gated.stats)) {
+-    return json({
++    const failBody = {
+       ok: true,
+       contract: HUMAN_CONTRACT,
+       section,
+@@ -2768,9 +2826,18 @@ async function handleAiHumanReport(request, env2) {
+       model: chosen.model || modelName,
+       replyFormat: chosen.draft.format,
+       gate: chosen.gated.stats,
++      // The client prints this verbatim as the section's failure reason, so
++      // the reader sees WHICH gate rule fired, not just counts.
++      failureSummary: humanGateFailureSummary(chosen.gated.stats),
+       recordContext,
+       ...provenance()
+-    });
++    };
++    // gate_failed is a 200-with-error path: without this line the mass-failure
++    // mode (live run, 7 December 2026: five of seven sections) never reaches
++    // the worker logs. Counts and enum strings only, never draft content.
++    const gs = chosen.gated.stats;
++    logWriterRouteFailure("human-report", "gate_failed", null, chosen.model || modelName, Date.now() - startedAt, failBody, { section, gate: { kept: gs.kept, dropped: gs.dropped, language: gs.language, anchor: gs.anchor, quote: gs.quote, overclaim: gs.overclaim, pillar: gs.pillar, exact: gs.exact }, repair, formatRetry, attempts });
++    return json(failBody);
+   }
+   let text = chosen.gated.text;
+   if (section === "executive_summary" && text.indexOf(CLOSING_MARKER) < 0) text += "\n\n" + CLOSING_SENTENCE;
+-- 
+2.39.5
