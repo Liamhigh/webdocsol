@@ -2758,7 +2758,10 @@ function secTripleVerification(ctx, data) {
     var CAP = 16;
     for (var i = 0; i < Math.min(subst.length, CAP); i++) {
       var f = subst[i];
-      var tv = tripleVerificationOf(f, data && data.ocrPages);
+      // The engine treats a capture-written text layer exactly as an OCR
+      // page (Brief R, R2), so the antithesis leg reads the merged registry:
+      // data.ocrPages alone carries only this engine's own rescues.
+      var tv = tripleVerificationOf(f, ((data && data.ocrPages) || []).concat((data && data.captureOcrPages) || []));
       rows.push({
         finding: capText(findingName(f) + ' — ' + fmtLocation(f.location), 70, '...'),
         a: tv.thesis.result + ' — ' + tv.thesis.reason,
@@ -3243,10 +3246,18 @@ function secFindingDetails(ctx, data) {
     if (f.swornContext) {
       factLines.push('Oath context: oath language (affidavit / commissioner-of-oaths formulae) appears on the cited page(s). What a false statement under oath constitutes is reserved to the court.');
     }
-    if (ocrTouched(f.location, data.ocrPages, f.pages)) {
+    var _capPagesF = (data.captureOcrPages || []);
+    var _rescuedOnlyF = (data.ocrPages || []).filter(function (p) { return _capPagesF.indexOf(p) === -1; });
+    if (ocrTouched(f.location, _rescuedOnlyF, f.pages)) {
       // No percentage and no band word here (PD1, §15.2): the recogniser's
       // per-page confidence travels in the findings JSON only.
       factLines.push('OCR provenance: the text on the cited page(s) was recovered by optical character recognition from a scanned image, not read from a native text layer. Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
+    }
+    if (ocrTouched(f.location, _capPagesF, f.pages)) {
+      // A capture-written layer was never image-only: it is machine-readable
+      // text the filing party's own capture pass got wrong. Say that, not the
+      // tesseract sentence — the extraction note in the same report does.
+      factLines.push('OCR provenance: the cited page(s) carry an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
     }
     for (var k = 0; k < factLines.length; k++) ctx.para(factLines[k], { size: 9, color: NAVY2, after: 1 });
     // Provision the DOCUMENT ITSELF cites (cite-or-stay-silent), distinct from
@@ -5052,7 +5063,7 @@ function secUnreadPages(ctx, data) {
       // through OCR. Both are disclosed here (PD6); "every page of this bundle
       // was read" is never printed beside an exclusion.
       var exNotes = notes.match(/(?:Prior Verum Omnis report|Prior analysis report|Prior analysis excluded|Template boilerplate)[^.]*\./g) || [];
-      if (exNotes.length || (data.ocrPages && data.ocrPages.length)) {
+      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length)) {
         ctx.newBodyPage();
         ctx.heading('PAGES THE ENGINE COULD NOT READ');
         if (exNotes.length) {
@@ -5099,8 +5110,18 @@ function secUnreadPages(ctx, data) {
 // the probability language PD1 bars from a reader-facing page — the honest
 // disclosure is HOW the text was obtained and WHERE to verify it.
 function secOcrProvenance(ctx, data) {
-  var ocr = data.ocrPages || [];
-  if (!ocr.length) return;
+  var ocrAll = data.ocrPages || [];
+  var cap = (data.captureOcrPages || []).slice().sort(function (a, b) { return a - b; });
+  var inCap = {};
+  for (var ci = 0; ci < cap.length; ci++) inCap[cap[ci]] = true;
+  // data.ocrPages can be the engine's merged registry (this engine's rescues
+  // and any capture-written layers it marked). The two provenance kinds print
+  // apart: a capture-written layer was machine-readable all along, so the
+  // tesseract sentence would be false of it — and would contradict the
+  // extraction note in this same report.
+  var ocr = [];
+  for (var oi = 0; oi < ocrAll.length; oi++) if (!inCap[ocrAll[oi]]) ocr.push(ocrAll[oi]);
+  if (!ocr.length && !cap.length) return;
   // Once per document: the unread-pages section prints this block, and the
   // narrative's annex also calls it — the evidence-bundle-2-docs narrative
   // carried the paragraph twice on its last page.
@@ -5108,7 +5129,12 @@ function secOcrProvenance(ctx, data) {
   data._voOcrProvenanceShown = true;
   ctx.gap(4);
   ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
-  ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
+  if (ocr.length) {
+    ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
+  }
+  if (cap.length) {
+    ctx.para('Page' + (cap.length === 1 ? '' : 's') + ' ' + pageRanges(cap) + ' (' + cap.length + ' page' + (cap.length === 1 ? '' : 's') + ') carried an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). These pages WERE analysed and are treated as OCR-recovered pages: any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: the sealed original — not the embedded text layer — is the evidence.', { size: 10, after: 6 });
+  }
 }
 
 // ================= SECTION: AI REVIEW (optional cloud layer) =================
@@ -5258,6 +5284,7 @@ async function build(opts) {
     serialLabels: opts.serialLabels || null,
     unreadPages: opts.unreadPages || null,
     ocrPages: opts.ocrPages || null,
+    captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
     gps: opts.gps || null
   };
@@ -5549,6 +5576,7 @@ async function buildNarrative(opts) {
     serialLabels: opts.serialLabels || null,
     unreadPages: opts.unreadPages || null,
     ocrPages: opts.ocrPages || null,
+    captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
     gps: opts.gps || null
   };
@@ -5749,6 +5777,7 @@ async function buildHumanReport(opts) {
     serialLabels: opts.serialLabels || null,
     unreadPages: opts.unreadPages || null,
     ocrPages: opts.ocrPages || null,
+    captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
     gps: opts.gps || null,
     coverTitle: 'COURT-READY NARRATIVE REPORT',
