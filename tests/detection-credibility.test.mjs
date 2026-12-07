@@ -272,7 +272,7 @@ check(!/Prior Verum Omnis report:/.test(result.extractionNotes), 'third-party an
 check(!result.findings.some(f => (f.anchor && f.anchor.where || []).some(p => Number(p) === 2 || Number(p) === 3)), 'no finding cites the prior-analysis pages');
 check(result.findings.some(f => f.type === 'CT39' && /This affidavit records/.test(f.evidence)), 'scan retains party-authored custody claim');
 const wf3 = result.wellFormedness.checks.find(c => c.id === 'WF3');
-check(!wf3.pass && /2, 3/.test(wf3.note) && /exclud/i.test(wf3.note), 'WF3 reports the found-and-excluded analysis pages');
+check(wf3.pass && /2, 3/.test(wf3.note) && /exclud/i.test(wf3.note), 'WF3 discloses quarantined analysis pages and passes while record pages remain');
 const singleReportScan = await scan([report]);
 check(/Prior analysis excluded: page 1\./.test(singleReportScan.extractionNotes) &&
   !singleReportScan.wellFormedness.checks.find(c => c.id === 'WF3').pass,

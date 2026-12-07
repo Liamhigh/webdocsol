@@ -1,13 +1,17 @@
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
 const worker = (await import(path.join(root, 'worker', 'verum-rules.js'))).default;
 const workerSource = readFileSync(path.join(root, 'worker', 'verum-rules.js'), 'utf8');
 const page = readFileSync(path.join(root, 'seal-document.html'), 'utf8');
 const report = readFileSync(path.join(root, 'forensic-report.js'), 'utf8');
+const reportApi = require(path.join(root, 'forensic-report.js'));
+const engineApi = require(path.join(root, 'forensic-engine-page.js'));
 
 let pass = 0, fail = 0;
 const ok = (condition, name) => {
@@ -19,6 +23,47 @@ const statusStart = page.indexOf('function voFindingVerificationStatus');
 const statusEnd = page.indexOf('\nasync function aiVerifyFindings', statusStart);
 const statusSource = page.slice(statusStart, statusEnd);
 const statusOf = new Function(statusSource + '\nreturn voFindingVerificationStatus;')();
+
+{
+  const internal = reportApi._tripleVerificationOf({ evidence: 'quoted text', location: 'Page 1' }, []);
+  const printed = reportApi._tripleVerificationOf({ evidence: 'quoted text', location: 'Page 1' }, [], true);
+  ok(internal.status === 'ACCEPTED' && internal.independent_verifiers === 1,
+    'the findings JSON helper retains its existing schema contract');
+  ok(printed.status === 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration' &&
+    printed.antithesis.result === 'NOT-RUN' && printed.synthesis.result === 'NOT-RUN',
+    'the printed report labels one engine honestly and does not turn an unavailable counter-check into PASS');
+  const recordOnly = reportApi._tripleVerificationOf({
+    evidence: 'quoted text', location: 'Page 1', ocrAnchored: true
+  }, [], true);
+  ok(recordOnly.antithesis.result === 'INSUFFICIENT' && /page image/.test(recordOnly.antithesis.reason) &&
+    /SINGLE-VERIFIER DETERMINISTIC/.test(recordOnly.status),
+    'OCR and secondary-source limitations remain visible under the single-verifier report status');
+  const parties = reportApi._documentParties({ findings: { findings: [{
+    anchor: { who: [
+      { name: 'Liam Highcock', kind: 'name' },
+      { name: 'Human Rights', kind: 'name' },
+      { name: 'On Siam Highcock', kind: 'name' },
+      { name: 'Fraud Liability Trigger Memo', kind: 'name' },
+      { name: 'Bar Association', kind: 'name' },
+      { name: 'Southbridge Misconduct', kind: 'name' },
+      { name: 'Lessee', kind: 'role' }
+    ] }
+  }] } });
+  ok(parties.slice().sort().join(',') === ['Liam Highcock', 'Lessee'].sort().join(','),
+    'the record party index excludes non-person entities, memo titles, and leading-fragment names');
+  const personIndex = engineApi.voBuildPersonIndex([{
+    anchor: { where: [1], who: [
+      { name: 'Liam Highcock', kind: 'name' },
+      { name: 'Human Rights', kind: 'name' },
+      { name: 'On Siam Highcock', kind: 'name' },
+      { name: 'Fraud Liability Trigger Memo', kind: 'name' },
+      { name: 'Bar Association', kind: 'name' },
+      { name: 'Southbridge Misconduct', kind: 'name' }
+    ] }
+  }]);
+  ok(personIndex.length === 1 && personIndex[0].name === 'Liam Highcock',
+    'the engine person index excludes the same non-person and title-shaped labels');
+}
 
 const outcomes = [
   'CONFIRM', 'REFUTE', 'UNCLEAR', 'timeout', 'http_error', 'malformed_response',
@@ -673,11 +718,11 @@ for (const malformedCase of [
     report.slice(start, end) + '\nreturn { triple: secTripleVerification, assessment: secIndependentModelAssessment };'
   )(
     (finding) => finding && finding.source !== 'ai',
-    () => ({
+    (_finding, _ocrPages, reportMode) => ({
       thesis: { result: 'PASS', reason: 'synthetic anchor' },
-      antithesis: { result: 'PASS', reason: 'no counter-check' },
-      synthesis: { result: 'PASS', reason: 'synthetic summary' },
-      status: 'ACCEPTED'
+      antithesis: { result: reportMode ? 'NOT-RUN' : 'PASS', reason: 'no engine counter-check applies' },
+      synthesis: { result: reportMode ? 'NOT-RUN' : 'PASS', reason: 'synthetic summary' },
+      status: reportMode ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration' : 'ACCEPTED'
     }),
     (finding) => finding.type,
     (location) => location || '—',
@@ -707,6 +752,10 @@ for (const malformedCase of [
     !originalSection.state.headings.includes('Independent Model Assessment') &&
     !originalSection.state.tables.some((table) => table.columns.some((column) => column.key === 'provider')),
     'the §15.4 Triple Verification section remains engine-only when no model outcome exists');
+  const originalTable = originalSection.state.tables.find((table) => table.columns.some((column) => column.key === 'st'));
+  ok(originalTable && originalTable.rows[0].st.indexOf('SINGLE-VERIFIER DETERMINISTIC') === 0 &&
+    originalTable.rows[0].b === 'NOT-RUN — no engine counter-check applies',
+    'the rendered §15.4 table uses single-verifier status and NOT-RUN for an unavailable antithesis');
   const combined = capture();
   renderTriple(combined.ctx, { findings: {
     findings: [{ type: 'CT01', evidence: 'synthetic quote', location: 'Page 1', severity: 3,

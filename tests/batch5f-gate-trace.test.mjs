@@ -117,6 +117,8 @@ t.ok(E.voIsPlatformOutputPage(priorManifest) && E.voIsPlatformOutputPage(trigger
   'prior seal manifests and explicitly branded trigger memos are prior platform output');
 t.ok(!E.voIsPlatformOutputPage('The letter discusses the Verum Omnis seal and the page attached to it.'),
   'a primary record discussing a platform seal is not excluded by mention alone');
+t.ok(!E.voIsPlatformOutputPage('Letter to the Registrar. This document was generated under the Verum Omnis forensic protocol. The sender quotes the certificate text as evidence.'),
+  'an ordinary primary-record page is not quarantined merely because it quotes the certification wording');
 const embeddedOutputBlocks = [
   DATED + ' ' + 'ordinary primary record text '.repeat(15),
   generatedCertificate,

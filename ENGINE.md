@@ -2900,6 +2900,32 @@ disclosures, signed-package matching, embedded-seal metadata, affidavit boundari
 negation, admissions, captured amounts and overlapping scans. `tests/forensic-narrative.test.mjs`
 checks the cover reference. `tests/annexure-eb-regression.test.mjs` now has 502 assertions.
 
+### 12.30 Embedded platform output, CT55 anchors and verifier status (2026-12-07)
+
+Prior VO output pages are quarantined only on strong structural signatures: the generated-under-
+protocol certification sentence, a VO seal-manifest heading, or a branded Fraud Liability Trigger
+Memo. A primary-record heading wins over quoted certification wording; a seal footer or a bare
+mention of Verum Omnis is not enough. Each excluded page is disclosed, and WF3 fails only when
+the union of excluded report and rendered-analysis pages leaves no record page to examine. WF7
+uses the same excluded-page count for its disclosure.
+
+D09A/CT55 requires two verbatim source excerpts, keeps both quote anchors even when their text is
+identical, skips pages in the same known document segment and pairs with the same explicit
+sender/signatory, and collapses connected duplicate-page pairs into one finding listing every
+page. Unknown authorship is not guessed. The printed §15.4 table labels its one-engine result
+`SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration`; an unavailable
+counter-check is `NOT-RUN`, not `PASS`. The findings JSON's existing status contract is unchanged.
+OCR-tolerated narrator anchors carry `ocrVerified: false` and disclose that they were not checked
+against the page image. The Worker already has one bounded format retry for malformed narrator
+output; its presence in source and tests does not establish that a particular deployed build
+contains it.
+
+The report party list and person-mention index reject organization/title-shaped labels and
+leading text fragments while retaining legal-role entries and names explicitly identified as
+people. Synthetic regressions in `tests/batch5f-gate-trace.test.mjs`, `tests/batch5-detectors.test.mjs`,
+`tests/finding-verification.test.mjs` and `tests/batch7d-anchor-tolerance.test.mjs` pin these
+boundaries.
+
 ### Prior framework-analysis pages and seal furniture
 
 Prior analysis written against the Verum Omnis framework can be produced by another tool.

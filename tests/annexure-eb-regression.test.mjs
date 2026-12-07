@@ -246,7 +246,12 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
   const tv = src.slice(src.indexOf('function secTripleVerification'), src.indexOf('function secSealedFindings'));
   // The three legs are internal engine checks; the new model assessments are
   // disclosed separately and never alter the sealed findings.
-  ok(/Thesis/.test(tv) && /Antithesis/.test(tv) && /Synthesis/.test(tv) && !/'RETAINED'|'NOT REVIEWED'|: 'ENGINE-VERIFIED'/.test(tv) && /internal checks, not three independent reviewers/.test(tv) && /Independent Model Assessment below/.test(tv), 'the Triple Verification table retains its engine-only legs and nests model outcomes in Section 4');
+  ok(/Thesis/.test(tv) && /Antithesis/.test(tv) && /Synthesis/.test(tv) &&
+    /SINGLE-VERIFIER DETERMINISTIC/.test(tv) && /NOT-RUN/.test(tv) &&
+    !/'RETAINED'|'NOT REVIEWED'|: 'ENGINE-VERIFIED'/.test(tv) &&
+    /internal to one engine, not three independent reviewers/.test(tv) &&
+    /Independent Model Assessment below/.test(tv),
+  'the printed verifier status remains engine-only and model outcomes remain nested in Section 4');
   const cover = src.slice(src.indexOf('function drawCover'), src.indexOf('function drawCover') + 9000);
   ok(/INCOMPLETE READ: /.test(cover) && !/AI REVIEW NOT RUN/.test(cover) && /Jurisdiction\(s\): /.test(cover) && /Report Type: /.test(cover) && /Case Reference: /.test(cover) && /Timestamp: /.test(cover), 'the cover carries the §15.4 header and the incomplete-read banner; the AI review, which touches no finding, is not a cover warning');
   const page = require('fs').readFileSync(require('path').join(process.cwd(), 'seal-document.html'), 'utf8');
