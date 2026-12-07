@@ -1,0 +1,564 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 9c60512..0a25c61 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -548,7 +548,7 @@ failure looks like).
+ - Forensic engine: `forensic-engine-page.js` (CT01–CT61, 63 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON remains 1.11.0 with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 46 numeric prefixes, 45 unsuffixed entries and 18 suffixed entries; 61 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
+ - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
+ - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
+-- Tests: `node tests/run-all.js` — **72 registered suites** (55 audited baseline plus 2 Phase 0 suites, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 verifier-adjudication suite, 1 OTS chain-confirmation suite and 3 recipient-UX suites), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
++- Tests: `node tests/run-all.js` — **73 registered suites** (55 audited baseline plus 2 Phase 0 suites, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 verifier-adjudication suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites and 1 Brief R guard suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
+ - Report language is constitutional (PD16): findings stated as fact and anchored — no scores, no confidence bands, no hedging; the verdict on any named person is for the court.
+ - Deterministic: no `Date.now()` / `Math.random()` in analysis paths. (`setTimeout` for an OCR deadline is a deadline, not a clock reading — permitted and disclosed.)
+ - **No regex lookbehind in new code.** Safari < 16.4 throws at parse time and the whole scan dies silently. See `ENGINE.md` §4.16.
+diff --git a/ENGINE.md b/ENGINE.md
+index 83e7793..b9d9ff9 100644
+--- a/ENGINE.md
++++ b/ENGINE.md
+@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
+    are dropped, not demoted (`voEnforceAnchorRule`).
+ 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
+ 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
+-   72 registered suites (55 audited baseline + 2 Phase 0 suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites); many exist solely to stop the regressions in §4 and §12.
++   73 registered suites (55 audited baseline + 2 Phase 0 suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite); many exist solely to stop the regressions in §4 and §12.
+ 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
+    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
+    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
+@@ -900,7 +900,7 @@ Yesterday's extraction quality is the baseline. To protect it:
+ 
+ ### What the tests guard
+ 
+-**72 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites; recount assertions after any test change).
++**73 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite; recount assertions after any test change).
+ `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
+ 
+ | Suite | Checks | Guards |
+diff --git a/REFERENCE.md b/REFERENCE.md
+index 98029f4..423817d 100644
+--- a/REFERENCE.md
++++ b/REFERENCE.md
+@@ -159,7 +159,7 @@ everything.
+ | `seal-module/` | The portable sealing specification, `SPEC.md` (VO-DSS-1.2). `android/` and `firewall/` each hold one reference `README.md`, not code. `web/` holds old snapshots of `seal-document.html` (136 KB) and `verify.html` (146 KB) plus `watermark-spec.md`; they are not the live pages, and a change made only there ships nothing. No commit since 2026-08-21 (the oldest one this shallow clone holds) has changed them. Never served (`.assetsignore`, `SITE_DENY_RE`). |
+ | `images/` | `logo-full.png` (page headers, the reports and certificates), `watermark_portrait.png` (the sealed-PDF watermark), `favicon.png`, and the home page's two photos `court-exterior.jpg` and `mission-hands.jpg`. The Worker can also serve the logo and the watermark from KV or embedded copies (§3). |
+ | `evaluation/` | B9 development/CI-only common evaluation schema, UTF-16 alignment, separate detection/localization metrics, canonical developer reports and CLI. `evaluation/contractnli/` adapts the pinned Stanford ContractNLI release (CC BY 4.0) into that contract with a conservative, reviewed hypothesis map; `evaluation/contradoc/` adapts the pinned ContraDoc dataset (Apache-2.0) with separate `verum_exact` and `published_comparable` metric families; `evaluation/eyecite/` is the read-only citation-parser conformance spike with its decision record. Downloaded caches and generated reports are ignored; never imported by browser sealing or production analysis. |
+-| `tests/` | **72 registered suites** in the production/baseline registry (55 audited baseline + 2 Phase 0 + 4 Phase 1 + 2 Phase 2 + 1 Phase 3 + 1 Phase 4 + 1 PR #327 review suite + 1 detection-credibility + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites) run by `tests/run-all.js`, plus separately gated nine-brain development suites run by `tests/run-development.js`. `npm test` runs both registries. `_assert.js` is a shared helper; `tests/README.md` is the short guide. QPDF-WASM and Playwright are development-only dependencies; the QPDF browser assets are pinned under `vendor/`. Ordinary CI runs the suite. |
++| `tests/` | **73 registered suites** in the production/baseline registry (55 audited baseline + 2 Phase 0 + 4 Phase 1 + 2 Phase 2 + 1 Phase 3 + 1 Phase 4 + 1 PR #327 review suite + 1 detection-credibility + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite) run by `tests/run-all.js`, plus separately gated nine-brain development suites run by `tests/run-development.js`. `npm test` runs both registries. `_assert.js` is a shared helper; `tests/README.md` is the short guide. QPDF-WASM and Playwright are development-only dependencies; the QPDF browser assets are pinned under `vendor/`. Ordinary CI runs the suite. |
+ | `functions/` | `[[path]].js`, **the www bridge** (#207, 2026-09-24): a Cloudflare Pages Function that hands every request the legacy Pages project receives to the `webdocsol` Worker and returns its answer with `x-vo-bridge: pages-to-worker`; a request marked `X-VO-Chain` (the Worker's own last-tier fetch) is answered from the Pages project's static files instead, so the two never loop. Dormant since 2026-09-27 (#210): the zone route `www.verumglobal.foundation/*` reaches the Worker before DNS, so Pages no longer sees `www`. Kept as a fallback. Never a Worker asset. Tests: `tests/pages-bridge.test.mjs`. |
+ | `brand/` | App icon, banners and a logo variant; referenced by no page; never served. |
+ | `.github/workflows/` | `test.yml` runs pinned-Node syntax/unit checks and Chromium/Firefox/WebKit gates on pull requests and pushes to `main`. `live-site-probe.yml` remains the separate manual outside probe. |
+diff --git a/forensic-engine-page.js b/forensic-engine-page.js
+index e0cbc10..d559a16 100644
+--- a/forensic-engine-page.js
++++ b/forensic-engine-page.js
+@@ -2206,6 +2206,15 @@ var DETECTORS = {
+     for (var asset in personal) {
+       if (!Object.prototype.hasOwnProperty.call(personal, asset) || !entity[asset]) continue;
+       var P = personal[asset][0], Erec = entity[asset][0];
++      // R4 (issue #379 ruling): a modifier misread as the asset ("my only")
++      // or as the entity ("Only contract") is not two owners of one asset.
++      // An attribution whose "entity" normalizes to stopwords and modifiers
++      // names no entity at all; and the propositions must share substance:
++      // normalized token overlap of "my <asset>" against "<entity> <asset>"
++      // at 0.2 or more with at least one shared non-numeric content token.
++      if (!voCt06Tokens(Erec.ent).length) continue;
++      var overlap = voCt06Overlap('my ' + asset, Erec.ent + ' ' + asset);
++      if (!overlap.keep) continue;
+       findings.push({ type: 'CT06', severity: 4,
+         evidence: 'The same asset ("' + asset + '") is claimed as personal property ("' + P.quote + '", p. ' + P.page + ') and attributed to an entity ("' + Erec.quote + '" — ' + Erec.ent + ', p. ' + Erec.page + '). One asset cannot be both a party\'s personal property and the entity\'s; whose it is — and what the invoice shows — is for the record, not the engine.',
+         location: 'Page ' + P.page + ' vs Page ' + Erec.page });
+@@ -3920,7 +3929,7 @@ var DETECTORS = {
+         var bkey = isIdField ? val + '|id' : val;
+         if (!bad[bkey]) {
+           var quote = block.substring(cm.index, cm.index + cm[0].length + tok.index + tok[0].length).replace(/\s+/g, ' ').trim();
+-          bad[bkey] = { pages: [], quote: quote, foreign: false, near: NEAR_SA_REG.test(val), idShaped: idShaped(val) || isIdField, idField: isIdField };
++          bad[bkey] = { pages: [], quote: quote, foreign: false, near: NEAR_SA_REG.test(val), idShaped: idShaped(val) || isIdField, idField: isIdField, digits: val.replace(/\D/g, '') };
+         }
+         if (FOREIGN_REG_RE.test(context)) bad[bkey].foreign = true;
+         if (bad[bkey].pages.indexOf(i + 1) === -1) bad[bkey].pages.push(i + 1);
+@@ -3936,6 +3945,27 @@ var DETECTORS = {
+         evidence: 'Registration numbers on OCR-recovered pages that could not be read reliably, not reported as findings until a person has read the page image: ' + unreadable.slice(0, 8).join('; ') + (unreadable.length > 8 ? ' and ' + (unreadable.length - 8) + ' more' : ''),
+         location: 'Multiple pages' });
+     }
++    // B3 (closed by Brief R, R1): a token whose digits exactly match a
++    // registration printed in valid SA format elsewhere in the bundle is that
++    // number with its punctuation dropped or shifted ("200205990923" beside
++    // "2002/059909/23"). The formats differ; the number does not. That is a
++    // printing variant, not a false registration — a note, never a finding.
++    var cleanDigitMap = {};
++    for (var cd = 0; cd < cleanDigits.length; cd++) cleanDigitMap[cleanDigits[cd]] = true;
++    var punctTwin = [];
++    for (var v in bad) {
++      if (!Object.prototype.hasOwnProperty.call(bad, v)) continue;
++      var bd = bad[v].digits || '';
++      if (bd.length >= 10 && bd.length <= 15 && cleanDigitMap[bd]) {
++        punctTwin.push(bad[v].quote + ' (p.' + bad[v].pages.join(', ') + ')');
++        delete bad[v];
++      }
++    }
++    if (punctTwin.length) {
++      findings.push({ type: 'CT20', severity: 0, contextOnly: true,
++        evidence: 'Registration numbers printed without the SA punctuation whose digits exactly match a valid registration printed elsewhere in the bundle — the same number, not reported as findings: ' + punctTwin.slice(0, 8).join('; ') + (punctTwin.length > 8 ? ' and ' + (punctTwin.length - 8) + ' more' : ''),
++        location: 'Multiple pages' });
++    }
+     for (var v in bad) {
+       if (!Object.prototype.hasOwnProperty.call(bad, v)) continue;
+       if (bad[v].foreign) {
+@@ -6462,7 +6492,27 @@ function voHasStructuredAnalysisContent(t) {
+ function voHasIndependentAnalysisContent(text) {
+   var t = String(text || '');
+   return (VO_ANALYSIS_SECTION_RE.test(t) && VO_ANALYTICAL_PROSE_RE.test(t)) ||
+-    voHasStructuredAnalysisContent(t);
++    voHasStructuredAnalysisContent(t) ||
++    voHasAnalysisFindingTable(t);
++}
++// A findings table is the engine's own taxonomy printed on the page: three or
++// more distinct CT codes, or three or more distinct F### finding identifiers,
++// beside the vocabulary of a report. CT codes and F### ids are assigned by
++// this engine — a primary record never carries them — so the combination
++// identifies an analysis page wherever it sits in the bundle, including the
++// finding tables and case-style summaries the prose-based signals miss
++// (Brief R, R3). Flagging demotes the page to a disclosed secondary source;
++// nothing is deleted.
++function voHasAnalysisFindingTable(text) {
++  var t = String(text || '');
++  var ct = t.match(/\bCT\d{2}\b/g) || [];
++  var fid = t.match(/\bF\d{3}\b/g) || [];
++  var seen = {}, ctDistinct = 0, fDistinct = 0, i;
++  for (i = 0; i < ct.length; i++) if (!seen[ct[i]]) { seen[ct[i]] = 1; ctDistinct++; }
++  seen = {};
++  for (i = 0; i < fid.length; i++) if (!seen[fid[i]]) { seen[fid[i]] = 1; fDistinct++; }
++  var vocab = /\bseverity\b/i.test(t) || /\bfindings?\b/i.test(t) || VO_ANALYSIS_SECTION_RE.test(t);
++  return vocab && (ctDistinct >= 3 || fDistinct >= 3);
+ }
+ function voIsStandaloneAnalysisCover(text) {
+   var t = String(text || '');
+@@ -7111,7 +7161,92 @@ function voLooksGarbled(text) {
+   return bad >= 3 || (bad >= 2 && bad / tokens.length > 0.2);
+ }
+ 
++// ---- Capture-OCR text-layer classification (Brief R, R2) -------------------
++// A filed record's pages can carry an embedded text layer written by a phone
++// or scanner capture pass (the filing party's own OCR), not by this engine's
++// rescue. That layer is treated by extraction as born-digital text, so a
++// misread reads as a finding at full weight. The page-level check below reads
++// the whole page: a capture layer carries a steady scatter of misread tokens,
++// where a typed page carries essentially none. Pages over the line are marked
++// exactly as if the engine's own OCR had recovered them ("[OCR] " prefix and
++// the ocrPages registry), so every existing guard that already trusts only
++// clean text — the registration-number twin repair, the lookalike-domain text
++// requirement, the OCR severity cap — engages for them unchanged.
++// The per-token test reuses the window-level debris rules above and adds the
++// two shapes a capture pass produces at length: a digit seated inside an
++// alpha word of five letters or more ("w0rld", "Dux8Au" — clause references
++// like "s12B" are too short to match), and a character repeated four times
++// inside a word. Amounts (R1258), ordinals (1st), dates and references are
++// never debris.
++function voCaptureOcrTokenIsDebris(w) {
++  if (VO_GARBLE_SYMBOL.test(w)) return true;
++  var letters = w.replace(/[^a-z]/gi, '');
++  if (/[bcdfghjklmnpqrstvwxz]{6,}/i.test(letters) && !/(?:ghts|ngths|tchs|rths)$/i.test(letters)) return true;
++  if (/^(?=.*\d)(?=.*[a-z])[a-z0-9]{2,3}$/i.test(w) && !/^\d+(?:st|nd|rd|th)$/i.test(w) && !/^(?:R|N|P|K|ZAR|USD|GBP|EUR)\d+$/i.test(w) && !/^\d+[a-z]$/i.test(w) && !/^[a-z]\d+$/i.test(w)) return true;
++  // A digit with letters on both sides inside a token of five or more
++  // characters is a misread glyph, not a reference (references run letter-
++  // then-digits, or digits alone).
++  if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
++  if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
++  return false;
++}
++var VO_CAPTURE_OCR_MIN_TOKENS = 80;
++var VO_CAPTURE_OCR_MIN_DEBRIS = 6;
++var VO_CAPTURE_OCR_MIN_RATIO = 0.05;
++function voDetectCaptureOcrPages(textBlocks) {
++  var pages = [];
++  if (!Array.isArray(textBlocks)) return pages;
++  for (var i = 0; i < textBlocks.length; i++) {
++    var t = String(textBlocks[i] || '');
++    if (/^\s*\[OCR\]/.test(t)) continue; // already engine-recovered: marked
++    var tokens = t.split(/\s+/).filter(Boolean);
++    if (tokens.length < VO_CAPTURE_OCR_MIN_TOKENS) continue;
++    var debris = 0;
++    for (var k = 0; k < tokens.length; k++) if (voCaptureOcrTokenIsDebris(tokens[k])) debris++;
++    if (debris >= VO_CAPTURE_OCR_MIN_DEBRIS && debris / tokens.length >= VO_CAPTURE_OCR_MIN_RATIO) pages.push(i + 1);
++  }
++  return pages;
++}
++
+ var VO_ANCHOR_EXEMPT_LOC = /metadata|pdf structure|pages \d/i;
++
++// ---- CT06 entity-overlap guard (Brief R, R4) --------------------------------
++// "My camera" beside "Greensky Ornamentals camera" is one asset with two
++// owners; "my only" beside "Only contract" is a modifier misread as an asset
++// and an adverb misread as an entity. The guard normalizes both propositions
++// (lowercase, punctuation stripped, stopwords and the fixed modifier stoplist
++// removed), then scores token-set overlap: the pair is suppressed when the
++// shared set is empty, when Jaccard overlap falls below 0.2, or when the
++// shared tokens are numeric/unit tokens only (ruling, issue #379).
++var VO_CT06_STOPWORDS = { the: 1, a: 1, an: 1, of: 1, to: 1, in: 1, for: 1, on: 1, at: 1, by: 1, with: 1, from: 1, and: 1, or: 1, is: 1, was: 1, are: 1, were: 1, be: 1, been: 1, it: 1, its: 1, this: 1, that: 1, these: 1, those: 1, as: 1, my: 1, his: 1, her: 1, their: 1, our: 1, your: 1 };
++var VO_CT06_MODIFIERS = { only: 1, each: 1, any: 1, all: 1, same: 1, every: 1, no: 1, not: 1 };
++var VO_CT06_UNIT_TOKEN = /^[\d.,]+$|^(?:r|zar|usd|gbp|eur|kg|km|cm|mm|ml)$/i;
++function voCt06Tokens(s) {
++  var out = [], seen = {};
++  var parts = String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
++  for (var i = 0; i < parts.length; i++) {
++    var w = parts[i];
++    if (!w || VO_CT06_STOPWORDS[w] || VO_CT06_MODIFIERS[w] || seen[w]) continue;
++    seen[w] = 1;
++    out.push(w);
++  }
++  return out;
++}
++function voCt06Overlap(personalPhrase, entityPhrase) {
++  var a = voCt06Tokens(personalPhrase), b = voCt06Tokens(entityPhrase);
++  var bSet = {}, shared = [];
++  for (var i = 0; i < b.length; i++) bSet[b[i]] = 1;
++  for (var j = 0; j < a.length; j++) if (bSet[a[j]]) shared.push(a[j]);
++  var union = a.length + b.length - shared.length;
++  var score = union ? shared.length / union : 0;
++  var sharedNumericOnly = shared.length > 0;
++  for (var k = 0; k < shared.length; k++) if (!VO_CT06_UNIT_TOKEN.test(shared[k])) { sharedNumericOnly = false; break; }
++  // Suppress: empty intersection, overlap below 0.2, or numeric/unit-only
++  // shared tokens. Keep: overlap >= 0.2 with at least one shared non-numeric
++  // content token.
++  var keep = shared.length > 0 && score >= 0.2 && !sharedNumericOnly;
++  return { score: score, shared: shared, keep: keep };
++}
+ function voEnforceAnchorRule(findings) {
+   var kept = [], unanchored = [];
+   for (var ua = 0; ua < findings.length; ua++) {
+@@ -9773,6 +9908,24 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
+   if (_furniture) extractionNote += ' Platform output: this platform\'s own seal footers and evidence-manifest blocks (manifest heading, primary-artifact label and artifact SHA-512 label) were removed before detection. ' +
+     _furniturePages.map(function (p) { return 'Platform output excluded from page ' + p + '.'; }).join(' ') +
+     ' A platform seal or manifest is not a statement in the record.';
++  // Capture-OCR text layers (Brief R, R2): a page whose embedded text was
++  // written by a phone/scanner capture pass carries a steady scatter of
++  // misread tokens. Mark it exactly as an engine-OCR page — "[OCR] " prefix
++  // and the ocrPages registry — so the registration-twin repair, the
++  // lookalike-domain text requirement and the OCR severity cap all engage.
++  // Runs after the platform-furniture strip so a seal footer's hash is never
++  // read as debris. The mark is disclosed; nothing is removed.
++  var _captureOcrPages = voDetectCaptureOcrPages(textBlocks);
++  if (_captureOcrPages.length) {
++    for (var cpi = 0; cpi < _captureOcrPages.length; cpi++) {
++      var cp = _captureOcrPages[cpi];
++      textBlocks[cp - 1] = '[OCR] ' + String(textBlocks[cp - 1] || '');
++      if (_ocrPages.indexOf(cp) === -1) _ocrPages.push(cp);
++    }
++    _ocrPages.sort(function (a, b) { return a - b; });
++    var _capList = _captureOcrPages.length > 12 ? _captureOcrPages.slice(0, 12).join(', ') + ', … (' + _captureOcrPages.length + ' in total)' : _captureOcrPages.join(', ');
++    extractionNote += ' Capture-OCR text layer: ' + _captureOcrPages.length + ' page(s) (p. ' + _capList + ') carry an embedded text layer with a high misread-token rate (capture-quality OCR written into the file, not this engine\'s rescue). They are treated as OCR-recovered pages: findings resting on them carry reduced weight until the quoted characters are verified against the page image.';
++  }
+   var _secondarySegs = voSecondarySegments(_docSegs, textBlocks);
+   var _secondaryPages = voSecondaryPages(_docSegs, textBlocks);
+   // Markdown-formatted analysis pages (a pasted AI transcript or compiled
+@@ -11019,6 +11172,7 @@ if (typeof module !== 'undefined' && module.exports) {
+     voDigitalForensicsScan: voDigitalForensicsScan,
+     voExcludeTemplatePages: voExcludeTemplatePages,
+     voExcludeSecondaryReportPages: voExcludeSecondaryReportPages,
++    voHasAnalysisFindingTable: voHasAnalysisFindingTable,
+     voIsSecondaryReportPage: voIsSecondaryReportPage,
+     _voParseToUnicode: _voParseToUnicode,
+     voNoteAiCompiledSummary: voNoteAiCompiledSummary,
+@@ -11080,6 +11234,10 @@ if (typeof module !== 'undefined' && module.exports) {
+     voRulePagesOf: voRulePagesOf,
+     _voGlyphTokens: _voGlyphTokens,
+     voLooksGarbled: voLooksGarbled,
++    voCaptureOcrTokenIsDebris: voCaptureOcrTokenIsDebris,
++    voDetectCaptureOcrPages: voDetectCaptureOcrPages,
++    voCt06Tokens: voCt06Tokens,
++    voCt06Overlap: voCt06Overlap,
+     voIsFooterOnlyPage: voIsFooterOnlyPage,
+     voExcludeFooterOnlyPages: voExcludeFooterOnlyPages,
+     voCapOcrFormatFindings: voCapOcrFormatFindings,
+diff --git a/tests/README.md b/tests/README.md
+index 1f35715..38e0fd6 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -52,7 +52,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
+ 
+ ## What is covered
+ 
+-**72 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite and three recipient-UX suites. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
++**73 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites and one Brief R guard suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
+ [`../ENGINE.md`](../ENGINE.md) §10; the guards themselves are §4.
+ 
+ The five development suites are:
+@@ -121,6 +121,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
+ | 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
+ | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
+ | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
++| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
+ Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
+ `run-all.js` is always the authoritative complete production/baseline registry.
+ 
+diff --git a/tests/brief-r-guards.test.mjs b/tests/brief-r-guards.test.mjs
+new file mode 100644
+index 0000000..2649c59
+--- /dev/null
++++ b/tests/brief-r-guards.test.mjs
+@@ -0,0 +1,204 @@
++/**
++ * Brief R guards (issue #379) — OCR-artifact false-positive guards and
++ * analysis-page exclusion, pinned with synthetic fixtures.
++ *
++ *  R1/R2  a page whose embedded text layer is capture-quality OCR (written by
++ *         a phone/scanner pass, not this engine's rescue) is classified,
++ *         marked "[OCR] " and entered in the ocrPages registry, so the
++ *         existing OCR guards engage: CT20 repairs digit twins instead of
++ *         finding, CT37 requires both domains on trustworthy text, and the
++ *         OCR severity cap applies. The mark is disclosed in the extraction
++ *         notes. B3: a registration printed without SA punctuation whose
++ *         digits exactly match a valid registration elsewhere is a printing
++ *         variant (a context note), never a finding.
++ *  R3     a findings-table page (the engine's own CT codes / F### ids beside
++ *         report vocabulary) is recognised as analysis and excluded as a
++ *         secondary source.
++ *  R4     CT06 (ownership attribution conflict) requires normalized
++ *         entity/token overlap: a modifier misread as an asset ("my only")
++ *         or as an entity ("Only contract") suppresses the pair; a genuine
++ *         same-asset contradiction is kept.
++ *
++ * All fixtures are synthetic; no party names from any matter appear.
++ *
++ * Run: node tests/brief-r-guards.test.mjs
++ */
++
++import { createRequire } from 'node:module';
++import { fileURLToPath } from 'node:url';
++const require = createRequire(import.meta.url);
++const __dirname = fileURLToPath(new URL('.', import.meta.url));
++const path = require('node:path');
++const E = require(path.join(__dirname, '..', 'forensic-engine-page.js'));
++const t = require('./_assert');
++
++const D11 = E.DETECTORS.D11_DETECT_REGISTRATION_FAKE;
++const D25 = E.DETECTORS.D25_DETECT_CONTACT_MISMATCH;
++const D06B = E.DETECTORS.D06B_DETECT_OWNERSHIP_ATTRIBUTION_CONFLICT;
++t.ok([D11, D25, D06B].every(f => typeof f === 'function'), 'Brief R detectors are registered');
++t.ok(typeof E.voDetectCaptureOcrPages === 'function' && typeof E.voCaptureOcrTokenIsDebris === 'function',
++  'capture-OCR classifier is exported');
++t.ok(typeof E.voCt06Overlap === 'function' && typeof E.voHasAnalysisFindingTable === 'function',
++  'CT06 overlap guard and finding-table recognizer are exported');
++
++// ---------------------------------------------------------------- R2 -------
++// A capture-OCR page carries a steady scatter of misread tokens; a typed
++// legal page carries essentially none.
++const cleanPage = Array(14).fill(
++  'The applicant states that the lease agreement was signed at Cape Town on 12 March 2026 and that the rental of R12,500 per month was paid by electronic transfer into the trust account.'
++).join(' ');
++const capturePage = Array(6).fill(
++  'The app1icant st8tes that the l3ase agre3ment was s1gned at C4pe T0wn on 12 M4rch 2O26 and th5t the r3ntal of R12,5OO per m0nth was pa1d by electranic transfer Dux8Au o# dhel xqzwv.'
++).join(' ');
++
++const flagged = E.voDetectCaptureOcrPages([cleanPage, capturePage, 'short page', '[OCR] already engine recovered ' + capturePage]);
++t.ok(flagged.length === 1 && flagged[0] === 2, 'capture-OCR page flagged, clean/short/engine-recovered pages left alone (' + JSON.stringify(flagged) + ')');
++t.ok(E.voDetectCaptureOcrPages([cleanPage]).length === 0, 'a clean typed page is never flagged');
++
++// Token-level: references and amounts are not debris; misreads are.
++t.ok(!E.voCaptureOcrTokenIsDebris('s12B') && !E.voCaptureOcrTokenIsDebris('R1258') && !E.voCaptureOcrTokenIsDebris('1st'),
++  'clause references, amounts and ordinals are not debris');
++t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au') && E.voCaptureOcrTokenIsDebris('st8tes'),
++  'digits seated inside words of five or more characters are debris');
++
++// ------------------------------------------------------ R1/R2: CT20 --------
++// The misread of a registration number on a capture-OCR-marked page is
++// repaired against the clean twin printed elsewhere: a context note, never a
++// finding (the live run's HIGH "registration number" false positive).
++{
++  const findings = D11([
++    'Company registration number: 2002/059909/23. The company is duly incorporated in terms of the Companies Act.',
++    '[OCR] Registration number: 2002/0599092/23 as appears from the company records filed with the commissioner of oaths.'
++  ]);
++  t.ok(!findings.some(f => f.severity >= 1), 'CT20: digit-slip on an OCR-marked page produces no finding');
++  t.ok(findings.some(f => f.contextOnly === true && /reads as 2002\/059909\/23/.test(f.evidence)),
++    'CT20: the OCR misread is disclosed as repaired against the clean twin');
++}
++// Control: the same slip on TRUSTWORTHY text is a real discrepancy and must
++// still be found (the guard is OCR-conditional, not a blanket suppression).
++{
++  const findings = D11([
++    'Company registration number: 2002/059909/23. The company is duly incorporated in terms of the Companies Act.',
++    'Registration number: 2002/05990/23 as appears from the company records filed with the commissioner of oaths.'
++  ]);
++  t.ok(findings.some(f => f.severity >= 1), 'CT20 control: a malformed registration on a clean text page is still reported');
++}
++// B3: punctuation dropped from a number that is printed in valid format
++// elsewhere is the same number — a note, not a "not a valid format" finding.
++{
++  const findings = D11([
++    'Company registration number: 2002/059909/23. The company is duly incorporated in terms of the Companies Act.',
++    'Registration number 200205990923 appears on the second page of the founding statement lodged with the registrar.'
++  ]);
++  t.ok(!findings.some(f => f.severity >= 1), 'B3: punctuation-only variant of a valid registration is no finding');
++  t.ok(findings.some(f => f.contextOnly === true && /without the SA punctuation/.test(f.evidence)),
++    'B3: the punctuation-only variant is disclosed as a context note');
++}
++
++// ------------------------------------------------------ R1/R2: CT37 --------
++// A lookalike domain read from a capture-OCR page beside the genuine domain
++// on a clean page is an OCR variant, not a spoofing pair.
++{
++  const findings = D25([
++    'Direct all correspondence to info@cedarfalltrading.co.za at your earliest convenience in this matter.',
++    '[OCR] Please contact us at info@cedarfal1trading.co.za regarding the outstanding statement for the month.'
++  ]);
++  t.ok(findings.length === 0, 'CT37: domain read only from an OCR-marked page cannot found a lookalike finding');
++}
++// Control: both domains on clean text still fire.
++{
++  const findings = D25([
++    'Direct all correspondence to info@cedarfalltrading.co.za at your earliest convenience in this matter.',
++    'Please contact us at info@cedarfalitrading.co.za regarding the outstanding statement for the month.'
++  ]);
++  t.ok(findings.some(f => f.type === 'CT37'), 'CT37 control: two clean-text lookalike domains still fire');
++}
++
++// ------------------------------------------------------------ R4: CT06 -----
++// The bare-modifier pair from the live run scores 0 and suppresses; the
++// genuine same-asset conflict survives.
++{
++  t.ok(!E.voCt06Overlap('my only', 'Acme Trading only').keep, 'CT06 guard: the bare-adverb pair scores to a suppression');
++  t.ok(E.voCt06Overlap('my camera', 'Greensky Ornamentals camera').keep, 'CT06 guard: a genuine same-asset pair is kept');
++  const fp = D06B([
++    'The witness stated that my contract file was kept in the office cabinet at all relevant times.',
++    'Only contract disputes were referred to arbitration under the standard terms of engagement between the parties.'
++  ]);
++  t.ok(fp.length === 0, 'CT06: an adverb misread as an entity ("Only contract") is suppressed');
++  const fp2 = D06B([
++    'She confirmed that my only copy of the letter was posted on 5 June 2026.',
++    'Acme Trading only accepts deliveries at the warehouse gate on weekday mornings before noon.'
++  ]);
++  t.ok(fp2.length === 0, 'CT06: a modifier misread as the asset ("my only") is suppressed');
++  const real = D06B([
++    'He stated in his message that it was my camera, valued at approximately R7,000.',
++    'The Greensky Ornamentals camera was recorded as company property in the asset register kept at the office.'
++  ]);
++  t.ok(real.some(f => f.type === 'CT06' && f.severity >= 3), 'CT06 control: the genuine same-asset conflict is kept');
++}
++
++// ------------------------------------------------------------ R3 -----------
++// A findings-table page carries the engine's own taxonomy footprint; a
++// primary record never does.
++{
++  const tablePage = 'Findings Severity Assessment. F001 CT03 HIGH p. 12. F002 CT20 MEDIUM p. 18. F003 CT37 LOW p. 21. The table continues with the contradiction ledger.';
++  const recordPage = 'IN THE HIGH COURT OF SOUTH AFRICA. The deponent states that the agreement was concluded on 12 March 2026 at Cape Town and the purchase price was paid in full.';
++  t.ok(E.voHasAnalysisFindingTable(tablePage), 'R3: a findings-table page is recognised as analysis');
++  t.ok(!E.voHasAnalysisFindingTable(recordPage), 'R3: a primary record page is not recognised as analysis');
++  const blocks = [recordPage, tablePage, 'Further affidavit evidence follows. The deponent confirms the events set out above and the annexures referred to therein.'];
++  const res = E.voExcludeSecondaryReportPages(blocks);
++  t.ok(res && res.pages.length === 1 && res.pages[0] === 2, 'R3: the findings-table page is excluded as prior analysis');
++  t.ok(/prior analysis page excluded/i.test(blocks[1]), 'R3: the excluded page is placeholdered out of the scan');
++  t.ok(!/prior analysis page excluded/i.test(blocks[0]) && !/prior analysis page excluded/i.test(blocks[2]),
++    'R3: the primary record pages remain in the scan');
++}
++
++// --------------------------------------- R2 end-to-end through the engine --
++// A synthetic PDF with one capture-OCR page: the page is marked, disclosed
++// and treated as OCR-recovered; the same bytes always produce the same
++// findings.
++{
++  const PDFLib = require('pdf-lib');
++  const previousPdfLib = globalThis.PDFLib;
++  globalThis.PDFLib = PDFLib;
++  const doc = await PDFLib.PDFDocument.create();
++  const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
++  const lines = [];
++  // Wrap a page's prose into drawable lines.
++  function addPage(text) {
++    const page = doc.addPage([612, 792]);
++    const words = text.split(' ');
++    let line = '', y = 740;
++    for (const w of words) {
++      if ((line + ' ' + w).length > 88) { page.drawText(line, { x: 40, y, size: 9, font }); y -= 12; line = w; }
++      else line = line ? line + ' ' + w : w;
++    }
++    if (line) page.drawText(line, { x: 40, y, size: 9, font });
++    lines.push(text);
++  }
++  addPage(Array(8).fill('The applicant states that the lease agreement was signed at Cape Town on 12 March 2026 and that the rental of R12,500 per month was paid by electronic transfer.').join(' '));
++  addPage(Array(6).fill('The app1icant st8tes that the l3ase agre3ment was s1gned at C4pe T0wn on 12 M4rch 2O26 and th5t the r3ntal of R12,5OO per m0nth was pa1d by electranic transfer Dux8Au o# dhel xqzwv.').join(' '));
++  addPage(Array(8).fill('Signed by the parties at Cape Town. The respondent confirms receipt of the amount and the terms recorded above are agreed between the parties.').join(' '));
++  const bytes = await doc.save({ useObjectStreams: false });
++  const loaded = await PDFLib.PDFDocument.load(bytes);
++  const savedLog = console.log;
++  console.log = () => {};
++  let scanned, scannedAgain;
++  try {
++    scanned = await E.runForensicEngine(bytes, loaded, null, { referenceTime: '2026-11-25T00:00:00.000Z' });
++    const loaded2 = await PDFLib.PDFDocument.load(bytes);
++    scannedAgain = await E.runForensicEngine(bytes, loaded2, null, { referenceTime: '2026-11-25T00:00:00.000Z' });
++  } finally { console.log = savedLog; globalThis.PDFLib = previousPdfLib; }
++  t.ok(Array.isArray(scanned.ocrPages) && scanned.ocrPages.indexOf(2) !== -1,
++    'R2 e2e: the capture-OCR page is registered as an OCR page (' + JSON.stringify(scanned.ocrPages) + ')');
++  t.ok(/Capture-OCR text layer: 1 page\(s\) \(p\. 2\)/.test(scanned.extractionNotes),
++    'R2 e2e: the capture-OCR detection is disclosed in the extraction notes');
++  t.ok(JSON.stringify(scanned.findings) === JSON.stringify(scannedAgain.findings),
++    'determinism: identical bytes produce identical findings JSON');
++  // No-verdict doctrine over engine-written evidence for this fixture run.
++  const forbidden = /\b(forgery|forged|fraudulent|fabricated|guilty)\b|\b(?:proves?|confirms?)\b/i;
++  const offenders = scanned.findings.filter(f => forbidden.test(String(f.evidence || '')));
++  t.ok(offenders.length === 0, 'no engine-written evidence uses verdict language');
++}
++
++t.done('brief-r-guards');
+diff --git a/tests/documentation-consistency.test.mjs b/tests/documentation-consistency.test.mjs
+index 0bbc477..5d4bd2b 100644
+--- a/tests/documentation-consistency.test.mjs
++++ b/tests/documentation-consistency.test.mjs
+@@ -38,17 +38,18 @@ ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.in
+ ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
+ ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
+ ok(findingsVersion && findingsVersion[1] === '1.11.0', 'production Findings JSON version remains source-derived 1.11.0');
+-ok(suiteCount === 72 && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'"), 'all 72 Node suites are explicitly registered');
++ok(suiteCount === 73 && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'"), 'all 73 Node suites are explicitly registered');
+ const testsGuide = read('tests/README.md');
+ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
+    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
+- testsGuide.includes('**72 registered production/baseline suites**') &&
++ testsGuide.includes('**73 registered production/baseline suites**') &&
++ testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 |') &&
+    testsGuide.includes('| 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 |') &&
+  testsGuide.includes('| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 |') &&
+  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&
+  testsGuide.includes('| 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 |') &&
+  testsGuide.includes('| 66 | `pr327-review` | `pr327-review.test.mjs` | 40 |'),
+-'test guidance records the current 72-suite registry and exact recipient-suite assertions');
++'test guidance records the current 73-suite registry and exact recipient-suite assertions');
+ 
+ const readme = read('README.md');
+ ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT61') && readme.includes('Findings JSON 1.11.0'), 'README current engine/taxonomy/findings line agrees with source');
+@@ -59,7 +60,7 @@ ok(readme.includes('`seal-module/web/` is NOT the live site') && readme.includes
+ const agents = read('AGENTS.md');
+ const normalizedAgents = agents.replace(/\s+/g, ' ');
+ ok(agents.includes('46 numeric prefixes, 45 unsuffixed entries and 18 suffixed entries') && agents.includes('61 entries in the main run-list'), 'AGENTS Quick facts uses precise detector terminology');
+-ok(agents.includes('**72 registered suites**'), 'AGENTS Quick facts names the current registered suite count');
++ok(agents.includes('**73 registered suites**'), 'AGENTS Quick facts names the current registered suite count');
+ ok(normalizedAgents.includes('Secondary-report exclusion is classification, not authentication:') &&
+    normalizedAgents.includes('platform output — report pages, seal footers, and manifest blocks — is never evidence') &&
+    normalizedAgents.includes('metadata cues corroborate an independently established report but never establish it') &&
+@@ -73,12 +74,12 @@ ok(architecture.includes('**63 entries**') && architecture.includes('**61 entrie
+ 
+ const reference = read('REFERENCE.md');
+ ok(reference.includes('**`analysis-contracts.js`**') && reference.includes('**`analysis-config.js`**'), 'REFERENCE documents both new shared scripts');
+-ok(reference.includes('**72 registered suites**') && reference.includes('QPDF-WASM and Playwright are development-only'), 'REFERENCE has current tests and dependency posture');
++ok(reference.includes('**73 registered suites**') && reference.includes('QPDF-WASM and Playwright are development-only'), 'REFERENCE has current tests and dependency posture');
+ 
+ const engineDoc = read('ENGINE.md');
+ ok(engineDoc.includes('## 2. Contradiction types (CT01–CT61)') && engineDoc.includes('## 3. Detector inventory (63 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
+ ok(engineDoc.includes('**Findings JSON:** v1.11.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
+-ok(engineDoc.includes('**72 registered suites**'), 'ENGINE test section names the current registry size');
++ok(engineDoc.includes('**73 registered suites**'), 'ENGINE test section names the current registry size');
+ ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 8 |') &&
+    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
+    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),
+diff --git a/tests/run-all.js b/tests/run-all.js
+index 2ebe1ac..ed3ccac 100644
+--- a/tests/run-all.js
++++ b/tests/run-all.js
+@@ -58,6 +58,7 @@ const suites = [
+   'batch7-conduct-ledger.test.mjs',
+   'batch7b-greensky-corrections.test.mjs',
+   'batch7c-court-corrections.test.mjs',
++  'brief-r-guards.test.mjs',
+   'batch7d-ots-delivered-bytes.test.mjs',
+   'batch7d-anchor-tolerance.test.mjs',
+   'batch7d-pipeline-reliability.test.mjs',
