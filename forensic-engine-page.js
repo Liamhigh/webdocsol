@@ -7194,7 +7194,10 @@ function voCaptureOcrTokenIsDebris(w) {
   // then-digits, or digits alone).
   if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
   if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
-  if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
+  // Four or more repeats of one letter inside a token ("loooong") — a plain
+  // backreference test; a leading [a-zA-Z]* here only bought quadratic
+  // backtracking on long tokens, never a different verdict.
+  if (/([a-zA-Z])\1{3,}/.test(w)) return true;
   return false;
 }
 var VO_CAPTURE_OCR_MIN_TOKENS = 80;
@@ -7218,7 +7221,7 @@ function voDetectCaptureOcrPages(textBlocks) {
 var VO_ANCHOR_EXEMPT_LOC = /metadata|pdf structure|pages \d/i;
 
 // ---- CT06 entity-overlap guard (Brief R, R4) --------------------------------
-// "My camera" beside "Greensky Ornamentals camera" is one asset with two
+// "My camera" beside "Sunbird Packaging camera" is one asset with two
 // owners; "my only" beside "Only contract" is a modifier misread as an asset
 // and an adverb misread as an entity. The guard normalizes both propositions
 // (lowercase, punctuation stripped, stopwords and the fixed modifier stoplist
@@ -10627,6 +10630,12 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     // this additive result field does not alter findings or findings JSON 1.11.0.
     analysisConfiguration: VOAnalysisConfig.selectedConfiguration(opts),
     ocrPages: _ocrPages,
+    // Capture-quality embedded text layers (Brief R, R2): the pages marked
+    // "[OCR] " above whose text a phone/scanner capture pass wrote before
+    // filing, so the report can tell them apart from the pages this engine's
+    // own OCR rescued. Additive result field: does not alter findings or
+    // findings JSON 1.11.0.
+    captureOcrPages: _captureOcrPages,
     ocrConfidence: _ocrConfidence,
     footerOnlyPages: _footer.pages,
     summary: unreadable

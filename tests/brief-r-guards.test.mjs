@@ -60,6 +60,8 @@ t.ok(!E.voCaptureOcrTokenIsDebris('s12B') && !E.voCaptureOcrTokenIsDebris('R1258
   'clause references, amounts and ordinals are not debris');
 t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au') && E.voCaptureOcrTokenIsDebris('st8tes'),
   'digits seated inside words of five or more characters are debris');
+t.ok(E.voCaptureOcrTokenIsDebris('loooong') && !E.voCaptureOcrTokenIsDebris('parallel') && !E.voCaptureOcrTokenIsDebris('bookkeeping'),
+  'a letter repeated four or more times is debris; ordinary doubled letters are not');
 
 // ------------------------------------------------------ R1/R2: CT20 --------
 // The misread of a registration number on a capture-OCR-marked page is
@@ -119,10 +121,14 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
 // genuine same-asset conflict survives.
 {
   t.ok(!E.voCt06Overlap('my only', 'Acme Trading only').keep, 'CT06 guard: the bare-adverb pair scores to a suppression');
-  t.ok(E.voCt06Overlap('my camera', 'Greensky Ornamentals camera').keep, 'CT06 guard: a genuine same-asset pair is kept');
+  t.ok(E.voCt06Overlap('my camera', 'Sunbird Packaging camera').keep, 'CT06 guard: a genuine same-asset pair is kept');
+  // Non-vacuous fixture: "The Only contract terms …" produced a CT06 finding
+  // before the guard (verified against the pre-guard engine); the guard
+  // suppresses it. ("Only contract disputes …" matched no candidate pattern
+  // at all and pinned nothing.)
   const fp = D06B([
     'The witness stated that my contract file was kept in the office cabinet at all relevant times.',
-    'Only contract disputes were referred to arbitration under the standard terms of engagement between the parties.'
+    'The Only contract terms were referred to arbitration under the standard terms of engagement between the parties.'
   ]);
   t.ok(fp.length === 0, 'CT06: an adverb misread as an entity ("Only contract") is suppressed');
   const fp2 = D06B([
@@ -132,7 +138,7 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
   t.ok(fp2.length === 0, 'CT06: a modifier misread as the asset ("my only") is suppressed');
   const real = D06B([
     'He stated in his message that it was my camera, valued at approximately R7,000.',
-    'The Greensky Ornamentals camera was recorded as company property in the asset register kept at the office.'
+    'The Sunbird Packaging camera was recorded as company property in the asset register kept at the office.'
   ]);
   t.ok(real.some(f => f.type === 'CT06' && f.severity >= 3), 'CT06 control: the genuine same-asset conflict is kept');
 }
@@ -191,6 +197,8 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
   } finally { console.log = savedLog; globalThis.PDFLib = previousPdfLib; }
   t.ok(Array.isArray(scanned.ocrPages) && scanned.ocrPages.indexOf(2) !== -1,
     'R2 e2e: the capture-OCR page is registered as an OCR page (' + JSON.stringify(scanned.ocrPages) + ')');
+  t.ok(Array.isArray(scanned.captureOcrPages) && scanned.captureOcrPages.indexOf(2) !== -1,
+    'R2 e2e: the capture-OCR page is disclosed as its own provenance kind (' + JSON.stringify(scanned.captureOcrPages) + ')');
   t.ok(/Capture-OCR text layer: 1 page\(s\) \(p\. 2\)/.test(scanned.extractionNotes),
     'R2 e2e: the capture-OCR detection is disclosed in the extraction notes');
   t.ok(JSON.stringify(scanned.findings) === JSON.stringify(scannedAgain.findings),

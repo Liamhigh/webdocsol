@@ -43,7 +43,7 @@ const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
  testsGuide.includes('**73 registered production/baseline suites**') &&
- testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 |') &&
+ testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 |') &&
    testsGuide.includes('| 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 |') &&
  testsGuide.includes('| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 |') &&
  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&

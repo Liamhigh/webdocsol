@@ -121,7 +121,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
 | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
-| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
+| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 
