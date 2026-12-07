@@ -2212,9 +2212,15 @@ var DETECTORS = {
       // names no entity at all; and the propositions must share substance:
       // normalized token overlap of "my <asset>" against "<entity> <asset>"
       // at 0.2 or more with at least one shared non-numeric content token.
-      if (!voCt06Tokens(Erec.ent).length) continue;
-      var overlap = voCt06Overlap('my ' + asset, Erec.ent + ' ' + asset);
-      if (!overlap.keep) continue;
+      Erec = null;
+      for (var ei = 0; ei < entity[asset].length; ei++) {
+        var candidate = entity[asset][ei];
+        if (!voCt06Tokens(candidate.ent).length) continue;
+        if (!voCt06Overlap('my ' + asset, candidate.ent + ' ' + asset).keep) continue;
+        Erec = candidate;
+        break;
+      }
+      if (!Erec) continue;
       findings.push({ type: 'CT06', severity: 4,
         evidence: 'The same asset ("' + asset + '") is claimed as personal property ("' + P.quote + '", p. ' + P.page + ') and attributed to an entity ("' + Erec.quote + '" — ' + Erec.ent + ', p. ' + Erec.page + '). One asset cannot be both a party\'s personal property and the entity\'s; whose it is — and what the invoice shows — is for the record, not the engine.',
         location: 'Page ' + P.page + ' vs Page ' + Erec.page });
