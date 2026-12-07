@@ -2206,6 +2206,21 @@ var DETECTORS = {
     for (var asset in personal) {
       if (!Object.prototype.hasOwnProperty.call(personal, asset) || !entity[asset]) continue;
       var P = personal[asset][0], Erec = entity[asset][0];
+      // R4 (issue #379 ruling): a modifier misread as the asset ("my only")
+      // or as the entity ("Only contract") is not two owners of one asset.
+      // An attribution whose "entity" normalizes to stopwords and modifiers
+      // names no entity at all; and the propositions must share substance:
+      // normalized token overlap of "my <asset>" against "<entity> <asset>"
+      // at 0.2 or more with at least one shared non-numeric content token.
+      Erec = null;
+      for (var ei = 0; ei < entity[asset].length; ei++) {
+        var candidate = entity[asset][ei];
+        if (!voCt06Tokens(candidate.ent).length) continue;
+        if (!voCt06Overlap('my ' + asset, candidate.ent + ' ' + asset).keep) continue;
+        Erec = candidate;
+        break;
+      }
+      if (!Erec) continue;
       findings.push({ type: 'CT06', severity: 4,
         evidence: 'The same asset ("' + asset + '") is claimed as personal property ("' + P.quote + '", p. ' + P.page + ') and attributed to an entity ("' + Erec.quote + '" — ' + Erec.ent + ', p. ' + Erec.page + '). One asset cannot be both a party\'s personal property and the entity\'s; whose it is — and what the invoice shows — is for the record, not the engine.',
         location: 'Page ' + P.page + ' vs Page ' + Erec.page });
@@ -3920,7 +3935,7 @@ var DETECTORS = {
         var bkey = isIdField ? val + '|id' : val;
         if (!bad[bkey]) {
           var quote = block.substring(cm.index, cm.index + cm[0].length + tok.index + tok[0].length).replace(/\s+/g, ' ').trim();
-          bad[bkey] = { pages: [], quote: quote, foreign: false, near: NEAR_SA_REG.test(val), idShaped: idShaped(val) || isIdField, idField: isIdField };
+          bad[bkey] = { pages: [], quote: quote, foreign: false, near: NEAR_SA_REG.test(val), idShaped: idShaped(val) || isIdField, idField: isIdField, digits: val.replace(/\D/g, '') };
         }
         if (FOREIGN_REG_RE.test(context)) bad[bkey].foreign = true;
         if (bad[bkey].pages.indexOf(i + 1) === -1) bad[bkey].pages.push(i + 1);
@@ -3934,6 +3949,27 @@ var DETECTORS = {
     if (unreadable.length) {
       findings.push({ type: 'CT20', severity: 0, contextOnly: true,
         evidence: 'Registration numbers on OCR-recovered pages that could not be read reliably, not reported as findings until a person has read the page image: ' + unreadable.slice(0, 8).join('; ') + (unreadable.length > 8 ? ' and ' + (unreadable.length - 8) + ' more' : ''),
+        location: 'Multiple pages' });
+    }
+    // B3 (closed by Brief R, R1): a token whose digits exactly match a
+    // registration printed in valid SA format elsewhere in the bundle is that
+    // number with its punctuation dropped or shifted ("200205990923" beside
+    // "2002/059909/23"). The formats differ; the number does not. That is a
+    // printing variant, not a false registration — a note, never a finding.
+    var cleanDigitMap = {};
+    for (var cd = 0; cd < cleanDigits.length; cd++) cleanDigitMap[cleanDigits[cd]] = true;
+    var punctTwin = [];
+    for (var v in bad) {
+      if (!Object.prototype.hasOwnProperty.call(bad, v)) continue;
+      var bd = bad[v].digits || '';
+      if (bd.length >= 10 && bd.length <= 15 && cleanDigitMap[bd]) {
+        punctTwin.push(bad[v].quote + ' (p.' + bad[v].pages.join(', ') + ')');
+        delete bad[v];
+      }
+    }
+    if (punctTwin.length) {
+      findings.push({ type: 'CT20', severity: 0, contextOnly: true,
+        evidence: 'Registration numbers printed without the SA punctuation whose digits exactly match a valid registration printed elsewhere in the bundle — the same number, not reported as findings: ' + punctTwin.slice(0, 8).join('; ') + (punctTwin.length > 8 ? ' and ' + (punctTwin.length - 8) + ' more' : ''),
         location: 'Multiple pages' });
     }
     for (var v in bad) {
@@ -6462,7 +6498,27 @@ function voHasStructuredAnalysisContent(t) {
 function voHasIndependentAnalysisContent(text) {
   var t = String(text || '');
   return (VO_ANALYSIS_SECTION_RE.test(t) && VO_ANALYTICAL_PROSE_RE.test(t)) ||
-    voHasStructuredAnalysisContent(t);
+    voHasStructuredAnalysisContent(t) ||
+    voHasAnalysisFindingTable(t);
+}
+// A findings table is the engine's own taxonomy printed on the page: three or
+// more distinct CT codes, or three or more distinct F### finding identifiers,
+// beside the vocabulary of a report. CT codes and F### ids are assigned by
+// this engine — a primary record never carries them — so the combination
+// identifies an analysis page wherever it sits in the bundle, including the
+// finding tables and case-style summaries the prose-based signals miss
+// (Brief R, R3). Flagging demotes the page to a disclosed secondary source;
+// nothing is deleted.
+function voHasAnalysisFindingTable(text) {
+  var t = String(text || '');
+  var ct = t.match(/\bCT\d{2}\b/g) || [];
+  var fid = t.match(/\bF\d{3}\b/g) || [];
+  var seen = {}, ctDistinct = 0, fDistinct = 0, i;
+  for (i = 0; i < ct.length; i++) if (!seen[ct[i]]) { seen[ct[i]] = 1; ctDistinct++; }
+  seen = {};
+  for (i = 0; i < fid.length; i++) if (!seen[fid[i]]) { seen[fid[i]] = 1; fDistinct++; }
+  var vocab = /\bseverity\b/i.test(t) || /\bfindings?\b/i.test(t) || VO_ANALYSIS_SECTION_RE.test(t);
+  return vocab && (ctDistinct >= 3 || fDistinct >= 3);
 }
 function voIsStandaloneAnalysisCover(text) {
   var t = String(text || '');
@@ -7111,7 +7167,93 @@ function voLooksGarbled(text) {
   return bad >= 3 || (bad >= 2 && bad / tokens.length > 0.2);
 }
 
+// ---- Capture-OCR text-layer classification (Brief R, R2) -------------------
+// A filed record's pages can carry an embedded text layer written by a phone
+// or scanner capture pass (the filing party's own OCR), not by this engine's
+// rescue. That layer is treated by extraction as born-digital text, so a
+// misread reads as a finding at full weight. The page-level check below reads
+// the whole page: a capture layer carries a steady scatter of misread tokens,
+// where a typed page carries essentially none. Pages over the line are marked
+// exactly as if the engine's own OCR had recovered them ("[OCR] " prefix and
+// the ocrPages registry), so every existing guard that already trusts only
+// clean text — the registration-number twin repair, the lookalike-domain text
+// requirement, the OCR severity cap — engages for them unchanged.
+// The per-token test reuses the window-level debris rules above and adds the
+// two shapes a capture pass produces at length: a digit seated inside an
+// alpha word of five letters or more ("w0rld", "Dux8Au" — clause references
+// like "s12B" are too short to match), and a character repeated four times
+// inside a word. Amounts (R1258), ordinals (1st), dates and references are
+// never debris.
+function voCaptureOcrTokenIsDebris(w) {
+  if (VO_GARBLE_SYMBOL.test(w)) return true;
+  var letters = w.replace(/[^a-z]/gi, '');
+  if (/[bcdfghjklmnpqrstvwxz]{6,}/i.test(letters) && !/(?:ghts|ngths|tchs|rths)$/i.test(letters)) return true;
+  if (/^(?=.*\d)(?=.*[a-z])[a-z0-9]{2,3}$/i.test(w) && !/^\d+(?:st|nd|rd|th)$/i.test(w) && !/^(?:R|N|P|K|ZAR|USD|GBP|EUR)\d+$/i.test(w) && !/^\d+[a-z]$/i.test(w) && !/^[a-z]\d+$/i.test(w)) return true;
+  // A digit with letters on both sides inside a token of five or more
+  // characters is a misread glyph, not a reference (references run letter-
+  // then-digits, or digits alone).
+  if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
+  if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
+  if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
+  return false;
+}
+var VO_CAPTURE_OCR_MIN_TOKENS = 80;
+var VO_CAPTURE_OCR_MIN_DEBRIS = 6;
+var VO_CAPTURE_OCR_MIN_RATIO = 0.05;
+function voDetectCaptureOcrPages(textBlocks) {
+  var pages = [];
+  if (!Array.isArray(textBlocks)) return pages;
+  for (var i = 0; i < textBlocks.length; i++) {
+    var t = String(textBlocks[i] || '');
+    if (/^\s*\[OCR\]/.test(t)) continue; // already engine-recovered: marked
+    var tokens = t.split(/\s+/).filter(Boolean);
+    if (tokens.length < VO_CAPTURE_OCR_MIN_TOKENS) continue;
+    var debris = 0;
+    for (var k = 0; k < tokens.length; k++) if (voCaptureOcrTokenIsDebris(tokens[k])) debris++;
+    if (debris >= VO_CAPTURE_OCR_MIN_DEBRIS && debris / tokens.length >= VO_CAPTURE_OCR_MIN_RATIO) pages.push(i + 1);
+  }
+  return pages;
+}
+
 var VO_ANCHOR_EXEMPT_LOC = /metadata|pdf structure|pages \d/i;
+
+// ---- CT06 entity-overlap guard (Brief R, R4) --------------------------------
+// "My camera" beside "Greensky Ornamentals camera" is one asset with two
+// owners; "my only" beside "Only contract" is a modifier misread as an asset
+// and an adverb misread as an entity. The guard normalizes both propositions
+// (lowercase, punctuation stripped, stopwords and the fixed modifier stoplist
+// removed), then scores token-set overlap: the pair is suppressed when the
+// shared set is empty, when Jaccard overlap falls below 0.2, or when the
+// shared tokens are numeric/unit tokens only (ruling, issue #379).
+var VO_CT06_STOPWORDS = { the: 1, a: 1, an: 1, of: 1, to: 1, in: 1, for: 1, on: 1, at: 1, by: 1, with: 1, from: 1, and: 1, or: 1, is: 1, was: 1, are: 1, were: 1, be: 1, been: 1, it: 1, its: 1, this: 1, that: 1, these: 1, those: 1, as: 1, my: 1, his: 1, her: 1, their: 1, our: 1, your: 1 };
+var VO_CT06_MODIFIERS = { only: 1, each: 1, any: 1, all: 1, same: 1, every: 1, no: 1, not: 1 };
+var VO_CT06_UNIT_TOKEN = /^[\d.,]+$|^(?:r|zar|usd|gbp|eur|kg|km|cm|mm|ml)$/i;
+function voCt06Tokens(s) {
+  var out = [], seen = {};
+  var parts = String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+  for (var i = 0; i < parts.length; i++) {
+    var w = parts[i];
+    if (!w || VO_CT06_STOPWORDS[w] || VO_CT06_MODIFIERS[w] || seen[w]) continue;
+    seen[w] = 1;
+    out.push(w);
+  }
+  return out;
+}
+function voCt06Overlap(personalPhrase, entityPhrase) {
+  var a = voCt06Tokens(personalPhrase), b = voCt06Tokens(entityPhrase);
+  var bSet = {}, shared = [];
+  for (var i = 0; i < b.length; i++) bSet[b[i]] = 1;
+  for (var j = 0; j < a.length; j++) if (bSet[a[j]]) shared.push(a[j]);
+  var union = a.length + b.length - shared.length;
+  var score = union ? shared.length / union : 0;
+  var sharedNumericOnly = shared.length > 0;
+  for (var k = 0; k < shared.length; k++) if (!VO_CT06_UNIT_TOKEN.test(shared[k])) { sharedNumericOnly = false; break; }
+  // Suppress: empty intersection, overlap below 0.2, or numeric/unit-only
+  // shared tokens. Keep: overlap >= 0.2 with at least one shared non-numeric
+  // content token.
+  var keep = shared.length > 0 && score >= 0.2 && !sharedNumericOnly;
+  return { score: score, shared: shared, keep: keep };
+}
 function voEnforceAnchorRule(findings) {
   var kept = [], unanchored = [];
   for (var ua = 0; ua < findings.length; ua++) {
@@ -9773,6 +9915,24 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   if (_furniture) extractionNote += ' Platform output: this platform\'s own seal footers and evidence-manifest blocks (manifest heading, primary-artifact label and artifact SHA-512 label) were removed before detection. ' +
     _furniturePages.map(function (p) { return 'Platform output excluded from page ' + p + '.'; }).join(' ') +
     ' A platform seal or manifest is not a statement in the record.';
+  // Capture-OCR text layers (Brief R, R2): a page whose embedded text was
+  // written by a phone/scanner capture pass carries a steady scatter of
+  // misread tokens. Mark it exactly as an engine-OCR page — "[OCR] " prefix
+  // and the ocrPages registry — so the registration-twin repair, the
+  // lookalike-domain text requirement and the OCR severity cap all engage.
+  // Runs after the platform-furniture strip so a seal footer's hash is never
+  // read as debris. The mark is disclosed; nothing is removed.
+  var _captureOcrPages = voDetectCaptureOcrPages(textBlocks);
+  if (_captureOcrPages.length) {
+    for (var cpi = 0; cpi < _captureOcrPages.length; cpi++) {
+      var cp = _captureOcrPages[cpi];
+      textBlocks[cp - 1] = '[OCR] ' + String(textBlocks[cp - 1] || '');
+      if (_ocrPages.indexOf(cp) === -1) _ocrPages.push(cp);
+    }
+    _ocrPages.sort(function (a, b) { return a - b; });
+    var _capList = _captureOcrPages.length > 12 ? _captureOcrPages.slice(0, 12).join(', ') + ', … (' + _captureOcrPages.length + ' in total)' : _captureOcrPages.join(', ');
+    extractionNote += ' Capture-OCR text layer: ' + _captureOcrPages.length + ' page(s) (p. ' + _capList + ') carry an embedded text layer with a high misread-token rate (capture-quality OCR written into the file, not this engine\'s rescue). They are treated as OCR-recovered pages: findings resting on them carry reduced weight until the quoted characters are verified against the page image.';
+  }
   var _secondarySegs = voSecondarySegments(_docSegs, textBlocks);
   var _secondaryPages = voSecondaryPages(_docSegs, textBlocks);
   // Markdown-formatted analysis pages (a pasted AI transcript or compiled
@@ -11019,6 +11179,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voDigitalForensicsScan: voDigitalForensicsScan,
     voExcludeTemplatePages: voExcludeTemplatePages,
     voExcludeSecondaryReportPages: voExcludeSecondaryReportPages,
+    voHasAnalysisFindingTable: voHasAnalysisFindingTable,
     voIsSecondaryReportPage: voIsSecondaryReportPage,
     _voParseToUnicode: _voParseToUnicode,
     voNoteAiCompiledSummary: voNoteAiCompiledSummary,
@@ -11080,6 +11241,10 @@ if (typeof module !== 'undefined' && module.exports) {
     voRulePagesOf: voRulePagesOf,
     _voGlyphTokens: _voGlyphTokens,
     voLooksGarbled: voLooksGarbled,
+    voCaptureOcrTokenIsDebris: voCaptureOcrTokenIsDebris,
+    voDetectCaptureOcrPages: voDetectCaptureOcrPages,
+    voCt06Tokens: voCt06Tokens,
+    voCt06Overlap: voCt06Overlap,
     voIsFooterOnlyPage: voIsFooterOnlyPage,
     voExcludeFooterOnlyPages: voExcludeFooterOnlyPages,
     voCapOcrFormatFindings: voCapOcrFormatFindings,
