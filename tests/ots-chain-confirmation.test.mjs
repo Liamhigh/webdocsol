@@ -79,7 +79,8 @@ try {
       otsAnchorBox: box, currentOtsProof: null, otsCheckGeneration: 0,
       resolveOtsDigest: async () => ({ digestHex: digest.toString('hex'), source: 'test' }),
       OTS_ANCHOR_CALENDARS: [], reportOtsAnchorOutcome: () => {}, lastSeal: null,
-      console, isFinite
+      console, isFinite,
+      document: { getElementById: () => null }
     };
     vm.runInNewContext(html.slice(start, end), sandbox);
     await sandbox.runOtsAnchorCheck({}, {}, 1);
@@ -189,7 +190,8 @@ try {
       window: { VoOts: ots }, otsAnchorBox: box, currentOtsProof: null, otsCheckGeneration: 0,
       resolveOtsDigest: async () => ({ digestHex: digest.toString('hex'), source: 'test' }),
       OTS_ANCHOR_CALENDARS: calendars, reportOtsAnchorOutcome: () => {}, lastSeal: null,
-      console, isFinite
+      console, isFinite,
+      document: { getElementById: () => null }
     };
     vm.runInNewContext(html.slice(start, end), sandbox);
     allBad = false;
