@@ -3848,7 +3848,7 @@ function secNarrative(ctx, data, opts) {
     // model's draft is mostly prohibited language, it does not lead at all —
     // the deterministic backbone below already tells the story in compliant
     // words, so nothing is lost by dropping a non-compliant draft.
-    var scrub = scrubNarrative(flow);
+    var scrub = scrubNarrative(flow, null, data.quoteSources);
     var fBlocks = voGatePasses(scrub) ? narrativeBlocks(scrub.text) : [];
     if (fBlocks.length) {
       ctx.subHeading('The analyst\'s telling');
@@ -4247,6 +4247,40 @@ var VO_CHARACTERISE_RE = new RegExp(
   '|\\b(?:establish(?:es|ed)?|proves?|proved|proven|shows?|demonstrates?|reveals?)\\s+(?:an?\\s+)?' + VO_OFFENCE_NOUN + '\\b', 'i');
 var VO_CANDIDATE_LAW_RE = /\bmay\s+constitute\b|\bcandidate\s+law\b|\bfor\s+counsel\s+to\s+confirm\b/i;
 var VO_QUOTE_MASK_RE = /["“”]([^"“”]{12,})["“”]|‘([^‘’]{12,})’|(?:^|[\s(\[])'([^']{12,}?)'(?=[\s.,;:)\]!?]|$)/g;
+function voNarrativeQuoteNorm(s) {
+  return String(s || '').toLowerCase().replace(/[‘’“”`]/g, '"').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function voNarrativeQuoteSourceSet(sources) {
+  if (sources && sources.normalized === true && Array.isArray(sources.values)) return sources;
+  var values = [];
+  (Array.isArray(sources) ? sources : []).forEach(function (source) {
+    var norm = voNarrativeQuoteNorm(source);
+    if (norm) values.push(norm);
+  });
+  return { normalized: true, values: values };
+}
+function voNarrativeQuotePresent(quote, sources) {
+  var needle = voNarrativeQuoteNorm(quote), spans = voNarrativeQuoteSourceSet(sources).values;
+  return needle.length >= 10 && spans.some(function (span) { return span.indexOf(needle) >= 0; });
+}
+function voNarrativeVerifiedQuoteSpans(text, sources) {
+  var spans = [], re = new RegExp(VO_QUOTE_MASK_RE.source, 'g'), match;
+  var sourceSet = voNarrativeQuoteSourceSet(sources);
+  while ((match = re.exec(String(text || ''))) !== null) {
+    var quote = match[1] || match[2] || match[3] || '';
+    if (voNarrativeQuotePresent(quote, sourceSet)) spans.push([match.index, match.index + match[0].length]);
+  }
+  return spans;
+}
+function voNarrativeMaskVerifiedQuotes(text, sources) {
+  var value = String(text || ''), spans = voNarrativeVerifiedQuoteSpans(value, sources);
+  if (!spans.length) return value;
+  var chars = value.split('');
+  spans.forEach(function (span) {
+    for (var i = span[0]; i < span[1]; i++) chars[i] = ' ';
+  });
+  return chars.join('');
+}
 function voOverclaimMask(s) { return String(s || '').replace(VO_QUOTE_MASK_RE, ' "Q" '); }
 function voVerbNeutralAt(t, at, matched) {
   if (matched && /\b(?:not|never|cannot)\b|n't\b/i.test(matched)) return true;
@@ -4317,14 +4351,14 @@ var VO_GATE_MIN_KEPT = 2;
 // it names the section that is actually there.
 function aiSectionName(data) {
   var raw = (data && data.aiNarrative && !data._voFlowShown) ? String(data.aiNarrative) : '';
-  if (raw && voGatePasses(scrubNarrative(raw))) return data.aiNarrativeSource === 'local' ? 'ENGINE SUMMARY' : 'FORENSIC NARRATIVE';
+  if (raw && voGatePasses(scrubNarrative(raw, null, data && data.quoteSources))) return data.aiNarrativeSource === 'local' ? 'ENGINE SUMMARY' : 'FORENSIC NARRATIVE';
   return 'AI REVIEW';
 }
 function voGatePasses(scrub) {
   return scrub.kept >= VO_GATE_MIN_KEPT && scrub.kept >= scrub.dropped;
 }
 
-function scrubNarrative(text, allowedPageContradictions) {
+function scrubNarrative(text, allowedPageContradictions, quoteSources) {
   var out = [], kept = 0, dropped = 0;
   var paras = String(text || '').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
@@ -4336,15 +4370,16 @@ function scrubNarrative(text, allowedPageContradictions) {
     // A heading names a section — unless it is a verdict in capitals ("GUILTY
     // OF FRAUD"). Headings are held to the same language rule and dropped
     // (and counted) when they fail it; they are never printed unread.
-    if (trimmed.length < 60 && (/^[A-Z0-9 ,'&()\-]+$/.test(trimmed) || /^[A-Z][^.]{0,58}:$/.test(trimmed))) {
-      if (voHeadingBanned(trimmed)) { dropped++; continue; }
+    if (trimmed.length < 60 && (/^[A-Z0-9 ,'&()"\u2018\u2019\u201c\u201d\-]+$/.test(trimmed) || /^[A-Z][^.]{0,58}:$/.test(trimmed))) {
+      if (voHeadingBanned(voNarrativeMaskVerifiedQuotes(trimmed, quoteSources))) { dropped++; continue; }
       out.push(para);
       continue;
     }
     var sentences = splitSentences(trimmed);
     var keptHere = [];
     for (var s = 0; s < sentences.length; s++) {
-      if (voSentenceBanned(sentences[s], voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
+      var gateText = voNarrativeMaskVerifiedQuotes(sentences[s], quoteSources);
+      if (voSentenceBanned(gateText, voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
       kept++;
       keptHere.push(sentences[s].trim());
     }
@@ -4368,7 +4403,7 @@ var REBUTTAL_OPEN_RE = /^\s*(?:[-•*]|\d{1,2}[.)])?\s*\**\s*(?:this (?:account|
 var REBUTTAL_ASSESS_RE = /\bassessment\s*[:—–-]\s*\**\s*(?:contradicted|not contradicted)/i;
 var TRAILING_CITE_RE = /\s*[\(\[]\s*pp?\.\s*\d[\d\s,–-]*[\)\]]\s*$/;
 function isRebuttal(t) { return REBUTTAL_OPEN_RE.test(t) || REBUTTAL_ASSESS_RE.test(t); }
-function scrubRebuttals(text, allowedPageContradictions) {
+function scrubRebuttals(text, allowedPageContradictions, quoteSources) {
   var paras = String(text || '').split(/\n{2,}/), out = [], kept = 0, dropped = 0, orphaned = 0, prevClaimKept = false;
   for (var p = 0; p < paras.length; p++) {
     var lines = paras[p].split(/\n/), keptLines = [];
@@ -4377,7 +4412,7 @@ function scrubRebuttals(text, allowedPageContradictions) {
       if (!line.trim()) continue;
       var cite = '', mc = line.match(TRAILING_CITE_RE);
       if (mc) { cite = mc[0].trim(); line = line.slice(0, mc.index); }
-      var sc = scrubNarrative(line, allowedPageContradictions);
+      var sc = scrubNarrative(line, allowedPageContradictions, quoteSources);
       if (isRebuttal(line)) {
         if (!prevClaimKept) { orphaned += sc.kept; dropped += sc.dropped; continue; }
       } else if (isRebuttal(sc.text)) {
@@ -5150,7 +5185,7 @@ function secAiReview(ctx, data) {
   var narrRaw = (data.aiNarrative && !data._voFlowShown) ? String(data.aiNarrative) : '';
   // Same §15.2 gate as the leading telling: no path may print prohibited
   // language into a sealed report.
-  var narrScrub = narrRaw ? scrubNarrative(narrRaw) : { text: '', kept: 0, dropped: 0 };
+  var narrScrub = narrRaw ? scrubNarrative(narrRaw, null, data.quoteSources) : { text: '', kept: 0, dropped: 0 };
   // The same pass rule as the story's telling: a draft that is mostly
   // prohibited language is not printed here either.
   var narr = voGatePasses(narrScrub) ? narrScrub.text : '';
@@ -5286,6 +5321,7 @@ async function build(opts) {
     ocrPages: opts.ocrPages || null,
     captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
+    quoteSources: voNarrativeQuoteSourceSet(opts.quoteSources),
     gps: opts.gps || null
   };
 
@@ -5697,14 +5733,14 @@ function lawExclusionsOf(lawCheck) {
   return out;
 }
 
-function voHumanNarratorSuppression(sections) {
+function voHumanNarratorSuppression(sections, quoteSources) {
   var hs = sections || {};
   var drafted = 0, passing = 0;
   for (var k in hs) {
     var x = hs[k];
     if (!x || x.provenance !== 'ai' || !x.text) continue;
     drafted++;
-    var sc = (k === 'counter_narratives') ? scrubRebuttals(x.text, voSectionPageContradictions(x)) : scrubNarrative(x.text, voSectionPageContradictions(x));
+    var sc = (k === 'counter_narratives') ? scrubRebuttals(x.text, voSectionPageContradictions(x), quoteSources) : scrubNarrative(x.text, voSectionPageContradictions(x), quoteSources);
     if (voGatePasses(sc) || (sc.dropped === 0 && String(x.text).trim().length < 200)) passing++;
   }
   return { drafted: drafted, passing: passing, suppressed: drafted >= 2 && passing * 2 < drafted };
@@ -5733,7 +5769,8 @@ async function buildHumanReport(opts) {
   // fix 4): "drafted by an AI narrator" may not print when one section of
   // nine is machine-written.
   var VO_WRITER_SECTIONS = ['executive_summary', 'chronology', 'four_pillars', 'critical_evidence', 'counter_narratives', 'sworn_statements', 'coercive_conduct', 'legal_framework', 'recommendations'];
-  var aiCounts = voHumanNarratorSuppression(hs);
+  var quoteSources = voNarrativeQuoteSourceSet(opts.quoteSources);
+  var aiCounts = voHumanNarratorSuppression(hs, quoteSources);
   var humanFindings = Array.isArray(opts.humanFindings) ? opts.humanFindings : [];
 
   var PDFDocument = PDFLibRef.PDFDocument, StandardFonts = PDFLibRef.StandardFonts;
@@ -5779,6 +5816,7 @@ async function buildHumanReport(opts) {
     ocrPages: opts.ocrPages || null,
     captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
+    quoteSources: quoteSources,
     gps: opts.gps || null,
     coverTitle: 'COURT-READY NARRATIVE REPORT',
     coverReportType: 'Court-ready narrative — advisory companion to the sealed technical report'
@@ -5837,8 +5875,9 @@ async function buildHumanReport(opts) {
   function aiBlock(id, fallback) {
     sectionsAll++;
     var sec = hs[id];
+    var failureSummary = sec && typeof sec.failureSummary === 'string' ? san(sec.failureSummary.slice(0, 500)) : '';
     if (narratorSuppressed && sec && sec.provenance === 'ai' && sec.text) {
-      var scrubS = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec)) : scrubNarrative(sec.text, voSectionPageContradictions(sec));
+      var scrubS = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec), data.quoteSources) : scrubNarrative(sec.text, voSectionPageContradictions(sec), data.quoteSources);
       gateDroppedServer += ((sec.gate && sec.gate.dropped) || 0) + (sec.discardedDropped | 0);
       draftsDiscarded += sec.discarded | 0;
       gateDroppedClient += scrubS.dropped;
@@ -5846,11 +5885,12 @@ async function buildHumanReport(opts) {
         suppressionNoted = true;
         ctx.para('The AI narrator\'s draft is not printed: fewer than half of its sections passed the §15.2 language and anchor gates (' + aiPassing + ' of ' + aiDrafted + '), so a partial telling would refer to sections that are not here. The deterministic record follows; nothing in it is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
       }
+      if (failureSummary) ctx.para('Server gate summary for this section: ' + failureSummary + '.', { size: 8, font: ctx.f.timesItalic, color: GRAY, after: 4 });
       if (typeof fallback === 'function') fallback();
       return false;
     }
     if (sec && sec.provenance === 'ai' && sec.text) {
-      var scrub = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec)) : scrubNarrative(sec.text, voSectionPageContradictions(sec));
+      var scrub = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec), data.quoteSources) : scrubNarrative(sec.text, voSectionPageContradictions(sec), data.quoteSources);
       // The server's count is a fact about the draft whether or not the
       // section is printed (Sourcery, PR #212): accumulate it first.
       var serverDropped = (sec.gate && sec.gate.dropped) || 0;
@@ -5878,18 +5918,19 @@ async function buildHumanReport(opts) {
         var removed = scrub.dropped + serverDropped;
         if (removed) note += ' — ' + removed + ' sentence' + (removed === 1 ? '' : 's') + ' removed by the §15.2 language and anchor gate';
         if (scrub.orphaned) note += ' — ' + scrub.orphaned + ' sentence' + (scrub.orphaned === 1 ? '' : 's') + ' dropped with a claim the gate removed';
+        if (failureSummary) note += ' — server gate summary: ' + failureSummary;
         ctx.para(note + '.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
         sectionsAi++;
         return true;
       }
-      ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed) and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed)' + (failureSummary ? ' — server gate summary: ' + failureSummary : '') + ' and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     } else if (sec && sec.reason === 'gate_failed') {
       // The server discarded the whole draft: count it, and the sentences its
       // gate dropped, so the provenance record never undercounts the gate
       // (Public Protector submission run: three sections discarded, "gate: 1").
       draftsDiscarded += Math.max(1, sec.discarded | 0);
       gateDroppedServer += ((sec.gate && sec.gate.dropped) || 0) + (sec.discardedDropped | 0);
-      ctx.para('AI narrative not generated for this section: the narrator\'s draft did not pass the anchor and language gate on the server and was discarded. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('AI narrative not generated for this section: the narrator\'s draft did not pass the anchor and language gate on the server and was discarded' + (failureSummary ? ' — ' + failureSummary : '') + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     } else if (sec && sec.reason === 'not_applicable') {
       draftsDiscarded += sec.discarded | 0;
       gateDroppedServer += sec.discardedDropped | 0;
@@ -5913,7 +5954,7 @@ async function buildHumanReport(opts) {
         invalid_response: 'the AI service answered in an unexpected shape',
         not_generated: 'the narrator was not run for this section'
       }[(sec && sec.reason) || 'not_generated'] || ((sec && sec.reason) ? String(sec.reason).replace(/_/g, ' ') : 'not generated');
-      ctx.para('AI narrative not generated for this section: ' + san(reasonText) + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('AI narrative not generated for this section: ' + san(reasonText) + (failureSummary ? ' — ' + failureSummary : '') + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     }
     if (typeof fallback === 'function') fallback();
     return false;
@@ -6016,7 +6057,7 @@ async function buildHumanReport(opts) {
     var pt = plainTerms[hf.id];
     var ptOk = false;
     if (pt && typeof pt === 'string') {
-      var ptScrub = scrubNarrative(pt);
+      var ptScrub = scrubNarrative(pt, null, data.quoteSources);
       if (ptScrub.kept >= 1 && ptScrub.dropped === 0) { ptOk = true; }
     }
     ctx.para('In plain terms, ' + withPeriod(ptOk ? ptScrub.text : narrativeMeaning(f)), { size: 10, after: 3 });
@@ -6180,6 +6221,16 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('AUTHENTICATION & PROVENANCE');
   var recordCtx = prov.recordContext || null;
+  var sectionAttemptLines = Array.isArray(prov.sectionAttempts) ? prov.sectionAttempts.map(function (entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    var status = Array.isArray(entry.formatRetry) ? entry.formatRetry : [entry.formatRetry];
+    status = status.filter(function (value) { return ['repaired', 'no_json', 'unavailable', 'skipped_time_budget'].indexOf(value) >= 0; });
+    var attempts = Math.max(0, parseInt(entry.attempts, 10) || 0);
+    var line = String(entry.section || 'section') + ': ' + attempts + ' model attempt' + (attempts === 1 ? '' : 's');
+    if (status.length) line += ' (format retry: ' + status.join(', ') + ')';
+    if (typeof entry.failureSummary === 'string' && entry.failureSummary) line += ' — ' + san(entry.failureSummary.slice(0, 250));
+    return line;
+  }).filter(Boolean) : [];
   var narratorContextLine = recordCtx ? ('Narrator source context: ' +
     (recordCtx.fullTextSupplied
       ? 'full extracted sealed-bundle text supplied (' + (recordCtx.totalPages || 0) + ' pages)'
@@ -6199,6 +6250,7 @@ async function buildHumanReport(opts) {
     'AI narrator: ' + san(String(prov.model || (prov.sectionsAttempted > 0
       ? 'asked for ' + prov.sectionsAttempted + ' section' + (prov.sectionsAttempted === 1 ? '' : 's') + '; no draft passed the server\'s anchor and language gate, so nothing AI-written is printed'
       : 'not run'))) + '  |  contract ' + san(String(prov.contract || 'human-v1')) + '  |  temperature 0' + (prov.modelAttempts ? '  |  model drafts attempted: ' + prov.modelAttempts : ''),
+    sectionAttemptLines.length ? 'Per-section writer attempts and format-retry outcomes: ' + sectionAttemptLines.join('; ') : null,
     narratorContextLine,
     Array.isArray(prov.diagnostics) && prov.diagnostics.length
       ? 'Advisory narrator diagnostics (not findings): ' + san(prov.diagnostics.join('; ')) : null,
@@ -6257,7 +6309,8 @@ async function buildForensicNarrative(opts) {
       prose.push(block);
     }
     if (tabular) { dropped++; droppedPartIndexes.push(i); continue; }
-    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part));
+    var narrativeQuoteSources = voNarrativeQuoteSourceSet(opts.quoteSources || (opts.runInput && opts.runInput.textBlocks));
+    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part), narrativeQuoteSources);
     droppedSentences += scrub.dropped;
     if (!voGatePasses(scrub)) { dropped++; droppedPartIndexes.push(i); continue; }
     passing.push({

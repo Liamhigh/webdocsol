@@ -629,6 +629,12 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(!/18\.4|phone/.test(capUser) && !/gps|device/i.test(JSON.stringify(hj)), 'GPS and device data never reach the narrator or the reply');
   ok(/never say a court adopted/i.test(capSystem) && /No scores, no percentages/.test(capSystem), 'the system prompt carries the honesty rules');
   ok(/never claim personal observation, belief or oath/.test(capSystem), 'the writer is told it is not the human investigator and claims no oath');
+  const quoteHeading = 'THE WITNESS SAID “I COULD NOT RECALL”';
+  const quoteHeadingBody = { ...hGood, excerpt: hGood.excerpt + '\n[Page 2] I could not recall the date.' };
+  const quoteHeadingDraft = quoteHeading + '\n\nThe agreement is dated twice [F1] (p. 2, p. 5).\n\nThe counterpart carries no signature [F2] (p. 7).';
+  const qh = await (await hPost(quoteHeadingBody, { ...env, AI: { run: async () => ({ response: JSON.stringify({ text: quoteHeadingDraft }) }) } })).json();
+  ok(qh.generated === true && qh.text.indexOf(quoteHeading) === 0 && qh.gate.language === 0,
+    'a verified quotation in a short all-caps heading is masked before the worker language gate');
   // A majority-prohibited draft loses the gate -> generated:false, no prose leaks.
   const badEnv = { ...env, AI: { run: async () => ({ response: JSON.stringify({ text: 'This may be fraud [F1] (p. 2). It seems likely [F2] (p. 7). Confidence 90%.' }) }) } };
   r = await hPost(hGood, badEnv); hj = await r.json().catch(() => null);
@@ -902,6 +908,10 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   // An UNVERIFIED quote earns no mask: it dies at the quote gate regardless.
   n = await nGate(nPad + 'The witness said: "I could not recall signing anything that day." [F1] (p. 2).');
   ok(!/signing anything/.test(String(n.text || '')) && n.gate.dropped === 1 && n.gate.quote === 1, 'an unverified quote carrying a banned word dies at the quote gate — no cover for fabrication');
+  const splitQuoteBase = { ...nBase, excerpt: '[Page 2] The witness could not\n[Page 3] recall the date and it appears the copy was incomplete.' };
+  n = await nGate(nPad + 'The witness stated: "The witness could not recall the date and it appears the copy was incomplete." [F1] (p. 2).', splitQuoteBase);
+  ok(n.gate.quote === 1 && n.gate.dropped === 1,
+    'a quotation assembled across distinct page spans fails quote verification instead of matching joined corpus text');
   // no_json: one bounded format retry, then a clean, logged failure.
   {
     let call = 0;
@@ -930,7 +940,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     console.warn = (...a) => { nLogs.push(a.map(String).join(' ')); };
     try { n = await (await hPost(nBase, gEnv)).json(); } finally { console.warn = realWarn2; }
     ok(n.generated === false && n.reason === 'gate_failed', 'a draft that never passes the gate ends as gate_failed');
-    ok(typeof n.failureSummary === 'string' && /sentence\(s\)/.test(n.failureSummary), 'the gate_failed response carries a printable failure summary (' + n.failureSummary + ')');
+    ok(typeof n.failureSummary === 'string' && /language gate: \d+ sentence\(s\)/.test(n.failureSummary), 'the gate_failed response names the fired language gate and its sentence count (' + n.failureSummary + ')');
     ok(n.gate && n.gate.language >= 1 && n.repair === 'repair_gate_failed' && n.attempts === 2, 'the failed gate repair and its counts are recorded in the response (repair=' + n.repair + ', attempts=' + n.attempts + ')');
     const nRecs = nLogs.filter((l) => l.startsWith('[VO-WRITER-ROUTE] '));
     const nRec = nRecs.length ? JSON.parse(nRecs[0].slice('[VO-WRITER-ROUTE] '.length)) : null;
@@ -1097,54 +1107,306 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
 }
 
 // --- Brain 9 (R&D) sweep of the sealed text: /api/v1/ai/sweep. Constitution v8
-// §2.10: recommendations, never findings; anchored; the quote must exist in
-// the very text the model was given, or the item is discarded and counted.
+// §2.10: recommendation-only, fixed taxonomy, paired anchors where required,
+// and quotes verified against the page text.
 {
   const sweepPost = (payload, run) => worker.fetch(mk('/api/v1/ai/sweep', 'POST', JSON.stringify(payload)), { ...env, AI: { run } }, {});
+  const ctNames = {
+    CT01: 'Direct Statement Contradiction', CT02: 'Numerical Discrepancy', CT03: 'Date Inconsistency',
+    CT11: 'Authority Contradiction', CT12: 'Name Spelling Variation', CT17: 'Account Number Invalidity',
+    CT18: 'Bank Detail Mismatch', CT23: 'Signature Mismatch', CT36: 'Address Contradiction', CT47: 'Coercive Conduct Indicators'
+  };
+  const ctDefinitions = {
+    CT01: 'the record states one thing in one place and the opposite in another',
+    CT02: 'the same quantity is given two different numbers',
+    CT03: 'a date does not add up or the same event is dated differently',
+    CT11: 'someone acts with authority the record does not support',
+    CT12: 'the same name is spelled differently in different places',
+    CT17: 'a bank account number is not in a valid form',
+    CT18: 'banking details do not match across the documents',
+    CT23: 'a signature does not match a known specimen or appears forged',
+    CT36: 'the same party is given conflicting addresses',
+    CT47: 'passages carry threat, ultimatum or pressure language, an indicator for human review'
+  };
+  const recommendation = (type, sourceA, sourceB, severity = 4, extra = '') => ({
+    type, severity,
+    rationale: 'Candidate ' + ctNames[type] + ' for human review: ' + ctDefinitions[type] + (extra ? '. ' + extra : '.'),
+    sourceA,
+    ...(sourceB ? { sourceB } : {})
+  });
   const pages = [
-    { page: 4, text: 'INVOICE #2023-001 Business Services Engagement. Payment Received: Wire Transfer received January 18, 2023 - Amount: $125,000.00. * Note: M. Wellington revoked signature authority Dec 1, 2022.' },
-    { page: 5, text: 'Nothing of note on this page.' }
+    { page: 4, text: 'INVOICE #2023-001 Business Services Engagement. Payment Received: Wire Transfer received January 18, 2023 - Amount: $125,000.00. M. Wellington revoked signature authority Dec 1, 2022. The agreement was signed on 12 March 2020. Acme Ltd address: 10 Main Street. DAFF granted the section 81 exemption to Acme Ltd. AllFuels delivered fuel.' },
+    { page: 5, text: 'M. Wellington authorized the invoice on January 18, 2023. The agreement was not signed on 12 March 2020. The Acme Ltd postal address is 10 Main Street. The Minister dismissed the section 80 appeal, and the Acme Ltd exemption remains in force. Allfuels delivered fuel.' }
   ];
   const modelSays = (recommendations) => async (model, opts) => ({ response: JSON.stringify({ recommendations }) });
   let calls = [];
-  r = await sweepPost({ pages, known: [{ type: 'CT15', page: 4 }] }, async (model, opts) => { calls.push({ model, opts }); return { response: JSON.stringify({ recommendations: [
-    { type: 'CT11', severity: 4, rationale: 'An authoriser whose authority was revoked before the invoice still authorised it.', quote: 'M. Wellington   revoked signature authority', page: 5 },
-    { type: 'CT02', severity: 3, rationale: 'made up', quote: 'this sentence is not in the text', page: 4 },
-    { type: 'x', severity: 2, rationale: 'too short a quote', quote: 'Wire', page: 4 },
-    { type: 'ct11', severity: 9, rationale: 'duplicate of the first', quote: 'M. Wellington revoked signature authority', page: 4 }
-  ] }) }; });
+  const authorityA = { quote: 'M. Wellington revoked signature authority', page: 4 };
+  const authorityB = { quote: 'M. Wellington authorized the invoice', page: 5 };
+  r = await sweepPost({ pages, known: [{ type: 'CT15', page: 4 }] }, async (model, opts) => {
+    calls.push({ model, opts });
+    return { response: JSON.stringify({ recommendations: [
+      recommendation('CT11', authorityA, authorityB),
+      recommendation('CT02', { quote: 'this sentence is not in the text', page: 4 }, null),
+      { type: 'x', severity: 2, rationale: 'too short a quote', quote: 'Wire', page: 4 },
+      recommendation('CT11', { quote: 'M. Wellington   revoked signature authority', page: 5 }, { quote: 'M. Wellington authorized the invoice', page: 4 }, 5)
+    ] }) };
+  });
   let sw = await r.json();
   ok(r.status === 200 && sw.ok === true && sw.reviewed === true && sw.brain === 'B9', 'sweep answers (' + r.status + ')');
-  ok(sw.recommendations.length === 1 && sw.recommendations[0].type === 'CT11' && sw.recommendations[0].page === 4 && sw.recommendations[0].verified === true, 'a verbatim quote (whitespace forgiven) is kept and its page corrected to where it actually is (' + JSON.stringify(sw.recommendations[0] && sw.recommendations[0].page) + ')');
-  ok(sw.unverified === 2, 'an invented quote and a quote under 12 characters are discarded and counted (' + sw.unverified + ')');
-  ok(sw.recommendations.length === 1, 'the same quote reported twice (case/severity differing) is one recommendation');
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].type === 'CT11' && sw.recommendations[0].page === 4 &&
+    sw.recommendations[0].sourceA.page === 4 && sw.recommendations[0].sourceB.page === 5 && sw.recommendations[0].anchored,
+    'both verbatim sources are page-corrected and retained as an anchored recommendation (' + JSON.stringify(sw.recommendations[0]) + ')');
+  ok(sw.unverified === 2, 'an invented quote and an invalid type/short quote are discarded and counted (' + sw.unverified + ')');
+  ok(sw.recommendations.length === 1, 'the same source pair reported twice is one recommendation');
   ok(JSON.stringify(sw.pagesRead) === '[4,5]', 'the reply names the pages read');
   ok(/Constitution v8 §2\.10/.test(sw.note) && /not findings/.test(sw.note), 'the reply says recommendations are not findings');
-  // Neutral language: a verdict on conduct or a person is not a recommendation.
+  // The CT prefix and its definition clause are both fixed, and the neutral
+  // candidate rationale cannot be replaced with a verdict.
   r = await sweepPost({ pages, known: [] }, modelSays([
-    { type: 'CRIMINAL_CONTRADICTION', severity: 5, rationale: 'The invoice date conflicts with the revocation date.', quote: 'M. Wellington revoked signature authority', page: 4 },
-    { type: 'CT11', severity: 4, rationale: 'The fraudulent invoice was authorised after revocation.', quote: 'M. Wellington revoked signature authority', page: 4 },
-    { type: 'CT11', severity: 4, rationale: 'The invoice was authorised after the authority was revoked.', quote: 'M. Wellington revoked signature authority', page: 4 }
+    recommendation('CT11', authorityA, authorityB, 4, 'The fraudulent invoice was authorised after revocation.'),
+    { ...recommendation('CT03', { quote: 'The agreement was signed on 12 March 2020', page: 4 }, { quote: 'The agreement was not signed on 12 March 2020', page: 5 }), rationale: 'Candidate Date Inconsistency for human review: the same quantity is given two different numbers.' },
+    { type: 'CRIMINAL_CONTRADICTION', severity: 5, rationale: 'Candidate criminal contradiction for human review: fraud is established.', sourceA: authorityA, sourceB: authorityB },
+    recommendation('CT11', authorityA, authorityB)
   ]));
   const nl = await r.json();
-  ok(nl.recommendations.length === 1 && nl.recommendations[0].rationale === 'The invoice was authorised after the authority was revoked.', 'items whose type or rationale passes a verdict ("criminal", "fraudulent") are discarded; the neutral statement of the same conflict is kept (' + nl.recommendations.length + ')');
-  ok(/Neutral language only/.test(calls[0].opts.messages[0].content) && /Items that do are discarded/.test(calls[0].opts.messages[0].content), 'the prompt states the neutral-language rule');
+  ok(nl.recommendations.length === 1 && nl.recommendations[0].rationale.indexOf('Candidate Authority Contradiction for human review:') === 0,
+    'a correctly typed candidate survives while verdict language and a mismatched definition are discarded (' + nl.recommendations.length + ')');
+  ok(/Use ONLY one of the fixed CT01-CT61 taxonomy types/.test(calls[0].opts.messages[0].content) &&
+    /fixed definition clause must match the selected type/.test(calls[0].opts.messages[0].content), 'the prompt requires the fixed taxonomy and matching definition');
   const sys = calls[0].opts.messages[0].content;
-  ok(/You are Brain 9, the research-and-development brain/.test(sys) && /cannot issue findings, verdicts or conclusions/.test(sys) && /copied EXACTLY, character for character/.test(sys), 'the prompt is Brain 9: no verdicts, verbatim quotes only');
+  ok(/You are Brain 9, the research-and-development brain/.test(sys) && /cannot issue findings, verdicts or conclusions/.test(sys) && /verbatim quote under 120 characters/.test(sys), 'the prompt is Brain 9: no verdicts, verbatim quotes only');
   const userMsg = JSON.parse(calls[0].opts.messages[1].content);
   ok(userMsg.known.length === 1 && userMsg.known[0].type === 'CT15' && userMsg.pages.length === 2 && !('norm' in userMsg.pages[0]), 'the model receives the pages and the known types, nothing else');
   ok(calls[0].model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast' && calls[0].opts.temperature === 0, 'strong model, temperature 0');
   const quotes = ['See pages 12-15', 'Section 4.1', 'analysis-output.json', 'SHA-512: ' + 'a'.repeat(128), 'The agreement was signed on 12 March 2020', 'The agreement was signed on 15 March 2020'];
-  r = await sweepPost({ pages: [{ page: 1, text: quotes.join('\n') }] }, modelSays(quotes.map(quote => ({ type: 'CT01', severity: 3, rationale: 'Dates differ in the record.', quote, page: 1 }))));
+  r = await sweepPost({ pages: [{ page: 1, text: quotes.join('\n') }] }, modelSays([
+    ...quotes.slice(0, 4).map(quote => recommendation('CT03', { quote, page: 1 }, null)),
+    recommendation('CT03', { quote: quotes[4], page: 1 }, { quote: quotes[5], page: 1 })
+  ]));
   const filtered = await r.json();
   ok(filtered.discarded['non-evidentiary'] === 4 && filtered.unverified === 0, 'locators, sections, filenames and hashes are rejected as non-evidentiary');
-  ok(filtered.recommendations.length === 2 && filtered.recommendations.every(x => /signed on/.test(x.quote)) && filtered.evidentiaryGate === '1', 'dated statements in a genuine inconsistency cluster survive the evidence gate');
+  ok(filtered.recommendations.length === 1 && /signed on/.test(filtered.recommendations[0].quote) &&
+    /signed on/.test(filtered.recommendations[0].sourceB.quote) && filtered.evidentiaryGate === '1',
+    'two dated statements survive only as a paired recommendation');
   const variants = ['analysis-output.json.', '“analysis-output.json”', 'analysis output.json', 'File: evidence bundle.pdf', 'Section 4.1(a)', 'SHA-512 hash: ' + 'b'.repeat(128), 'The agreement was signed on 12 March 2020 and filed as contract.pdf', 'Signed contract.pdf'];
-  r = await sweepPost({ pages: [{ page: 1, text: variants.join('\n') }] }, modelSays(variants.map(quote => ({ type: 'CT01', severity: 3, rationale: 'Dates differ in the record.', quote, page: 1 }))));
+  r = await sweepPost({ pages: [{ page: 1, text: variants.join('\n') }] }, modelSays([
+    ...variants.slice(0, 6).map(quote => recommendation('CT01', { quote, page: 1 }, null)),
+    recommendation('CT01', { quote: variants[6], page: 1 }, { quote: variants[7], page: 1 })
+  ]));
   const variantResult = await r.json();
-  ok(variantResult.discarded['non-evidentiary'] === 6 && variantResult.recommendations.length === 2 &&
-    variantResult.recommendations[0].quote === variants[6] && variantResult.recommendations[1].quote === variants[7],
-    'filename, subsection and hash variants are rejected without discarding statements ending in filenames');
+  ok(variantResult.discarded['non-evidentiary'] === 6 && variantResult.recommendations.length === 1 &&
+    variantResult.recommendations[0].quote === variants[6] && variantResult.recommendations[0].sourceB.quote === variants[7],
+    'filename, subsection and hash variants are rejected without discarding anchored statements ending in filenames');
+
+  r = await sweepPost({ pages, known: [] }, modelSays([
+    recommendation('CT01', authorityA, null)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].anchored === false &&
+    sw.recommendations[0].unanchoredObservation === true && sw.recommendations[0].secondAnchorMissing === true,
+    'a required but missing second source is returned only as an unanchored observation');
+
+  r = await sweepPost({ pages: [{ page: 1, text: 'The signature does not match the known specimen.' }] }, modelSays([
+    recommendation('CT23', { quote: 'The signature does not match the known specimen', page: 1 }, null)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].type === 'CT23' && sw.recommendations[0].anchored === true,
+    'canonical CT23 is a one-source signature/specimen check, not an invented cross-statement mismatch');
+
+  r = await sweepPost({ pages: [
+    { page: 1, text: 'The signature says AllFuels delivered fuel.' },
+    { page: 2, text: 'The signature says Allfuels delivered fuel.' }
+  ] }, modelSays([
+    recommendation('CT12', { quote: 'AllFuels delivered fuel', page: 1 }, { quote: 'Allfuels delivered fuel', page: 2 }, 5)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].severity === 1,
+    'casing-only variants of the same entity are capped at severity 1');
+
+  r = await sweepPost({ pages: [
+    { page: 1, text: 'ATW/SC/IZ was recorded in the scanned page.' , captureOcr: true },
+    { page: 2, text: 'The clean copy records ATW/SC/IZ as the reference.' }
+  ] }, modelSays([
+    recommendation('CT01', { quote: 'ATW/SC/IZ was recorded', page: 1 }, { quote: 'The clean copy records ATW/SC/IZ', page: 2 }, 5)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].ocrVerified === false && sw.recommendations[0].severity <= 2,
+    'capture-OCR and character-salad quotes are marked unverified and capped at severity 2');
+
+  r = await sweepPost({ pages: [
+    { page: 1, text: 'Acme Ltd address: 10 Main Street. The Acme Ltd postal address is 20 Main Street. Please send the Acme Ltd courier to 10 Main Street.' },
+    { page: 2, text: 'Please send the Acme Ltd courier to 10 Main Street.' }
+  ] }, modelSays([
+    recommendation('CT18', { quote: 'Acme Ltd address: 10 Main Street', page: 1 }, { quote: 'The Acme Ltd postal address is 20 Main Street', page: 1 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].type === 'CT36' &&
+    sw.recommendations[0].rationale.indexOf('Candidate Address Contradiction for human review: the same party is given conflicting addresses') === 0,
+    'address conflicts are always retagged CT36 with the matching candidate rationale');
+  ok(sw.recommendations[0].rationale.indexOf('quoted passages identify different addresses for the same party') !== -1,
+    'retagged address rationale explains the quoted conflict rather than only naming the type');
+
+  r = await sweepPost({ pages: [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal, and the Acme Ltd exemption remains in force.' }
+  ] }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal, and the Acme Ltd exemption remains in force', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 0 && sw.discarded.sequence === 1,
+    'a dismissed appeal that explicitly preserves the same party’s granted exemption is sequence-suppressed');
+
+  const deniedSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister’s section 80 appeal was not approved for Acme Holdings Ltd.' }
+  ];
+  r = await sweepPost({ pages: deniedSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister’s section 80 appeal was not approved for Acme Holdings Ltd', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'a negated appeal outcome is not mistaken for a same-direction statutory sequence');
+  const hedgedDeniedSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister’s section 80 appeal was not, in fact, approved for Acme Holdings Ltd.' }
+  ];
+  r = await sweepPost({ pages: hedgedDeniedSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister’s section 80 appeal was not, in fact, approved for Acme Holdings Ltd', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'intervening punctuation and words do not hide negation from sequence suppression');
+  const distantDeniedSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister’s section 80 appeal was not, for the reasons set out in the original decision, approved for Acme Holdings Ltd.' }
+  ];
+  r = await sweepPost({ pages: distantDeniedSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister’s section 80 appeal was not, for the reasons set out in the original decision, approved for Acme Holdings Ltd', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'negation anywhere in an outcome quote prevents sequence suppression regardless of distance');
+  const neitherGrantedSequence = [
+    { page: 1, text: 'DAFF’s section 81 exemption was neither granted nor approved for Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force.' }
+  ];
+  r = await sweepPost({ pages: neitherGrantedSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF’s section 81 exemption was neither granted nor approved for Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'neither/nor outcomes remain eligible for review instead of being suppressed as grants');
+  const conditionalGrantSequence = [
+    { page: 1, text: 'DAFF’s section 81 exemption could have been granted to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force.' }
+  ];
+  r = await sweepPost({ pages: conditionalGrantSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF’s section 81 exemption could have been granted to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'hypothetical outcomes are not treated as completed statutory steps');
+  const conditionalAppealSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force provided that the applicant meets the reporting conditions.' }
+  ];
+  r = await sweepPost({ pages: conditionalAppealSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force provided that the applicant meets the reporting conditions', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'conditional statutory outcomes remain candidates for human review');
+  const alternativeAppealSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal; alternatively, the Acme Holdings Ltd exemption remains in force.' }
+  ];
+  r = await sweepPost({ pages: alternativeAppealSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal; alternatively, the Acme Holdings Ltd exemption remains in force', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'alternative statutory outcomes are not treated as an established progression');
+  const revokedSequence = [
+    { page: 1, text: 'DAFF granted the section 81 exemption to Acme Holdings Ltd.' },
+    { page: 2, text: 'The Minister dismissed the section 80 appeal; the Acme Holdings Ltd exemption remains revoked.' }
+  ];
+  r = await sweepPost({ pages: revokedSequence }, modelSays([
+    recommendation('CT01', { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd', page: 1 },
+      { quote: 'The Minister dismissed the section 80 appeal; the Acme Holdings Ltd exemption remains revoked', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.discarded.sequence !== 1,
+    'revoked or otherwise adverse exemption status is not sequence-suppressed as preserved');
+  {
+    const pageSource = fs.readFileSync(path.join(__dirname, '..', 'seal-document.html'), 'utf8');
+    const sequenceStart = pageSource.indexOf('function voB9SourceSpan(');
+    const sequenceEnd = pageSource.indexOf('\nfunction voB9PageRanges(', sequenceStart);
+    const sandbox = {
+      Array, Math, RegExp, Set, String,
+      voB9OrthographicNorm: (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(pageSource.slice(sequenceStart, sequenceEnd) + '\nthis.sequence = voB9SameDirectionStatutorySequence;', sandbox);
+    const positiveA = { quote: 'DAFF granted the section 81 exemption to Acme Holdings Ltd' };
+    const positiveB = { quote: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force' };
+    const negativeB = { quote: 'The Minister’s section 80 appeal was not approved for Acme Holdings Ltd' };
+    const punctuatedNegativeB = { quote: 'The Minister’s section 80 appeal was not, in fact, approved for Acme Holdings Ltd' };
+    const distantNegativeB = { quote: 'The Minister’s section 80 appeal was not, for the reasons set out in the original decision, approved for Acme Holdings Ltd' };
+    const neitherNegativeA = { quote: 'DAFF’s section 81 exemption was neither granted nor approved for Acme Holdings Ltd' };
+    const hypotheticalA = { quote: 'DAFF’s section 81 exemption could have been granted to Acme Holdings Ltd' };
+    const conditionalB = { quote: 'The Minister dismissed the section 80 appeal, and the Acme Holdings Ltd exemption remains in force provided that the applicant meets the reporting conditions' };
+    const alternativeB = { quote: 'The Minister dismissed the section 80 appeal; alternatively, the Acme Holdings Ltd exemption remains in force' };
+    const revokedB = { quote: 'The Minister dismissed the section 80 appeal; the Acme Holdings Ltd exemption remains revoked' };
+    ok(sandbox.sequence(positiveA, positiveB) && !sandbox.sequence(positiveA, negativeB),
+      'the client sequence suppression applies the same polarity-aware progression check');
+    ok(!sandbox.sequence(positiveA, punctuatedNegativeB),
+      'the client sequence suppression preserves negation across punctuation and intervening words');
+    ok(!sandbox.sequence(positiveA, distantNegativeB),
+      'the client sequence suppression refuses ambiguous outcomes regardless of negation distance');
+    ok(!sandbox.sequence(neitherNegativeA, positiveB),
+      'the client sequence suppression recognizes neither/nor negation');
+    ok(!sandbox.sequence(hypotheticalA, positiveB),
+      'the client sequence suppression leaves hypothetical outcomes for human review');
+    ok(!sandbox.sequence(positiveA, conditionalB),
+      'the client sequence suppression leaves conditional outcomes for human review');
+    ok(!sandbox.sequence(positiveA, alternativeB),
+      'the client sequence suppression leaves disjunctive outcomes for human review');
+    ok(!sandbox.sequence(positiveA, revokedB),
+      'the client sequence suppression leaves revoked outcomes for human review');
+    const sourceA = { quote: 'Acme Ltd was granted the licence on 3 May 2024', page: 1 };
+    const pages = ['Acme Ltd was granted the licence on 3 May 2024.', 'Acme Ltd was not granted the licence on 3 May 2024.'];
+    ok(sandbox.voB9FindSecondAnchor('CT01', sourceA, pages, [2]) === null &&
+      sandbox.voB9FindSecondAnchor('CT01', sourceA, pages, []).page === 2 &&
+      !sandbox.voAnchorSweepQuote('Acme Ltd was not granted the licence on 3 May 2024', 2, pages, true, [2]).found,
+      'client quote verification and synthesized anchors exclude quarantined pages');
+  }
+
+  r = await sweepPost({ pages: [{ page: 1, text: 'Yours faithfully. Why did I receive this notice?' }] }, modelSays([
+    recommendation('CT47', { quote: 'Yours faithfully', page: 1 }, null),
+    recommendation('CT47', { quote: 'Why did I receive this notice?', page: 1 }, null)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 0 && sw.unverified === 2,
+    'standard signoffs and the record author’s first-person rhetorical question are not findings');
+
+  r = await sweepPost({ pages: [
+    { page: 1, text: 'Acme Ltd postal address is 12 Main Street.' },
+    { page: 2, text: 'Please send the Acme Ltd courier to 12 Main Street.' }
+  ] }, modelSays([
+    recommendation('CT36', { quote: 'Acme Ltd postal address is 12 Main Street', page: 1 },
+      { quote: 'Please send the Acme Ltd courier to 12 Main Street', page: 2 })
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 0 && sw.unverified === 1,
+    'address references to the same street value cannot form a CT36 conflict');
 
   r = await sweepPost({ pages, known: [] }, async () => { throw new Error('model down'); });
   sw = await r.json();
@@ -1329,10 +1591,10 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(!/[a-z]{2,}[a-z]“/.test(ce), 'no sentence swallows the next finding\'s quote mid-word');
 }
 
-// --- narrator failure diagnostics (issue #361): each failed model call on the
+// --- narrator failure diagnostics: each failed model call on the
 // narrate and human-report routes logs ONE metadata-only [VO-WRITER-ROUTE]
-// record (route, mapped error, exception name, model id, elapsedMs, message
-// truncated to 120 chars, response top-level key names). No request text,
+// record (route, mapped error, exception name, model id, elapsedMs, response
+// top-level key names, and allowlisted gate metadata). No request text,
 // prompt, excerpt or finding text may reach the log, and the 200-with-error
 // responses, their fields and the error taxonomy stay exactly as they were.
 {
@@ -1342,7 +1604,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   console.warn = (...a) => { logs.push(a.map(String).join(' ')); };
   const writerLogs = () => logs.filter(l => l.startsWith('[VO-WRITER-ROUTE] '));
   const parseLog = (l) => { try { return JSON.parse(l.slice('[VO-WRITER-ROUTE] '.length)); } catch { return null; } };
-  const LOG_KEYS = 'route,error,errorName,model,elapsedMs,message,responseKeys';
+  const LOG_KEYS = 'route,error,errorName,model,elapsedMs,responseKeys';
   const aiEnv = (run) => ({ ...env, AI: { run } });
   const narratePayload = {
     documentName: CANARY + '-doc.pdf', pageCount: 3, score: 0, confidence: '', findingsPruned: 0, generatedUtc: '2026-11-28T00:00:00Z',
@@ -1359,6 +1621,17 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     priorSummary: CANARY + '-prior',
     caseContext: { caseName: CANARY + '-case' }
   };
+  const allowedDetailKeys = new Set(['section', 'gate', 'repair', 'formatRetry', 'attempts']);
+  const fixtureStrings = (value, key) => {
+    if (typeof value === 'string') return ['section', 'type', 'id', 'jurisdiction', 'generatedUtc'].includes(key) ? [] : value ? [value] : [];
+    if (Array.isArray(value)) return value.flatMap((entry) => fixtureStrings(entry, ''));
+    if (value && typeof value === 'object') return Object.entries(value).flatMap(([name, entry]) => fixtureStrings(entry, name));
+    return [];
+  };
+  const allFixtureText = fixtureStrings(narratePayload).concat(fixtureStrings(humanPayload)).filter((text) => text.length >= 4);
+  const metadataOnly = (rec) => !!rec && Object.keys(rec).every((key) => LOG_KEYS.split(',').includes(key) || key === 'detail') &&
+    (!rec.detail || Object.keys(rec.detail).every((key) => allowedDetailKeys.has(key)) &&
+      (!rec.detail.gate || Object.keys(rec.detail.gate).every((key) => ['kept', 'dropped', 'language', 'anchor', 'quote', 'overclaim', 'pillar', 'exact'].includes(key))));
   const runCase = async (route, payload, run) => {
     logs = [];
     const res = await worker.fetch(mk(route, 'POST', JSON.stringify(payload)), aiEnv(run), {});
@@ -1381,38 +1654,34 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
       ok(/^AI narrator call failed: /.test(out.body.detail), 'narrate ' + c.name + ': detail keeps its existing prefix');
       ok(out.recs.length === 1, 'narrate ' + c.name + ': exactly one [VO-WRITER-ROUTE] record (' + out.recs.length + ')');
       const rec = parseLog(out.recs[0] || '');
-      ok(rec && Object.keys(rec).join(',') === LOG_KEYS, 'narrate ' + c.name + ': the record carries only the metadata fields (' + (rec && Object.keys(rec).join(',')) + ')');
+      ok(rec && Object.keys(rec).join(',') === LOG_KEYS && metadataOnly(rec), 'narrate ' + c.name + ': the record carries only approved metadata fields (' + (rec && Object.keys(rec).join(',')) + ')');
       ok(rec && rec.route === 'narrate' && rec.error === c.error && rec.errorName === 'Error' && rec.model === '@cf/meta/llama-3.1-8b-instruct-fp8-fast' && typeof rec.elapsedMs === 'number',
         'narrate ' + c.name + ': route, mapped error, exception name, model id and elapsedMs are logged');
-      ok(rec && rec.message.length <= 120, 'narrate ' + c.name + ': the exception message is truncated to 120 chars (' + (rec && rec.message.length) + ')');
       ok(rec && rec.responseKeys.join(',') === NARRATE_FAIL_KEYS, 'narrate ' + c.name + ': the record names the response top-level keys');
-      ok(!out.recs.join('\n').includes(CANARY), 'narrate ' + c.name + ': no request text reaches the log');
-      ok(!/CONSTITUTION|Truth over probability|executiveSummary"\s*:|template narrative/i.test(out.recs.join('\n').replace(/"responseKeys":\[[^\]]*\]/, '')), 'narrate ' + c.name + ': no prompt or response value reaches the log');
+      ok(allFixtureText.every((text) => !out.recs.join('\n').includes(text)), 'narrate ' + c.name + ': every request fixture string is absent from the log');
     }
     // A successful narrate call logs nothing.
     let out = await runCase('/api/v1/ai/narrate', narratePayload, async () => ({ response: JSON.stringify({ summary: 'S [F1].', findings: 'F [F1].' }) }));
     ok(out.body.format === 'plain' && out.recs.length === 0, 'narrate success: no [VO-WRITER-ROUTE] record');
 
-    const HUMAN_FAIL_KEYS = 'ok,contract,section,generated,machineGenerated,reason,model';
+    const HUMAN_FAIL_KEYS = 'ok,contract,section,generated,machineGenerated,reason,model,attempts,discardedDrafts,discardedDropped,repair,formatRetry';
     const humanCases = [
       { name: 'ai_unavailable', run: async () => { throw new Error(longMsg); }, reason: 'ai_unavailable' },
       { name: 'timeout', run: async () => { const e = new Error('The operation was aborted'); e.name = 'AbortError'; throw e; }, reason: 'timeout' }
     ];
     for (const c of humanCases) {
       out = await runCase('/api/v1/ai/human-report', humanPayload, c.run);
-      ok(out.status === 200 && out.text === JSON.stringify({ ok: true, contract: 'human-v1', section: 'executive_summary', generated: false, machineGenerated: false, reason: c.reason, model: 'none' }),
-        'human-report ' + c.name + ': the 200 response is byte-identical to the pre-diagnostics shape (' + out.text + ')');
+      ok(out.status === 200 && out.text === JSON.stringify({ ok: true, contract: 'human-v1', section: 'executive_summary', generated: false, machineGenerated: false, reason: c.reason, model: 'none', attempts: 1, discardedDrafts: 0, discardedDropped: 0, repair: null, formatRetry: null }),
+        'human-report ' + c.name + ': the 200 response preserves attempt and retry provenance (' + out.text + ')');
       ok(out.recs.length === 1, 'human-report ' + c.name + ': exactly one [VO-WRITER-ROUTE] record (' + out.recs.length + ')');
       const rec = parseLog(out.recs[0] || '');
-      ok(rec && Object.keys(rec).join(',') === LOG_KEYS, 'human-report ' + c.name + ': the record carries only the metadata fields');
+      ok(rec && Object.keys(rec).join(',') === LOG_KEYS && metadataOnly(rec), 'human-report ' + c.name + ': the record carries only approved metadata fields');
       ok(rec && rec.route === 'human-report' && rec.error === c.reason && rec.errorName === (c.reason === 'timeout' ? 'AbortError' : 'Error') && typeof rec.elapsedMs === 'number',
         'human-report ' + c.name + ': route, mapped reason and exception name are logged');
       ok(rec && rec.model === '@cf/meta/llama-3.3-70b-instruct-fp8-fast -> @cf/meta/llama-3.1-8b-instruct-fp8-fast',
         'human-report ' + c.name + ': the model ids that failed (primary, then fallback) are named (' + (rec && rec.model) + ')');
-      ok(rec && rec.message.length <= 120, 'human-report ' + c.name + ': the exception message is truncated to 120 chars');
       ok(rec && rec.responseKeys.join(',') === HUMAN_FAIL_KEYS, 'human-report ' + c.name + ': the record names the response top-level keys');
-      ok(!out.recs.join('\n').includes(CANARY), 'human-report ' + c.name + ': no request text, excerpt, record or finding text reaches the log');
-      ok(!/CONSTITUTION|SEALED BUNDLE|Truth over probability/.test(out.recs.join('\n')), 'human-report ' + c.name + ': no prompt text reaches the log');
+      ok(allFixtureText.every((text) => !out.recs.join('\n').includes(text)), 'human-report ' + c.name + ': every request fixture string is absent from the log');
     }
     // A configured HUMAN_REPORT_MODEL var is named when it is the model that failed.
     logs = [];

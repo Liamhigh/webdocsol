@@ -138,6 +138,32 @@ On the website, `fraud_keywords[].terms` and `[].items`, `contradiction_patterns
 markers BM01–BM10 are skipped as built-in vocabulary; other markers' `keywords` can run
 with their co-occurrence threshold. The app applies pairs only and skips `groups`.
 
+## Brain 9 recommendation response (not a signed package field)
+
+`POST /api/v1/ai/sweep` reads page text and returns recommendations under
+Constitution v8 §2.10. This endpoint does not change the signed rule-package
+schema above. Every returned type is one of CT01–CT61 with its registry name
+and definition; the rationale begins with the matching candidate-for-human-
+review definition clause. Address conflicts use CT36 only.
+
+Types whose canonical definition requires comparing two statements carry
+`sourceA` and `sourceB`, each with a verbatim quote and page number. A
+single-source type such as CT23 (Signature Mismatch against a known specimen)
+does not imply a second quoted statement. The Worker verifies each quote
+against a single supplied page span. If a required Source B is absent, the item is returned only
+as `anchored: false`, `unanchoredObservation: true`,
+`secondAnchorMissing: true`; it is not eligible for the recommendation
+feedback loop. The seal page performs a bounded search of the sealed bundle
+for an opposite statement before accepting an anchored recommendation.
+
+Quotes on capture-OCR pages or with OCR-garble patterns carry
+`ocrVerified: false` and severity no higher than 2. Casing-only variants of
+the same name are capped at severity 1. Standard signoffs and the record
+author's first-person rhetorical questions are not recommendations.
+Same-direction administrative steps in one statutory process are suppressed
+when the cited sections and shared party show the process continues toward
+the same successful outcome.
+
 ### `groups` — co-occurrence sets
 
 ```json

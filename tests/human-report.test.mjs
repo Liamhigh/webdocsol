@@ -124,6 +124,8 @@ ok((html.match(/ocrPages: _voOcrRescuedPages,/g) || []).length === 1 && /ocrPage
   'ocrPages reaches the forensic report and the court-ready narrative');
 ok(/unreadPages: _voUnreadPages,/.test(html) && /var unread = voHumanUnreadList\(ctxIn && ctxIn\.unreadPages\)/.test(html),
   'the unread-page record reaches the narrator through the flattener (it is an object, not an array)');
+ok(/_voHumanNarratorSuppression\(hr\.sections, Array\.isArray\(_pipelineTextBlocks\) \? _pipelineTextBlocks\.slice\(\) : \[\]\)/.test(html),
+  'render-gate suppression receives the same individual sealed-text spans as the report renderer');
 ok(/VO_HUMAN_TOTAL_BUDGET_MS = 5 \* 60 \* 1000/.test(html) && /reason: 'time_budget'/.test(html), 'the whole narrative has a five-minute ceiling');
 ok(/return sw\.length \? sw : null;/.test(html) && /return co\.length \? co : null;/.test(html) && /reason: 'not_applicable'/.test(html),
   'sworn/coercive sections are not requested when no finding engages them');
@@ -224,7 +226,8 @@ ok(/AI_TIMEOUT_MS = 3e4/.test(worker) && /HUMAN_REPAIR_TIMEOUT_MS = 18e3/.test(w
 }
 
 // ---- the render-time gate: headings are gated, dates are not hedges --------
-ok(/function voHeadingBanned\(s\) \{\s*return VO_BANNED_SENTENCE_RE\.test\(/.test(report) && /if \(voHeadingBanned\(trimmed\)\) \{ dropped\+\+; continue; \}/.test(report),
+ok(/function voHeadingBanned\(s\) \{\s*return VO_BANNED_SENTENCE_RE\.test\(/.test(report) &&
+  /if \(voHeadingBanned\(voNarrativeMaskVerifiedQuotes\(trimmed, quoteSources\)\)\) \{ dropped\+\+; continue; \}/.test(report),
   'scrubNarrative gates headings with the same language rule (and the offence-word rule; a heading asserts nothing else)');
 ok(/VO_MONTH_MAY_RE/.test(report) && /could\|would/.test(report) && /consistent\\\\s\+with/.test(report),
   'the render-time gate masks the month of May and bans could/would/consistent with');
@@ -307,6 +310,24 @@ ok(report.indexOf('.replace(/\\b(?:pp?|pgs?)\\.(?=\\s*\\d)/gi') >= 0, 'the share
   new Function('window', 'self', 'globalThis', read('vendor/pdf-lib.min.js'))(g, g, g);
   const R = require('../forensic-report.js');
   const E = require('../forensic-engine-page.js');
+  const headingQuote = R._scrubNarrative('“THE WITNESS COULD NOT RECALL”', null, ['The witness could not recall the date.']);
+  ok(headingQuote.dropped === 0 && headingQuote.text === '“THE WITNESS COULD NOT RECALL”',
+    'a verified quotation in a short all-caps heading is masked before render-time language checks');
+  const suppressionSections = {
+    executive_summary: { provenance: 'ai', text: 'THE WITNESS SAID “I COULD NOT RECALL”' },
+    chronology: { provenance: 'ai', text: 'THE WITNESS SAID “I COULD NOT RECALL”' }
+  };
+  ok(R._voHumanNarratorSuppression(suppressionSections, []).suppressed === true &&
+    R._voHumanNarratorSuppression(suppressionSections, ['I could not recall the date.']).suppressed === false,
+  'render suppression uses verified page spans so a source quotation does not force a false all-section fallback');
+  const splitQuote = R._scrubNarrative('The narrator quotes “the witness could not recall” [F1].', null,
+    ['the witness could not', 'recall']);
+  ok(splitQuote.dropped === 1 && !splitQuote.text,
+    'a quote split across separate corpus spans is not treated as verified by their joined text');
+  const wholeQuote = R._scrubNarrative('The narrator quotes “the witness could not recall” [F1].', null,
+    ['The witness could not recall.']);
+  ok(wholeQuote.kept === 1 && wholeQuote.dropped === 0,
+    'the same quote is verified when it occurs within one corpus span');
   const originalDrawText = g.PDFLib.PDFPage.prototype.drawText;
   let drawn = [];
   g.PDFLib.PDFPage.prototype.drawText = function (text, options) {
@@ -341,6 +362,33 @@ ok(report.indexOf('.replace(/\\b(?:pp?|pgs?)\\.(?=\\s*\\d)/gi') >= 0, 'the share
         provenance.every(x => x.options.x >= 40 && x.options.x + x.options.font.widthOfTextAtSize(x.text, x.options.size) <= coverPage.getWidth() - 40),
         label + ': the cover provenance including the count fits within the page');
     }
+    const carryBytes = await R.buildHumanReport({
+      ...opts,
+      humanSections: {
+        executive_summary: {
+          reason: 'gate_failed',
+          failureSummary: 'language gate: 3 sentence(s)',
+          discarded: 1,
+          gate: { dropped: 3 }
+        }
+      },
+      humanProvenance: {
+        modelAttempts: 7,
+        sectionsAttempted: 1,
+        sectionAttempts: [{
+          section: 'executive_summary',
+          attempts: 5,
+          formatRetry: ['repaired', 'no_json'],
+          failureSummary: 'language gate: 3 sentence(s)'
+        }]
+      }
+    });
+    const carryPdf = await g.PDFLib.PDFDocument.load(carryBytes);
+    const carryText = (await Promise.all(carryPdf.getPages().map((_, i) => E.extractPageText(carryBytes, i, carryPdf))))
+      .flat().join(' ').replace(/\s+/g, ' ');
+    ok(carryText.includes('language gate: 3 sentence(s)') && carryText.includes('5 model attempts') &&
+      carryText.includes('format retry: repaired, no_json') && carryText.includes('model drafts attempted: 7'),
+    'the narrative renderer preserves the fired gate, its count, retry outcomes and uncapped attempt provenance');
   } finally {
     g.PDFLib.PDFPage.prototype.drawText = originalDrawText;
   }

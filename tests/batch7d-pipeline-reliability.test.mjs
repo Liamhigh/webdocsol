@@ -32,9 +32,12 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     console, Promise, Date, setTimeout, clearTimeout,
     AI_SWEEP_MAX_WINDOWS: 16, AI_SWEEP_BUDGET_MS: 180000, AI_SWEEP_CALL_TIMEOUT_MS: 35000,
     VO_SWEEP_LANES: 3, window: {},
+    VO_B9_TWO_STATEMENT_TYPES: {},
     voBuildSweepWindows: () => ({ eligiblePages: 5, windows: [0, 1, 2, 3, 4].map(i => [{ page: i + 1, text: 'page ' + (i + 1) }]) }),
     voSweepPagesOf: () => [], voB9PageRanges: pages => pages.join(','),
-    voAnchorSweepQuote: (quote, page) => ({ found: true, quote, location: 'Page ' + page })
+    voAnchorSweepQuote: (quote, page) => ({ found: true, quote, page, location: 'Page ' + page }),
+    voB9StandardSignoff: () => false, voB9FirstPartyQuestion: () => false,
+    voB9GarbleQuote: () => false
   };
   let active = 0, maxActive = 0;
   context.aiApiPost = async (endpoint, payload) => {
@@ -43,13 +46,13 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     active++; maxActive = Math.max(maxActive, active);
     await new Promise(resolve => setTimeout(resolve, delays[index]));
     active--;
-    return { reviewed: true, unverified: 0, recommendations: [{ type: 'B9_TEST', quote: 'quote ' + index, page: index + 1, severity: 3, rationale: 'r' + index }] };
+    return { reviewed: true, evidentiaryGate: '1', unverified: 0, recommendations: [{ type: 'CT17', quote: 'candidate quote ' + index, page: index + 1, severity: 3, rationale: 'Candidate Account Number Invalidity for human review: a bank account number is not in a valid form.' }] };
   };
   vm.createContext(context);
   vm.runInContext(slice('async function aiBrain9Sweep(', '// The results panel states what Brain 9 read') + '\nthis.sweep = aiBrain9Sweep;', context);
   const result = await context.sweep(['1', '2', '3', '4', '5'], []);
   ok(maxActive === 3, 'sweep uses three concurrent lanes (observed ' + maxActive + ')');
-  ok(result.recommendations.map(r => r.quote).join('|') === 'quote 0|quote 1|quote 2|quote 3|quote 4',
+  ok(result.recommendations.map(r => r.quote).join('|') === 'candidate quote 0|candidate quote 1|candidate quote 2|candidate quote 3|candidate quote 4',
     'sweep output order is independent of network completion order');
   ok(result.info.windows === 5 && result.info.pagesRead.join(',') === '1,2,3,4,5', 'all sweep windows merge exactly once');
 }
@@ -97,7 +100,16 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
       sent.push(...payload.pages.map(p => p.page));
       const request = new Request('https://example.test/api/v1/ai/sweep', { method: 'POST', body: JSON.stringify(payload) });
       const response = await worker.fetch(request, { AI: { run: async () => ({ response: JSON.stringify({
-        recommendations: payload.pages.map(p => ({ type: 'DATE_CONFLICT', severity: 3, rationale: 'The dates differ.', quote: p.text, page: p.page }))
+        recommendations: [
+          { type: 'CT03', severity: 3,
+            rationale: 'Candidate Date Inconsistency for human review: a date does not add up or the same event is dated differently. The agreement is stated as signed on two dates.',
+            sourceA: { quote: pages[1], page: 2 }, sourceB: { quote: pages[2], page: 3 } },
+          ...(payload.pages.some(p => p.page === 1) ? [{
+            type: 'CT03', severity: 3,
+            rationale: 'Candidate Date Inconsistency for human review: a date does not add up or the same event is dated differently. The agreement is stated as signed on two dates.',
+            sourceA: { quote: pages[0], page: 1 }, sourceB: { quote: pages[1], page: 2 }
+          }] : [])
+        ]
       }) }) } }, {});
       return response.json();
     }
@@ -107,13 +119,16 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     '\nthis.sweep = aiBrain9Sweep;', context);
   const options = { quarantinedPages: [1] };
   const normal = await context.sweep(pages, [], null, options);
-  ok(sent.join(',') === '2,3' && normal.recommendations.length === 2 &&
-    normal.recommendations.every(r => !r.fromQuarantinedPage && r.evidentiaryGatePassed),
+  ok(sent.join(',') === '2,3' && normal.recommendations.length === 1 &&
+    normal.recommendations[0].sourceA.page === 2 && normal.recommendations[0].sourceB.page === 3 &&
+    !normal.recommendations[0].fromQuarantinedPage && normal.recommendations[0].evidentiaryGatePassed,
     'default sweep sends only evidence pages and preserves both dated statements');
   sent.length = 0;
   const included = await context.sweep(pages, [], null, { ...options, includeQuarantined: true });
-  ok(sent.join(',') === '1,2,3' && included.recommendations.some(r => r.page === 1 && r.fromQuarantinedPage),
-    'explicit inclusion labels recommendations from quarantined pages');
+  const quarantinedRecommendation = included.recommendations.find(r => r.sourceA.page === 1);
+  ok(sent.join(',') === '1,2,3' && quarantinedRecommendation && quarantinedRecommendation.fromQuarantinedPage &&
+    !quarantinedRecommendation.evidentiaryGatePassed,
+    'explicit inclusion labels and ungates recommendations using quarantined source A or B');
   const sameText = ['The agreement states “delivery is due on Monday”.', 'The agreement states "delivery is due on Monday".'];
   const exactPage = context.voAnchorSweepQuote('The agreement states "delivery is due on Monday".', 1, sameText);
   ok(exactPage.found && exactPage.location === 'Page 1' &&
@@ -141,7 +156,7 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
   vm.runInContext(slice('function shareAnonymousPatterns(', '// Static #results skeleton') + '\nthis.share = shareAnonymousPatterns;', context);
   context.share({ findings: [] });
   const signals = feedback.patterns.filter(p => p.detectorId === 'B9_EVIDENTIARY_RECOMMENDATION');
-  ok(signals.length === 1 && signals[0].type === 'DATE_CONFLICT' &&
+  ok(signals.length === 1 && signals[0].type === 'CT03' &&
     Object.keys(signals[0]).sort().join(',') === 'detectorId,pageCount,severity,type',
     'only gated non-quarantined recommendations enter anonymous curation feedback');
 }
@@ -261,7 +276,7 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
   const failing = { provenance: 'ai', text: 'This probably happened.' };
   const suppression = report._voHumanNarratorSuppression({ executive_summary: passing, chronology: failing, legal_framework: failing });
   ok(suppression.drafted === 3 && suppression.passing === 1 && suppression.suppressed
-      && /_voHumanNarratorSuppression\(hr\.sections\)/.test(html) && /part\.reason === 'render_gate'/.test(html),
+      && /_voHumanNarratorSuppression\(hr\.sections,\s*Array\.isArray\(_pipelineTextBlocks\)/.test(html) && /part\.reason === 'render_gate'/.test(html),
     'the UI uses the report’s own suppression decision and counts every suppressed AI section as a fallback');
 }
 
