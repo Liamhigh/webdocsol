@@ -7186,6 +7186,7 @@ function voCaptureOcrTokenIsDebris(w) {
   // A digit with letters on both sides inside a token of five or more
   // characters is a misread glyph, not a reference (references run letter-
   // then-digits, or digits alone).
+  if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
   if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
   if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
   return false;
