@@ -10631,9 +10631,15 @@ var DETECTORS = {
       // names no entity at all; and the propositions must share substance:
       // normalized token overlap of "my <asset>" against "<entity> <asset>"
       // at 0.2 or more with at least one shared non-numeric content token.
-      if (!voCt06Tokens(Erec.ent).length) continue;
-      var overlap = voCt06Overlap('my ' + asset, Erec.ent + ' ' + asset);
-      if (!overlap.keep) continue;
+      Erec = null;
+      for (var ei = 0; ei < entity[asset].length; ei++) {
+        var candidate = entity[asset][ei];
+        if (!voCt06Tokens(candidate.ent).length) continue;
+        if (!voCt06Overlap('my ' + asset, candidate.ent + ' ' + asset).keep) continue;
+        Erec = candidate;
+        break;
+      }
+      if (!Erec) continue;
       findings.push({ type: 'CT06', severity: 4,
         evidence: 'The same asset ("' + asset + '") is claimed as personal property ("' + P.quote + '", p. ' + P.page + ') and attributed to an entity ("' + Erec.quote + '" — ' + Erec.ent + ', p. ' + Erec.page + '). One asset cannot be both a party\'s personal property and the entity\'s; whose it is — and what the invoice shows — is for the record, not the engine.',
         location: 'Page ' + P.page + ' vs Page ' + Erec.page });
@@ -15605,6 +15611,7 @@ function voCaptureOcrTokenIsDebris(w) {
   // A digit with letters on both sides inside a token of five or more
   // characters is a misread glyph, not a reference (references run letter-
   // then-digits, or digits alone).
+  if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
   if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
   if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
   return false;
