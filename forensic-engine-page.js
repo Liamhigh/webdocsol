@@ -6541,11 +6541,18 @@ function voIsPlatformAnalysisPage(text) {
   return voIsFrameworkAnalysisPage(t) &&
     /\bPrepared\s+by\s*:?\s*(?:(?:the\s+)?Forensic\s+Investigator\s*,?\s*)?(?:the\s+)?Verum\s+Omnis\b/i.test(t);
 }
+function voIsPlatformOutputPage(text) {
+  var t = String(text || '');
+  if (/This\s+document\s+was\s+generated\s+under\s+the\s+Verum\s+Omnis\s+forensic\s+protocol/i.test(t)) return true;
+  if (/\bVERUM\s+OMNIS\b[\s\S]{0,80}\bSEAL\s+MANIFEST\b/i.test(t)) return true;
+  return /\bFraud\s+Liability\s+Trigger\s+Memo\b/i.test(t) &&
+    (/\bVERUM\s+OMNIS\b/i.test(t) || /\bVO-[0-9A-F]{6,}\b/i.test(t));
+}
 function voIsSecondaryReportPage(text) {
   var t = String(text || '');
   // The Constitution's required-template sentence, a masthead, report
   // reference, cover claim, seal ID or page total is corroboration only.
-  return voIsFrameworkAnalysisPage(t);
+  return voIsPlatformOutputPage(t) || voIsFrameworkAnalysisPage(t);
 }
 function voIsSecondaryAnalysisContinuation(text) {
   var t = String(text || '');
@@ -6574,7 +6581,7 @@ function voExcludeSecondaryReportPages(textBlocks) {
   for (i = 0; i < textBlocks.length; i++) {
     isReport[i] = voIsSecondaryReportPage(textBlocks[i]);
     if (!isReport[i]) continue;
-    platformReport[i] = voIsPlatformAnalysisPage(textBlocks[i]);
+    platformReport[i] = voIsPlatformAnalysisPage(textBlocks[i]) || voIsPlatformOutputPage(textBlocks[i]);
   }
   // Independent analysis content opens a run. Matching sequential page markers
   // corroborate continuations, but primary-record heads and page-number resets
@@ -9699,18 +9706,31 @@ function voWellFormedness(o) {
   // record to examine.
   var md = o.markdownPages || [];
   var reports = o.reportPages || [];
+  var quarantined = {};
+  for (var rp = 0; rp < reports.length; rp++) {
+    var reportPage = Number(reports[rp]);
+    if (reportPage > 0 && reportPage <= nPages) quarantined[reportPage] = true;
+  }
+  for (var mp = 0; mp < md.length; mp++) {
+    var markdownPage = Number(md[mp]);
+    if (markdownPage > 0 && markdownPage <= nPages) quarantined[markdownPage] = true;
+  }
+  var quarantinedCount = Object.keys(quarantined).length;
+  var allQuarantined = nPages > 0 && quarantinedCount >= nPages;
   var allMd = nPages > 0 && md.length >= nPages;
   checks.push({
     id: 'WF3', name: 'Record is the record, not an analysis of it',
-    pass: !allMd && reports.length === 0,
+    pass: !allQuarantined,
     note: reports.length
       ? 'prior analysis found and excluded on ' + reports.length + ' page(s) (p. ' + capList(reports) + '); see extraction notes' +
-        (md.length ? '; ' + md.length + ' rendered AI or chat analysis page(s) (p. ' + capList(md) + ') were quarantined as a secondary source' : '')
+        (md.length ? '; ' + md.length + ' rendered AI or chat analysis page(s) (p. ' + capList(md) + ') were quarantined as a secondary source' : '') +
+        (allQuarantined ? '; no unquarantined record page remains to examine' : '')
       : md.length === 0
       ? 'no rendered AI or chat analysis pages found'
       : (allMd
         ? 'every page reads as a rendered AI or chat analysis — there is no underlying record to examine'
-        : md.length + ' page(s) (p. ' + capList(md) + ') read as a rendered AI or chat analysis and were quarantined as a secondary source')
+        : md.length + ' page(s) (p. ' + capList(md) + ') read as a rendered AI or chat analysis and were quarantined as a secondary source' +
+          (allQuarantined ? '; no unquarantined record page remains to examine' : ''))
   });
 
   // WF4 — at least one party identified, so findings can be attributed.
@@ -11190,6 +11210,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voExcludeSecondaryReportPages: voExcludeSecondaryReportPages,
     voHasAnalysisFindingTable: voHasAnalysisFindingTable,
     voIsSecondaryReportPage: voIsSecondaryReportPage,
+    voIsPlatformOutputPage: voIsPlatformOutputPage,
     _voParseToUnicode: _voParseToUnicode,
     voNoteAiCompiledSummary: voNoteAiCompiledSummary,
     _voDecodeHexString: _voDecodeHexString,
