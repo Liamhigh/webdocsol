@@ -10,6 +10,7 @@
  * all three seal schemes.
  */
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const G = require('../seal-guard.js');
 
@@ -60,6 +61,41 @@ throws(() => G.assertSealed(pdf('unsealed body'), 'sealed.pdf'), 'VO_UNSEALED',
 // ---- the core threat: an unsealed file must never be released as a PDF ----
 throws(() => G.sealedObjectURL(bytes(pdf('unsealed body')), { filename: 'x-sealed.pdf' }), 'VO_UNSEALED',
   'sealedObjectURL refuses an unsealed PDF (the forgery-protection gate)');
+
+// ---- resealDecision: an already-sealed document is never re-sealed by default ----
+// Owner report, 7 December 2026: the pipeline detected a prior seal, printed
+// "Found: VO-…" as a status note and sealed over it anyway. Detection without
+// a stop is a chain the user never asked for. Synthetic seal ids only.
+const PRIOR1 = [{ sealId: 'VO-AAAABBBBCCCC' }];
+const PRIOR2 = [{ sealId: 'VO-AAAABBBBCCCC' }, { sealId: 'VO-DDDDEEEEFFFF' }];
+const FILEHASH = 'f'.repeat(64);
+ok(G.resealDecision([], null, FILEHASH).action === 'proceed', 'resealDecision: no prior seals -> proceed');
+ok(G.resealDecision(null, null, FILEHASH).action === 'proceed', 'resealDecision: a null chain -> proceed');
+let rd = G.resealDecision(PRIOR1, null, FILEHASH);
+ok(rd.action === 'block' && rd.priorSeals.join(',') === 'VO-AAAABBBBCCCC', 'resealDecision: a prior seal blocks by default and names it');
+rd = G.resealDecision(PRIOR2, null, FILEHASH);
+ok(rd.action === 'block' && rd.priorSeals.length === 2, 'resealDecision: a two-deep chain blocks and names both seals');
+rd = G.resealDecision(PRIOR1, FILEHASH, FILEHASH);
+ok(rd.action === 'chain' && rd.priorSeals[0] === 'VO-AAAABBBBCCCC', 'resealDecision: a confirmation keyed to this exact file allows the chained re-seal');
+ok(G.resealDecision(PRIOR1, 'e'.repeat(64), FILEHASH).action === 'block', 'resealDecision: a confirmation for a DIFFERENT file never blesses this one');
+ok(G.resealDecision(PRIOR1, FILEHASH, '').action === 'block', 'resealDecision: a confirmation with no file hash to match still blocks');
+ok(G.resealDecision([{}], null, FILEHASH).priorSeals[0] === 'unknown', 'resealDecision: a chain entry without a seal id is named "unknown"');
+
+// ---- the live seal page wires the guard into the pipeline ----
+const sealPage = readFileSync('seal-document.html', 'utf8');
+ok(/var _reseal = window\.VoSealGuard\.resealDecision\(chain, window\._voResealConfirmedFor, sha256\);/.test(sealPage),
+  'the pipeline asks VoSealGuard.resealDecision right after existing-seal detection');
+ok(/if \(_reseal\.action === 'block'\) \{[\s\S]{0,260}?showResealGuard\(chain, sha256\);[\s\S]{0,120}?return;/.test(sealPage),
+  'a block shows the guard and stops the pipeline');
+ok(sealPage.indexOf('resealDecision(chain') > -1 && sealPage.indexOf('resealDecision(chain') < sealPage.indexOf('_pipelineFileBytes = fileBytes'),
+  'the guard stops BEFORE any pipeline state is stored for the file');
+ok(/<div class="results" id="resealGuard"><\/div>/.test(sealPage), 'the dedicated #resealGuard container exists (NEVER #results)');
+ok(sealPage.includes('This document is already sealed') && /href="\/verify\.html"/.test(sealPage) && sealPage.includes('the original seal remains the one that verifies the document'),
+  'the guard names the existing seal, explains a second seal never replaces the first, and routes to verify.html');
+ok(/id="resealConfirmBox"[\s\S]{0,900}?id="resealConfirmBtn" onclick="confirmChainedReseal\(\\'/.test(sealPage) && /id="resealConfirmBtn"[^>]*disabled/.test(sealPage),
+  'a chained re-seal needs the explicit checkbox before its button enables');
+ok(/confirmChainedReseal\(fileSha256\) \{[\s\S]{0,700}?window\._voResealConfirmedFor = fileSha256;[\s\S]{0,300}?await startSealing\(\);/.test(sealPage),
+  'confirmation is keyed to the file hash and re-enters through the button\'s own path (payment gates still apply)');
 
 console.log(`\n[seal-guard] PASS=${pass} FAIL=${fail}`);
 if (fail > 0) { console.log('[seal-guard] FAILURES'); process.exit(1); }

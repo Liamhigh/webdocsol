@@ -1,0 +1,273 @@
+From f005095308a42e5676277607f3a67fecab2d4506 Mon Sep 17 00:00:00 2001
+From: vo <vo@local>
+Date: Mon, 7 Dec 2026 15:25:43 +0800
+Subject: [PATCH] re-seal guard: an already-sealed document blocks the seal
+ pipeline by default
+
+detectExistingSeal found prior seals but only printed a status note, so an
+already-sealed document was sealed over (owner report, 7 December 2026).
+VoSealGuard.resealDecision now decides: block by default (the guard names
+the existing seal(s), explains a second seal never replaces the first and
+routes to verify.html), and only a deliberate per-file confirmation keyed
+to the file's SHA-256 allows a chained re-seal, recorded by the existing
+CHAIN mechanism. Seal format unchanged.
+---
+ seal-document.html        | 105 ++++++++++++++++++++++++++++++++++++++
+ seal-guard.js             |  26 ++++++++++
+ tests/README.md           |   2 +-
+ tests/seal-guard.test.mjs |  36 +++++++++++++
+ 4 files changed, 168 insertions(+), 1 deletion(-)
+
+diff --git a/seal-document.html b/seal-document.html
+index 7b67952..d06a896 100644
+--- a/seal-document.html
++++ b/seal-document.html
+@@ -501,6 +501,10 @@
+        grid) is never destroyed before the sealing pipeline needs it. -->
+   <div class="results" id="paymentGate"></div>
+ 
++  <!-- Re-seal guard: shown when the document already carries a Verum seal.
++       Same dedicated-container rule as #paymentGate — NEVER #results. -->
++  <div class="results" id="resealGuard"></div>
++
+   <!-- Results -->
+   <div class="results" id="results">
+     <h3>Document Sealed</h3>
+@@ -713,11 +717,37 @@ if (!window._cdrReady.pdfLib) {
+     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
+   }
+ 
++  /**
++   * The re-seal decision. A document that already carries a Verum seal is
++   * never sealed again by default: a second seal does not replace the first,
++   * it stacks over it, and the ORIGINAL seal remains the one that verifies
++   * the document. The pipeline stops on 'block'; only a deliberate per-file
++   * confirmation (keyed to the file's SHA-256, so confirming one file never
++   * blesses another) allows a chained re-seal, which the CHAIN mechanism
++   * records exactly as before. The confirmation is per page session, mirroring
++   * the payment gate's re-entry flow.
++   *
++   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
++   * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
++   * @param {string} fileSha256 SHA-256 of the file being sealed now
++   * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
++   */
++  function resealDecision(existingChain, confirmedForSha256, fileSha256) {
++    var chain = Array.isArray(existingChain) ? existingChain : [];
++    if (!chain.length) return { action: 'proceed' };
++    var priorSeals = chain.map(function (c) { return (c && c.sealId) || 'unknown'; });
++    if (confirmedForSha256 && fileSha256 && confirmedForSha256 === fileSha256) {
++      return { action: 'chain', priorSeals: priorSeals };
++    }
++    return { action: 'block', priorSeals: priorSeals };
++  }
++
+   var api = {
+     isSealed: isSealed,
+     isPdf: isPdf,
+     assertSealed: assertSealed,
+     sealedObjectURL: sealedObjectURL,
++    resealDecision: resealDecision,
+     SEAL_SCHEMES: SEAL_SCHEMES,
+     _utf16Hex: utf16Hex
+   };
+@@ -21917,6 +21947,68 @@ function initiateStripePayment() {
+   }
+ }
+ 
++// ==================== RE-SEAL GUARD ====================
++// A document that already carries a Verum seal is never sealed again by
++// default (owner report, 7 December 2026: an already-sealed bundle was sealed
++// a second time with no more than a "Found: VO-…" status note). A second seal
++// does not replace the first — it stacks over it, and the ORIGINAL seal
++// remains the one that verifies the document. The pipeline stops here; the
++// user either verifies the existing seal or deliberately confirms a chained
++// re-seal for THIS file (VoSealGuard.resealDecision keys the confirmation to
++// the file's SHA-256). When a chained re-seal proceeds, the existing CHAIN
++// mechanism records the prior seal(s) exactly as before — the seal format is
++// unchanged.
++function showResealGuard(chain, fileSha256) {
++  // Render into the dedicated #resealGuard container — NEVER into #results
++  // (same rule as #paymentGate: #results holds the static qrPreview canvas,
++  // hash displays and download grid the pipeline depends on).
++  const guardEl = document.getElementById('resealGuard');
++  guardEl.classList.add('visible');
++  const sealList = chain.map(c => '<code style="background:rgba(212,168,67,0.15);padding:2px 6px;border-radius:4px;color:#D4A843;">' + escapeHtml((c && c.sealId) || 'unknown') + '</code>').join(' ');
++  guardEl.innerHTML =
++    '<h3 style="color:#D4A843;">&#9888; This document is already sealed</h3>' +
++    '<div style="background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;margin:16px 0;font-size:13px;line-height:1.7;color:#D5D8DD;">' +
++    '<strong style="color:#F8F9FA;">Existing seal' + (chain.length > 1 ? 's' : '') + ' found in this file:</strong> ' + sealList + '<br><br>' +
++    'Sealing this document again does not replace the original seal — it stacks a second seal over the first, and <strong style="color:#F8F9FA;">the original seal remains the one that verifies the document</strong>.' +
++    (chain.length > 1 ? ' This file already carries a chain of ' + chain.length + ' seals.' : '') +
++    '<br><br>If you received this document already sealed, <strong style="color:#F8F9FA;">verify the existing seal</strong> rather than sealing it again. The verify page reads the seal record and its chain of custody.' +
++    '</div>' +
++    '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;">' +
++    '<a href="/verify.html" class="download-btn primary" style="flex:1;min-width:140px;text-decoration:none;text-align:center;">&#128269; Verify the existing seal</a>' +
++    '<button onclick="cancelReseal()" class="download-btn" style="flex:1;min-width:140px;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">Choose a different document</button>' +
++    '</div>' +
++    '<div style="margin-top:16px;border-top:1px solid rgba(26,46,82,0.5);padding-top:14px;">' +
++    '<label style="display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:1.6;color:#D5D8DD;cursor:pointer;">' +
++    '<input type="checkbox" id="resealConfirmBox" onchange="document.getElementById(\'resealConfirmBtn\').disabled = !this.checked;" style="margin-top:3px;">' +
++    '<span>I understand the original seal remains the one that verifies the document, and I need to seal a new copy as an explicit chain of custody — the new seal will record the prior seal' + (chain.length > 1 ? 's' : '') + ' in its chain.</span>' +
++    '</label>' +
++    '<button id="resealConfirmBtn" onclick="confirmChainedReseal(\'' + fileSha256 + '\')" class="download-btn" disabled style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">&#9888; Seal again as a chain of custody</button>' +
++    '</div>';
++  guardEl.scrollIntoView({ behavior: 'smooth' });
++  document.getElementById('sealBtn').disabled = false;
++}
++
++async function confirmChainedReseal(fileSha256) {
++  // Per-file, per-session confirmation: resealDecision passes only when this
++  // hash matches the file being sealed, so confirming one document never
++  // blesses another. Re-enter through startSealing() (the button's own path):
++  // the analysis phase re-runs, the guard passes for this exact file, and the
++  // payment gates still apply. (Calling voRunSealingPipeline() directly would
++  // seal from unstored state — the guard stops BEFORE _pipeline state is
++  // written — and would skip the payment gates.)
++  window._voResealConfirmedFor = fileSha256;
++  document.getElementById('resealGuard').classList.remove('visible');
++  try {
++    await startSealing();
++  } catch (err) {
++    console.error('Chained re-seal error:', err);
++  }
++}
++
++function cancelReseal() {
++  document.getElementById('resealGuard').classList.remove('visible');
++  resetSealing();
++}
+ 
+ 
+ // ==================== PIPELINE STATE ====================
+@@ -23294,6 +23386,19 @@ async function voStartSealingRun() {
+     chain = await detectExistingSeal(fileBytes);
+     updateStep(4, 'processing', chain.length > 0 ? 'Found: ' + chain.map(c => c.sealId).join(', ') : 'No previous seals');
+ 
++    // Re-seal guard (owner report, 7 December 2026): an already-sealed
++    // document was sealed a second time with no more than the "Found:" note
++    // above. Detection without a stop is a chain the user never asked for.
++    // Block by default; only a deliberate per-file confirmation (keyed to the
++    // file's SHA-256) allows a chained re-seal, recorded by the existing
++    // CHAIN mechanism. The seal format is unchanged.
++    var _reseal = window.VoSealGuard.resealDecision(chain, window._voResealConfirmedFor, sha256);
++    if (_reseal.action === 'block') {
++      updateStep(4, 'error', 'Already sealed: ' + _reseal.priorSeals.join(', '));
++      showResealGuard(chain, sha256);
++      return; // STOP — user must verify the existing seal or explicitly confirm a chained re-seal
++    }
++
+     // === COMMERCIAL DETECTION ===
+     updateStep(3, 'processing', 'Scanning document for commercial content...');
+     detection = await detectCommercialDocument(fileBytes);
+diff --git a/seal-guard.js b/seal-guard.js
+index 5de69ad..31e3c25 100644
+--- a/seal-guard.js
++++ b/seal-guard.js
+@@ -126,11 +126,37 @@
+     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
+   }
+ 
++  /**
++   * The re-seal decision. A document that already carries a Verum seal is
++   * never sealed again by default: a second seal does not replace the first,
++   * it stacks over it, and the ORIGINAL seal remains the one that verifies
++   * the document. The pipeline stops on 'block'; only a deliberate per-file
++   * confirmation (keyed to the file's SHA-256, so confirming one file never
++   * blesses another) allows a chained re-seal, which the CHAIN mechanism
++   * records exactly as before. The confirmation is per page session, mirroring
++   * the payment gate's re-entry flow.
++   *
++   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
++   * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
++   * @param {string} fileSha256 SHA-256 of the file being sealed now
++   * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
++   */
++  function resealDecision(existingChain, confirmedForSha256, fileSha256) {
++    var chain = Array.isArray(existingChain) ? existingChain : [];
++    if (!chain.length) return { action: 'proceed' };
++    var priorSeals = chain.map(function (c) { return (c && c.sealId) || 'unknown'; });
++    if (confirmedForSha256 && fileSha256 && confirmedForSha256 === fileSha256) {
++      return { action: 'chain', priorSeals: priorSeals };
++    }
++    return { action: 'block', priorSeals: priorSeals };
++  }
++
+   var api = {
+     isSealed: isSealed,
+     isPdf: isPdf,
+     assertSealed: assertSealed,
+     sealedObjectURL: sealedObjectURL,
++    resealDecision: resealDecision,
+     SEAL_SCHEMES: SEAL_SCHEMES,
+     _utf16Hex: utf16Hex
+   };
+diff --git a/tests/README.md b/tests/README.md
+index 8ee3925..b3abc31 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -77,7 +77,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
+ | 6 | `voice-crypto` | `voice-crypto.test.mjs` | 7 | `.voice` encryption round trip between `seal-document.html` and `verify.html` |
+ | 7 | `pdf-encrypt` | `pdf-encrypt.test.mjs` | 8 | `pdf-encrypt.js` output opened by the vendored pdf.js |
+ | 8 | `find-seal` | `find-seal.test.mjs` | 8 | The sealed-document finder in `verify.html` |
+-| 9 | `seal-guard` | `seal-guard.test.mjs` | 16 | `seal-guard.js`: no unsealed PDF leaves the page |
++| 9 | `seal-guard` | `seal-guard.test.mjs` | 31 | `seal-guard.js`: no unsealed PDF leaves the page; the re-seal guard blocks sealing an already-sealed document |
+ | 10 | `franchise-lease` | `franchise-lease.test.mjs` | 15 | D38/D39 (CT44/CT45) |
+ | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
+ | 12 | `detector-recall` | `detector-recall.test.mjs` | 107 | Detector recall and the §4 false-positive guards |
+diff --git a/tests/seal-guard.test.mjs b/tests/seal-guard.test.mjs
+index 84cefae..eaffd1b 100644
+--- a/tests/seal-guard.test.mjs
++++ b/tests/seal-guard.test.mjs
+@@ -10,6 +10,7 @@
+  * all three seal schemes.
+  */
+ import { createRequire } from 'node:module';
++import { readFileSync } from 'node:fs';
+ const require = createRequire(import.meta.url);
+ const G = require('../seal-guard.js');
+ 
+@@ -61,6 +62,41 @@ throws(() => G.assertSealed(pdf('unsealed body'), 'sealed.pdf'), 'VO_UNSEALED',
+ throws(() => G.sealedObjectURL(bytes(pdf('unsealed body')), { filename: 'x-sealed.pdf' }), 'VO_UNSEALED',
+   'sealedObjectURL refuses an unsealed PDF (the forgery-protection gate)');
+ 
++// ---- resealDecision: an already-sealed document is never re-sealed by default ----
++// Owner report, 7 December 2026: the pipeline detected a prior seal, printed
++// "Found: VO-…" as a status note and sealed over it anyway. Detection without
++// a stop is a chain the user never asked for. Synthetic seal ids only.
++const PRIOR1 = [{ sealId: 'VO-AAAABBBBCCCC' }];
++const PRIOR2 = [{ sealId: 'VO-AAAABBBBCCCC' }, { sealId: 'VO-DDDDEEEEFFFF' }];
++const FILEHASH = 'f'.repeat(64);
++ok(G.resealDecision([], null, FILEHASH).action === 'proceed', 'resealDecision: no prior seals -> proceed');
++ok(G.resealDecision(null, null, FILEHASH).action === 'proceed', 'resealDecision: a null chain -> proceed');
++let rd = G.resealDecision(PRIOR1, null, FILEHASH);
++ok(rd.action === 'block' && rd.priorSeals.join(',') === 'VO-AAAABBBBCCCC', 'resealDecision: a prior seal blocks by default and names it');
++rd = G.resealDecision(PRIOR2, null, FILEHASH);
++ok(rd.action === 'block' && rd.priorSeals.length === 2, 'resealDecision: a two-deep chain blocks and names both seals');
++rd = G.resealDecision(PRIOR1, FILEHASH, FILEHASH);
++ok(rd.action === 'chain' && rd.priorSeals[0] === 'VO-AAAABBBBCCCC', 'resealDecision: a confirmation keyed to this exact file allows the chained re-seal');
++ok(G.resealDecision(PRIOR1, 'e'.repeat(64), FILEHASH).action === 'block', 'resealDecision: a confirmation for a DIFFERENT file never blesses this one');
++ok(G.resealDecision(PRIOR1, FILEHASH, '').action === 'block', 'resealDecision: a confirmation with no file hash to match still blocks');
++ok(G.resealDecision([{}], null, FILEHASH).priorSeals[0] === 'unknown', 'resealDecision: a chain entry without a seal id is named "unknown"');
++
++// ---- the live seal page wires the guard into the pipeline ----
++const sealPage = readFileSync('seal-document.html', 'utf8');
++ok(/var _reseal = window\.VoSealGuard\.resealDecision\(chain, window\._voResealConfirmedFor, sha256\);/.test(sealPage),
++  'the pipeline asks VoSealGuard.resealDecision right after existing-seal detection');
++ok(/if \(_reseal\.action === 'block'\) \{[\s\S]{0,260}?showResealGuard\(chain, sha256\);[\s\S]{0,120}?return;/.test(sealPage),
++  'a block shows the guard and stops the pipeline');
++ok(sealPage.indexOf('resealDecision(chain') > -1 && sealPage.indexOf('resealDecision(chain') < sealPage.indexOf('_pipelineFileBytes = fileBytes'),
++  'the guard stops BEFORE any pipeline state is stored for the file');
++ok(/<div class="results" id="resealGuard"><\/div>/.test(sealPage), 'the dedicated #resealGuard container exists (NEVER #results)');
++ok(sealPage.includes('This document is already sealed') && /href="\/verify\.html"/.test(sealPage) && sealPage.includes('the original seal remains the one that verifies the document'),
++  'the guard names the existing seal, explains a second seal never replaces the first, and routes to verify.html');
++ok(/id="resealConfirmBox"[\s\S]{0,900}?id="resealConfirmBtn" onclick="confirmChainedReseal\(\\'/.test(sealPage) && /id="resealConfirmBtn"[^>]*disabled/.test(sealPage),
++  'a chained re-seal needs the explicit checkbox before its button enables');
++ok(/confirmChainedReseal\(fileSha256\) \{[\s\S]{0,700}?window\._voResealConfirmedFor = fileSha256;[\s\S]{0,300}?await startSealing\(\);/.test(sealPage),
++  'confirmation is keyed to the file hash and re-enters through the button\'s own path (payment gates still apply)');
++
+ console.log(`\n[seal-guard] PASS=${pass} FAIL=${fail}`);
+ if (fail > 0) { console.log('[seal-guard] FAILURES'); process.exit(1); }
+ console.log('[seal-guard] ALL GREEN');
+-- 
+2.39.5

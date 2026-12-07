@@ -501,6 +501,10 @@
        grid) is never destroyed before the sealing pipeline needs it. -->
   <div class="results" id="paymentGate"></div>
 
+  <!-- Re-seal guard: shown when the document already carries a Verum seal.
+       Same dedicated-container rule as #paymentGate — NEVER #results. -->
+  <div class="results" id="resealGuard"></div>
+
   <!-- Results -->
   <div class="results" id="results">
     <h3>Document Sealed</h3>
@@ -713,11 +717,37 @@ if (!window._cdrReady.pdfLib) {
     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
   }
 
+  /**
+   * The re-seal decision. A document that already carries a Verum seal is
+   * never sealed again by default: a second seal does not replace the first,
+   * it stacks over it, and the ORIGINAL seal remains the one that verifies
+   * the document. The pipeline stops on 'block'; only a deliberate per-file
+   * confirmation (keyed to the file's SHA-256, so confirming one file never
+   * blesses another) allows a chained re-seal, which the CHAIN mechanism
+   * records exactly as before. The confirmation is per page session, mirroring
+   * the payment gate's re-entry flow.
+   *
+   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
+   * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
+   * @param {string} fileSha256 SHA-256 of the file being sealed now
+   * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
+   */
+  function resealDecision(existingChain, confirmedForSha256, fileSha256) {
+    var chain = Array.isArray(existingChain) ? existingChain : [];
+    if (!chain.length) return { action: 'proceed' };
+    var priorSeals = chain.map(function (c) { return (c && c.sealId) || 'unknown'; });
+    if (confirmedForSha256 && fileSha256 && confirmedForSha256 === fileSha256) {
+      return { action: 'chain', priorSeals: priorSeals };
+    }
+    return { action: 'block', priorSeals: priorSeals };
+  }
+
   var api = {
     isSealed: isSealed,
     isPdf: isPdf,
     assertSealed: assertSealed,
     sealedObjectURL: sealedObjectURL,
+    resealDecision: resealDecision,
     SEAL_SCHEMES: SEAL_SCHEMES,
     _utf16Hex: utf16Hex
   };
@@ -21917,6 +21947,68 @@ function initiateStripePayment() {
   }
 }
 
+// ==================== RE-SEAL GUARD ====================
+// A document that already carries a Verum seal is never sealed again by
+// default (owner report, 7 December 2026: an already-sealed bundle was sealed
+// a second time with no more than a "Found: VO-…" status note). A second seal
+// does not replace the first — it stacks over it, and the ORIGINAL seal
+// remains the one that verifies the document. The pipeline stops here; the
+// user either verifies the existing seal or deliberately confirms a chained
+// re-seal for THIS file (VoSealGuard.resealDecision keys the confirmation to
+// the file's SHA-256). When a chained re-seal proceeds, the existing CHAIN
+// mechanism records the prior seal(s) exactly as before — the seal format is
+// unchanged.
+function showResealGuard(chain, fileSha256) {
+  // Render into the dedicated #resealGuard container — NEVER into #results
+  // (same rule as #paymentGate: #results holds the static qrPreview canvas,
+  // hash displays and download grid the pipeline depends on).
+  const guardEl = document.getElementById('resealGuard');
+  guardEl.classList.add('visible');
+  const sealList = chain.map(c => '<code style="background:rgba(212,168,67,0.15);padding:2px 6px;border-radius:4px;color:#D4A843;">' + escapeHtml((c && c.sealId) || 'unknown') + '</code>').join(' ');
+  guardEl.innerHTML =
+    '<h3 style="color:#D4A843;">&#9888; This document is already sealed</h3>' +
+    '<div style="background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;margin:16px 0;font-size:13px;line-height:1.7;color:#D5D8DD;">' +
+    '<strong style="color:#F8F9FA;">Existing seal' + (chain.length > 1 ? 's' : '') + ' found in this file:</strong> ' + sealList + '<br><br>' +
+    'Sealing this document again does not replace the original seal — it stacks a second seal over the first, and <strong style="color:#F8F9FA;">the original seal remains the one that verifies the document</strong>.' +
+    (chain.length > 1 ? ' This file already carries a chain of ' + chain.length + ' seals.' : '') +
+    '<br><br>If you received this document already sealed, <strong style="color:#F8F9FA;">verify the existing seal</strong> rather than sealing it again. The verify page reads the seal record and its chain of custody.' +
+    '</div>' +
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;">' +
+    '<a href="/verify.html" class="download-btn primary" style="flex:1;min-width:140px;text-decoration:none;text-align:center;">&#128269; Verify the existing seal</a>' +
+    '<button onclick="cancelReseal()" class="download-btn" style="flex:1;min-width:140px;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">Choose a different document</button>' +
+    '</div>' +
+    '<div style="margin-top:16px;border-top:1px solid rgba(26,46,82,0.5);padding-top:14px;">' +
+    '<label style="display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:1.6;color:#D5D8DD;cursor:pointer;">' +
+    '<input type="checkbox" id="resealConfirmBox" onchange="document.getElementById(\'resealConfirmBtn\').disabled = !this.checked;" style="margin-top:3px;">' +
+    '<span>I understand the original seal remains the one that verifies the document, and I need to seal a new copy as an explicit chain of custody — the new seal will record the prior seal' + (chain.length > 1 ? 's' : '') + ' in its chain.</span>' +
+    '</label>' +
+    '<button id="resealConfirmBtn" onclick="confirmChainedReseal(\'' + fileSha256 + '\')" class="download-btn" disabled style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">&#9888; Seal again as a chain of custody</button>' +
+    '</div>';
+  guardEl.scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('sealBtn').disabled = false;
+}
+
+async function confirmChainedReseal(fileSha256) {
+  // Per-file, per-session confirmation: resealDecision passes only when this
+  // hash matches the file being sealed, so confirming one document never
+  // blesses another. Re-enter through startSealing() (the button's own path):
+  // the analysis phase re-runs, the guard passes for this exact file, and the
+  // payment gates still apply. (Calling voRunSealingPipeline() directly would
+  // seal from unstored state — the guard stops BEFORE _pipeline state is
+  // written — and would skip the payment gates.)
+  window._voResealConfirmedFor = fileSha256;
+  document.getElementById('resealGuard').classList.remove('visible');
+  try {
+    await startSealing();
+  } catch (err) {
+    console.error('Chained re-seal error:', err);
+  }
+}
+
+function cancelReseal() {
+  document.getElementById('resealGuard').classList.remove('visible');
+  resetSealing();
+}
 
 
 // ==================== PIPELINE STATE ====================
@@ -23293,6 +23385,19 @@ async function voStartSealingRun() {
     updateStep(4, 'processing', 'Checking for previous seals...');
     chain = await detectExistingSeal(fileBytes);
     updateStep(4, 'processing', chain.length > 0 ? 'Found: ' + chain.map(c => c.sealId).join(', ') : 'No previous seals');
+
+    // Re-seal guard (owner report, 7 December 2026): an already-sealed
+    // document was sealed a second time with no more than the "Found:" note
+    // above. Detection without a stop is a chain the user never asked for.
+    // Block by default; only a deliberate per-file confirmation (keyed to the
+    // file's SHA-256) allows a chained re-seal, recorded by the existing
+    // CHAIN mechanism. The seal format is unchanged.
+    var _reseal = window.VoSealGuard.resealDecision(chain, window._voResealConfirmedFor, sha256);
+    if (_reseal.action === 'block') {
+      updateStep(4, 'error', 'Already sealed: ' + _reseal.priorSeals.join(', '));
+      showResealGuard(chain, sha256);
+      return; // STOP — user must verify the existing seal or explicitly confirm a chained re-seal
+    }
 
     // === COMMERCIAL DETECTION ===
     updateStep(3, 'processing', 'Scanning document for commercial content...');

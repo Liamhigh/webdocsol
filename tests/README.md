@@ -77,7 +77,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 6 | `voice-crypto` | `voice-crypto.test.mjs` | 7 | `.voice` encryption round trip between `seal-document.html` and `verify.html` |
 | 7 | `pdf-encrypt` | `pdf-encrypt.test.mjs` | 8 | `pdf-encrypt.js` output opened by the vendored pdf.js |
 | 8 | `find-seal` | `find-seal.test.mjs` | 8 | The sealed-document finder in `verify.html` |
-| 9 | `seal-guard` | `seal-guard.test.mjs` | 16 | `seal-guard.js`: no unsealed PDF leaves the page |
+| 9 | `seal-guard` | `seal-guard.test.mjs` | 31 | `seal-guard.js`: no unsealed PDF leaves the page; the re-seal guard blocks sealing an already-sealed document |
 | 10 | `franchise-lease` | `franchise-lease.test.mjs` | 15 | D38/D39 (CT44/CT45) |
 | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
 | 12 | `detector-recall` | `detector-recall.test.mjs` | 107 | Detector recall and the §4 false-positive guards |
