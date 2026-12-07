@@ -126,11 +126,37 @@
     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
   }
 
+  /**
+   * The re-seal decision. A document that already carries a Verum seal is
+   * never sealed again by default: a second seal does not replace the first,
+   * it stacks over it, and the ORIGINAL seal remains the one that verifies
+   * the document. The pipeline stops on 'block'; only a deliberate per-file
+   * confirmation (keyed to the file's SHA-256, so confirming one file never
+   * blesses another) allows a chained re-seal, which the CHAIN mechanism
+   * records exactly as before. The confirmation is per page session, mirroring
+   * the payment gate's re-entry flow.
+   *
+   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
+   * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
+   * @param {string} fileSha256 SHA-256 of the file being sealed now
+   * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
+   */
+  function resealDecision(existingChain, confirmedForSha256, fileSha256) {
+    var chain = Array.isArray(existingChain) ? existingChain : [];
+    if (!chain.length) return { action: 'proceed' };
+    var priorSeals = chain.map(function (c) { return (c && c.sealId) || 'unknown'; });
+    if (confirmedForSha256 && fileSha256 && confirmedForSha256 === fileSha256) {
+      return { action: 'chain', priorSeals: priorSeals };
+    }
+    return { action: 'block', priorSeals: priorSeals };
+  }
+
   var api = {
     isSealed: isSealed,
     isPdf: isPdf,
     assertSealed: assertSealed,
     sealedObjectURL: sealedObjectURL,
+    resealDecision: resealDecision,
     SEAL_SCHEMES: SEAL_SCHEMES,
     _utf16Hex: utf16Hex
   };
