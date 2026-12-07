@@ -1,1 +1,389 @@
-PLACEHOLDER_WILL_BE_REPLACED_BY_READ
+From 6ffe25396c46d71fc8b331b39135b9b89616c6aa Mon Sep 17 00:00:00 2001
+From: verum-orchestrator <noreply@verumglobal.foundation>
+Date: Mon, 7 Dec 2026 14:26:29 +0800
+Subject: [PATCH] Brief R hardening: capture-OCR provenance, debris-regex
+ backtracking, CT06 fixture
+
+---
+ forensic-engine-page.js                  | 13 +++++-
+ forensic-report.js                       | 41 ++++++++++++++---
+ seal-document.html                       | 56 ++++++++++++++++++++----
+ tests/README.md                          |  2 +-
+ tests/brief-r-guards.test.mjs            | 14 ++++--
+ tests/documentation-consistency.test.mjs |  2 +-
+ 6 files changed, 107 insertions(+), 21 deletions(-)
+
+diff --git a/forensic-engine-page.js b/forensic-engine-page.js
+index 7cbc8a2..ac327da 100644
+--- a/forensic-engine-page.js
++++ b/forensic-engine-page.js
+@@ -7194,7 +7194,10 @@ function voCaptureOcrTokenIsDebris(w) {
+   // then-digits, or digits alone).
+   if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
+   if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
+-  if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
++  // Four or more repeats of one letter inside a token ("loooong") — a plain
++  // backreference test; a leading [a-zA-Z]* here only bought quadratic
++  // backtracking on long tokens, never a different verdict.
++  if (/([a-zA-Z])\1{3,}/.test(w)) return true;
+   return false;
+ }
+ var VO_CAPTURE_OCR_MIN_TOKENS = 80;
+@@ -7218,7 +7221,7 @@ function voDetectCaptureOcrPages(textBlocks) {
+ var VO_ANCHOR_EXEMPT_LOC = /metadata|pdf structure|pages \d/i;
+ 
+ // ---- CT06 entity-overlap guard (Brief R, R4) --------------------------------
+-// "My camera" beside "Greensky Ornamentals camera" is one asset with two
++// "My camera" beside "Sunbird Packaging camera" is one asset with two
+ // owners; "my only" beside "Only contract" is a modifier misread as an asset
+ // and an adverb misread as an entity. The guard normalizes both propositions
+ // (lowercase, punctuation stripped, stopwords and the fixed modifier stoplist
+@@ -10627,6 +10630,12 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
+     // this additive result field does not alter findings or findings JSON 1.11.0.
+     analysisConfiguration: VOAnalysisConfig.selectedConfiguration(opts),
+     ocrPages: _ocrPages,
++    // Capture-quality embedded text layers (Brief R, R2): the pages marked
++    // "[OCR] " above whose text a phone/scanner capture pass wrote before
++    // filing, so the report can tell them apart from the pages this engine's
++    // own OCR rescued. Additive result field: does not alter findings or
++    // findings JSON 1.11.0.
++    captureOcrPages: _captureOcrPages,
+     ocrConfidence: _ocrConfidence,
+     footerOnlyPages: _footer.pages,
+     summary: unreadable
+diff --git a/forensic-report.js b/forensic-report.js
+index 11adcfd..4b6f242 100644
+--- a/forensic-report.js
++++ b/forensic-report.js
+@@ -2758,7 +2758,10 @@ function secTripleVerification(ctx, data) {
+     var CAP = 16;
+     for (var i = 0; i < Math.min(subst.length, CAP); i++) {
+       var f = subst[i];
+-      var tv = tripleVerificationOf(f, data && data.ocrPages);
++      // The engine treats a capture-written text layer exactly as an OCR
++      // page (Brief R, R2), so the antithesis leg reads the merged registry:
++      // data.ocrPages alone carries only this engine's own rescues.
++      var tv = tripleVerificationOf(f, ((data && data.ocrPages) || []).concat((data && data.captureOcrPages) || []));
+       rows.push({
+         finding: capText(findingName(f) + ' — ' + fmtLocation(f.location), 70, '...'),
+         a: tv.thesis.result + ' — ' + tv.thesis.reason,
+@@ -3243,11 +3246,19 @@ function secFindingDetails(ctx, data) {
+     if (f.swornContext) {
+       factLines.push('Oath context: oath language (affidavit / commissioner-of-oaths formulae) appears on the cited page(s). What a false statement under oath constitutes is reserved to the court.');
+     }
+-    if (ocrTouched(f.location, data.ocrPages, f.pages)) {
++    var _capPagesF = (data.captureOcrPages || []);
++    var _rescuedOnlyF = (data.ocrPages || []).filter(function (p) { return _capPagesF.indexOf(p) === -1; });
++    if (ocrTouched(f.location, _rescuedOnlyF, f.pages)) {
+       // No percentage and no band word here (PD1, §15.2): the recogniser's
+       // per-page confidence travels in the findings JSON only.
+       factLines.push('OCR provenance: the text on the cited page(s) was recovered by optical character recognition from a scanned image, not read from a native text layer. Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
+     }
++    if (ocrTouched(f.location, _capPagesF, f.pages)) {
++      // A capture-written layer was never image-only: it is machine-readable
++      // text the filing party's own capture pass got wrong. Say that, not the
++      // tesseract sentence — the extraction note in the same report does.
++      factLines.push('OCR provenance: the cited page(s) carry an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
++    }
+     for (var k = 0; k < factLines.length; k++) ctx.para(factLines[k], { size: 9, color: NAVY2, after: 1 });
+     // Provision the DOCUMENT ITSELF cites (cite-or-stay-silent), distinct from
+     // the candidate statutes for counsel further down: this is the clause on the
+@@ -5052,7 +5063,7 @@ function secUnreadPages(ctx, data) {
+       // through OCR. Both are disclosed here (PD6); "every page of this bundle
+       // was read" is never printed beside an exclusion.
+       var exNotes = notes.match(/(?:Prior Verum Omnis report|Prior analysis report|Prior analysis excluded|Template boilerplate)[^.]*\./g) || [];
+-      if (exNotes.length || (data.ocrPages && data.ocrPages.length)) {
++      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length)) {
+         ctx.newBodyPage();
+         ctx.heading('PAGES THE ENGINE COULD NOT READ');
+         if (exNotes.length) {
+@@ -5099,8 +5110,18 @@ function secUnreadPages(ctx, data) {
+ // the probability language PD1 bars from a reader-facing page — the honest
+ // disclosure is HOW the text was obtained and WHERE to verify it.
+ function secOcrProvenance(ctx, data) {
+-  var ocr = data.ocrPages || [];
+-  if (!ocr.length) return;
++  var ocrAll = data.ocrPages || [];
++  var cap = (data.captureOcrPages || []).slice().sort(function (a, b) { return a - b; });
++  var inCap = {};
++  for (var ci = 0; ci < cap.length; ci++) inCap[cap[ci]] = true;
++  // data.ocrPages can be the engine's merged registry (this engine's rescues
++  // and any capture-written layers it marked). The two provenance kinds print
++  // apart: a capture-written layer was machine-readable all along, so the
++  // tesseract sentence would be false of it — and would contradict the
++  // extraction note in this same report.
++  var ocr = [];
++  for (var oi = 0; oi < ocrAll.length; oi++) if (!inCap[ocrAll[oi]]) ocr.push(ocrAll[oi]);
++  if (!ocr.length && !cap.length) return;
+   // Once per document: the unread-pages section prints this block, and the
+   // narrative's annex also calls it — the evidence-bundle-2-docs narrative
+   // carried the paragraph twice on its last page.
+@@ -5108,7 +5129,12 @@ function secOcrProvenance(ctx, data) {
+   data._voOcrProvenanceShown = true;
+   ctx.gap(4);
+   ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+-  ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
++  if (ocr.length) {
++    ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
++  }
++  if (cap.length) {
++    ctx.para('Page' + (cap.length === 1 ? '' : 's') + ' ' + pageRanges(cap) + ' (' + cap.length + ' page' + (cap.length === 1 ? '' : 's') + ') carried an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). These pages WERE analysed and are treated as OCR-recovered pages: any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: the sealed original — not the embedded text layer — is the evidence.', { size: 10, after: 6 });
++  }
+ }
+ 
+ // ================= SECTION: AI REVIEW (optional cloud layer) =================
+@@ -5258,6 +5284,7 @@ async function build(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null
+   };
+@@ -5549,6 +5576,7 @@ async function buildNarrative(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null
+   };
+@@ -5749,6 +5777,7 @@ async function buildHumanReport(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null,
+     coverTitle: 'COURT-READY NARRATIVE REPORT',
+diff --git a/seal-document.html b/seal-document.html
+index 6c79315..7b67952 100644
+--- a/seal-document.html
++++ b/seal-document.html
+@@ -3488,7 +3488,10 @@ function secTripleVerification(ctx, data) {
+     var CAP = 16;
+     for (var i = 0; i < Math.min(subst.length, CAP); i++) {
+       var f = subst[i];
+-      var tv = tripleVerificationOf(f, data && data.ocrPages);
++      // The engine treats a capture-written text layer exactly as an OCR
++      // page (Brief R, R2), so the antithesis leg reads the merged registry:
++      // data.ocrPages alone carries only this engine's own rescues.
++      var tv = tripleVerificationOf(f, ((data && data.ocrPages) || []).concat((data && data.captureOcrPages) || []));
+       rows.push({
+         finding: capText(findingName(f) + ' — ' + fmtLocation(f.location), 70, '...'),
+         a: tv.thesis.result + ' — ' + tv.thesis.reason,
+@@ -3973,11 +3976,19 @@ function secFindingDetails(ctx, data) {
+     if (f.swornContext) {
+       factLines.push('Oath context: oath language (affidavit / commissioner-of-oaths formulae) appears on the cited page(s). What a false statement under oath constitutes is reserved to the court.');
+     }
+-    if (ocrTouched(f.location, data.ocrPages, f.pages)) {
++    var _capPagesF = (data.captureOcrPages || []);
++    var _rescuedOnlyF = (data.ocrPages || []).filter(function (p) { return _capPagesF.indexOf(p) === -1; });
++    if (ocrTouched(f.location, _rescuedOnlyF, f.pages)) {
+       // No percentage and no band word here (PD1, §15.2): the recogniser's
+       // per-page confidence travels in the findings JSON only.
+       factLines.push('OCR provenance: the text on the cited page(s) was recovered by optical character recognition from a scanned image, not read from a native text layer. Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
+     }
++    if (ocrTouched(f.location, _capPagesF, f.pages)) {
++      // A capture-written layer was never image-only: it is machine-readable
++      // text the filing party's own capture pass got wrong. Say that, not the
++      // tesseract sentence — the extraction note in the same report does.
++      factLines.push('OCR provenance: the cited page(s) carry an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
++    }
+     for (var k = 0; k < factLines.length; k++) ctx.para(factLines[k], { size: 9, color: NAVY2, after: 1 });
+     // Provision the DOCUMENT ITSELF cites (cite-or-stay-silent), distinct from
+     // the candidate statutes for counsel further down: this is the clause on the
+@@ -5782,7 +5793,7 @@ function secUnreadPages(ctx, data) {
+       // through OCR. Both are disclosed here (PD6); "every page of this bundle
+       // was read" is never printed beside an exclusion.
+       var exNotes = notes.match(/(?:Prior Verum Omnis report|Prior analysis report|Prior analysis excluded|Template boilerplate)[^.]*\./g) || [];
+-      if (exNotes.length || (data.ocrPages && data.ocrPages.length)) {
++      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length)) {
+         ctx.newBodyPage();
+         ctx.heading('PAGES THE ENGINE COULD NOT READ');
+         if (exNotes.length) {
+@@ -5829,8 +5840,18 @@ function secUnreadPages(ctx, data) {
+ // the probability language PD1 bars from a reader-facing page — the honest
+ // disclosure is HOW the text was obtained and WHERE to verify it.
+ function secOcrProvenance(ctx, data) {
+-  var ocr = data.ocrPages || [];
+-  if (!ocr.length) return;
++  var ocrAll = data.ocrPages || [];
++  var cap = (data.captureOcrPages || []).slice().sort(function (a, b) { return a - b; });
++  var inCap = {};
++  for (var ci = 0; ci < cap.length; ci++) inCap[cap[ci]] = true;
++  // data.ocrPages can be the engine's merged registry (this engine's rescues
++  // and any capture-written layers it marked). The two provenance kinds print
++  // apart: a capture-written layer was machine-readable all along, so the
++  // tesseract sentence would be false of it — and would contradict the
++  // extraction note in this same report.
++  var ocr = [];
++  for (var oi = 0; oi < ocrAll.length; oi++) if (!inCap[ocrAll[oi]]) ocr.push(ocrAll[oi]);
++  if (!ocr.length && !cap.length) return;
+   // Once per document: the unread-pages section prints this block, and the
+   // narrative's annex also calls it — the evidence-bundle-2-docs narrative
+   // carried the paragraph twice on its last page.
+@@ -5838,7 +5859,12 @@ function secOcrProvenance(ctx, data) {
+   data._voOcrProvenanceShown = true;
+   ctx.gap(4);
+   ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+-  ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
++  if (ocr.length) {
++    ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
++  }
++  if (cap.length) {
++    ctx.para('Page' + (cap.length === 1 ? '' : 's') + ' ' + pageRanges(cap) + ' (' + cap.length + ' page' + (cap.length === 1 ? '' : 's') + ') carried an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). These pages WERE analysed and are treated as OCR-recovered pages: any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: the sealed original — not the embedded text layer — is the evidence.', { size: 10, after: 6 });
++  }
+ }
+ 
+ // ================= SECTION: AI REVIEW (optional cloud layer) =================
+@@ -5988,6 +6014,7 @@ async function build(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null
+   };
+@@ -6279,6 +6306,7 @@ async function buildNarrative(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null
+   };
+@@ -6479,6 +6507,7 @@ async function buildHumanReport(opts) {
+     serialLabels: opts.serialLabels || null,
+     unreadPages: opts.unreadPages || null,
+     ocrPages: opts.ocrPages || null,
++    captureOcrPages: opts.captureOcrPages || null,
+     ocrConfidence: opts.ocrConfidence || null,
+     gps: opts.gps || null,
+     coverTitle: 'COURT-READY NARRATIVE REPORT',
+@@ -15613,7 +15642,10 @@ function voCaptureOcrTokenIsDebris(w) {
+   // then-digits, or digits alone).
+   if (/^[('"“‘\[]*s\d+[a-z]?(?:\([a-z0-9]+\))*[)\]"'”’.,;:]*$/i.test(w)) return false;
+   if (w.length >= 5 && /[a-zA-Z]\d+[a-zA-Z]/.test(w)) return true;
+-  if (/[a-zA-Z]*([a-zA-Z])\1{3,}/.test(w)) return true;
++  // Four or more repeats of one letter inside a token ("loooong") — a plain
++  // backreference test; a leading [a-zA-Z]* here only bought quadratic
++  // backtracking on long tokens, never a different verdict.
++  if (/([a-zA-Z])\1{3,}/.test(w)) return true;
+   return false;
+ }
+ var VO_CAPTURE_OCR_MIN_TOKENS = 80;
+@@ -15637,7 +15669,7 @@ function voDetectCaptureOcrPages(textBlocks) {
+ var VO_ANCHOR_EXEMPT_LOC = /metadata|pdf structure|pages \d/i;
+ 
+ // ---- CT06 entity-overlap guard (Brief R, R4) --------------------------------
+-// "My camera" beside "Greensky Ornamentals camera" is one asset with two
++// "My camera" beside "Sunbird Packaging camera" is one asset with two
+ // owners; "my only" beside "Only contract" is a modifier misread as an asset
+ // and an adverb misread as an entity. The guard normalizes both propositions
+ // (lowercase, punctuation stripped, stopwords and the fixed modifier stoplist
+@@ -19046,6 +19078,12 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
+     // this additive result field does not alter findings or findings JSON 1.11.0.
+     analysisConfiguration: VOAnalysisConfig.selectedConfiguration(opts),
+     ocrPages: _ocrPages,
++    // Capture-quality embedded text layers (Brief R, R2): the pages marked
++    // "[OCR] " above whose text a phone/scanner capture pass wrote before
++    // filing, so the report can tell them apart from the pages this engine's
++    // own OCR rescued. Additive result field: does not alter findings or
++    // findings JSON 1.11.0.
++    captureOcrPages: _captureOcrPages,
+     ocrConfidence: _ocrConfidence,
+     footerOnlyPages: _footer.pages,
+     summary: unreadable
+@@ -27379,6 +27417,7 @@ async function runSealingPipeline() {
+         extractionNotes: fraudResult && fraudResult.extractionNotes ? fraudResult.extractionNotes : null,
+         unreadPages: _voUnreadPages,
+         ocrPages: _voOcrRescuedPages,
++        captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
+         ocrConfidence: _voOcrConfidence || null,
+         gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
+         aiReview: aiReviewInfo,
+@@ -27527,6 +27566,7 @@ async function runSealingPipeline() {
+             rulePackageStatus: window._voRulePackageStatus || null,
+             unreadPages: _voUnreadPages,
+             ocrPages: _voOcrRescuedPages || null,
++            captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
+             ocrConfidence: _voOcrConfidence || null,
+             gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
+             aiReview: aiReviewInfo,
+diff --git a/tests/README.md b/tests/README.md
+index 38e0fd6..8ee3925 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -121,7 +121,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
+ | 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
+ | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
+ | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
+-| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
++| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
+ Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
+ `run-all.js` is always the authoritative complete production/baseline registry.
+ 
+diff --git a/tests/brief-r-guards.test.mjs b/tests/brief-r-guards.test.mjs
+index 2649c59..4c7bda3 100644
+--- a/tests/brief-r-guards.test.mjs
++++ b/tests/brief-r-guards.test.mjs
+@@ -60,6 +60,8 @@ t.ok(!E.voCaptureOcrTokenIsDebris('s12B') && !E.voCaptureOcrTokenIsDebris('R1258
+   'clause references, amounts and ordinals are not debris');
+ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au') && E.voCaptureOcrTokenIsDebris('st8tes'),
+   'digits seated inside words of five or more characters are debris');
++t.ok(E.voCaptureOcrTokenIsDebris('loooong') && !E.voCaptureOcrTokenIsDebris('parallel') && !E.voCaptureOcrTokenIsDebris('bookkeeping'),
++  'a letter repeated four or more times is debris; ordinary doubled letters are not');
+ 
+ // ------------------------------------------------------ R1/R2: CT20 --------
+ // The misread of a registration number on a capture-OCR-marked page is
+@@ -119,10 +121,14 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
+ // genuine same-asset conflict survives.
+ {
+   t.ok(!E.voCt06Overlap('my only', 'Acme Trading only').keep, 'CT06 guard: the bare-adverb pair scores to a suppression');
+-  t.ok(E.voCt06Overlap('my camera', 'Greensky Ornamentals camera').keep, 'CT06 guard: a genuine same-asset pair is kept');
++  t.ok(E.voCt06Overlap('my camera', 'Sunbird Packaging camera').keep, 'CT06 guard: a genuine same-asset pair is kept');
++  // Non-vacuous fixture: "The Only contract terms …" produced a CT06 finding
++  // before the guard (verified against the pre-guard engine); the guard
++  // suppresses it. ("Only contract disputes …" matched no candidate pattern
++  // at all and pinned nothing.)
+   const fp = D06B([
+     'The witness stated that my contract file was kept in the office cabinet at all relevant times.',
+-    'Only contract disputes were referred to arbitration under the standard terms of engagement between the parties.'
++    'The Only contract terms were referred to arbitration under the standard terms of engagement between the parties.'
+   ]);
+   t.ok(fp.length === 0, 'CT06: an adverb misread as an entity ("Only contract") is suppressed');
+   const fp2 = D06B([
+@@ -132,7 +138,7 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
+   t.ok(fp2.length === 0, 'CT06: a modifier misread as the asset ("my only") is suppressed');
+   const real = D06B([
+     'He stated in his message that it was my camera, valued at approximately R7,000.',
+-    'The Greensky Ornamentals camera was recorded as company property in the asset register kept at the office.'
++    'The Sunbird Packaging camera was recorded as company property in the asset register kept at the office.'
+   ]);
+   t.ok(real.some(f => f.type === 'CT06' && f.severity >= 3), 'CT06 control: the genuine same-asset conflict is kept');
+ }
+@@ -191,6 +197,8 @@ t.ok(E.voCaptureOcrTokenIsDebris('w0rld') && E.voCaptureOcrTokenIsDebris('Dux8Au
+   } finally { console.log = savedLog; globalThis.PDFLib = previousPdfLib; }
+   t.ok(Array.isArray(scanned.ocrPages) && scanned.ocrPages.indexOf(2) !== -1,
+     'R2 e2e: the capture-OCR page is registered as an OCR page (' + JSON.stringify(scanned.ocrPages) + ')');
++  t.ok(Array.isArray(scanned.captureOcrPages) && scanned.captureOcrPages.indexOf(2) !== -1,
++    'R2 e2e: the capture-OCR page is disclosed as its own provenance kind (' + JSON.stringify(scanned.captureOcrPages) + ')');
+   t.ok(/Capture-OCR text layer: 1 page\(s\) \(p\. 2\)/.test(scanned.extractionNotes),
+     'R2 e2e: the capture-OCR detection is disclosed in the extraction notes');
+   t.ok(JSON.stringify(scanned.findings) === JSON.stringify(scannedAgain.findings),
+diff --git a/tests/documentation-consistency.test.mjs b/tests/documentation-consistency.test.mjs
+index 5d4bd2b..7e40dd0 100644
+--- a/tests/documentation-consistency.test.mjs
++++ b/tests/documentation-consistency.test.mjs
+@@ -43,7 +43,7 @@ const testsGuide = read('tests/README.md');
+ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
+    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
+  testsGuide.includes('**73 registered production/baseline suites**') &&
+- testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 28 |') &&
++ testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 |') &&
+    testsGuide.includes('| 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 |') &&
+  testsGuide.includes('| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 |') &&
+  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&
+-- 
+2.39.5
