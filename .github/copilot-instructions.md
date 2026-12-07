@@ -1,38 +1,40 @@
-# GitHub Copilot repository instructions
+# Copilot Instructions — Verum Omnis Engine (B9 recommendation mode + gates)
 
-## Read these first
+These directives govern all engine work in this repository. They were written after the 7 Dec 2026 ritzadvocat run (148 pp, engine 5.7.4-web, rule package 1.1.0) and the Sourcery/Codex review of PR #395. Follow them in addition to AGENTS.md.
 
-1. [`AGENTS.md`](../AGENTS.md) — binding repository orientation, architecture and safety rules.
-2. [`ENHANCEMENT-IMPLEMENTATION-PLAN.md`](../ENHANCEMENT-IMPLEMENTATION-PLAN.md) — the complete forensic enhancement design, work packages and acceptance gates.
-3. [`ENHANCEMENT-PLAN.md`](../ENHANCEMENT-PLAN.md) — the living implementation status. Check current source and PR state as well; never infer that a designed option has shipped.
-4. [`LEGAL-VALIDATION.md`](../LEGAL-VALIDATION.md) — binding court-record, public-access and legal-status wording.
-5. For engine or report changes, [`ENGINE.md`](../ENGINE.md) is the detector and false-positive-guard reference.
+## 1. B9 taxonomy discipline
 
-## Current planning baseline
+- Every recommendation must use a type from the fixed CT01-CT61 taxonomy, and the type's definition must match the rationale. If nothing fits, emit CT43 (Document Internal Conflict) or a typed indicator — never an invented hybrid label (no `INCONSISTENT_STATEMENT`, no `CT14_INCONSISTENT_ADDRESS`).
+- Address conflicts are always CT36. Never reuse CT14/CT17/CT18/CT23/CT26 for categories their definitions do not cover (CT14 = Entity Status Contradiction, CT17 = Account Number Invalidity, CT18 = Bank Detail Mismatch, CT23 = Signature Mismatch, CT26 = Format Anomaly).
+- A recommendation whose type definition requires two statements must cite BOTH anchors (Source A and Source B, each with page number), mirroring the B1 output format in Constitution v8 §2.2. A single quote with an implied counterpart is an observation, not a recommendation: mark it `anchored: false, unanchoredObservation: true`.
+- Severity caps for keyword-adjacent matches:
+  - Casing/orthographic variants of the same entity name: severity never above 1.
+  - Standard signoffs ("Yours faithfully", "Regards") are not findings at all.
+  - The record author's own rhetorical questions in their correspondence are first-party narrative, never counterparty contradictions.
 
-The detailed plan reviews commit `48836bc7c2f245b00e181d66b539c199d6fcaf2d`: engine `5.7.2-web`, production Findings JSON `1.11.0`, exactly nine analytical brains and eight default-off enhancement flags. Only `citations` and the bounded `pdfGraph` active-graph prototype are listed as implemented. Redaction has synthetic fixtures only. Revisions, production Allen temporal algebra, image metadata, C2PA and spatial OCR are not implemented here. A separate default-off development-only Allen implementation exists under `development/nine-brain/`; it is not production enablement. Signed authority packs and the ECTA note remain externally blocked.
+## 2. OCR-garble guard
 
-The extension contract is proposal `0.1.0`, not production-approved, with no assigned next production version. Do not assume Findings JSON `1.12.0` or enable a flag merely because the plan describes it.
+Before quoting, screen each quote through an OCR-confidence check. If the quote contains character-salad patterns (mixed alphanumerics inside words such as `ATW/SC/IZ`, stray slashes or backslashes) or comes from a page flagged `capture-ocr`, the recommendation must either (a) verify the quoted characters against the page image, or (b) carry `ocrVerified: false` and be capped at severity 2. Never quote the garbled rendering as if it were the document's text.
 
-## Implementation discipline
+## 3. Second-anchor resolution (feature work)
 
-- Implement one independently flag-gated slice at a time after reading the detailed plan’s shared gates and the relevant acceptance matrix. Do not create a monolithic enhancement rewrite or a tenth brain.
-- Keep new modules default-off and observations-only until separately reviewed. Do not allocate contradiction types, alter report language or change Findings JSON without an approved taxonomy/schema change.
-- Preserve deterministic findings, UTF-16 offsets, complete evidence anchors, stable IDs and ordering. No wall clock, randomness, locale-dependent canonical result, neural/top-k corpus prefilter, hidden network state or telemetry in pure analysis.
-- Advisory AI may explain or recommend; it must never create, remove, truncate, reorder, suppress or overrule sealed deterministic findings. Evaluation output is not a sealed finding or production confidence score.
-- Never rewrite original evidence bytes with QPDF, OCR, metadata or C2PA tooling. Active-graph inspection is not revision history. Rollback changes future behaviour only and never rewrites historical seals.
-- Use the existing classic-script/namespaced-IIFE browser style and CommonJS test exports. No regex lookbehind in new production parsers. Register new production JavaScript with `npm run check` and new Node suites in `tests/run-all.js`.
-- Edit root production sources, then re-splice inlined copies byte-for-byte. Do not treat obsolete `seal-module/web/` snapshots as live sources.
-- Run `node tests/run-all.js`, `npm run check` and `git diff --check`, plus focused positive, negative, malformed, unsupported, replay, resource-limit and rollback tests for the slice.
-- Never commit secrets or real-matter documents. Keep confidential narrative, personal court-document details and real evidence out of public fixtures, tests, issues and examples.
-- Opening or pushing a branch is not deployment. Merge to `main` deploys through Cloudflare Workers Builds; do not merge or deploy unless the user explicitly authorises that separate action.
+When a recommendation detects a likely contradiction but has only one anchor, run a bounded corpus search for the polar opposite claim (date shifts of +/-1 year, negation of the key verb, address variants, alternate name spellings) within +/-5 pages and across the whole sealed bundle. If found, attach it as Source B. If not found, emit as an observation with `secondAnchorMissing: true`. Reference cases from the 7 Dec 2026 run: Somalia travel history (p. 26), summons service date (p. 68), payment ultimatum (p. 69).
 
-## Court and legal language
+## 4. Sequence-aware contradiction suppression
 
-Filing is not admission or validation. Receipt is not adjudication. A procedural order is not a merits ruling. Non-exclusion without an admissibility challenge is not an admissibility judgment. A favourable party outcome is not judicial endorsement of a forensic platform.
+Administrative chains (application -> exemption -> appeal -> grant; e.g., a DAFF s. 81 exemption letter followed by the Minister's s. 80 appeal decision in the same direction) are progressive steps, not "different outcomes". Suppress contradiction recommendations where the two documents are same-direction steps in one statutory process (identifiable by statute sections cited and the party's continued success). Emit at most an observation noting the sequence.
 
-The supplied Court Online copy supports a High Court filing of Constitution v8.0 as Annexure 02 in case 2026-179949 on 21 August 2026. In Port Shepstone H208/25, a Verum Omnis-prepared case file was submitted as part of the respondent’s evidence and the judgment records that he relied on his opposing affidavit; the supplied narrative reports that it was not excluded, struck out or challenged on admissibility. This supports practical evidentiary use, not a separate admissibility or scientific-reliability ruling. The application was dismissed and the interim order discharged; paragraph 18’s “good faith” wording belongs to the respondent’s affidavit, not the Court. Constitutional Court filing and procedural history must not be described as adoption of the sealed record or methodology. See `LEGAL-VALIDATION.md` for source and registry-verification limits.
+## 5. Provenance carry-through (from the Sourcery/Codex review of PR #395)
 
-Never write that a court adopted, endorsed, validated, accredited or ruled on the merits of Verum Omnis, or that the platform is “court-recognised” or “judicially validated”. Constitution v8.0 is a private governance instrument, not legislation or binding jurisdiction over courts, governments or unrelated AI systems. “Court of record” and “public record” do not certify every filed assertion or guarantee unrestricted online access.
+- Copy `res.formatRetry` into the section result and preserve it in report provenance.
+- Preserve and sum the actual model attempt count without clamping each section to 2.
+- Record `fr.model` immediately after the retry call returns, before checking whether its response parses.
+- Surface `failureSummary` in every renderer (buildHumanReport, aiBlock, seal-document.html), not just the worker response.
+- Apply verified-quote masking in the client-side language gate and scrubNarrative so the worker exemption survives render time (K2 finding).
+- Verify quotes within individual corpus spans, not across joined corpus parts (joined-text forgery finding).
+- Extend verified-quote masking to the short all-caps line path.
+- Tests: assert failureSummary names the fired gate and its count; assert worker-log records contain only approved metadata fields (check ALL fixture text absent, not three literals).
 
-A seal is tamper-evident, never immutable. Hashes and timestamps do not establish authorship, truth, admissibility or judicial acceptance.
+## 6. Verification-first behavior
+
+Never state a recommendation rationale as an established fact. Every rationale line must be phrased "candidate X for human review", per the CT47-CT61 indicator style already used in the signed rule package.

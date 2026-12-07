@@ -923,3 +923,8 @@ removed. Do not let them back.
   push, but it is the origin of neither host; it answers only as the Worker's last tier.
 - Published documents must never mention any particular attorney's access
   arrangements. Check before publishing anything reader-facing.
+
+
+## Engine directives for Copilot (added 7 Dec 2026)
+
+B9 recommendation mode and gate fixes now carry binding directives in [`.github/copilot-instructions.md`](.github/copilot-instructions.md): taxonomy discipline (CT01-CT61 only, no invented labels, both anchors required for two-statement types), OCR-garble guard, second-anchor resolution, sequence-aware suppression of administrative chains, and the PR #395 provenance carry-through items. Read that file before touching worker/verum-rules.js, the rule package, or any gate.
