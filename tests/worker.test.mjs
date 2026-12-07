@@ -870,6 +870,75 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     ok(await kept(t), 'legitimate prose about a statute or the record is kept: ' + t);
   }
 }
+
+// --- narrator Patch N (live run, 7 December 2026: five of seven sections
+// gate-failed): the language gate must not scan VERIFIED verbatim quotes
+// (ruling, issue #379 — the banned-word set governs the narrator's own prose,
+// never the record's words); a malformed first answer earns ONE bounded
+// format retry; a gate failure names the gates that fired, in the response
+// and in the worker log.
+{
+  const hPost = (body, e) => worker.fetch(mk('/api/v1/ai/human-report', 'POST', JSON.stringify(body)), e || env, {});
+  const nFindings = [
+    { id: 'F1', type: 'CT02', name: 'Date inconsistency', severity: 4, page: 2, pages: [2], evidence: 'dated 3 March 2026 — yet dated 9 March 2026', quote: 'dated 3 March 2026' }
+  ];
+  const nBase = { section: 'chronology', pageCount: 9, findings: nFindings,
+    excerpt: '[Page 2] The witness stated under oath: "I could not recall the date and it appears the copy was incomplete." The agreement is dated 3 March 2026.' };
+  const nMock = (text) => ({ ...env, AI: { run: async () => ({ response: JSON.stringify({ text }) }) } });
+  const nGate = async (text, body) => (await hPost(body || nBase, nMock(text))).json();
+  const nPad = 'The record states the first finding [F1] (p. 2). ';
+  // A banned word INSIDE a verified verbatim quote is the record's words, not
+  // the narrator's: the sentence survives. Pre-fix the whole sentence — quote
+  // included — was scanned, so quoted evidence killed its own sentence.
+  let n = await nGate(nPad + 'The witness stated under oath: "I could not recall the date and it appears the copy was incomplete." [F1] (p. 2).');
+  ok(n.generated === true && /could not recall/.test(n.text || ''), 'a verified quote carrying banned words ("could", "appears") survives the language gate (issue #379 ruling)');
+  // The same words in the narrator's own voice still die.
+  n = await nGate(nPad + 'The witness could not recall the date [F1] (p. 2).');
+  ok(!/could not recall/.test(String(n.text || '')) && n.gate.dropped === 1, 'the same banned wording in the narrator\'s own voice is still dropped');
+  // A banned word OUTSIDE a verified quote still kills the sentence: the mask
+  // covers the quote span only, not the sentence that carries it.
+  n = await nGate(nPad + 'It seems the witness stated: "I could not recall the date and it appears the copy was incomplete." [F1] (p. 2).');
+  ok(!/It seems/.test(String(n.text || '')) && n.gate.dropped === 1 && n.gate.language === 1, 'a banned word outside the verified quote still kills the sentence — the mask covers the quote span only');
+  // An UNVERIFIED quote earns no mask: it dies at the quote gate regardless.
+  n = await nGate(nPad + 'The witness said: "I could not recall signing anything that day." [F1] (p. 2).');
+  ok(!/signing anything/.test(String(n.text || '')) && n.gate.dropped === 1 && n.gate.quote === 1, 'an unverified quote carrying a banned word dies at the quote gate — no cover for fabrication');
+  // no_json: one bounded format retry, then a clean, logged failure.
+  {
+    let call = 0;
+    const seen = [];
+    const retryEnv = { ...env, AI: { run: async (model, opts) => {
+      call++;
+      seen.push((((opts || {}).messages || []).find((m) => m.role === 'user') || {}).content || '');
+      return call === 1 ? { response: '[{"unparseable": true' } : { response: JSON.stringify({ text: nPad + 'The agreement is dated 3 March 2026 [F1] (p. 2).' }) };
+    } } };
+    n = await (await hPost(nBase, retryEnv)).json();
+    ok(n.generated === true && n.formatRetry === 'repaired' && n.attempts >= 2, 'a malformed first answer earns one format retry that succeeds (formatRetry=' + n.formatRetry + ', attempts=' + n.attempts + ')');
+    ok(seen.length >= 2 && !/FORMAT RETRY/.test(seen[0]) && seen.filter((s) => /FORMAT RETRY/.test(s)).length === 1, 'exactly one prompt carries the format-retry instruction — the retry is bounded');
+    call = 0;
+    const deadEnv = { ...env, AI: { run: async () => { call++; return { response: '[{"still broken":' }; } } };
+    n = await (await hPost(nBase, deadEnv)).json();
+    ok(n.generated === false && n.reason === 'no_json' && n.formatRetry === 'no_json' && call === 2, 'a second malformed answer ends the section as no_json with the failed retry recorded (' + call + ' model calls)');
+  }
+  // gate_failed: the response names which gates fired so the client can print
+  // it verbatim, the repair provenance rides along, and ONE metadata-only
+  // [VO-WRITER-ROUTE] record reaches the worker log.
+  {
+    const banned = 'This may be fraud [F1] (p. 2). It seems likely [F1] (p. 2). Confidence 90%.';
+    const gEnv = { ...env, AI: { run: async () => ({ response: JSON.stringify({ text: banned }) }) } };
+    const realWarn2 = console.warn;
+    const nLogs = [];
+    console.warn = (...a) => { nLogs.push(a.map(String).join(' ')); };
+    try { n = await (await hPost(nBase, gEnv)).json(); } finally { console.warn = realWarn2; }
+    ok(n.generated === false && n.reason === 'gate_failed', 'a draft that never passes the gate ends as gate_failed');
+    ok(typeof n.failureSummary === 'string' && /sentence\(s\)/.test(n.failureSummary), 'the gate_failed response carries a printable failure summary (' + n.failureSummary + ')');
+    ok(n.gate && n.gate.language >= 1 && n.repair === 'repair_gate_failed' && n.attempts === 2, 'the failed gate repair and its counts are recorded in the response (repair=' + n.repair + ', attempts=' + n.attempts + ')');
+    const nRecs = nLogs.filter((l) => l.startsWith('[VO-WRITER-ROUTE] '));
+    const nRec = nRecs.length ? JSON.parse(nRecs[0].slice('[VO-WRITER-ROUTE] '.length)) : null;
+    ok(nRecs.length === 1 && nRec && nRec.route === 'human-report' && nRec.error === 'gate_failed' && nRec.detail && nRec.detail.gate && nRec.detail.gate.language >= 1 && nRec.detail.section === 'chronology',
+      'gate_failed now reaches the worker log with the gate counts (' + (nRec && JSON.stringify(nRec.detail)) + ')');
+    ok(!/may be fraud|It seems likely|could not recall/.test(nLogs.join('\n')), 'no draft, excerpt or finding text reaches the gate_failed log');
+  }
+}
 // --- the overclaim gate (evidence-bundle-7-docs, 5 October 2026) -----------
 // A page anchor proves the page exists, not that what the sentence asserts is
 // established. Only an [F#] finding is "established", "shown", "proved",

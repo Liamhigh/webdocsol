@@ -1568,7 +1568,7 @@ __name(narrateTemplate, "narrateTemplate");
 // failed model call. Never pass request text, prompts, document content,
 // excerpts or finding text here — only the fields named below.
 var VO_WRITER_ROUTE_TAG = "[VO-WRITER-ROUTE]";
-function logWriterRouteFailure(route, error, e, model, elapsedMs, body) {
+function logWriterRouteFailure(route, error, e, model, elapsedMs, body, extra) {
   try {
     console.warn(VO_WRITER_ROUTE_TAG + " " + JSON.stringify({
       route,
@@ -1578,7 +1578,10 @@ function logWriterRouteFailure(route, error, e, model, elapsedMs, body) {
       elapsedMs: Math.max(0, Math.round(Number(elapsedMs) || 0)),
       message: String(e && e.message ? e.message : e || "").slice(0, 120),
       // 200-with-error body shape: top-level key names only, never values.
-      responseKeys: body && typeof body === "object" ? Object.keys(body) : []
+      responseKeys: body && typeof body === "object" ? Object.keys(body) : [],
+      // Gate/retry counters are metadata (counts and enum strings, never
+      // content): safe to log whole. This is the only place they appear.
+      ...(extra && typeof extra === "object" ? { detail: extra } : {})
     }));
   } catch {
   }
@@ -2282,6 +2285,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
         let bad = ac.bad;
         if (!bad && lawMatchers && lawMatchers.length && /^No candidate law was confirmed for citation\b/i.test(s)) bad = "overclaim";
         let quoted = false;
+        const verifiedQuoteSpans = [];
         if (!bad) {
           const qre = new RegExp(HUMAN_QUOTE_RE.source, "g");
           let q;
@@ -2291,6 +2295,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
             if (needle.length < 10) continue;
             if (corpusNorm.indexOf(needle) >= 0) {
               quoted = true;
+              verifiedQuoteSpans.push([q.index, q.index + q[0].length]);
               continue;
             }
             const tolerantNeedle = humanTolerantNorm(rawQuote);
@@ -2302,13 +2307,29 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
             // sentence remains untouched and must still clear every gate below.
             quoted = true;
             tolerantRescue = true;
+            verifiedQuoteSpans.push([q.index, q.index + q[0].length]);
             if (tolerantRescueNeedles.indexOf(tolerantNeedle) < 0) tolerantRescueNeedles.push(tolerantNeedle);
           }
         }
         if (!bad && tolerantRescue) {
           if (!ac.finding) pageContradiction = humanPageContradictionAllowed(s, tolerantPageTextNorms, verifiedTolerantQuotePages, true);
         }
-        if (!bad && humanSentenceBanned(s)) bad = "language";
+        // The banned-word set governs the narrator's own prose, never the
+        // record's verbatim words (ruling, issue #379): spans verified against
+        // the sealed text above are masked out before the language scan, so
+        // quoting the record ("could not recall", "appears to have been
+        // made") no longer kills the sentence that cites it. An UNVERIFIED
+        // quote earns no mask — it already failed the quote gate — so an
+        // invented quotation gains no cover here.
+        if (!bad) {
+          let langProbe = s;
+          if (verifiedQuoteSpans.length) {
+            const langChars = s.split("");
+            for (const span of verifiedQuoteSpans) for (let ci = span[0]; ci < span[1]; ci++) langChars[ci] = " ";
+            langProbe = langChars.join("");
+          }
+          if (humanSentenceBanned(langProbe)) bad = "language";
+        }
         if (!bad && humanOverclaim(s, ac, pageContradiction)) bad = "overclaim";
         if (!bad && humanPillarBad(s, paraPillars || curPillars, types, pillarMode)) bad = "pillar";
         if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "anchor";
@@ -2431,6 +2452,14 @@ function humanRepairBlock(mode, section, gated, findingCount) {
   return "REPAIR PASS \u2014 rewrite the whole section from scratch.\n" + why + "\nTell the full evidence story the inputs support: actor, act, date where the record gives one, source document and page, the contradiction, and candidate law where supplied.\nFor a contradiction the engine did not list, quote both sides verbatim and anchor them to supplied pages, or cite pages whose quoted statements you have just set out.\nEvery substantive sentence must cite a supplied finding [F#], a supplied page (p. N), a quotation present verbatim in the inputs, or (LEGAL FRAMEWORK only) a verified statute supplied above.\n" + concise + "Do not explain the rewrite. Reply ONLY valid JSON in the agreed shape.\n" + (thin && gated && gated.text ? 'PRIOR GATED DRAFT (safe sentences; expand them, do not merely repeat them):\n"""\n' + sanitizeHumanText(gated.text, 8e3) + '\n"""\n' : "");
 }
 __name(humanRepairBlock, "humanRepairBlock");
+// The model answered, just not in the agreed shape ("no_json"). One bounded
+// retry asks for the same answer re-emitted as JSON — cheaper than discarding
+// the section to the fixed template (live run, 7 December 2026: a sealed
+// narrative lost its part 2 to a bare no_json with no second attempt).
+function humanFormatRetryBlock() {
+  return 'FORMAT RETRY — your previous answer could not be parsed as the agreed JSON.\nAnswer the SAME task again, in full. Reply ONLY valid JSON in the agreed shape: {"text":"...","plainTerms":{"F1":"..."}} (plainTerms only when the task asks for it). No code fences, no commentary, nothing before or after the JSON object.\n';
+}
+__name(humanFormatRetryBlock, "humanFormatRetryBlock");
 function humanDraftBetter(next, cur, section, findingCount) {
   const nPass = humanGatePasses(next.gated.stats), cPass = humanGatePasses(cur.gated.stats);
   if (nPass !== cPass) return nPass;
@@ -2673,7 +2702,7 @@ async function handleAiHumanReport(request, env2) {
   const idType = new Map(findings.concat(candidates).map((f) => [f.id, HUMAN_HELD_RE.test(String(f.evidence || "")) ? "HELD" : f.type]));
   const idText = new Map(findings.concat(candidates).map((f) => [f.id, (String(f.name || "") + " " + String(f.evidence || "")).trim()]));
   const gateDraft = /* @__PURE__ */ __name((d) => d && d.raw ? { draft: d, gated: humanGate(d.raw, ids, pages, corpusNorm, idType, section === "four_pillars", lawMatchers, pageTextNorms, idText, tolerantCorpusNorm, tolerantPageTextNorms) } : null, "gateDraft");
-  const provenance = /* @__PURE__ */ __name(() => ({ attempts, discardedDrafts, discardedDropped, repair }), "provenance");
+  const provenance = /* @__PURE__ */ __name(() => ({ attempts, discardedDrafts, discardedDropped, repair, formatRetry }), "provenance");
   const recordContext = {
     totalPages: sealedRecord.coverage.totalPages,
     suppliedPageCount: sealedRecord.coverage.suppliedPageCount,
@@ -2686,7 +2715,7 @@ async function handleAiHumanReport(request, env2) {
     technicalReportSuppliedPages: technicalReport.suppliedPages,
     technicalReportTruncated: technicalReport.truncated
   };
-  let attempts = 0, discardedDrafts = 0, discardedDropped = 0, repair = null;
+  let attempts = 0, discardedDrafts = 0, discardedDropped = 0, repair = null, formatRetry = null;
   let modelText = "", modelName = "none";
   try {
     attempts++;
@@ -2700,8 +2729,37 @@ async function handleAiHumanReport(request, env2) {
     logWriterRouteFailure("human-report", reason, e, e && e.voWriterModel || String(env2.HUMAN_REPORT_MODEL || AI_MODEL_HUMAN), Date.now() - startedAt, failBody);
     return json(failBody);
   }
-  const firstDraft = humanDraftFromModelText(modelText);
-  if (!firstDraft) return humanFail(section, "no_json", modelName);
+  let firstDraft = humanDraftFromModelText(modelText);
+  if (!firstDraft) {
+    // One bounded format retry: the model answered, just not in the agreed
+    // shape. The same budget rule as the gate repair — never start a call the
+    // client will outlive. A second malformed answer ends the section.
+    const formatMs = Math.min(HUMAN_REPAIR_TIMEOUT_MS, deadlineAt - Date.now());
+    if (formatMs >= 8e3) {
+      try {
+        attempts++;
+        const fr = await runHumanModel(env2, HUMAN_SYSTEM, makeUser(excerpt, humanFormatRetryBlock()), { timeoutMs: formatMs, allowFallback: false, maxTokens: sectionMaxTokens, deadlineAt });
+        const fd = humanDraftFromModelText(fr.text);
+        if (fd) {
+          firstDraft = fd;
+          modelName = fr.model;
+          formatRetry = "repaired";
+        } else {
+          formatRetry = "no_json";
+        }
+      } catch (e) {
+        formatRetry = "unavailable";
+      }
+    } else {
+      formatRetry = "skipped_time_budget";
+    }
+  }
+  if (!firstDraft) {
+    const failBody = humanFailBody(section, "no_json", modelName);
+    if (formatRetry) failBody.formatRetry = formatRetry;
+    logWriterRouteFailure("human-report", "no_json", null, modelName, Date.now() - startedAt, failBody, { formatRetry, attempts });
+    return json(failBody);
+  }
   if (!firstDraft.raw) return humanFail(section, "empty", modelName);
   let chosen = gateDraft(firstDraft);
   if (!chosen) return humanFail(section, "empty", modelName);
@@ -2758,7 +2816,7 @@ async function handleAiHumanReport(request, env2) {
     }
   }
   if (!humanGatePasses(chosen.gated.stats)) {
-    return json({
+    const failBody = {
       ok: true,
       contract: HUMAN_CONTRACT,
       section,
@@ -2768,9 +2826,18 @@ async function handleAiHumanReport(request, env2) {
       model: chosen.model || modelName,
       replyFormat: chosen.draft.format,
       gate: chosen.gated.stats,
+      // The client prints this verbatim as the section's failure reason, so
+      // the reader sees WHICH gate rule fired, not just counts.
+      failureSummary: humanGateFailureSummary(chosen.gated.stats),
       recordContext,
       ...provenance()
-    });
+    };
+    // gate_failed is a 200-with-error path: without this line the mass-failure
+    // mode (live run, 7 December 2026: five of seven sections) never reaches
+    // the worker logs. Counts and enum strings only, never draft content.
+    const gs = chosen.gated.stats;
+    logWriterRouteFailure("human-report", "gate_failed", null, chosen.model || modelName, Date.now() - startedAt, failBody, { section, gate: { kept: gs.kept, dropped: gs.dropped, language: gs.language, anchor: gs.anchor, quote: gs.quote, overclaim: gs.overclaim, pillar: gs.pillar, exact: gs.exact }, repair, formatRetry, attempts });
+    return json(failBody);
   }
   let text = chosen.gated.text;
   if (section === "executive_summary" && text.indexOf(CLOSING_MARKER) < 0) text += "\n\n" + CLOSING_SENTENCE;
