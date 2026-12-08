@@ -27,10 +27,12 @@ const start = html.indexOf("// contract v1.0.0 — reports and exports speak in 
 const end = html.indexOf('function buildLocalNarrative');
 ok(start !== -1 && end > start, 'findings JSON emitter block located');
 const src = html.slice(start, end);
+if (!globalThis.PDFLib) globalThis.PDFLib = { rgb: (r, g, b) => ({ r, g, b }), StandardFonts: {}, PDFDocument: {} };
+const RPT = require('../forensic-report.js');
 const { buildFindingsJson } = new Function(
-  'CONTRADICTION_TYPES', 'VO_ENGINE_VERSION',
+  'CONTRADICTION_TYPES', 'VO_ENGINE_VERSION', 'window',
   '"use strict";' + src + '\nreturn { buildFindingsJson };'
-)(ENGINE.CONTRADICTION_TYPES, ENGINE.VO_ENGINE_VERSION);
+)(ENGINE.CONTRADICTION_TYPES, ENGINE.VO_ENGINE_VERSION, { VerumReport: RPT });
 
 const result = {
   findings: [
@@ -46,7 +48,19 @@ const json = buildFindingsJson(result, 'bundle.pdf', 'a'.repeat(128), 100, { cas
 
 ok(buildFindingsJson(Object.assign({}, result, { referenceTime: '2026-10-02T20:11:36.233Z' }), 'bundle.pdf', 'a'.repeat(128), 100, {}).analysis_reference_utc === '2026-10-02T20:11:36.233Z' && json.analysis_reference_utc === null,
   'analysis_reference_utc records the instant the engine was given (null when none), so the dated-after note is reproducible');
-ok(json.findings_json_version === '1.11.0', 'production Findings JSON remains v1.11.0');
+ok(json.findings_json_version === '1.12.0', 'production Findings JSON is 1.12.0 (founder ruling, 8 December 2026)');
+// v1.12.0: the governing instrument travels in the machine-readable record, from
+// the report module's single source, so a model handed only this file holds the rules.
+ok(json.constitution && json.constitution.version === '6.1 FINAL' && json.constitution.seal_id === 'VO-9E51D3F507E6' && /^[0-9a-f]{128}$/.test(json.constitution.sha512) && json.constitution.anchor === 'Bitcoin via OpenTimestamps',
+  'the operating instrument is identified in-band (version, seal, full SHA-512, anchor)');
+ok(json.constitution.governance && json.constitution.governance.version === '8.0 FINAL' && json.constitution.governance.seal_id === 'VO-9A4F3C5E825C' && /^[0-9a-f]{128}$/.test(json.constitution.governance.sha512),
+  'the v8.0 governance charter is identified beside the v6.1 operating instrument');
+ok(Array.isArray(json.constitution.binding_rules) && json.constitution.binding_rules.length === 17 && json.constitution.binding_rules[0].startsWith('1. Truth over probability') && /^ARTICLE X/.test(json.constitution.binding_rules[16]),
+  'the sixteen Prime Directives and Article X travel with the record');
+ok(json.constitution.binding_rules.every((line) => RPT._constitutionBinding().includes(line)),
+  'every rule is the report module text, not a second copy');
+ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|sworn statement \+40/.test(line)) && /Section 8/.test(json.constitution.adoption),
+  'the internal severity weights stay unprinted and the adoption pointer is stated');
 {
   const withSweep = buildFindingsJson(Object.assign({}, result, { sweepExcludedPages: [1], sweepPageTexts: ['synthetic sweep text'] }), 'bundle.pdf', 'a'.repeat(128), 100, { caseName: 'Greensky' });
   const withoutSweep = { ...json };
@@ -74,9 +88,9 @@ ok(json.findings_json_version === '1.11.0', 'production Findings JSON remains v1
 }
 {
   const legacy = JSON.parse(JSON.stringify(json));
-  ok(legacy.findings_json_version === '1.11.0' && !Object.hasOwn(legacy, 'verification') &&
+  ok(legacy.findings_json_version === '1.12.0' && !Object.hasOwn(legacy, 'verification') &&
     legacy.contradictions.every((finding) => !Object.hasOwn(finding, 'verification')),
-    'v1.11.0 export retains its legacy top-level and per-finding shape without verifier fields');
+    'v1.12.0 export retains its legacy top-level and per-finding shape without verifier fields');
 }
 
 // v1.9.0 (Sourcery #5, 10 October 2026): cross-document observations are exported
@@ -120,7 +134,7 @@ ok(json.findings_json_version === '1.11.0', 'production Findings JSON remains v1
   const [a, c, d] = j7.contradictions;
   ok(a.brain === 'B6' && c.brain === 'B2' && d.brain === null, 'every engine record names its brain (B6 for a registration number, B2 for a custody record); a candidate names none');
   ok(a.display_name === 'Registration Number Format Invalid' && a.ct_name === 'Registration Number Fake' && c.display_name === 'Chain-of-Custody Steps Not Documented', 'the measured label travels beside the sealed taxonomy name');
-  ok(a.triple_verification && a.triple_verification.thesis.result === 'PASS' && a.triple_verification.status === 'ACCEPTED' && a.triple_verification.independent_verifiers === 1 && d.triple_verification === null, 'v1.11.0 retains the legacy independent_verifiers value and does not repurpose it for model confirmations');
+  ok(a.triple_verification && a.triple_verification.thesis.result === 'PASS' && a.triple_verification.status === 'ACCEPTED' && a.triple_verification.independent_verifiers === 1 && d.triple_verification === null, 'the legacy independent_verifiers value is retained and never repurposed for model confirmations');
   ok(a.ai_review_note === 'reference to a portal number' && c.ai_review_note === null && a.verification_status === 'ENGINE-VERIFIED', 'the AI\'s note rides beside the unchanged finding (the schema\'s enum value is unchanged)');
   ok(d.severity === 'INSUFFICIENT' && d.confidence === 'INSUFFICIENT' && d.detected_fact.confidence === 'INSUFFICIENT' && !/MODERATE|HIGH/.test(JSON.stringify(d)), 'an AI candidate carries no severity and no confidence band (PD1): the schema\'s INSUFFICIENT');
   ok(j7.engine_verified_count === 2 && j7.g3_candidate_count === 1, 'the candidate is never counted with the engine findings');
@@ -154,14 +168,14 @@ ok(json.findings_json_version === '1.11.0', 'production Findings JSON remains v1
   const legacyBase = JSON.parse(JSON.stringify(legacyEquivalent));
   delete verifiedBase.generated_utc;
   delete legacyBase.generated_utc;
-  ok(verifiedJson.findings_json_version === '1.11.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
+  ok(verifiedJson.findings_json_version === '1.12.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
     !Object.hasOwn(verifiedJson, 'verification') && !Object.hasOwn(verifiedJson, 'analysis_extensions') &&
     verifiedRecord.triple_verification.independent_verifiers === 1,
-    'production v1.11.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
+    'production v1.12.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
   ok(JSON.stringify(verifiedRecord) === JSON.stringify(legacyRecord),
-    'model adjudication leaves every existing v1.11.0 finding field byte-identical');
+    'model adjudication leaves every existing finding field byte-identical');
   ok(JSON.stringify(verifiedBase) === JSON.stringify(legacyBase),
-    'the complete v1.11.0 export shape is byte-identical with and without verifier metadata');
+    'the complete export shape is byte-identical with and without verifier metadata');
 }
 
 // The page block must not redeclare the engine's voCtById(id): two same-named

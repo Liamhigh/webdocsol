@@ -381,7 +381,7 @@ for (const file of ['nine-brain-contracts.js', 'nine-brain-source-register.js', 
   ok(!/\(\?<[=!]/.test(source), file + ' contains no regex lookbehind');
 }
 const sealHtml = readFileSync(path.join(root, 'seal-document.html'), 'utf8');
-ok(/findings_json_version:\s*'1\.11\.0'/.test(sealHtml) && !sealHtml.includes('VONineBrainPreview'), 'development preview is not wired into production Findings JSON or sealing');
+ok(/findings_json_version:\s*'1\.12\.0'/.test(sealHtml) && !sealHtml.includes('VONineBrainPreview'), 'development preview is not wired into production Findings JSON or sealing');
 const config = require('../analysis-config.js');
 ok(!config.MODULE_NAMES.includes('nineBrainPreview') && !config.MODULE_NAMES.includes('behavioural'), 'no unapproved production module flag was added');
 
