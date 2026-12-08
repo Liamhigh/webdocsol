@@ -7,8 +7,8 @@
 
 **Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.4-web'`
 **Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.4-web'`, report builder v1.3.1.
-**Findings JSON:** v1.11.0, built by `buildFindingsJson` in `seal-document.html`, not by either
-script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
+**Findings JSON:** v1.12.0, built by `buildFindingsJson` in `seal-document.html`, not by either
+script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
 the well-formedness gate and serial-stage trace; 1.9.0 added `cross_document_observations` with a
 byte-faithful `quote_verbatim`; 1.8.0 added `candidate_law`)
 **Host page:** `seal-document.html` (the engine, the report, two analysis contracts and three helper scripts are
@@ -89,7 +89,7 @@ PDF bytes + pdf-lib PDFDocument (+ opts.referenceTime from the seal page)
   ├─ false-clean guard               zero findings at < 200 characters a page over >= 3 pages is UNREADABLE, never clean
   └─ generateSummary()               the count and a read-against-the-page instruction, or the clean sentence (never the score, §12.16)
         ↓
-   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.11.0; verifier provenance is report-only)
+   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.12.0; verifier provenance is report-only)
           → forensic-report.js build() → seal()
 ```
 
@@ -919,7 +919,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 98 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 44 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 41 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
-| `constitution-in-seal.test.mjs` | 19 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON stays at 1.11.0 |
+| `constitution-in-seal.test.mjs` | 20 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.12.0 carries the same block from the same source |
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 502 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
@@ -937,7 +937,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `digital-forensics.test.mjs` | 19 | PDF structure and digital-forensics measurements |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
-| `findings-json.test.mjs` | 54 | Production Findings JSON v1.11.0, unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
+| `findings-json.test.mjs` | 65 | Production Findings JSON v1.12.0 incl. the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
 | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | `wrangler-config.test.mjs` | 39 | **Deploy config drift**: top-level and `[env.production]` bindings match, including the verifier usage Durable Object and SQLite migration; exactly two zone routes, `verumglobal.foundation/*` and `www.verumglobal.foundation/*`, in both environments, zone named, no `custom_domain` |
 | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
@@ -2973,10 +2973,11 @@ and calls an established finding a "verified" one; the two wording guards that b
 tokens in the report's voice
 (`tests/evidence-bundle-7-regression.test.mjs`, `tests/annexure-eb-regression.test.mjs`) now
 pin the phrase to the quoted block instead of banning it outright, so the report's own prose
-is held exactly as before while the quoted instrument stays verbatim. Third, **Findings JSON
-is untouched**: the contract remains 1.11.0 and carries no constitution key, because
-`ENHANCEMENT-IMPLEMENTATION-PLAN.md` forbids selecting a version unilaterally and the next
-version needs 1verum and firebase alongside. Pinned in `tests/constitution-in-seal.test.mjs`
+is held exactly as before while the quoted instrument stays verbatim. Third, **Findings JSON carries the same block** (founder ruling the same day):
+1.12.0 adds a `constitution` object - version, seal, full SHA-512, sealed-at, anchor, court
+status, canonical and JSON URLs, the v8.0 governance charter, the adoption pointer and the same
+`binding_rules` array, read from `VerumReport._constitutionBinding()` rather than re-typed. It
+sits beside the findings, never inside a finding record, so no finding's shape or meaning moved. Pinned in `tests/constitution-in-seal.test.mjs`
 (19 assertions), which also fails if the narrator block gains a seventeenth directive.
 
 ## 13. The court-ready narrative (the "human report")

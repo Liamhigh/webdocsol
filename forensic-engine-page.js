@@ -10745,14 +10745,14 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     // dated-after note is reproducible from the findings JSON.
     referenceTime: (opts && opts.referenceTime) ? String(opts.referenceTime) : null,
     // Complete replay input. Every enhancement flag defaults to false in Phase 0;
-    // this additive result field does not alter findings or findings JSON 1.11.0.
+    // this additive result field does not alter findings or the findings JSON shape.
     analysisConfiguration: VOAnalysisConfig.selectedConfiguration(opts),
     ocrPages: _ocrPages,
     // Capture-quality embedded text layers (Brief R, R2): the pages marked
     // "[OCR] " above whose text a phone/scanner capture pass wrote before
     // filing, so the report can tell them apart from the pages this engine's
     // own OCR rescued. Additive result field: does not alter findings or
-    // findings JSON 1.11.0.
+    // the findings JSON shape.
     captureOcrPages: _captureOcrPages,
     ocrConfidence: _ocrConfidence,
     footerOnlyPages: _footer.pages,

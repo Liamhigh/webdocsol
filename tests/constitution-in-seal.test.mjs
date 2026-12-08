@@ -95,10 +95,12 @@ ok(/conY < 64\) openConstPage/.test(certSrc),
 const jsonStart = html.indexOf('// contract v1.0.0 \u2014 reports and exports speak in ordinals');
 const jsonEnd = html.indexOf('function buildLocalNarrative', jsonStart);
 const jsonSrc = html.slice(jsonStart, jsonEnd);
-ok(/findings_json_version: '1\.11\.0'/.test(jsonSrc),
-  'production Findings JSON stays 1.11.0 (a new version needs coordinated approval)');
-ok(!/constitution\s*:/.test(jsonSrc),
-  'the findings contract gains no constitution key until its version is settled with 1verum and firebase');
+ok(/findings_json_version: '1\.12\.0'/.test(jsonSrc),
+  'production Findings JSON is 1.12.0 (founder ruling, 8 December 2026)');
+ok(/constitution: \(function/.test(jsonSrc) && /binding_rules: rules/.test(jsonSrc),
+  'the findings contract carries the instrument and its binding rules');
+ok(/_constitutionIdentity/.test(jsonSrc) && /_constitutionBinding/.test(jsonSrc),
+  'the JSON block reads the report module, so it cannot carry a second copy');
 
 console.log('\n[constitution-in-seal] PASS=' + pass + ' FAIL=' + fail);
 if (fail) { console.error('[constitution-in-seal] FAILURES: ' + fail); process.exit(1); }

@@ -84,7 +84,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 16 | `voDigitalForensicsScan` (raw PDF structure) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 44 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
-| 16 | `findings-json` | `findings-json.test.mjs` | 54 | `buildFindingsJson`, Findings JSON v1.11.0, unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
+| 16 | `findings-json` | `findings-json.test.mjs` | 65 | `buildFindingsJson`, Findings JSON v1.12.0 (incl. the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 87 | WHO / WHERE / WHAT / WHEN anchoring per finding |
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 39 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
 | 19 | `crop-normalize` | `crop-normalize.test.mjs` | 185 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
@@ -122,7 +122,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
-| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 19 | The Constitution travels inside sealed output: the report's binding-rules section, the Seal Certificate's constitutional page, one source for both, no drift from the narrator block, the internal weights stay unprinted, and the Findings JSON contract stays at 1.11.0 |
+| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 20 | The Constitution travels inside sealed output: the report's binding-rules section, the Seal Certificate's constitutional page, one source for both, no drift from the narrator block, and the internal weights stay unprinted; Findings JSON 1.12.0 carries the same block |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 
