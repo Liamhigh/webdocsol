@@ -920,7 +920,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `ocr-rescue.test.mjs` | 44 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 41 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.12.0 carries the same block from the same source |
-| `seal-cover.test.mjs` | 40 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
+| `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 502 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
@@ -3040,6 +3040,35 @@ seal.
 **Capacity.** The record is generated at error-correction **H** and retried at **M** on the
 same text if it overruns; the hash is never shortened to make it fit. Worst case with every
 opted-in row and a long commercial name is about 1000 bytes, inside H's 1273-byte maximum.
+If the measured space could not hold a readable code (under 40 pt) the cover prints the record
+alone and says the code is absent - the record is the permanent part, so it is never the thing
+that gets clipped.
+
+**One timestamp, one page count.** The cover, the per-page footers and the Seal Certificate all
+use the sealing time the pipeline captured (`sealMeta.t`), not the later clock reading inside
+`buildSealedPDF`: one seal, one recorded time. Two page-count traps are handled explicitly -
+a password-protected run inserts its `DOCUMENT PROTECTED` notice **behind** the cover (index 1,
+so the cover stays page 1) and that page is counted in the printed total and in the footer
+numbering (1/3, 2/3, 3/3), and a multi-document bundle labels the digest `SHA-512 (ASSEMBLED
+BUNDLE)` because the sealed bytes are the merged set, not any single file the sealer uploaded.
+
+**Failure containment.** If cover drawing throws, the inserted page is removed rather than
+shipped as a blank sheet the stamping loop would treat as document content. The logo request is
+bounded by an `AbortController` and a five-second timer (not `AbortSignal.timeout`, which
+Safari before 16.4 lacks), so a stalled image cannot hold a seal open. The opt-in and the bundle
+name are read once, in `collectSealMetadata`, and the cover uses those snapshots: re-reading the
+live checkbox after the QR had already been built could have printed details the public QR
+omitted, and re-reading the live file selection could have labelled a sealed bundle with a file
+the sealer picked after the run had already read this one.
+
+**The contract exception, stated.** `REFERENCE.md` says every seal QR points at
+`verify.html` and that the link never moves - the Android app and the fraud firewall parse it.
+The **cover** code is the one deliberate exception, because the founder's requirement is that a
+judge's phone show the details with no network at all. Every other code on the bundle - the
+per-page header band, the Seal Certificate, the Anchor Certificate, the results panel - still
+carries `verify.html?h=<first 32 hex>&m=<metadata>`, and the cover record itself ends with a
+`Verify online:` line carrying `verify.html?h=<first 32 hex>`, so a reader who does want the Hub
+is one tap or one paste away.
 
 **Privacy is unchanged.** Identity, GPS and device rows are printed only when the sealer ticks
 "include my details in the QR" - the same `#includeIdentityInQr` latch `buildQrPayload` reads
@@ -3047,7 +3076,7 @@ opted-in row and a long commercial name is about 1000 bytes, inside H's 1273-byt
 The row labels say "as entered by the sealer" / "sealer-reported", because the coordinate and
 device are what the sealing device reported, not a measurement of where the document was made.
 
-`tests/seal-cover.test.mjs` (40 assertions) executes `voCoverQrText` and asserts what a phone
+`tests/seal-cover.test.mjs` (54 assertions) executes `voCoverQrText` and asserts what a phone
 will display - the full hash, the timestamp, the page total, the verify line, the opt-in
 boundary and the capacity headroom - plus the wiring (record code on the cover, short link in
 the per-page band, measured-before-sized layout, no frame). `tests/browser/seal-verify.spec.mjs`

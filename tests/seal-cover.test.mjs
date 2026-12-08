@@ -65,9 +65,11 @@ ok(!/\.\.\.|\u2026/.test(plain), 'nothing in the record is elided');
 ok(plain.includes('https://verumglobal.foundation/verify.html?h=' + HASH.substring(0, 32)),
   'the record still points at the Verification Hub for the online check');
 ok(plain.includes('Seals prove integrity and time of sealing only.'),
-  'the scored code repeats the integrity-not-truth limit, because it travels without the certificate');
+  'the scanned code repeats the integrity-not-truth limit, because it travels without the certificate');
 ok(plain.includes('file as uploaded'),
   'the fingerprint is labelled as the file as uploaded: the delivered bytes cannot contain their own final hash');
+ok(buildCoverText(Object.assign({}, base, { bundle: true })).includes('assembled bundle'),
+  'a merged multi-document bundle labels the digest as the assembled bundle, not as one uploaded file');
 
 // ---- the opt-in privacy boundary -----------------------------------------
 ok(!/GPS|Device|Sealer|ID number|Email/.test(plain),
@@ -105,15 +107,36 @@ ok(/async function generateQRDataURL\(text, size, correctLevel\)/.test(html),
   'the QR helper accepts an error-correction level');
 ok(/correctLevel === undefined \|\| correctLevel === null \? QRCode\.CorrectLevel\.H : correctLevel/.test(html),
   'H remains the default level for every other QR on the page');
-const rec = html.slice(html.indexOf('async function generateRecordQRDataURL'), html.indexOf('async function generateRecordQRDataURL') + 700);
-ok(/generateQRDataURL\(text, size, lv \? lv\.H : undefined\)/.test(rec) && /generateQRDataURL\(text, size, lv\.M\)/.test(rec),
-  'the record code is attempted at H and retried at M on the SAME text');
-ok(!/substring|slice|truncate/.test(rec),
-  'the fallback never shortens the record to make it fit');
+{
+  const at = html.indexOf('async function generateRecordQRDataURL');
+  const src = html.slice(at, html.indexOf('\n}\n', at) + 2);
+  ok(/generateQRDataURL\(text, size, lv \? lv\.H : undefined\)/.test(src) && /generateQRDataURL\(text, size, lv\.M\)/.test(src),
+    'the record code is attempted at H and retried at M on the SAME text');
+  ok(!/substring|slice|truncate/.test(src), 'the fallback never shortens the record to make it fit');
+  // Execute it: a version that returns early on the H failure, or retries with
+  // different text, must fail here.
+  const run = new Function('generateQRDataURL', 'QRCode', src + '\nreturn generateRecordQRDataURL;');
+  const calls = [];
+  const record = 'RECORD TEXT \u00b7 ' + HASH;
+  // The stub fails at H exactly as an over-capacity record would.
+  const m = await run(async (text, size, level) => {
+    calls.push([text, level]);
+    return level === 'H' ? null : 'data:image/png;base64,AA==';
+  }, { CorrectLevel: { H: 'H', M: 'M' } })(record, 800);
+  ok(calls.length === 2 && calls[0][1] === 'H' && calls[1][1] === 'M',
+    'H is tried first and M is retried when H returns nothing');
+  ok(calls.every(([text]) => text === record), 'both attempts encode the identical text (no shortened retry)');
+  ok(typeof m === 'string' && m.startsWith('data:image/png'), 'the M result is what the cover receives');
+  const calls2 = [];
+  const fast = await run(async (text, size, level) => { calls2.push(level && level.M ? 'M' : 'H'); return 'data:image/png;base64,BB=='; },
+    { CorrectLevel: { H: 'H', M: 'M' } })(record, 800);
+  ok(calls2.length === 1 && calls2[0] === 'H' && fast.indexOf('BB==') !== -1,
+    'a record that fits at H is never re-encoded at M');
+}
 
 // ---- cover wiring --------------------------------------------------------
 const coverAt = html.indexOf('var coverText = voCoverQrText({');
-const coverBlock = coverAt === -1 ? '' : html.slice(coverAt, coverAt + 2200);
+const coverBlock = coverAt === -1 ? '' : html.slice(coverAt, coverAt + 2600);
 ok(coverAt !== -1, 'buildSealedPDF builds the cover payload');
 ok(/sealId: sealId/.test(coverBlock) && /sha512: sha512/.test(coverBlock) && /pages: pageTotal/.test(coverBlock),
   'the cover payload is bound to this seal id, this fingerprint and this page total');
@@ -123,6 +146,10 @@ ok(/if \(coverQrDataURL\) coverQrImg = await embedQrPng\(coverQrDataURL\)/.test(
   'the record code is embedded into the sealed PDF');
 ok(/if \(!coverQrImg\) coverQrImg = qrImg;/.test(coverBlock) && /coverQrIsRecord/.test(coverBlock),
   'if the record code cannot be drawn the cover falls back to the link code and says so');
+ok(/cover\.drawImage\(coverQrImg, /.test(html) && !/cover\.drawImage\(qrImg, /.test(html),
+  'the cover draws the RECORD code it just built, not the short link image');
+ok(/sealMeta && sealMeta\.optIn/.test(html) && /meta\.optIn = !!\(document\.getElementById\('includeIdentityInQr'\)/.test(html),
+  'the opt-in is one snapshot taken with the QR payload, not a second live read after the awaits');
 
 // The per-page band must still carry the short link: a 1000-byte record printed
 // at 31 pt would be an unreadable smear.
@@ -131,31 +158,49 @@ ok(bandAt !== -1 && /pg\.drawImage\(qrImg, \{ x: panelX \+ 2/.test(html.slice(ba
   'the per-page header band still draws the short verify code');
 
 // ---- the printed cover ---------------------------------------------------
-ok(/var coverTitle = clientName \|\| \(selectedFile && selectedFile\.name\) \|\| 'Document bundle';/.test(html),
-  'the cover names the bundle: the client or organisation, else the file being sealed, else a generic title');
-
 ok(/var qrAvail = cy - padQ - 50 - rowsH - noteH - 36;/.test(html),
   'the QR is sized to the space the printed record leaves, so no row can fall off the page');
 ok(html.indexOf('rowsH += 13 + rowLines[r].length * 10;') < html.indexOf('var qrAvail = cy'),
   'the record is measured BEFORE the QR is sized');
-ok(/qrSide = Math\.max\(Math\.min\(cW \* 0\.66, cH \* 0\.40, qrAvail\), 40\)/.test(html),
-  'the code is as large as the record allows, up to 66% of the page width');
+ok(/var qrSide = Math\.min\(cW \* 0\.66, cH \* 0\.40, qrAvail\);/.test(html) && /if \(qrSide < 40\) \{ qrSide = 0; coverQrImg = null; \}/.test(html),
+  'the code is capped at the measured space and is dropped (not forced) when that space is unreadable');
+ok(!/Math\.max\(Math\.min\(cW/.test(html), 'no floor can push the code into the measured record space');
+ok(/rowLines\[r\] = wrapC\(rows\[r\]\[1\], rows\[r\]\[2\], 8\.5, rowMax\);/.test(html),
+  'every wrapped line of a record value is printed (no silent two-line truncation)');
 ok(/cover\.drawRectangle\(\{ x: \(cW - qrSide\) \/ 2 - padQ[^;]*color: WHITE_C \}\);/.test(html),
   'a white quiet margin is drawn around the code');
 ok(!/cover\.drawRectangle\(\{[^}]*borderColor/.test(html) && !/cover\.drawRectangle\(\{[^}]*borderWidth/.test(html),
   'no frame is drawn around the cover code (a drawn box makes a phone camera hunt for the finder pattern)');
-ok(/rowLines\[rw\]/.test(html) && !/cy > 96; r\+\+/.test(html),
-  'every measured record row is drawn (the old guard silently dropped rows that did not fit)');
 ok(/the seal details are inside this code/.test(html),
   'the caption tells the reader the record is inside the code');
-ok(/if \(sealMeta && sealMeta.gps\) rows\.push|if \(optInMeta && sealMeta && sealMeta\.gps\) rows\.push/.test(html),
-  'the printed GPS row is behind the same opt-in latch as the code');
+ok(/if \(optInMeta && sealMeta && sealMeta\.gps\) rows\.push/.test(html) &&
+   !/if \(sealMeta && sealMeta\.gps\) rows\.push/.test(html),
+  'the printed GPS row is behind the opt-in latch (never printed when the sealer did not tick it)');
+ok(/var coverTitle = clientName \|\| \(sealMeta && sealMeta\.docName\) \|\| 'Document bundle';/.test(html) &&
+   /meta\.docName = \(typeof selectedFile !== 'undefined' && selectedFile && selectedFile\.name\) \|\| ''/.test(html),
+  'the cover names the bundle from the name captured with the bytes (client, else the sealed file, else a generic title)');
 
-// ---- page numbering ------------------------------------------------------
-ok(/rows\.push\(\['PAGES', String\(pageTotal\) \+ ' \(this cover is page 1\)', helv\]\)/.test(html),
-  'the cover states the page total and that it is page 1, so a judge can check the bundle is complete');
-ok(/var pageTotal = pdf\.getPageCount\(\);/.test(html),
-  'the total is read after the cover is inserted, so it counts the cover');
+// ---- one sealing time, one page count ------------------------------------
+ok(/const now = \(sealMeta && sealMeta\.t\) \? new Date\(sealMeta\.t\) : new Date\(\);/.test(html),
+  'the cover and the per-page footers use the timestamp the pipeline captured, not a later compositing clock');
+ok(/var pageTotal = pdf\.getPageCount\(\) \+ noticePages;/.test(html) && /var noticePages = password \? 1 : 0;/.test(html),
+  'a password-protected run counts its notice page in the total it prints');
+ok(/const noticeAt = password \? \(voCoverMade \? 1 : 0\) : -1;/.test(html) &&
+   /pdf\.insertPage\(noticeAt >= 0 \? noticeAt : 0\)/.test(html),
+  'the DOCUMENT PROTECTED notice is inserted behind the seal cover, so the cover stays page 1');
+ok(/var physNo = i \+ 1 \+ \(noticeAt >= 0 && i >= noticeAt \? 1 : 0\);/.test(html) &&
+   /'  \|  ' \+ physNo \+ '\/' \+ pageCount/.test(html),
+  'footer numbering counts the notice page, so a judge gets 1/3, 2/3, 3/3');
+ok(/\(noticeAt \+ 1\) \+ '\/' \+ pageCount/.test(html),
+  'the password notice prints its own page number rather than leaving a gap');
+
+// ---- nothing in the cover path may abort or mis-stamp a seal -------------
+ok(/if \(voCoverInserted\) \{ try \{ pdf\.removePage\(0\); \} catch \(eRm\) \{\} \}/.test(html),
+  'a cover that throws is removed, not shipped as a blank page in front of the evidence');
+ok(/new AbortController\(\)/.test(html) && /setTimeout\(function \(\) \{ try \{ logoAbort\.abort\(\); \}/.test(html),
+  'the logo request is bounded, so a stalled image cannot hold a seal open');
+ok(!/AbortSignal\.timeout\(/.test(html),
+  'no AbortSignal.timeout call (Safari before 16.4 lacks it and the whole seal would die at parse time)');
 
 console.log('\n[seal-cover] PASS=' + pass + ' FAIL=' + fail);
 if (fail) { console.error('[seal-cover] FAILURES: ' + fail); process.exit(1); }

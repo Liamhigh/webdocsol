@@ -21162,6 +21162,15 @@ function collectSealMetadata() {
   if (gpsCoords) { meta.gps = gpsCoords.lat + ',' + gpsCoords.lng; if (gpsCoords.accuracy) meta.acc = Math.round(gpsCoords.accuracy); }
   if (deviceInfo) meta.dev = deviceInfo.platform + '|' + deviceInfo.cores + '|' + deviceInfo.timezone;
   meta.type = sealType;
+  // One snapshot of the QR opt-in for the whole run: the cover used to re-read
+  // the live checkbox after the QR was already built, so a sealer who toggled it
+  // mid-seal could print a cover carrying details the public QR had omitted.
+  // buildQrPayload reads the same box in the same tick; the cover uses this.
+  meta.optIn = !!(document.getElementById('includeIdentityInQr') && document.getElementById('includeIdentityInQr').checked);
+  // The name the cover prints is the one captured with the bytes. Reading the
+  // live selection later could label a sealed bundle with a file the sealer
+  // picked after the run had already read this one.
+  meta.docName = (typeof selectedFile !== 'undefined' && selectedFile && selectedFile.name) || '';
   if (sealType === 'commercial') { const org = document.getElementById('clientName')?.value?.trim(); if (org) meta.org = org; }
   return meta;
 }
@@ -21224,7 +21233,7 @@ function voCoverQrText(seal) {
   out.push('Sealed: ' + (s.sealedAt || 'n/a'));
   out.push('Pages: ' + (s.pages || 'n/a') + ' (this cover is page 1)');
   var h = String(s.sha512 || '');
-  out.push('SHA-512 (file as uploaded, before the seal):');
+  out.push(s.bundle ? 'SHA-512 (assembled bundle, before the seal):' : 'SHA-512 (file as uploaded, before the seal):');
   out.push(h.substring(0, 64));
   out.push(h.substring(64));
   if (s.optIn) {
@@ -22549,7 +22558,11 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   } catch(e) { console.error('QR embed failed:', e.message); }
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const now = new Date();
+  // ONE sealing time for the run. The seal is not the moment the PDF finished
+  // compositing: the cover, the per-page footers and the Seal Certificate must
+  // agree, so the timestamp the pipeline captured (sealMeta.t) wins and this
+  // clock is only the fallback.
+  const now = (sealMeta && sealMeta.t) ? new Date(sealMeta.t) : new Date();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const ts = now.toLocaleString('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(',', '') + ' ' + tz;
   const short = sha512.substring(0,16);
@@ -22564,11 +22577,12 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   // with a phone: the title, the seal record and the big QR, on one blue page.
   // The QR is drawn with a quiet margin and NO frame - a box around it makes a
   // camera struggle to lock on to a printed copy.
-  var voCoverMade = false;
+  var voCoverMade = false, voCoverInserted = false;
   try {
     const firstSize = pdf.getPageCount() ? pdf.getPage(0).getSize() : { width: 595.28, height: 841.89 };
     const cW = firstSize.width, cH = firstSize.height;
     const cover = pdf.insertPage(0, [cW, cH]);
+    voCoverInserted = true;
     const NAVY_C = rgb(0x0e/255, 0x1a/255, 0x2b/255);
     const GOLD_C = rgb(0xc9/255, 0xa2/255, 0x27/255);
     const LIGHT_C = rgb(0.85, 0.88, 0.92);
@@ -22604,9 +22618,16 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     cover.drawRectangle({ x: 0, y: cH - 6, width: cW, height: 6, color: GOLD_C });
     cover.drawRectangle({ x: 0, y: 0, width: cW, height: 6, color: GOLD_C });
 
+    // Bounded: one stalled image request must never hold a court bundle hostage.
+    // No AbortSignal.timeout (Safari < 16.4 does not have it) - an ordinary
+    // AbortController and a timer.
     var logoC = null;
+    var logoAbort = null;
     try {
-      var logoRes = await fetch('/images/logo-full.png');
+      logoAbort = new AbortController();
+      var logoKill = setTimeout(function () { try { logoAbort.abort(); } catch (eK) {} }, 5000);
+      var logoRes = await fetch('/images/logo-full.png', { signal: logoAbort.signal });
+      clearTimeout(logoKill);
       if (logoRes.ok) logoC = await pdf.embedPng(await logoRes.arrayBuffer());
     } catch (eLogo) { logoC = null; }
     var cy = cH - 64;
@@ -22622,7 +22643,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     cy -= 30;
     // The bundle's own name: the commercial client or organisation when there is
     // one, otherwise the file being sealed ("Combine 08 December 2026.pdf").
-    var coverTitle = clientName || (selectedFile && selectedFile.name) || 'Document bundle';
+    var coverTitle = clientName || (sealMeta && sealMeta.docName) || 'Document bundle';
     var nameLines = wrapC(coverTitle, timesItalicC, 12, cW - 120);
     for (var nl = 0; nl < nameLines.length && nl < 2; nl++) {
       cover.drawText(safeC(nameLines[nl]), { x: cxC(nameLines[nl], timesItalicC, 12), y: cy - 12, size: 12, font: timesItalicC, color: LIGHT_C });
@@ -22637,12 +22658,19 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     // a sealer who ticks "include my details" adds up to five more rows, and the
     // first layout drew the QR at a fixed 66% and then dropped rows off the
     // bottom of the page without saying so.
-    var optInMeta = !!(document.getElementById('includeIdentityInQr') && document.getElementById('includeIdentityInQr').checked);
-    var pageTotal = pdf.getPageCount();
+    var optInMeta = !!(sealMeta && sealMeta.optIn);
+    // A password-protected run inserts its "DOCUMENT PROTECTED" notice after this
+    // cover, so the printed total must count that page or the cover's own claim
+    // to be page 1 of n is wrong.
+    var noticePages = password ? 1 : 0;
+    var pageTotal = pdf.getPageCount() + noticePages;
+    // Several selected documents are merged into one bundle first, so the digest
+    // is of the assembled bundle, not of any single file the sealer uploaded.
+    var hashLabel = (typeof selectedFiles !== 'undefined' && selectedFiles && selectedFiles.length > 1) ? 'SHA-512 (ASSEMBLED BUNDLE)' : 'SHA-512 (FILE AS UPLOADED)';
     var rows = [];
     rows.push(['SEAL ID', sealId || 'n/a', courierC]);
     rows.push(['SEALED', ts, courierC]);
-    rows.push(['SHA-512 (FILE AS UPLOADED)', sha512.substring(0, 64), courierC]);
+    rows.push([hashLabel, sha512.substring(0, 64), courierC]);
     rows.push(['', sha512.substring(64), courierC]);
     rows.push(['PAGES', String(pageTotal) + ' (this cover is page 1)', helv]);
     if (sealMeta && sealMeta.type) rows.push(['SEAL TYPE', sealMeta.type === 'commercial' ? ('commercial' + (sealMeta.org ? ' - ' + sealMeta.org : '')) : 'private (free tier)', helv]);
@@ -22656,7 +22684,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     var rowX = 64, rowMax = cW - 128;
     var rowLines = [], rowsH = 0;
     for (var r = 0; r < rows.length; r++) {
-      rowLines[r] = wrapC(rows[r][1], rows[r][2], 8.5, rowMax).slice(0, 2);
+      rowLines[r] = wrapC(rows[r][1], rows[r][2], 8.5, rowMax);
       rowsH += 13 + rowLines[r].length * 10;
     }
     var privNote = 'Identity, GPS and device details are not printed on a shareable cover. Tick "include my details in the QR" before sealing to add them.';
@@ -22682,6 +22710,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
         device: sealMeta && sealMeta.dev,
         identity: sealMeta && sealMeta.id,
         type: sealMeta && sealMeta.type ? (sealMeta.type === 'commercial' ? ('commercial' + (sealMeta.org ? ' - ' + sealMeta.org : '')) : 'private (free tier)') : '',
+        bundle: hashLabel.indexOf('ASSEMBLED') !== -1,
         verifyUrl: 'https://verumglobal.foundation/verify.html?h=' + sha512.substring(0, 32)
       });
       var coverQrDataURL = await generateRecordQRDataURL(coverText, 800);
@@ -22689,9 +22718,13 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     } catch (eCoverQr) { coverQrImg = null; }
     var coverQrIsRecord = !!coverQrImg;
     if (!coverQrImg) coverQrImg = qrImg;
+    var qrAvail = cy - padQ - 50 - rowsH - noteH - 36;
+    var qrSide = Math.min(cW * 0.66, cH * 0.40, qrAvail);
+    // Below this the code cannot be read off paper, so the page keeps the printed
+    // record (which is permanent) and says plainly that the code is absent -
+    // a QR forced into negative space would have clipped the record instead.
+    if (qrSide < 40) { qrSide = 0; coverQrImg = null; }
     if (coverQrImg) {
-      var qrAvail = cy - padQ - 50 - rowsH - noteH - 36;
-      var qrSide = Math.max(Math.min(cW * 0.66, cH * 0.40, qrAvail), 40);
       cover.drawRectangle({ x: (cW - qrSide) / 2 - padQ, y: cy - qrSide - padQ, width: qrSide + padQ * 2, height: qrSide + padQ * 2, color: WHITE_C });
       cover.drawImage(coverQrImg, { x: (cW - qrSide) / 2, y: cy - qrSide, width: qrSide, height: qrSide });
       cy -= qrSide + padQ + 16;
@@ -22704,7 +22737,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
       cover.drawText(safeC(capU), { x: cxC(capU, helv, 9), y: cy, size: 9, font: helv, color: GOLD_C });
       cy -= 22;
     } else {
-      var noQr = 'QR omitted for this run - the SHA-512 fingerprint and the seal footer remain the seal';
+      var noQr = 'QR omitted for this run - the printed record below and the seal footer remain the seal';
       cover.drawText(safeC(noQr), { x: cxC(noQr, helv, 9), y: cy, size: 9, font: helv, color: MUTE_C });
       cy -= 20;
     }
@@ -22724,9 +22757,17 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   } catch (eCover) {
     console.warn('Seal cover not drawn (seal continues):', eCover && eCover.message);
     voCoverMade = false;
+    // A half-drawn cover is not evidence: remove the page rather than ship a
+    // blank or partly-stamped sheet the loop would treat as document content.
+    if (voCoverInserted) { try { pdf.removePage(0); } catch (eRm) {} }
   }
 
   const pages = pdf.getPages();
+  // A password-protected run inserts its notice AFTER this loop, so the physical
+  // page numbers printed in the footers have to make room for it: without this
+  // the cover said "1/2" for a bundle that ships as three pages.
+  const noticeAt = password ? (voCoverMade ? 1 : 0) : -1;
+  const pageCount = pages.length + (noticeAt >= 0 ? 1 : 0);
 
   for (let i = 0; i < pages.length; i++) {
     const pg = pages[i];
@@ -22814,7 +22855,8 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
       x: Math.max(footLeft + helvBold.widthOfTextAtSize(stTxt, fs*0.8) + footSize,
                   ox + pageW - footRight - helv.widthOfTextAtSize(siteTxt, siteSize)),
       y: footY + fy+fs*1.8, size: siteSize, font: helv, color: rgb(0.36,0.42,0.48) });
-    var idTxt = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: ' + sealId + '  |  SHA-512: ' + short + '...  |  ' + ts + '  |  ' + (i+1) + '/' + pages.length + chainLabel;
+    var physNo = i + 1 + (noticeAt >= 0 && i >= noticeAt ? 1 : 0);
+    var idTxt = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: ' + sealId + '  |  SHA-512: ' + short + '...  |  ' + ts + '  |  ' + physNo + '/' + pageCount + chainLabel;
     var idSize = footSize;
     var idMax = pageW - footLeft - footRight;
     while (idSize > 3.5 && helv.widthOfTextAtSize(idTxt, idSize) > idMax) idSize -= 0.2;
@@ -22824,7 +22866,9 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   }
 
   if (password) {
-    const cover = pdf.insertPage(0);
+    // Behind the seal cover: the recipient sees WHAT this is (and its fingerprint)
+    // before the request for a password, and the cover stays page 1.
+    const cover = pdf.insertPage(noticeAt >= 0 ? noticeAt : 0);
     const pw = pages.length > 0 ? pages[0].getWidth() : 595;
     const ph = pages.length > 0 ? pages[0].getHeight() : 842;
     cover.setSize(pw, ph);
@@ -22847,7 +22891,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     ];
     for (const line of instructions) { if (line) cover.drawText(line, { x: cx-140, y: lineY, size: 11, font: helv, color: rgb(0.58, 0.71, 0.78) }); lineY -= 18; }
     if (senderEmail) { lineY -= 10; cover.drawText('Sender contact:', { x: cx-140, y: lineY, size: 11, font: helvBold, color: rgb(0.82, 0.65, 0.28) }); lineY -= 18; cover.drawText(senderEmail, { x: cx-140, y: lineY, size: 12, font: helv, color: rgb(0.95, 0.95, 0.95) }); }
-    cover.drawText('Seal: ' + sealId + '  |  verumglobal.foundation', { x: cx-100, y: ph*0.03, size: 9, font: helv, color: rgb(0.36, 0.42, 0.48) });
+    cover.drawText('Seal: ' + sealId + '  |  ' + (noticeAt + 1) + '/' + pageCount + '  |  verumglobal.foundation', { x: cx-100, y: ph*0.03, size: 9, font: helv, color: rgb(0.36, 0.42, 0.48) });
   }
 
   var chainIds = chain.map(c => c.sealId).filter(id => id && id !== sealId);
