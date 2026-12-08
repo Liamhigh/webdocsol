@@ -900,7 +900,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**73 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite; recount assertions after any test change).
+**74 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -919,6 +919,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 98 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 44 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 41 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
+| `constitution-in-seal.test.mjs` | 19 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON stays at 1.11.0 |
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 502 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
@@ -2946,6 +2947,37 @@ Findings JSON actor fields are bound to nearby names in the quoted passages or s
 The court-ready narrative omits GPS coordinates while retaining the location-derived jurisdiction;
 seal metadata is unchanged. `tests/detection-credibility.test.mjs` and
 `tests/findings-json.test.mjs` cover these boundaries with synthetic records.
+
+### 12.31 The Constitution travels inside sealed output (2026-12-08)
+
+Founder instruction: a citizen should be able to take a sealed file to their own AI and
+get findings and advice, so the governing rules must be **in** the file, not behind a URL.
+Until this change the report's `CONSTITUTION & AI GOVERNANCE` section named both instruments
+and printed their seals, and its machine-reader box gave the canonical/JSON/`llms.txt` URLs;
+the Seal Certificate carried nothing constitutional at all.
+
+`CONSTITUTION.binding` in `forensic-report.js` now holds the sixteen Prime Directives plus
+Article X, **copied verbatim from the block the narrator operates under**
+(`worker/verum-rules.js` `VO_CONSTITUTION_V6`). `secConstitution` prints every entry under
+`Binding rules carried in this sealed document`, and `buildSealCertificate` gains a
+`CONSTITUTIONAL GOVERNANCE` page (one per certificate, shareable and PRIVATE alike) that reads
+the same list through `VerumReport._constitutionBinding()` — one source, so the page cannot
+drift from the report. The certificate's version prints pages as `CONY < 64` demands a
+continuation page rather than running off the sheet.
+
+Three boundaries are deliberate. First, **the internal severity weights are not reproduced**:
+that same block carries `CONSTITUTIONAL SEVERITY ... NEVER printed`, so the list is the
+directives and Article X only, and the test fails if a weight string ever reaches it. Second,
+**the reproduced directive 16 names the words it bans** ("might", "possibly", "appears to")
+and calls an established finding a "verified" one; the two wording guards that ban those
+tokens in the report's voice
+(`tests/evidence-bundle-7-regression.test.mjs`, `tests/annexure-eb-regression.test.mjs`) now
+pin the phrase to the quoted block instead of banning it outright, so the report's own prose
+is held exactly as before while the quoted instrument stays verbatim. Third, **Findings JSON
+is untouched**: the contract remains 1.11.0 and carries no constitution key, because
+`ENHANCEMENT-IMPLEMENTATION-PLAN.md` forbids selecting a version unilaterally and the next
+version needs 1verum and firebase alongside. Pinned in `tests/constitution-in-seal.test.mjs`
+(19 assertions), which also fails if the narrator block gains a seventeenth directive.
 
 ## 13. The court-ready narrative (the "human report")
 

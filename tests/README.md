@@ -52,7 +52,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
 
 ## What is covered
 
-**73 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites and one Brief R guard suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
+**74 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite and one constitution-in-seal suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
 [`../ENGINE.md`](../ENGINE.md) §10; the guards themselves are §4.
 
 The five development suites are:
@@ -122,6 +122,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
+| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 19 | The Constitution travels inside sealed output: the report's binding-rules section, the Seal Certificate's constitutional page, one source for both, no drift from the narrator block, the internal weights stay unprinted, and the Findings JSON contract stays at 1.11.0 |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 
