@@ -209,4 +209,27 @@ t.ok(E.voCaptureOcrTokenIsDebris('loooong') && !E.voCaptureOcrTokenIsDebris('par
   t.ok(offenders.length === 0, 'no engine-written evidence uses verdict language');
 }
 
+// ------------------------------------------- R5: CT06 co-reference guard -----
+// F001 class: the same token names different referents ("my forensic file"
+// vs "Verum Omnis forensic format") — different head nouns, suppressed.
+{
+  t.ok(typeof E.voCt06HeadNoun === 'function', 'CT06 head-noun recognizer is exported');
+  t.ok(E.voCt06HeadNoun('my forensic file was kept at home', 'forensic') === 'file',
+    'CT06 head noun reads the word after the asset');
+  t.ok(E.voCt06HeadNoun('my camera, valued at R7,000', 'camera') === null,
+    'CT06 head noun is absent after punctuation');
+  const fp = D06B([
+    'I confirm that my forensic file was compiled by me from the public record and kept on my own drive at home.',
+    'All exhibits were produced in the Verum Omnis forensic format prescribed by the platform for sealed bundles.'
+  ]);
+  t.ok(fp.filter(f => f.type === 'CT06').length === 0,
+    'CT06: same token, different referents ("forensic file" vs "forensic format") is suppressed');
+  const real = D06B([
+    'He stated in his message that it was my camera, valued at approximately R7,000.',
+    'The Sunbird Packaging camera was recorded as company property in the asset register kept at the office.'
+  ]);
+  t.ok(real.some(f => f.type === 'CT06' && f.severity >= 3),
+    'CT06 control: the genuine same-asset conflict (no head-noun clash) is still kept');
+}
+
 t.done('brief-r-guards');
