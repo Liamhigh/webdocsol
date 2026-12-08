@@ -254,7 +254,8 @@ The website is the centre of gravity: **all document verification happens at the
   reports beside the document: the technical forensic report and the court-ready narrative
   (`ENGINE.md` §13). It also gives the findings JSON and an unsealed Brain 9 recommendations
   file, which is never part of a sealed report. "Seal document" gives the sealed PDF and a
-  one-page Seal Certificate. In both modes an anchor certificate is added when a calendar
+  one-page Seal Certificate plus the constitutional governance page(s) (`ENGINE.md` §12.31).
+  In both modes an anchor certificate is added when a calendar
   accepted the digest.
 - **No regex lookbehind in new code.** Safari < 16.4 throws at parse time, which kills the whole
   script — the user sees a scan that silently never starts. `ENGINE.md` §4.16.

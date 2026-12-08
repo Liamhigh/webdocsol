@@ -919,7 +919,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 98 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 44 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 41 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
-| `constitution-in-seal.test.mjs` | 20 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.12.0 carries the same block from the same source |
+| `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.12.0 carries the same block from the same source |
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 502 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
@@ -1086,7 +1086,8 @@ annex path and its tests.
 
 ### 12.6 The Seal Certificate never carries identity by default
 
-The one-page Seal Certificate once printed the sealer's name, ID number, residential address,
+The Seal Certificate (one page of seal record, plus one or more CONSTITUTIONAL GOVERNANCE pages
+since §12.31) once printed the sealer's name, ID number, residential address,
 email, device fingerprint and a GPS fix to six decimal places. It was designed as the user's
 private copy — but **certificates travel**: they get filed in shared evidence folders next to
 the sealed document, and in a live matter every recipient of a distributed folder could read
@@ -2965,20 +2966,31 @@ the same list through `VerumReport._constitutionBinding()` — one source, so th
 drift from the report. The certificate's version prints pages as `CONY < 64` demands a
 continuation page rather than running off the sheet.
 
-Three boundaries are deliberate. First, **the internal severity weights are not reproduced**:
-that same block carries `CONSTITUTIONAL SEVERITY ... NEVER printed`, so the list is the
-directives and Article X only, and the test fails if a weight string ever reaches it. Second,
-**the reproduced directive 16 names the words it bans** ("might", "possibly", "appears to")
-and calls an established finding a "verified" one; the two wording guards that ban those
-tokens in the report's voice
-(`tests/evidence-bundle-7-regression.test.mjs`, `tests/annexure-eb-regression.test.mjs`) now
-pin the phrase to the quoted block instead of banning it outright, so the report's own prose
-is held exactly as before while the quoted instrument stays verbatim. Third, **Findings JSON carries the same block** (founder ruling the same day):
-1.12.0 adds a `constitution` object - version, seal, full SHA-512, sealed-at, anchor, court
-status, canonical and JSON URLs, the v8.0 governance charter, the adoption pointer and the same
-`binding_rules` array, read from `VerumReport._constitutionBinding()` rather than re-typed. It
-sits beside the findings, never inside a finding record, so no finding's shape or meaning moved. Pinned in `tests/constitution-in-seal.test.mjs`
-(19 assertions), which also fails if the narrator block gains a seventeenth directive.
+Three boundaries are deliberate. First, **the internal severity weights are not printed**:
+that block carries `CONSTITUTIONAL SEVERITY ... NEVER printed`, so the list is the directives and
+Article X only, and a test fails if a weight string reaches it. Second, **directive 16 is quoted
+only to its first clause** ("Findings are stated as fact; verdicts belong to the court"): the
+instrument then calls an established finding "verified", and no report here may (the wording rule
+behind the two regression guards). Section and page both state that departure, so a reader is
+never told the list is the whole paragraph when it is not. The two guards themselves are
+**untouched** — both still ban "verified findings", "might", "possibly" and "appears to" outright
+anywhere in the rendered report. Third, **Findings JSON carries the same block** (founder ruling
+the same day): 1.12.0 adds a `constitution` object - version, seal, full SHA-512, sealed-at,
+anchor, court status, canonical and JSON URLs, the v8.0 governance charter, the adoption pointer
+and the same `binding_rules` array, read from `VerumReport._constitutionBinding()` rather than
+re-typed. It sits beside the findings, never inside a finding record, so no finding's shape or
+meaning moved.
+
+The Court-Ready Narrative carries the rules too: it is the document a citizen hands to their own
+AI for advice, and a sealed advice report without its governing rules would be the one gap in the
+guarantee. Each certificate page also prints the seal id, the document's SHA-512 and its page of
+total, so a page separated from the certificate stays tied to its seal.
+
+`tests/constitution-in-seal.test.mjs` (28 assertions) asserts the **content**, not the source
+text: it reads the exported line lists (`_constitutionSectionLines`, `_constitutionPageLines`)
+that the section and the page draw, so a loop that emits nothing cannot pass, and it requires
+exact equality with the narrator's directives rather than substring containment, so a truncated
+rule cannot pass either.
 
 ## 13. The court-ready narrative (the "human report")
 

@@ -251,24 +251,13 @@ const run = async () => {
      certification.includes('OpenTimestamps status') &&
      certification.includes('Source document delivered-file digest'),
     'Section 7 retains provenance, seal fingerprints and timestamp status');
-  // The reproduced Constitution names the words it bans (directive 16 quotes
-  // "might", "possibly" and "appears to" to forbid them), so the gate reads the
-  // report's own voice - everything outside that quoted block.
-  const cAt = t.indexOf('1. Truth over probability');
-  const reportVoice = cAt === -1 ? t : t.slice(0, cAt);
-  ok(!/\b(?:appears to|possibly|might suggest|is guilty of|are guilty of)\b/i.test(reportVoice),
+  ok(!/\b(?:appears to|possibly|might suggest|is guilty of|are guilty of)\b/i.test(t),
     'rendered report contains no §15.2 hedging or guilt conclusion in this fixture');
   const integrity = t.slice(at('Pre-analysis integrity checks (WF1–WF7)'), at('5. SEALED FINDINGS'));
   ok(at('Pre-analysis integrity checks (WF1–WF7)') > at('4. TRIPLE VERIFICATION SUMMARY') &&
      ['WF1', 'WF2', 'WF3', 'WF4', 'WF5', 'WF6', 'WF7'].every(id => integrity.includes(id)),
     'all seven well-formedness checks are re-homed under Section 4');
-  ok(!/\bserious\b|\bminor\b|largely consistent|by severity|Score calibration|scoring weight|\/ 46\b|Contradiction types triggered|AI REVIEW NOT RUN/i.test(t), 'no severity word, score, ratio, calibration or AI-review cover warning anywhere in the report (PD1, \u00a715.2)');
-  // The single occurrence of "verified finding" is Prime Directive 16's own
-  // wording inside the Constitution the report now reproduces verbatim; the
-  // report's own voice still never counts a finding as "verified".
-  const vfAt = t.search(/\bverified findings?\b/i);
-  const vfAnchor = t.indexOf('1. Truth over probability');
-  ok(vfAt === -1 || (vfAnchor !== -1 && vfAt > vfAnchor), 'the report never counts "verified" findings; the phrase appears only inside the reproduced directive 16');
+  ok(!/\bserious\b|\bminor\b|largely consistent|by severity|Score calibration|scoring weight|\/ 46\b|Contradiction types triggered|\bverified findings?\b|AI REVIEW NOT RUN/i.test(t), 'no severity word, score, ratio, calibration, "verified" count or AI-review cover warning anywhere in the report (PD1, §15.2)');
   ok(/contains 4 findings\. The following are established\./.test(t), 'the count is the Constitution\'s own §15.3 sentence, without "verified"');
   const tv = t.slice(at('4. TRIPLE VERIFICATION SUMMARY'), at('5. SEALED FINDINGS'));
   ok(/Thesis/.test(tv) && /Antithesis/.test(tv) && /Synthesis/.test(tv) && /PASS — quoted text on p\. 1/.test(tv) &&
