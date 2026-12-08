@@ -2390,7 +2390,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           rescuedPages.sort((a, b) => a - b);
           for (const page of rescuedPages) if (stats.anchorTolerantPages.indexOf(page) < 0) stats.anchorTolerantPages.push(page);
           stats.anchorTolerantPages.sort((a, b) => a - b);
-          stats.anchorTolerantSentences.push({ text: s, pages: rescuedPages });
+          stats.anchorTolerantSentences.push({ text: s, pages: rescuedPages, ocrVerified: false });
         }
         if (pageContradiction) {
           stats.pageContradiction++;

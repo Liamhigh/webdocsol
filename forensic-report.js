@@ -2694,10 +2694,10 @@ function secNineBrain(ctx, data) {
 }
 
 // ---- §15.4 section 4: Triple Verification Summary ------------------------
-// Constitution v8.0 §3 and the §15.4 table: Thesis / Antithesis / Synthesis,
-// each PASS, FAIL or INSUFFICIENT with its reason, then ACCEPTED or REJECTED
-// by the consensus rule (all three PASS, or two PASS and the third
-// INSUFFICIENT). The legs are what the deterministic engine actually checked:
+// The findings JSON retains its contract's deterministic internal status.
+// The printed report distinguishes that single engine from independent
+// corroboration and never describes one engine as Triple Verification.
+// Thesis / Antithesis / Synthesis are the legs the deterministic engine checked:
 //   Thesis     — the detector's reading and its anchor (page + quoted text).
 //   Antithesis — the engine's own counter-checks: a secondary source (an
 //                analysis, extract or commentary bound into the bundle) or an
@@ -2709,7 +2709,7 @@ function secNineBrain(ctx, data) {
 // RETAINED" and silently left out the findings the AI had dropped
 // (evidence-bundle-7-docs). All three legs are made by one engine, so PD13's
 // three INDEPENDENT verifiers are not met, and the section says so.
-function tripleVerificationOf(f, ocrPages) {
+function tripleVerificationOf(f, ocrPages, reportMode) {
   var loc = fmtLocation(f && f.location);
   var hasPage = !!(loc && loc !== '—');
   var ev = String((f && f.evidence) || '');
@@ -2720,13 +2720,21 @@ function tripleVerificationOf(f, ocrPages) {
     ? { result: 'INSUFFICIENT', reason: 'rests on a secondary source; check the primary document' }
     : (ocr ? { result: 'INSUFFICIENT', reason: 'OCR-recovered page; check the page image' }
       : { result: 'PASS', reason: 'no engine counter-check applies' });
+  if (reportMode && antithesis.reason === 'no engine counter-check applies') {
+    antithesis = { result: 'NOT-RUN', reason: 'no engine counter-check applies' };
+  }
   var synthesis = antithesis.result === 'PASS'
     ? { result: 'PASS', reason: 'survives both; stated as fact' }
     : { result: 'PASS', reason: 'the quoted wording stands; its weight awaits that check' };
+  if (reportMode && antithesis.result === 'NOT-RUN') {
+    synthesis = { result: 'NOT-RUN', reason: 'no independent corroboration was run' };
+  }
   var legs = [thesis.result, antithesis.result, synthesis.result];
   var pass = 0, fail = 0;
   for (var i = 0; i < legs.length; i++) { if (legs[i] === 'PASS') pass++; else if (legs[i] === 'FAIL') fail++; }
-  var status = (!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED';
+  var status = reportMode
+    ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration'
+    : ((!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED');
   return { thesis: thesis, antithesis: antithesis, synthesis: synthesis, status: status, independent_verifiers: 1 };
 }
 function secWellFormedness(ctx, data) {
@@ -2752,8 +2760,8 @@ function secTripleVerification(ctx, data) {
   if (!subst.length) {
     ctx.para('No finding to test: the engine recorded no substantive finding in this record.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 10 });
   } else {
-    ctx.para('Thesis: the detector\'s reading and its anchor (page and quoted text; unanchored observations are moved to the engine notes and never appear here). Antithesis: the engine\'s own counter-checks — a finding resting on a secondary source (an analysis, extract or commentary bound into the bundle) or on an OCR-recovered page is INSUFFICIENT until the primary document or the page image is checked. Synthesis: what survives both. Consensus rule (Constitution v8.0 §3): accepted when all three pass, or two pass and the third is INSUFFICIENT; any FAIL rejects.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 4 });
-    ctx.para('The Thesis, Antithesis and Synthesis legs are the deterministic engine\'s internal checks, not three independent reviewers. Separate DeepSeek and Mistral assessments, when configured, appear in the Independent Model Assessment below; their responses cannot create, remove or change engine findings. The earlier advisory AI review remains note-only, and any note is printed under AI Review Notes on Engine Findings in the Findings & Contradiction Matrix.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+    ctx.para('Thesis: the detector\'s reading and its anchor (page and quoted text; unanchored observations are moved to the engine notes and never appear here). Antithesis: the engine\'s own counter-checks — a finding resting on a secondary source or an OCR-recovered page is INSUFFICIENT until the primary document or page image is checked; where no counter-check applies, the leg is NOT-RUN, not a pass. Synthesis records only what those internal checks support.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 4 });
+    ctx.para('Every row is labelled SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration. The Thesis, Antithesis and Synthesis legs are internal to one engine, not three independent reviewers. Separate DeepSeek and Mistral assessments, when configured, appear in the Independent Model Assessment below; their responses cannot create, remove or change engine findings. The earlier advisory AI review remains note-only, and any note is printed under AI Review Notes on Engine Findings in the Findings & Contradiction Matrix.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
     var rows = [];
     var CAP = 16;
     for (var i = 0; i < Math.min(subst.length, CAP); i++) {
@@ -2761,7 +2769,7 @@ function secTripleVerification(ctx, data) {
       // The engine treats a capture-written text layer exactly as an OCR
       // page (Brief R, R2), so the antithesis leg reads the merged registry:
       // data.ocrPages alone carries only this engine's own rescues.
-      var tv = tripleVerificationOf(f, ((data && data.ocrPages) || []).concat((data && data.captureOcrPages) || []));
+      var tv = tripleVerificationOf(f, ((data && data.ocrPages) || []).concat((data && data.captureOcrPages) || []), true);
       rows.push({
         finding: capText(findingName(f) + ' — ' + fmtLocation(f.location), 70, '...'),
         a: tv.thesis.result + ' — ' + tv.thesis.reason,
@@ -4410,7 +4418,7 @@ function voAnchorToleranceDisclosure(count, pages) {
   if (!count) return '';
   var pageList = Array.isArray(pages) ? pages.filter(function (n) { return Number(n) > 0; }).map(Number) : [];
   pageList.sort(function (a, b) { return a - b; });
-  return 'Anchor matching on OCR-rescued pages used normalised text comparison for ' + count + ' sentence' + (count === 1 ? '' : 's') + '; all printed quotations remain verbatim from the sealed record.' + (pageList.length ? ' Sealed-record pages: ' + pageList.join(', ') + '.' : '');
+  return 'Anchor matching on OCR-rescued pages used normalised text comparison for ' + count + ' sentence' + (count === 1 ? '' : 's') + '; the text-layer match was not verified against the page image (ocrVerified: false), and printed quotations remain verbatim from the sealed record.' + (pageList.length ? ' Sealed-record pages: ' + pageList.join(', ') + '.' : '');
 }
 
 // Worker counters describe the gated draft. The report face is narrower: count
@@ -4465,12 +4473,19 @@ function samePartyName(a, b) {
 function documentParties(data) {
   var fr = (data && data.findings && data.findings.findings) || [];
   var counts = {}, order = [];
+  var personName = function (name, kind) {
+    var tokens = String(name || '').split(/\s+/).filter(Boolean);
+    if (/^(?:on|in|by|for|from|to|the|of|at)\b/i.test(name) ||
+        /\b(?:human\s+rights|bar\s+association|association|memo(?:randum)?|trigger|misconduct|liability|fraud\s+liability|report|analysis|manifest|certificate)\b/i.test(name)) return false;
+    return kind === 'role' || (tokens.length >= 2 && tokens.length <= 5);
+  };
   for (var i = 0; i < fr.length; i++) {
     var who = (fr[i] && fr[i].anchor && fr[i].anchor.who) || [];
     for (var w = 0; w < who.length; w++) {
       var nm = who[w] && who[w].name ? String(who[w].name).replace(/\s+/g, ' ').trim() : '';
       // Full names only: a lone token is a fragment, not a party.
-      if (nm.length < 4 || nm.indexOf(' ') === -1) continue;
+      if (nm.length < 4 || (nm.indexOf(' ') === -1 && who[w].kind !== 'role')) continue;
+      if (!personName(nm, who[w].kind)) continue;
       if (!Object.prototype.hasOwnProperty.call(counts, nm)) { counts[nm] = 0; order.push(nm); }
       counts[nm]++;
     }

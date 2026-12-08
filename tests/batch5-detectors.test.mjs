@@ -170,8 +170,30 @@ const outDup = D09A([letterA, 'Filler page of unrelated record text. '.repeat(30
 t.ok(outDup.length === 1 && outDup[0].type === 'CT55' && outDup[0].severity === 3,
   'D09A fires once on near-identical texts under different closing blocks');
 t.ok(/Page 1 vs Page 3/.test(outDup[0].location), 'D09A anchors both pages');
+t.ok(outDup[0].anchor.quote.length === 2 &&
+  outDup[0].anchor.quote.every(q => letterA.includes(q) && letterB.includes(q)),
+  'D09A carries distinct verbatim quotations from both source pages');
+const enrichedDup = E.voAnchorEnrich([outDup[0]], [letterA, 'Filler page. '.repeat(30), letterB], []);
+t.ok(enrichedDup[0].anchor.quote.length === 2 &&
+  enrichedDup[0].anchor.where.join(',') === '1,3',
+  'anchor enrichment preserves both CT55 quotes and their page anchors');
 t.ok(/does not by itself establish coordinated drafting or collusion/i.test(outDup[0].evidence),
   'D09A is worded as a similarity indicator, never a determination of coordination or collusion');
+const letterC = 'FAKROODEEN & ASSOCIATES. 11 July 2026. ' + letterBody + ' Yours sincerely, FAKROODEEN INC, per: Other Attorney.';
+const clusterDup = D09A([letterA, 'Filler page. '.repeat(30), letterB, 'Filler page. '.repeat(30), letterC]);
+t.ok(clusterDup.length === 1 && clusterDup[0].pages.join(',') === '1,3,5' &&
+  /Pages 1, 3, 5/.test(clusterDup[0].location),
+  'D09A collapses a connected duplicate-page cluster into one finding with all shared pages');
+const sameAuthorA = 'From: Liam Highcock\n' + letterBody + ' Yours faithfully, First Office.';
+const sameAuthorB = 'From: Liam Highcock\n' + letterBody + ' Yours sincerely, Second Office.';
+t.ok(D09A([sameAuthorA, 'Filler page. '.repeat(30), sameAuthorB]).length === 0,
+  'D09A suppresses cross-document comparisons carrying the same explicit first-party sender');
+t.ok(D09A([letterA, 'Filler page. '.repeat(30), letterB], {
+  docSegs: [{ start: 1, end: 1 }, { start: 3, end: 3 }]
+}).length === 1, 'D09A retains a quoted cross-document pair when the boundaries show separate instruments');
+t.ok(D09A([letterA, 'Filler page. '.repeat(30), letterB], {
+  docSegs: [{ start: 1, end: 3 }]
+}).length === 0, 'D09A suppresses comparisons within one known document segment');
 // The same letter scanned twice (identical closing) — silent.
 t.ok(D09A([letterA, 'Filler page. '.repeat(30), letterA]).length === 0,
   'D09A silent on identical duplicates');

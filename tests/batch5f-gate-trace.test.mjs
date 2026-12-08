@@ -107,6 +107,30 @@ const wf7Evidence = E.voWellFormedness({ selfSealed: true, reportPagesExcluded: 
 t.ok(/no analytical report page was recognised or excluded/.test(wf7Evidence.note) && /sealed evidence pages remain eligible for scanning/.test(wf7Evidence.note),
   'WF7 cannot claim an exclusion when no analytical report page was recognised');
 
+// ---- Embedded platform outputs are quarantined independently of report prose ----
+const generatedCertificate = 'This document was generated under the Verum Omnis forensic protocol. Seal certificate and source digest.';
+const priorManifest = 'VERUM OMNIS SEAL MANIFEST. Primary artifact SHA-512: abcdef0123456789. Page 1 of 1.';
+const triggerMemo = 'Fraud Liability Trigger Memo. VERUM OMNIS | VO-ABCDEF012345 | this document records the seal output.';
+t.ok(E.voIsPlatformOutputPage(generatedCertificate) &&
+  E.voIsSecondaryReportPage(generatedCertificate), 'a generated-protocol certification page is prior platform output');
+t.ok(E.voIsPlatformOutputPage(priorManifest) && E.voIsPlatformOutputPage(triggerMemo),
+  'prior seal manifests and explicitly branded trigger memos are prior platform output');
+t.ok(!E.voIsPlatformOutputPage('The letter discusses the Verum Omnis seal and the page attached to it.'),
+  'a primary record discussing a platform seal is not excluded by mention alone');
+t.ok(!E.voIsPlatformOutputPage('Letter to the Registrar. This document was generated under the Verum Omnis forensic protocol. The sender quotes the certificate text as evidence.'),
+  'an ordinary primary-record page is not quarantined merely because it quotes the certification wording');
+const embeddedOutputBlocks = [
+  DATED + ' ' + 'ordinary primary record text '.repeat(15),
+  generatedCertificate,
+  triggerMemo,
+  priorManifest,
+  DATED + ' ' + 'more ordinary primary record text '.repeat(15)
+];
+const embeddedOutputResult = E.voExcludeSecondaryReportPages(embeddedOutputBlocks);
+t.ok(embeddedOutputResult && embeddedOutputResult.pages.join(',') === '2,3,4' &&
+  embeddedOutputBlocks.slice(1, 4).every(text => /prior verum omnis report page excluded/i.test(text)),
+  'all three embedded platform-output forms are replaced before detection and listed for disclosure');
+
 // When every page is excluded, no evidence page remains to assess seal status.
 {
   const prior = await PDFLib.PDFDocument.create();
@@ -154,6 +178,23 @@ const someMd = E.voWellFormedness({
 const wf3 = someMd.checks.find(c => c.id === 'WF3');
 t.ok(wf3.pass, 'quarantined analysis pages pass WF3');
 t.ok(/quarantined as a secondary source/.test(wf3.note), 'WF3 note discloses the quarantine');
+const someReports = E.voWellFormedness({
+  textBlocks: ['record text '.repeat(30), 'excluded platform output', 'record text '.repeat(30)],
+  reportPages: [2], markdownPages: [], selfSealed: false
+}).checks.find(c => c.id === 'WF3');
+t.ok(someReports.pass && /prior analysis found and excluded on 1 page/.test(someReports.note),
+  'a partially quarantined prior platform output does not fail WF3');
+const allReports = E.voWellFormedness({
+  textBlocks: ['excluded output', 'excluded output'],
+  reportPages: [1, 2], markdownPages: [], selfSealed: false
+}).checks.find(c => c.id === 'WF3');
+t.ok(!allReports.pass && /no unquarantined record page remains/.test(allReports.note),
+  'all pages quarantined as prior output fail WF3');
+const mixedAllExcluded = E.voWellFormedness({
+  textBlocks: ['rendered analysis', 'prior output'],
+  reportPages: [2], markdownPages: [1], selfSealed: false
+}).checks.find(c => c.id === 'WF3');
+t.ok(!mixedAllExcluded.pass, 'the union of report and rendered-analysis exclusions fails WF3 when it covers the corpus');
 
 // ---- gate: robust on edge input ----
 t.ok((() => { const g = E.voWellFormedness(null); return g.total === 7 && g.passed >= 0; })(),

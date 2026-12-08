@@ -100,7 +100,8 @@ ok(isolatedMaps.stats.anchorTolerant === 1 && isolatedMaps.stats.overclaim === 1
 
 const report = require('../forensic-report.js');
 const disclosure = report._voAnchorToleranceDisclosure(rescued.stats.anchorTolerant, rescued.stats.anchorTolerantPages);
-ok(disclosure === 'Anchor matching on OCR-rescued pages used normalised text comparison for 1 sentence; all printed quotations remain verbatim from the sealed record. Sealed-record pages: 7.',
+ok(rescued.stats.anchorTolerantSentences[0].ocrVerified === false &&
+  disclosure === 'Anchor matching on OCR-rescued pages used normalised text comparison for 1 sentence; the text-layer match was not verified against the page image (ocrVerified: false), and printed quotations remain verbatim from the sealed record. Sealed-record pages: 7.',
   'the exact disclosure and sealed-record page list print');
 ok(report._voAnchorToleranceDisclosure(0, []) === '', 'no disclosure prints without a printed OCR rescue');
 const renderReconciled = report._voPrintedAnchorTolerance({
