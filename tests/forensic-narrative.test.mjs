@@ -20,7 +20,7 @@ const builder = report.slice(buildStart, exportStart);
 ok(buildStart > report.indexOf('async function buildHumanReport(') && exportStart > buildStart,
   'the standalone builder follows the court-ready narrative renderer');
 ok(/buildForensicNarrative:\s*buildForensicNarrative/.test(report), 'the standalone renderer is exported');
-ok(/scrubNarrative\(prose\.join\('\\n\\n'\), voSectionPageContradictions\(part\)\)/.test(builder) &&
+ok(/scrubNarrative\(prose\.join\('\\n\\n'\), voSectionPageContradictions\(part\), narrativeQuoteSources\)/.test(builder) &&
   /voGatePasses\(scrub\)/.test(builder), 'each standalone part passes the existing render-time language and anchor gate');
 ok(/if \(!passing\.length\) return \{ bytes: null/.test(builder), 'no PDF is returned when no part passes the gate');
 ok(/\/images\/logo-full\.png/.test(builder) && /doc\.embedPng\(logoBytes\)/.test(builder),

@@ -4616,7 +4616,7 @@ function secNarrative(ctx, data, opts) {
     // model's draft is mostly prohibited language, it does not lead at all —
     // the deterministic backbone below already tells the story in compliant
     // words, so nothing is lost by dropping a non-compliant draft.
-    var scrub = scrubNarrative(flow);
+    var scrub = scrubNarrative(flow, null, data.quoteSources);
     var fBlocks = voGatePasses(scrub) ? narrativeBlocks(scrub.text) : [];
     if (fBlocks.length) {
       ctx.subHeading('The analyst\'s telling');
@@ -5015,6 +5015,40 @@ var VO_CHARACTERISE_RE = new RegExp(
   '|\\b(?:establish(?:es|ed)?|proves?|proved|proven|shows?|demonstrates?|reveals?)\\s+(?:an?\\s+)?' + VO_OFFENCE_NOUN + '\\b', 'i');
 var VO_CANDIDATE_LAW_RE = /\bmay\s+constitute\b|\bcandidate\s+law\b|\bfor\s+counsel\s+to\s+confirm\b/i;
 var VO_QUOTE_MASK_RE = /["“”]([^"“”]{12,})["“”]|‘([^‘’]{12,})’|(?:^|[\s(\[])'([^']{12,}?)'(?=[\s.,;:)\]!?]|$)/g;
+function voNarrativeQuoteNorm(s) {
+  return String(s || '').toLowerCase().replace(/[‘’“”`]/g, '"').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function voNarrativeQuoteSourceSet(sources) {
+  if (sources && sources.normalized === true && Array.isArray(sources.values)) return sources;
+  var values = [];
+  (Array.isArray(sources) ? sources : []).forEach(function (source) {
+    var norm = voNarrativeQuoteNorm(source);
+    if (norm) values.push(norm);
+  });
+  return { normalized: true, values: values };
+}
+function voNarrativeQuotePresent(quote, sources) {
+  var needle = voNarrativeQuoteNorm(quote), spans = voNarrativeQuoteSourceSet(sources).values;
+  return needle.length >= 10 && spans.some(function (span) { return span.indexOf(needle) >= 0; });
+}
+function voNarrativeVerifiedQuoteSpans(text, sources) {
+  var spans = [], re = new RegExp(VO_QUOTE_MASK_RE.source, 'g'), match;
+  var sourceSet = voNarrativeQuoteSourceSet(sources);
+  while ((match = re.exec(String(text || ''))) !== null) {
+    var quote = match[1] || match[2] || match[3] || '';
+    if (voNarrativeQuotePresent(quote, sourceSet)) spans.push([match.index, match.index + match[0].length]);
+  }
+  return spans;
+}
+function voNarrativeMaskVerifiedQuotes(text, sources) {
+  var value = String(text || ''), spans = voNarrativeVerifiedQuoteSpans(value, sources);
+  if (!spans.length) return value;
+  var chars = value.split('');
+  spans.forEach(function (span) {
+    for (var i = span[0]; i < span[1]; i++) chars[i] = ' ';
+  });
+  return chars.join('');
+}
 function voOverclaimMask(s) { return String(s || '').replace(VO_QUOTE_MASK_RE, ' "Q" '); }
 function voVerbNeutralAt(t, at, matched) {
   if (matched && /\b(?:not|never|cannot)\b|n't\b/i.test(matched)) return true;
@@ -5085,14 +5119,14 @@ var VO_GATE_MIN_KEPT = 2;
 // it names the section that is actually there.
 function aiSectionName(data) {
   var raw = (data && data.aiNarrative && !data._voFlowShown) ? String(data.aiNarrative) : '';
-  if (raw && voGatePasses(scrubNarrative(raw))) return data.aiNarrativeSource === 'local' ? 'ENGINE SUMMARY' : 'FORENSIC NARRATIVE';
+  if (raw && voGatePasses(scrubNarrative(raw, null, data && data.quoteSources))) return data.aiNarrativeSource === 'local' ? 'ENGINE SUMMARY' : 'FORENSIC NARRATIVE';
   return 'AI REVIEW';
 }
 function voGatePasses(scrub) {
   return scrub.kept >= VO_GATE_MIN_KEPT && scrub.kept >= scrub.dropped;
 }
 
-function scrubNarrative(text, allowedPageContradictions) {
+function scrubNarrative(text, allowedPageContradictions, quoteSources) {
   var out = [], kept = 0, dropped = 0;
   var paras = String(text || '').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
@@ -5104,15 +5138,16 @@ function scrubNarrative(text, allowedPageContradictions) {
     // A heading names a section — unless it is a verdict in capitals ("GUILTY
     // OF FRAUD"). Headings are held to the same language rule and dropped
     // (and counted) when they fail it; they are never printed unread.
-    if (trimmed.length < 60 && (/^[A-Z0-9 ,'&()\-]+$/.test(trimmed) || /^[A-Z][^.]{0,58}:$/.test(trimmed))) {
-      if (voHeadingBanned(trimmed)) { dropped++; continue; }
+    if (trimmed.length < 60 && (/^[A-Z0-9 ,'&()"\u2018\u2019\u201c\u201d\-]+$/.test(trimmed) || /^[A-Z][^.]{0,58}:$/.test(trimmed))) {
+      if (voHeadingBanned(voNarrativeMaskVerifiedQuotes(trimmed, quoteSources))) { dropped++; continue; }
       out.push(para);
       continue;
     }
     var sentences = splitSentences(trimmed);
     var keptHere = [];
     for (var s = 0; s < sentences.length; s++) {
-      if (voSentenceBanned(sentences[s], voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
+      var gateText = voNarrativeMaskVerifiedQuotes(sentences[s], quoteSources);
+      if (voSentenceBanned(gateText, voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
       kept++;
       keptHere.push(sentences[s].trim());
     }
@@ -5136,7 +5171,7 @@ var REBUTTAL_OPEN_RE = /^\s*(?:[-•*]|\d{1,2}[.)])?\s*\**\s*(?:this (?:account|
 var REBUTTAL_ASSESS_RE = /\bassessment\s*[:—–-]\s*\**\s*(?:contradicted|not contradicted)/i;
 var TRAILING_CITE_RE = /\s*[\(\[]\s*pp?\.\s*\d[\d\s,–-]*[\)\]]\s*$/;
 function isRebuttal(t) { return REBUTTAL_OPEN_RE.test(t) || REBUTTAL_ASSESS_RE.test(t); }
-function scrubRebuttals(text, allowedPageContradictions) {
+function scrubRebuttals(text, allowedPageContradictions, quoteSources) {
   var paras = String(text || '').split(/\n{2,}/), out = [], kept = 0, dropped = 0, orphaned = 0, prevClaimKept = false;
   for (var p = 0; p < paras.length; p++) {
     var lines = paras[p].split(/\n/), keptLines = [];
@@ -5145,7 +5180,7 @@ function scrubRebuttals(text, allowedPageContradictions) {
       if (!line.trim()) continue;
       var cite = '', mc = line.match(TRAILING_CITE_RE);
       if (mc) { cite = mc[0].trim(); line = line.slice(0, mc.index); }
-      var sc = scrubNarrative(line, allowedPageContradictions);
+      var sc = scrubNarrative(line, allowedPageContradictions, quoteSources);
       if (isRebuttal(line)) {
         if (!prevClaimKept) { orphaned += sc.kept; dropped += sc.dropped; continue; }
       } else if (isRebuttal(sc.text)) {
@@ -5925,7 +5960,7 @@ function secAiReview(ctx, data) {
   var narrRaw = (data.aiNarrative && !data._voFlowShown) ? String(data.aiNarrative) : '';
   // Same §15.2 gate as the leading telling: no path may print prohibited
   // language into a sealed report.
-  var narrScrub = narrRaw ? scrubNarrative(narrRaw) : { text: '', kept: 0, dropped: 0 };
+  var narrScrub = narrRaw ? scrubNarrative(narrRaw, null, data.quoteSources) : { text: '', kept: 0, dropped: 0 };
   // The same pass rule as the story's telling: a draft that is mostly
   // prohibited language is not printed here either.
   var narr = voGatePasses(narrScrub) ? narrScrub.text : '';
@@ -6061,6 +6096,7 @@ async function build(opts) {
     ocrPages: opts.ocrPages || null,
     captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
+    quoteSources: voNarrativeQuoteSourceSet(opts.quoteSources),
     gps: opts.gps || null
   };
 
@@ -6472,14 +6508,14 @@ function lawExclusionsOf(lawCheck) {
   return out;
 }
 
-function voHumanNarratorSuppression(sections) {
+function voHumanNarratorSuppression(sections, quoteSources) {
   var hs = sections || {};
   var drafted = 0, passing = 0;
   for (var k in hs) {
     var x = hs[k];
     if (!x || x.provenance !== 'ai' || !x.text) continue;
     drafted++;
-    var sc = (k === 'counter_narratives') ? scrubRebuttals(x.text, voSectionPageContradictions(x)) : scrubNarrative(x.text, voSectionPageContradictions(x));
+    var sc = (k === 'counter_narratives') ? scrubRebuttals(x.text, voSectionPageContradictions(x), quoteSources) : scrubNarrative(x.text, voSectionPageContradictions(x), quoteSources);
     if (voGatePasses(sc) || (sc.dropped === 0 && String(x.text).trim().length < 200)) passing++;
   }
   return { drafted: drafted, passing: passing, suppressed: drafted >= 2 && passing * 2 < drafted };
@@ -6508,7 +6544,8 @@ async function buildHumanReport(opts) {
   // fix 4): "drafted by an AI narrator" may not print when one section of
   // nine is machine-written.
   var VO_WRITER_SECTIONS = ['executive_summary', 'chronology', 'four_pillars', 'critical_evidence', 'counter_narratives', 'sworn_statements', 'coercive_conduct', 'legal_framework', 'recommendations'];
-  var aiCounts = voHumanNarratorSuppression(hs);
+  var quoteSources = voNarrativeQuoteSourceSet(opts.quoteSources);
+  var aiCounts = voHumanNarratorSuppression(hs, quoteSources);
   var humanFindings = Array.isArray(opts.humanFindings) ? opts.humanFindings : [];
 
   var PDFDocument = PDFLibRef.PDFDocument, StandardFonts = PDFLibRef.StandardFonts;
@@ -6554,6 +6591,7 @@ async function buildHumanReport(opts) {
     ocrPages: opts.ocrPages || null,
     captureOcrPages: opts.captureOcrPages || null,
     ocrConfidence: opts.ocrConfidence || null,
+    quoteSources: quoteSources,
     gps: opts.gps || null,
     coverTitle: 'COURT-READY NARRATIVE REPORT',
     coverReportType: 'Court-ready narrative — advisory companion to the sealed technical report'
@@ -6612,8 +6650,9 @@ async function buildHumanReport(opts) {
   function aiBlock(id, fallback) {
     sectionsAll++;
     var sec = hs[id];
+    var failureSummary = sec && typeof sec.failureSummary === 'string' ? san(sec.failureSummary.slice(0, 500)) : '';
     if (narratorSuppressed && sec && sec.provenance === 'ai' && sec.text) {
-      var scrubS = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec)) : scrubNarrative(sec.text, voSectionPageContradictions(sec));
+      var scrubS = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec), data.quoteSources) : scrubNarrative(sec.text, voSectionPageContradictions(sec), data.quoteSources);
       gateDroppedServer += ((sec.gate && sec.gate.dropped) || 0) + (sec.discardedDropped | 0);
       draftsDiscarded += sec.discarded | 0;
       gateDroppedClient += scrubS.dropped;
@@ -6621,11 +6660,12 @@ async function buildHumanReport(opts) {
         suppressionNoted = true;
         ctx.para('The AI narrator\'s draft is not printed: fewer than half of its sections passed the §15.2 language and anchor gates (' + aiPassing + ' of ' + aiDrafted + '), so a partial telling would refer to sections that are not here. The deterministic record follows; nothing in it is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
       }
+      if (failureSummary) ctx.para('Server gate summary for this section: ' + failureSummary + '.', { size: 8, font: ctx.f.timesItalic, color: GRAY, after: 4 });
       if (typeof fallback === 'function') fallback();
       return false;
     }
     if (sec && sec.provenance === 'ai' && sec.text) {
-      var scrub = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec)) : scrubNarrative(sec.text, voSectionPageContradictions(sec));
+      var scrub = (id === 'counter_narratives') ? scrubRebuttals(sec.text, voSectionPageContradictions(sec), data.quoteSources) : scrubNarrative(sec.text, voSectionPageContradictions(sec), data.quoteSources);
       // The server's count is a fact about the draft whether or not the
       // section is printed (Sourcery, PR #212): accumulate it first.
       var serverDropped = (sec.gate && sec.gate.dropped) || 0;
@@ -6653,18 +6693,19 @@ async function buildHumanReport(opts) {
         var removed = scrub.dropped + serverDropped;
         if (removed) note += ' — ' + removed + ' sentence' + (removed === 1 ? '' : 's') + ' removed by the §15.2 language and anchor gate';
         if (scrub.orphaned) note += ' — ' + scrub.orphaned + ' sentence' + (scrub.orphaned === 1 ? '' : 's') + ' dropped with a claim the gate removed';
+        if (failureSummary) note += ' — server gate summary: ' + failureSummary;
         ctx.para(note + '.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
         sectionsAi++;
         return true;
       }
-      ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed) and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed)' + (failureSummary ? ' — server gate summary: ' + failureSummary : '') + ' and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     } else if (sec && sec.reason === 'gate_failed') {
       // The server discarded the whole draft: count it, and the sentences its
       // gate dropped, so the provenance record never undercounts the gate
       // (Public Protector submission run: three sections discarded, "gate: 1").
       draftsDiscarded += Math.max(1, sec.discarded | 0);
       gateDroppedServer += ((sec.gate && sec.gate.dropped) || 0) + (sec.discardedDropped | 0);
-      ctx.para('AI narrative not generated for this section: the narrator\'s draft did not pass the anchor and language gate on the server and was discarded. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('AI narrative not generated for this section: the narrator\'s draft did not pass the anchor and language gate on the server and was discarded' + (failureSummary ? ' — ' + failureSummary : '') + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     } else if (sec && sec.reason === 'not_applicable') {
       draftsDiscarded += sec.discarded | 0;
       gateDroppedServer += sec.discardedDropped | 0;
@@ -6688,7 +6729,7 @@ async function buildHumanReport(opts) {
         invalid_response: 'the AI service answered in an unexpected shape',
         not_generated: 'the narrator was not run for this section'
       }[(sec && sec.reason) || 'not_generated'] || ((sec && sec.reason) ? String(sec.reason).replace(/_/g, ' ') : 'not generated');
-      ctx.para('AI narrative not generated for this section: ' + san(reasonText) + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      ctx.para('AI narrative not generated for this section: ' + san(reasonText) + (failureSummary ? ' — ' + failureSummary : '') + '. The deterministic record follows; nothing here is machine-written.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     }
     if (typeof fallback === 'function') fallback();
     return false;
@@ -6791,7 +6832,7 @@ async function buildHumanReport(opts) {
     var pt = plainTerms[hf.id];
     var ptOk = false;
     if (pt && typeof pt === 'string') {
-      var ptScrub = scrubNarrative(pt);
+      var ptScrub = scrubNarrative(pt, null, data.quoteSources);
       if (ptScrub.kept >= 1 && ptScrub.dropped === 0) { ptOk = true; }
     }
     ctx.para('In plain terms, ' + withPeriod(ptOk ? ptScrub.text : narrativeMeaning(f)), { size: 10, after: 3 });
@@ -6955,6 +6996,16 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('AUTHENTICATION & PROVENANCE');
   var recordCtx = prov.recordContext || null;
+  var sectionAttemptLines = Array.isArray(prov.sectionAttempts) ? prov.sectionAttempts.map(function (entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    var status = Array.isArray(entry.formatRetry) ? entry.formatRetry : [entry.formatRetry];
+    status = status.filter(function (value) { return ['repaired', 'no_json', 'unavailable', 'skipped_time_budget'].indexOf(value) >= 0; });
+    var attempts = Math.max(0, parseInt(entry.attempts, 10) || 0);
+    var line = String(entry.section || 'section') + ': ' + attempts + ' model attempt' + (attempts === 1 ? '' : 's');
+    if (status.length) line += ' (format retry: ' + status.join(', ') + ')';
+    if (typeof entry.failureSummary === 'string' && entry.failureSummary) line += ' — ' + san(entry.failureSummary.slice(0, 250));
+    return line;
+  }).filter(Boolean) : [];
   var narratorContextLine = recordCtx ? ('Narrator source context: ' +
     (recordCtx.fullTextSupplied
       ? 'full extracted sealed-bundle text supplied (' + (recordCtx.totalPages || 0) + ' pages)'
@@ -6974,6 +7025,7 @@ async function buildHumanReport(opts) {
     'AI narrator: ' + san(String(prov.model || (prov.sectionsAttempted > 0
       ? 'asked for ' + prov.sectionsAttempted + ' section' + (prov.sectionsAttempted === 1 ? '' : 's') + '; no draft passed the server\'s anchor and language gate, so nothing AI-written is printed'
       : 'not run'))) + '  |  contract ' + san(String(prov.contract || 'human-v1')) + '  |  temperature 0' + (prov.modelAttempts ? '  |  model drafts attempted: ' + prov.modelAttempts : ''),
+    sectionAttemptLines.length ? 'Per-section writer attempts and format-retry outcomes: ' + sectionAttemptLines.join('; ') : null,
     narratorContextLine,
     Array.isArray(prov.diagnostics) && prov.diagnostics.length
       ? 'Advisory narrator diagnostics (not findings): ' + san(prov.diagnostics.join('; ')) : null,
@@ -7032,7 +7084,8 @@ async function buildForensicNarrative(opts) {
       prose.push(block);
     }
     if (tabular) { dropped++; droppedPartIndexes.push(i); continue; }
-    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part));
+    var narrativeQuoteSources = voNarrativeQuoteSourceSet(opts.quoteSources || (opts.runInput && opts.runInput.textBlocks));
+    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part), narrativeQuoteSources);
     droppedSentences += scrub.dropped;
     if (!voGatePasses(scrub)) { dropped++; droppedPartIndexes.push(i); continue; }
     passing.push({
@@ -23798,14 +23851,241 @@ function voSweepPagesOf(location) {
   return (typeof voRulePagesOf === 'function') ? voRulePagesOf(location) : [];
 }
 
-function voAnchorSweepQuote(quote, page, textBlocks) {
-  function norm(s) {
-    return String(s || '').toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u00a0\s]+/g, ' ').trim();
+function voB9SourceSpan(text, quote) {
+  text = String(text || '');
+  var norm = '', starts = [], ends = [];
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (/\s/.test(ch) || ch === '\u00a0') {
+      if (norm && norm[norm.length - 1] !== ' ') { norm += ' '; starts.push(i); ends.push(i + 1); }
+      else if (norm) ends[ends.length - 1] = i + 1;
+      continue;
+    }
+    if (ch === '\u2018' || ch === '\u2019' || ch === '\u02bc') ch = "'";
+    else if (ch === '\u201c' || ch === '\u201d') ch = '"';
+    ch = ch.toLowerCase();
+    for (var ci = 0; ci < ch.length; ci++) { norm += ch[ci]; starts.push(i); ends.push(i + 1); }
   }
+  var needle = String(quote || '').toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u00a0\s]+/g, ' ').trim();
+  var at = norm.indexOf(needle);
+  if (at < 0 || !needle.length) return null;
+  return text.slice(starts[at], ends[at + needle.length - 1]);
+}
+function voAnchorSweepQuote(quote, page, textBlocks, searchAllPages, quarantinedPages) {
+  function norm(s) { return voB9Norm(s); }
   var n = Number(page);
-  if (!Number.isInteger(n) || n < 1 || n > textBlocks.length || norm(quote).length < 12 ||
-      norm(textBlocks[n - 1]).indexOf(norm(quote)) < 0) return { found: false };
-  return { found: true, quote: String(quote).replace(/\s+/g, ' ').trim().slice(0, 160), location: textBlocks.length <= 1 ? 'Full document' : 'Page ' + n };
+  var needle = norm(quote);
+  if (needle.length < 12 || !Array.isArray(textBlocks)) return { found: false };
+  var quarantined = Array.isArray(quarantinedPages) ? quarantinedPages : [];
+  var order = [];
+  if (Number.isInteger(n) && n >= 1 && n <= textBlocks.length && quarantined.indexOf(n) === -1) order.push(n - 1);
+  if (searchAllPages) for (var i = 0; i < textBlocks.length; i++) if (order.indexOf(i) < 0 && quarantined.indexOf(i + 1) === -1) order.push(i);
+  if (!order.length) return { found: false };
+  for (var o = 0; o < order.length; o++) {
+    var foundPage = order[o] + 1;
+    if (norm(textBlocks[order[o]]).indexOf(needle) >= 0) {
+      var sourceQuote = voB9SourceSpan(textBlocks[order[o]], quote) || String(quote).replace(/\s+/g, ' ').trim();
+      return { found: true, quote: sourceQuote.slice(0, 160), page: foundPage, location: textBlocks.length <= 1 ? 'Full document' : 'Page ' + foundPage };
+    }
+  }
+  return { found: false };
+}
+
+var VO_B9_TWO_STATEMENT_TYPES = {
+  CT01: 1, CT02: 1, CT03: 1, CT04: 1, CT05: 1, CT06: 1, CT07: 1, CT08: 1, CT09: 1, CT10: 1,
+  CT11: 1, CT12: 1, CT13: 1, CT14: 1, CT15: 1, CT16: 1, CT18: 1, CT21: 1, CT22: 1,
+  CT24: 1, CT25: 1, CT27: 1, CT29: 1, CT30: 1, CT32: 1, CT36: 1, CT37: 1, CT38: 1, CT39: 1,
+  CT40: 1, CT42: 1, CT43: 1, CT44: 1, CT45: 1, CT46: 1, CT51: 1, CT55: 1, CT56: 1, CT57: 1,
+  CT58: 1, CT59: 1, CT60: 1, CT61: 1
+};
+function voB9Norm(s) {
+  return String(s || '').toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u00a0\s]+/g, ' ').trim();
+}
+function voB9GarbleQuote(s) {
+  return /[A-Za-z]{2,}[\\/][A-Za-z0-9]{2,}|[A-Za-z0-9]{2,}[\\/][A-Za-z]{2,}|\\|\b[A-Za-z]{2,}\d[A-Za-z]{2,}\b/.test(String(s || ''));
+}
+function voB9OrthographicNorm(s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function voB9StandardSignoff(s) {
+  return /^(?:yours faithfully|yours sincerely|kind regards|best regards|regards|sincerely)[.! ]*$/i.test(String(s || '').replace(/[\u2018\u2019\u201c\u201d"'`]/g, '').trim());
+}
+function voB9FirstPartyQuestion(s) {
+  return /\?/.test(s) && /\b(?:i|we|my|our)\b/i.test(s) &&
+    /\b(?:why|how|what|who|where|when|could|would|should|do|does|did)\b/i.test(s);
+}
+function voB9NameOrthographicVariant(a, b) {
+  var namesA = String(a && a.quote || '').match(/\b[A-Z][A-Za-z'-]{2,}\b/g) || [];
+  var namesB = String(b && b.quote || '').match(/\b[A-Z][A-Za-z'-]{2,}\b/g) || [];
+  var excluded = { The: true, This: true, That: true, These: true, Those: true, Minister: true, Department: true, Section: true, Agreement: true, Applicant: true, Respondent: true };
+  for (var i = 0; i < namesA.length; i++) {
+    if (excluded[namesA[i]]) continue;
+    for (var j = 0; j < namesB.length; j++) {
+      if (namesA[i] !== namesB[j] && voB9OrthographicNorm(namesA[i]) === voB9OrthographicNorm(namesB[j])) return true;
+    }
+  }
+  return false;
+}
+function voB9SequenceSharesParty(a, b) {
+  var excluded = { DAFF: true, Minister: true, Department: true, Section: true, Exemption: true, Appeal: true, South: true, Africa: true };
+  var namesA = (String(a.quote || '').match(/\b[A-Z][A-Za-z'-]{2,}\b/g) || []).filter(function (name) { return !excluded[name]; }).map(voB9OrthographicNorm);
+  var namesB = (String(b.quote || '').match(/\b[A-Z][A-Za-z'-]{2,}\b/g) || []).filter(function (name) { return !excluded[name]; }).map(voB9OrthographicNorm);
+  var shared = namesA.filter(function (name, index) { return name && namesA.indexOf(name) === index && namesB.indexOf(name) !== -1; });
+  return shared.length >= 2;
+}
+function voB9EditDistanceOne(a, b) {
+  a = String(a || '').toLowerCase(); b = String(b || '').toLowerCase();
+  if (a === b) return false;
+  if (Math.abs(a.length - b.length) > 1 || !a.length || !b.length) return false;
+  var i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  if (i < a.length || j < b.length) edits++;
+  return edits === 1;
+}
+function voB9TextVariants(quote, textBlocks) {
+  var out = [], add = function (s) {
+    if (s && s !== quote && voB9Norm(s).length >= 12 && out.indexOf(s) < 0 && out.length < 120) out.push(s);
+  };
+  var q = String(quote || '');
+  var aux = /\b(was|were|is|are|has|have|had|did|does|do|will|would|could|should|can|shall)\b(?!\s+(?:not|never)\b)/i;
+  var ma = q.match(aux);
+  if (ma) add(q.slice(0, ma.index + ma[0].length) + ' not' + q.slice(ma.index + ma[0].length));
+  var mn = q.match(/\b(was|were|is|are|has|have|had|did|does|do|will|would|could|should|can|shall)\s+(?:not|never)\b/i);
+  if (mn) add(q.slice(0, mn.index) + mn[0].replace(/\s+(?:not|never)\b/i, '') + q.slice(mn.index + mn[0].length));
+  var opposites = { granted: 'refused', refused: 'granted', approved: 'rejected', rejected: 'approved', signed: 'unsigned', unsigned: 'signed', paid: 'unpaid', unpaid: 'paid', present: 'absent', absent: 'present', revoked: 'continued', continued: 'revoked', received: 'not received', served: 'not served', denied: 'accepted', accepted: 'denied', allowed: 'dismissed', dismissed: 'allowed' };
+  var words = /\b[a-z]+\b/ig, m;
+  while ((m = words.exec(q)) !== null) if (opposites[m[0].toLowerCase()]) {
+    add(q.slice(0, m.index) + opposites[m[0].toLowerCase()] + q.slice(m.index + m[0].length));
+  }
+  var datePatterns = [
+    /\b(\d{4})-(\d{2})-(\d{2})\b/g,
+    /\b(\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+)(\d{4})\b/gi,
+    /\b((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+)(\d{4})\b/gi
+  ];
+  for (var dp = 0; dp < datePatterns.length; dp++) {
+    var d = datePatterns[dp], dm;
+    while ((dm = d.exec(q)) !== null) {
+      var year = Number(dm[dp === 0 ? 1 : 2]);
+      for (var delta = -1; delta <= 1; delta += 2) {
+        var shifted = String(year + delta);
+        add(q.slice(0, dm.index) + dm[0].replace(String(year), shifted) + q.slice(dm.index + dm[0].length));
+      }
+    }
+  }
+  var nameRe = /\b[A-Z][A-Za-z'-]{3,}\b/g, name, pages = Array.isArray(textBlocks) ? textBlocks : [], corpusNames = {};
+  while ((name = nameRe.exec(q)) !== null) {
+    if (/^(?:The|This|That|These|Those|When|Where|Which|Agreement|Document|Section|Minister|Department)$/i.test(name[0])) continue;
+    for (var p = 0; p < pages.length; p++) {
+      var candidates = String(pages[p] || '').match(/\b[A-Z][A-Za-z'-]{3,}\b/g) || [];
+      for (var c = 0; c < candidates.length; c++) {
+        var candidate = candidates[c];
+        if (corpusNames[candidate] || !voB9EditDistanceOne(name[0], candidate)) continue;
+        corpusNames[candidate] = true;
+        var variant = q.slice(0, name.index) + candidate + q.slice(name.index + name[0].length);
+        add(variant);
+        if (out.length >= 120) break;
+      }
+      if (out.length >= 120) break;
+    }
+    if (out.length >= 120) break;
+  }
+  return out;
+}
+function voB9AddressQuote(s) {
+  return /\b(?:address|postal address|resides at|domicile|street|road|avenue|boulevard|drive|lane|crescent|close|highway|postcode|postal code)\b|\b\d{1,5}\s+[A-Za-z][\w.'-]*(?:\s+[A-Za-z][\w.'-]*){0,4}\s+(?:street|road|avenue|boulevard|drive|lane|crescent|close|highway)\b/i.test(String(s || ''));
+}
+function voB9AddressValue(s) {
+  var text = String(s || '').replace(/\s+/g, ' ').trim();
+  var street = text.match(/\b\d{1,6}\s+[A-Za-z0-9][\w.'-]*(?:\s+[A-Za-z0-9][\w.'-]*){0,5}\s+(?:street|road|avenue|boulevard|drive|lane|crescent|close|highway)\b/i);
+  if (street) return voB9OrthographicNorm(street[0]);
+  var labeled = text.match(/\b(?:postal\s+address|address|domicile|resides\s+at)\s*(?::|is|at)\s*([^.;\n]{3,100})/i);
+  if (!labeled) return '';
+  var value = voB9Norm(labeled[1]).replace(/[,.]+$/g, '');
+  return value.length >= 3 && !/^(?:not stated|unknown|incorrect|same as above)$/.test(value) ? voB9OrthographicNorm(value) : '';
+}
+function voB9AddressSubjectTokens(s) {
+  var text = String(s || '')
+    .replace(/\b(?:postal\s+address|address|domicile|resides\s+at)\s*(?::|is|at)\s*[^.;\n]*/gi, ' ')
+    .replace(/\b\d{1,6}\s+[A-Za-z0-9][\w.'-]*(?:\s+[A-Za-z0-9][\w.'-]*){0,5}\s+(?:street|road|avenue|boulevard|drive|lane|crescent|close|highway)\b/gi, ' ');
+  var excluded = { The: true, This: true, That: true, These: true, Those: true, Postal: true, Address: true, Domicile: true, Street: true, Road: true, Avenue: true, Boulevard: true, Drive: true, Lane: true, Crescent: true, Close: true, Highway: true };
+  return (text.match(/\b[A-Z][A-Za-z'-]*\b/g) || []).filter(function (name) { return !excluded[name]; }).map(voB9OrthographicNorm);
+}
+function voB9SameAddressSubject(a, b) {
+  var tokensA = voB9AddressSubjectTokens(a && a.quote), tokensB = voB9AddressSubjectTokens(b && b.quote);
+  var shared = tokensA.filter(function (name, index) { return name && tokensA.indexOf(name) === index && tokensB.indexOf(name) !== -1; });
+  return shared.length >= 2;
+}
+function voB9AddressVariant(source, textBlocks, pageOrder) {
+  if (!voB9AddressQuote(source.quote)) return null;
+  var sourceAddress = voB9AddressValue(source.quote);
+  if (!sourceAddress) return null;
+  for (var oi = 0; oi < pageOrder.length; oi++) {
+    var page = pageOrder[oi], lines = String(textBlocks[page - 1] || '').match(/[^.!?\n]+[.!?]?/g) || [];
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li].trim();
+      if (line.length < 12 || voB9Norm(line) === voB9Norm(source.quote) || !voB9AddressQuote(line)) continue;
+      var address = voB9AddressValue(line);
+      if (address && address !== sourceAddress && voB9SameAddressSubject(source, { quote: line })) return { quote: line.slice(0, 160), page: page, location: textBlocks.length <= 1 ? 'Full document' : 'Page ' + page };
+    }
+  }
+  return null;
+}
+function voB9SequenceHasPositiveOutcome(text, pattern) {
+  var value = String(text || ''), matcher = new RegExp(pattern.source, 'gi'), match;
+  while ((match = matcher.exec(value)) !== null) {
+    if (!/\b(?:not|never|no|neither|nor|either|or|alternatively|otherwise|without|failed|unsuccessful|refused|rejected|declined|denied|withheld|withhold|lack(?:s|ed|ing)?|absence|absent|revoked|rescinded|cancelled|canceled|terminated|overturned|reversed|lapsed|suspended|withdrawn|wasn't|weren't|isn't|aren't|didn't|doesn't|hasn't|haven't|hadn't|can't|cannot|can|could|may|might|would|should|will|shall|pending|proposed|possible|possibly|conditional(?:ly)?|hypothetical(?:ly)?|uncertain(?:ty)?|unclear|ambiguous|whether|if|unless|provided|alleged(?:ly)?|reportedly|purportedly|apparently|un(?:approved|granted|confirmed|upheld|preserved|changed))\b|\bsubject\s+to\b|\bset\s+aside\b/i.test(value)) return true;
+  }
+  return false;
+}
+function voB9SameDirectionStatutorySequence(a, b) {
+  if (!a || !b) return false;
+  var quotes = [a.quote, b.quote];
+  var s81 = quotes.some(function (q) { return /\b(?:s(?:ection)?\.?\s*)81\b/i.test(q) && /\bexemption\b/i.test(q); });
+  var s80 = quotes.some(function (q) { return /\b(?:s(?:ection)?\.?\s*)80\b/i.test(q) && /\bappeal\b/i.test(q); });
+  var exemption = quotes.find(function (q) { return /\b(?:s(?:ection)?\.?\s*)81\b/i.test(q) && /\bexemption\b/i.test(q); }) || '';
+  var appeal = quotes.find(function (q) { return /\b(?:s(?:ection)?\.?\s*)80\b/i.test(q) && /\bappeal\b/i.test(q); }) || '';
+  var exemptionGranted = voB9SequenceHasPositiveOutcome(exemption, /\b(?:grant(?:ed)?|approved|successful|exemption issued)\b/i);
+  var appealDismissed = voB9SequenceHasPositiveOutcome(appeal, /\bdismissed\b/i) &&
+    /\b(?:appeal\b[^.;]{0,80}\bdismissed\b|dismissed\b[^.;]{0,80}\bappeal\b)/i.test(appeal);
+  var grantReference = /\b(?:exemption|grant)\b[^.;]{0,80}\b(?:remains?|continues?|unchanged|upheld|confirmed)\b|\b(?:remains?|continues?|unchanged|upheld|confirmed)\b[^.;]{0,80}\b(?:exemption|grant)\b/i;
+  var grantPreserved = grantReference.test(appeal) && voB9SequenceHasPositiveOutcome(appeal, /\b(?:remains?|continues?|unchanged)\b/i);
+  var grantConfirmed = grantReference.test(appeal) && voB9SequenceHasPositiveOutcome(appeal, /\b(?:upheld|confirmed)\b/i);
+  var appealPreservesGrant = appealDismissed && grantPreserved || grantConfirmed;
+  return s81 && s80 && exemptionGranted && appealPreservesGrant &&
+    voB9SequenceSharesParty(a, b);
+}
+function voB9FindSecondAnchor(type, sourceA, textBlocks, quarantinedPages) {
+  if (!sourceA || !Array.isArray(textBlocks)) return null;
+  var quarantined = Array.isArray(quarantinedPages) ? quarantinedPages : [];
+  var count = textBlocks.length, nearby = [], rest = [];
+  for (var page = 1; page <= count; page++) {
+    if (quarantined.indexOf(page) !== -1) continue;
+    if (Math.abs(page - sourceA.page) <= 5 && page !== sourceA.page) nearby.push(page);
+    else if (page !== sourceA.page) rest.push(page);
+  }
+  nearby.sort(function (a, b) { return Math.abs(a - sourceA.page) - Math.abs(b - sourceA.page) || a - b; });
+  var pageOrder = nearby.concat(rest);
+  if (voB9AddressQuote(sourceA.quote)) {
+    var address = voB9AddressVariant(sourceA, textBlocks, pageOrder);
+    if (address) return address;
+  }
+  var variants = voB9TextVariants(sourceA.quote, textBlocks);
+  for (var oi2 = 0; oi2 < pageOrder.length; oi2++) {
+    var page2 = pageOrder[oi2], pageText = String(textBlocks[page2 - 1] || ''), normalizedPage = voB9Norm(pageText);
+    for (var v = 0; v < variants.length; v++) {
+      if (normalizedPage.indexOf(voB9Norm(variants[v])) >= 0 && voB9Norm(variants[v]) !== voB9Norm(sourceA.quote)) {
+        var sourceQuote = voB9SourceSpan(pageText, variants[v]);
+        if (sourceQuote) return { quote: sourceQuote.slice(0, 160), page: page2, location: textBlocks.length <= 1 ? 'Full document' : 'Page ' + page2 };
+      }
+    }
+  }
+  return null;
 }
 
 // "1-9, 14, 17-20" from a list of page numbers.
@@ -23857,7 +24137,9 @@ function voBuildSweepWindows(textBlocks, engineFindings, options) {
 async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
   options = options || {};
   var quarantined = Array.isArray(options.quarantinedPages) ? options.quarantinedPages : [];
-  var info = { ran: false, reason: null, windows: 0, windowsPlanned: 0, pagesRead: [], pagesReadText: '', pagesTotal: Array.isArray(textBlocks) ? textBlocks.length : 0, eligiblePages: 0, recommendations: 0, unverified: 0, nonEvidentiary: 0, duplicates: 0, budgetHit: false, failedWindows: 0 };
+  var anchorQuarantinedPages = options.includeQuarantined ? [] : quarantined;
+  var captureOcrPages = Array.isArray(options.captureOcrPages) ? options.captureOcrPages : [];
+  var info = { ran: false, reason: null, windows: 0, windowsPlanned: 0, pagesRead: [], pagesReadText: '', pagesTotal: Array.isArray(textBlocks) ? textBlocks.length : 0, eligiblePages: 0, recommendations: 0, unanchoredObservations: 0, secondAnchorMissing: 0, sequenceSuppressed: 0, unverified: 0, nonEvidentiary: 0, duplicates: 0, budgetHit: false, failedWindows: 0 };
   var recs = [];
   if (!Array.isArray(textBlocks) || textBlocks.length === 0) { info.reason = 'no page text'; return { info: info, recommendations: recs }; }
   var built = voBuildSweepWindows(textBlocks, engineFindings, options);
@@ -23887,24 +24169,71 @@ async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
     }
     var res = null;
     try {
-      res = await aiApiPost('/api/v1/ai/sweep', { pages: win.map(function (x) { return { page: x.page, text: x.text }; }), known: known.slice(0, 200) }, AI_SWEEP_CALL_TIMEOUT_MS);
+      res = await aiApiPost('/api/v1/ai/sweep', { pages: win.map(function (x) { return { page: x.page, text: x.text, captureOcr: captureOcrPages.indexOf(x.page) !== -1 || /^\s*\[OCR\]/.test(String(x.text || '')) }; }), known: known.slice(0, 200) }, AI_SWEEP_CALL_TIMEOUT_MS);
     } catch (e) { res = null; }
-    var local = { index: w, ok: false, pageNos: pageNos, unverified: 0, nonEvidentiary: 0, duplicates: 0, recommendations: [] };
+    var local = { index: w, ok: false, pageNos: pageNos, unverified: 0, nonEvidentiary: 0, duplicates: 0, sequenceSuppressed: 0, recommendations: [] };
     if (!res || res.reviewed !== true || !Array.isArray(res.recommendations)) return local;
     local.ok = true;
     local.unverified = res.unverified | 0;
     local.nonEvidentiary = res.discarded ? (res.discarded['non-evidentiary'] | 0) : 0;
+    local.sequenceSuppressed = res.discarded ? (res.discarded.sequence | 0) : 0;
     for (var r = 0; r < res.recommendations.length; r++) {
       var it = res.recommendations[r] || {};
       // The second verification: against this device's copy of the sealed text.
-      var anchor = voAnchorSweepQuote(it.quote, it.page, textBlocks);
+      var sourceA = it.sourceA && typeof it.sourceA === 'object' ? it.sourceA : { quote: it.quote, page: it.page };
+      var anchor = voAnchorSweepQuote(sourceA.quote, sourceA.page || it.page, textBlocks, false, anchorQuarantinedPages);
       if (!anchor.found) { local.unverified++; continue; }
-      var type = (typeof it.type === 'string' && it.type.trim()) ? it.type.trim().slice(0, 64) : 'B9_RECOMMENDATION';
-      var page = Number(it.page);
+      var type = (typeof it.type === 'string' && /^CT(?:0[1-9]|[1-5]\d|6[01])$/i.test(it.type.trim())) ? it.type.trim().toUpperCase() : '';
+      if (!type) { local.unverified++; continue; }
+      var rationale = String(it.rationale || '').slice(0, 300);
+      if (!/^Candidate .+ for human review:/i.test(rationale)) { local.unverified++; continue; }
+      var page = anchor.page;
       if (pageNos.indexOf(page) === -1) { local.unverified++; continue; }
       if ((knownByPage[page] || []).indexOf(type) >= 0) { local.duplicates++; continue; }
       var sev = parseInt(it.severity, 10); if (!isFinite(sev) || sev < 1 || sev > 5) sev = 3;
-      local.recommendations.push({ type: type, severity: sev, rationale: String(it.rationale || '').slice(0, 300), quote: anchor.quote, page: page, location: anchor.location, brain: 'B9', source: 'ai', anchored: true, fromQuarantinedPage: quarantined.indexOf(page) !== -1, evidentiaryGatePassed: res.evidentiaryGate === '1' });
+      var sourceB = it.sourceB && typeof it.sourceB === 'object'
+        ? voAnchorSweepQuote(it.sourceB.quote, it.sourceB.page, textBlocks, true, anchorQuarantinedPages) : { found: false };
+      if (voB9StandardSignoff(anchor.quote) || voB9FirstPartyQuestion(anchor.quote) ||
+          sourceB.found && (voB9StandardSignoff(sourceB.quote) || voB9FirstPartyQuestion(sourceB.quote))) {
+        local.nonEvidentiary++;
+        continue;
+      }
+      if (sourceB.found && voB9Norm(sourceB.quote) === voB9Norm(anchor.quote) && !voB9NameOrthographicVariant(anchor, sourceB)) sourceB = { found: false };
+      if (!sourceB.found && VO_B9_TWO_STATEMENT_TYPES[type]) sourceB = voB9FindSecondAnchor(type, anchor, textBlocks, anchorQuarantinedPages) || { found: false };
+      var hasTwoAnchors = !VO_B9_TWO_STATEMENT_TYPES[type] || sourceB.found;
+      var sequenceSuppressed = sourceB.found && voB9SameDirectionStatutorySequence(anchor, sourceB);
+      if (sequenceSuppressed) continue;
+      var addressConflict = sourceB.found && voB9AddressQuote(anchor.quote) && voB9AddressQuote(sourceB.quote) &&
+        voB9AddressValue(anchor.quote) && voB9AddressValue(sourceB.quote) &&
+        voB9AddressValue(anchor.quote) !== voB9AddressValue(sourceB.quote) &&
+        voB9SameAddressSubject(anchor, sourceB);
+      if (addressConflict) {
+        type = 'CT36';
+        rationale = 'Candidate Address Contradiction for human review: the same party is given conflicting addresses.';
+      }
+      if (type === 'CT36' && !addressConflict) { local.unverified++; continue; }
+      var ocrVerified = it.ocrVerified !== false && captureOcrPages.indexOf(page) === -1 &&
+        !(sourceB.found && captureOcrPages.indexOf(sourceB.page) !== -1) &&
+        !/^\s*\[OCR\]/.test(String(textBlocks[page - 1] || '')) &&
+        !(sourceB.found && /^\s*\[OCR\]/.test(String(textBlocks[sourceB.page - 1] || ''))) &&
+        !voB9GarbleQuote(anchor.quote) && !(sourceB.found && voB9GarbleQuote(sourceB.quote));
+      if (!ocrVerified) sev = Math.min(sev, 2);
+      if (sourceB.found && voB9NameOrthographicVariant(anchor, sourceB)) sev = Math.min(sev, 1);
+      var unanchoredObservation = !hasTwoAnchors;
+      var fromQuarantinedPage = quarantined.indexOf(page) !== -1 ||
+        sourceB.found && quarantined.indexOf(sourceB.page) !== -1;
+      local.recommendations.push({
+        type: type, severity: sev, rationale: rationale,
+        quote: anchor.quote, page: page, location: anchor.location,
+        sourceA: { quote: anchor.quote, page: page },
+        sourceB: sourceB.found ? { quote: sourceB.quote, page: sourceB.page } : null,
+        brain: 'B9', source: 'ai', anchored: !unanchoredObservation,
+        unanchoredObservation: unanchoredObservation,
+        secondAnchorMissing: unanchoredObservation,
+        ocrVerified: ocrVerified,
+        fromQuarantinedPage: fromQuarantinedPage,
+        evidentiaryGatePassed: res.evidentiaryGate === '1' && !unanchoredObservation && ocrVerified && !fromQuarantinedPage
+      });
     }
     return local;
   }
@@ -23925,9 +24254,10 @@ async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
       info.unverified += local.unverified;
       info.nonEvidentiary += local.nonEvidentiary;
       info.duplicates += local.duplicates;
+      info.sequenceSuppressed += local.sequenceSuppressed;
       for (var lr = 0; lr < local.recommendations.length; lr++) {
         var recommendation = local.recommendations[lr];
-        var key = recommendation.type + '|' + recommendation.page + '|' + recommendation.quote.toLowerCase();
+        var key = recommendation.type + '|' + recommendation.page + '|' + recommendation.quote.toLowerCase() + '|' + (recommendation.sourceB ? recommendation.sourceB.page + ':' + recommendation.sourceB.quote.toLowerCase() : '');
         if (seen[key]) { info.duplicates++; continue; }
         seen[key] = true;
         recs.push(recommendation);
@@ -23937,7 +24267,9 @@ async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
   }
   info.ran = info.windows > 0;
   if (!info.ran && !info.reason) info.reason = voAiErrorMessage(window._voLastAiError) || 'service unavailable';
-  info.recommendations = recs.length;
+  info.recommendations = recs.filter(function (x) { return x.anchored; }).length;
+  info.unanchoredObservations = recs.filter(function (x) { return x.unanchoredObservation; }).length;
+  info.secondAnchorMissing = recs.filter(function (x) { return x.secondAnchorMissing; }).length;
   info.pagesReadText = voB9PageRanges(info.pagesRead);
   return { info: info, recommendations: recs };
 }
@@ -23961,8 +24293,9 @@ function voRenderBrain9Recommendations() {
     var para = document.createElement('div');
     para.textContent = info.ran
       ? ('Read pages ' + (info.pagesReadText || '—') + ' of ' + info.pagesTotal + ' (' + info.windows + ' window' + (info.windows === 1 ? '' : 's') + (info.budgetHit ? ', time budget reached' : '') + '). ' +
-         recs.length + ' anchored recommendation' + (recs.length === 1 ? '' : 's') + '; ' + (info.unverified | 0) + ' suggestion' + ((info.unverified | 0) === 1 ? '' : 's') +
-         ' discarded as not found in the sealed text; ' + (info.nonEvidentiary | 0) + ' discarded as non-evidentiary. Recommendations are not findings and are held outside the sealed report (Constitution v8 §2.10); eligible recommendations train the engine.')
+         (info.recommendations | 0) + ' anchored recommendation' + ((info.recommendations | 0) === 1 ? '' : 's') + '; ' + (info.unanchoredObservations | 0) + ' unanchored observation' + ((info.unanchoredObservations | 0) === 1 ? '' : 's') +
+         ' awaiting a second source; ' + (info.unverified | 0) + ' suggestion' + ((info.unverified | 0) === 1 ? '' : 's') +
+         ' discarded as not found in the sealed text; ' + (info.nonEvidentiary | 0) + ' discarded as non-evidentiary; ' + (info.sequenceSuppressed | 0) + ' progressive statutory step pair(s) suppressed. Recommendations are not findings and are held outside the sealed report (Constitution v8 §2.10); only evidence-gated recommendations train the engine.')
       : ('Not run — ' + (info.reason || 'service unavailable') + '.');
     box.appendChild(para);
     if (recs.length) {
@@ -25806,7 +26139,8 @@ async function aiHumanReport(findings, ctxIn) {
     if (!res || typeof res !== 'object' || res.contract !== 'human-v1') return { provenance: 'none', reason: 'invalid_response', diagnostic: diagnostic };
     // attempts are model drafts inside the endpoint call (the worker can run
     // one bounded repair/expansion pass); calls stay section requests.
-    var resAttempts = Math.max(1, Math.min(2, parseInt(res.attempts, 10) || 1));
+    var parsedAttempts = parseInt(res.attempts, 10);
+    var resAttempts = isFinite(parsedAttempts) && parsedAttempts >= 0 ? parsedAttempts : 1;
     modelAttempts += resAttempts;
     var resDiscarded = Math.max(0, Math.min(2, parseInt(res.discardedDrafts, 10) || 0));
     var resDiscardedDropped = Math.max(0, parseInt(res.discardedDropped, 10) || 0);
@@ -25815,10 +26149,12 @@ async function aiHumanReport(findings, ctxIn) {
       if (!model) model = res.model || null;
       return { provenance: 'ai', text: res.text, plainTerms: res.plainTerms || {}, gate: res.gate || null, model: res.model || null,
         pageContradictions: Array.isArray(res.pageContradictions) ? res.pageContradictions.slice(0, 40).map(function (s) { return String(s || '').slice(0, 500); }).filter(Boolean) : [],
-        attempts: resAttempts, discarded: resDiscarded, discardedDropped: resDiscardedDropped, repair: res.repair || null };
+        attempts: resAttempts, discarded: resDiscarded, discardedDropped: resDiscardedDropped, repair: res.repair || null,
+        formatRetry: res.formatRetry || null, failureSummary: typeof res.failureSummary === 'string' ? res.failureSummary.slice(0, 500) : null };
     }
     return { provenance: 'none', reason: res.reason || 'not_generated', diagnostic: diagnostic, gate: res.gate || null, model: res.model || null,
-      attempts: resAttempts, discarded: resDiscarded, discardedDropped: resDiscardedDropped, repair: res.repair || null };
+      attempts: resAttempts, discarded: resDiscarded, discardedDropped: resDiscardedDropped, repair: res.repair || null,
+      formatRetry: res.formatRetry || null, failureSummary: typeof res.failureSummary === 'string' ? res.failureSummary.slice(0, 500) : null };
   }
 
   var total = VO_HUMAN_WRITER_SECTIONS.length + Math.max(0, Math.ceil(fp.length / VO_HUMAN_CRITICAL_BATCH) - 1);
@@ -25833,7 +26169,7 @@ async function aiHumanReport(findings, ctxIn) {
     var section = VO_HUMAN_WRITER_SECTIONS[s];
     if (overBudget()) { step++; sections[section] = { provenance: 'none', reason: 'time_budget' }; continue; }
     if (section === 'critical_evidence') {
-      var merged = { provenance: 'none', reason: 'not_generated', text: '', plainTerms: {}, gate: { kept: 0, dropped: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] }, pageContradictions: [], attempts: 0, discarded: 0, discardedDropped: 0 };
+      var merged = { provenance: 'none', reason: 'not_generated', text: '', plainTerms: {}, gate: { kept: 0, dropped: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] }, pageContradictions: [], attempts: 0, discarded: 0, discardedDropped: 0, formatRetry: [], failureSummary: [] };
       var anyAi = false, texts = [];
       for (var b = 0; b < fp.length; b += VO_HUMAN_CRITICAL_BATCH) {
         step++; progress(step, total, section);
@@ -25843,6 +26179,8 @@ async function aiHumanReport(findings, ctxIn) {
         // one failed batch never discards the batches already written
         try { r = await callSection(section, batch); }
         catch (bErr) { console.warn('[VO-HUMAN] batch failed:', section, b, bErr && bErr.message ? bErr.message : bErr); r = { provenance: 'none', reason: failReason(bErr), diagnostic: bErr && bErr.voWriterDiagnostic }; }
+        if (r.formatRetry) merged.formatRetry.push(String(r.formatRetry));
+        if (r.failureSummary) merged.failureSummary.push(String(r.failureSummary).slice(0, 500));
         if (r.provenance === 'ai') {
           anyAi = true;
           texts.push(r.text);
@@ -25862,7 +26200,7 @@ async function aiHumanReport(findings, ctxIn) {
             }
             merged.gate.anchorTolerantPages.sort(function (a, b) { return a - b; });
           }
-          merged.attempts += r.attempts || 1;
+          merged.attempts += r.attempts || 0;
           merged.discarded += r.discarded || 0;
           merged.discardedDropped += r.discardedDropped || 0;
           merged.model = r.model;
@@ -25879,6 +26217,8 @@ async function aiHumanReport(findings, ctxIn) {
         }
       }
       if (anyAi) { merged.provenance = 'ai'; merged.text = texts.join('\n\n'); delete merged.reason; }
+      merged.formatRetry = merged.formatRetry.length ? merged.formatRetry : null;
+      merged.failureSummary = merged.failureSummary.length ? merged.failureSummary.join('; ').slice(0, 1000) : null;
       sections[section] = merged;
       if (!fp.length) { step++; }
       continue;
@@ -27387,7 +27727,10 @@ async function runSealingPipeline() {
           updateStep(7, 'processing', 'Brain 9 sweep: reading the sealed text for what the engine missed...');
           var sweep = await aiBrain9Sweep(fraudResult.sweepPageTexts, fraudResult.findings, function (i, n, pages) {
             updateStep(7, 'processing', 'Brain 9 sweep: pages ' + pages + ' (window ' + i + ' of ' + n + ')...');
-          }, { quarantinedPages: fraudResult.sweepExcludedPages });
+          }, {
+            quarantinedPages: fraudResult.sweepExcludedPages,
+            captureOcrPages: fraudResult.captureOcrPages
+          });
           _pipelineB9Recs = sweep.recommendations;
           _pipelineB9Info = sweep.info;
           if (!aiReviewInfo) aiReviewInfo = { applied: false, reason: voAiErrorMessage(window._voLastAiError) || 'service unavailable' };
@@ -27658,6 +28001,7 @@ async function runSealingPipeline() {
         ocrPages: _voOcrRescuedPages,
         captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
         ocrConfidence: _voOcrConfidence || null,
+        quoteSources: Array.isArray(_pipelineTextBlocks) ? _pipelineTextBlocks.slice() : [],
         gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
         aiReview: aiReviewInfo,
         aiNarrative: aiNarrativeText,
@@ -27782,7 +28126,7 @@ async function runSealingPipeline() {
             onProgress: function (i, n, sec) { updateStep(7, 'processing', 'Court-ready narrative: section ' + i + ' of ' + n + ' (' + String(sec).replace(/_/g, ' ') + ')...'); }
           });
           var humanSuppression = typeof window.VerumReport._voHumanNarratorSuppression === 'function'
-            ? window.VerumReport._voHumanNarratorSuppression(hr.sections) : { suppressed: false };
+            ? window.VerumReport._voHumanNarratorSuppression(hr.sections, Array.isArray(_pipelineTextBlocks) ? _pipelineTextBlocks.slice() : []) : { suppressed: false };
           runPacks.humanNarrativeParts = VO_HUMAN_WRITER_SECTIONS.map(function (id) {
             var part = hr.sections[id] || { provenance: 'none', reason: 'not_generated' };
             return humanSuppression.suppressed && part.provenance === 'ai' && part.text
@@ -27807,6 +28151,7 @@ async function runSealingPipeline() {
             ocrPages: _voOcrRescuedPages || null,
             captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
             ocrConfidence: _voOcrConfidence || null,
+            quoteSources: Array.isArray(_pipelineTextBlocks) ? _pipelineTextBlocks.slice() : [],
             gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
             aiReview: aiReviewInfo,
             classification: classification,
@@ -27821,6 +28166,15 @@ async function runSealingPipeline() {
               technicalSealId: reportPack.sealId, technicalSha512: reportPack.sha512,
               findingsJsonSha512: fjSha, findingsJsonVersion: runPacks.findingsJson ? runPacks.findingsJson.findings_json_version : null,
               sectionsGenerated: hr.generated, sectionsWriter: hr.writerSections, sectionsAttempted: hr.calls, modelAttempts: hr.modelAttempts || 0,
+              sectionAttempts: VO_HUMAN_WRITER_SECTIONS.map(function (id) {
+                var section = hr.sections && hr.sections[id] ? hr.sections[id] : {};
+                return {
+                  section: id,
+                  attempts: Number(section.attempts) || 0,
+                  formatRetry: section.formatRetry || null,
+                  failureSummary: typeof section.failureSummary === 'string' ? section.failureSummary.slice(0, 500) : null
+                };
+              }),
               recordContext: hr.recordContext || null,
               diagnostics: voNarrativeDiagnosticLines(runPacks.humanNarrativeParts, window._voNarrateError)
             }
