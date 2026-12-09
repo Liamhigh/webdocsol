@@ -911,7 +911,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `page-boot.test.mjs` | 102 | The seal page still boots when a library is missing |
 | `detector-recall.test.mjs` | 110 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
-| `worker.test.mjs` | 507 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
+| `worker.test.mjs` | 508 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `human-report.test.mjs` | 93 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 56 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 16 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; `functions/` never ships as a Worker asset |
@@ -3164,3 +3164,34 @@ and they are not findings").
 `tests/worker.test.mjs` pins the new behaviour: an observation with no anchor is printed and counted;
 a figure absent from the sealed text is deleted; an invented page number is deleted, never labelled;
 and a one-line answer survives beside a sentence the language gate killed.
+
+### 13.7 The narrator's rulebook is the Constitution (founder ruling, 9 December 2026)
+
+`HUMAN_SYSTEM` used to carry about thirty prohibitions of its own: a banned-word list, a score ban, a
+court-history ban, an intent-and-credibility ban, three banned-word rewrite examples and a reply
+schema. The founder's diagnosis was that the rules themselves were the problem - *"all those rules,
+it's causing problems. It's the Constitution in the JSON that's important. They see it every time."*
+The Constitution is injected ahead of every section (`CONSTITUTION (binding - read before writing)`),
+so a rule that already lives there does not need a second home in the prompt, where it competes with
+the section contract for the model's attention.
+
+The prompt now states, in order: the Constitution governs and wins a conflict; how to write the one
+section; that a contradiction the engine did not list is put on the record as an `[AI]` observation,
+with every date, amount and number present in the sealed text; anchor and state flatly (the gate's one
+unavoidable compliance line - it names the hedge and score triggers because a deleted sentence cannot
+be repaired after sealing); verbatim quotation with candidates kept separate; candidate law only, with
+no person-level verdict and no intent, motive or credibility; no court endorsement; headings that
+assert nothing; INSUFFICIENT for gaps; and the JSON reply shape.
+
+The prompt also stopped telling the model something that is no longer true. It said *"a sentence
+without [an anchor] is deleted before publication"*, which contradicted §13.6 and taught the narrator
+to withhold exactly the observations the ruling admits.
+
+What left the prompt: the score, percentage and confidence-band rule (Prime Directive 1 states it),
+the separate "red flag" / "indicator" / "anomaly" paragraph (folded into the hedge line), the three
+rewrite examples, the person-level-guilt paragraph and the never-speculate paragraph (both stated by
+Directive 16 and Article X). Net: 30 lines and 3,929 characters became 11 lines and 2,434 characters,
+against the same gate. `tests/worker.test.mjs` pins the deferral (`Constitution above is your
+rulebook`), that the score ban still reaches the model through the injected Constitution, that the
+court-history ban and the `[AI]` observation line are present, and that the prompt no longer announces
+an unanchored sentence as deleted.

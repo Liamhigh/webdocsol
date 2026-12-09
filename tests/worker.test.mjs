@@ -627,8 +627,11 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(/CONSTITUTION/.test(capUser) && /Truth over probability/.test(capUser), 'the Constitution precedes every section');
   ok(/Section: EXECUTIVE SUMMARY/.test(capUser), 'the section rules reach the model');
   ok(!/18\.4|phone/.test(capUser) && !/gps|device/i.test(JSON.stringify(hj)), 'GPS and device data never reach the narrator or the reply');
-  ok(/never say a court adopted/i.test(capSystem) && /No scores, no percentages/.test(capSystem), 'the system prompt carries the honesty rules');
+  ok(/Constitution above is your rulebook/.test(capSystem) && /No scores, no percentages/.test(capUser),
+    'the system prompt defers to the Constitution, and the Constitution that precedes every section carries the honesty rules');
   ok(/never claim personal observation, belief or oath/.test(capSystem), 'the writer is told it is not the human investigator and claims no oath');
+  ok(/never say a court adopted/i.test(capSystem) && /prints marked \[AI\]/.test(capSystem) && !/sentence without one is deleted/i.test(capSystem),
+    'the system prompt keeps the court-history ban and lets the narrator offer an observation the engine missed');
   const quoteHeading = 'THE WITNESS SAID “I COULD NOT RECALL”';
   const quoteHeadingBody = { ...hGood, excerpt: hGood.excerpt + '\n[Page 2] I could not recall the date.' };
   const quoteHeadingDraft = quoteHeading + '\n\nThe agreement is dated twice [F1] (p. 2, p. 5).\n\nThe counterpart carries no signature [F2] (p. 7).';
@@ -1046,7 +1049,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const j = await gate(PAD + 'The core pattern the record establishes is that All Fuels has cut fuel supply (p. 2).');
   ok(j.gate && j.gate.dropped === 1 && j.gate.overclaim === 1, 'the overclaim is counted in the gate statistics (' + JSON.stringify(j.gate) + ')');
   const wsrc = fs.readFileSync(path.join(__dirname, '..', 'worker', 'verum-rules.js'), 'utf8');
-  ok(/Only an \[F#\] finding is an engine-established finding\. A page-only sentence says what that page STATES/.test(wsrc) && /[Nn]ever call conduct fraud, coercion or any offence outside "may constitute" candidate law/.test(wsrc), 'the narrator is told the rule the gate enforces');
+  ok(/Only an \[F#\] establishes anything; a page-only sentence reports what that page STATES/.test(wsrc) && /Conduct is never called fraud, coercion or any offence outside candidate law/.test(wsrc), 'the narrator is told the rule the gate enforces');
   // The render-time gate holds the same three rules for every machine-written telling.
   globalThis.PDFLib = globalThis.PDFLib || { rgb: (r, g, b) => ({ r, g, b }), StandardFonts: {}, PDFDocument: {} };
   const RR = (await import('../forensic-report.js')).default || globalThis.VerumReport;
