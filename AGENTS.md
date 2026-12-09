@@ -55,8 +55,10 @@ page count — go to `/api/v1/feedback/patterns`); the Worker serves the site an
 | Dashboard data (`dashboard.html`) | This page only | It fetches `verum-forensic-hub.liamhigh78.workers.dev`, a **separate Worker that is not in this repository**. When it does not answer, the page says so; illustrative figures exist only behind `?demo=1` and are labelled. |
 
 **How a change ships.** Edit → `node tests/run-all.js` (every suite green) and `npm run check`
-→ re-splice inline copies if you touched an inlined file → pull request → merge to `main` **is**
-the deploy. Read the PR checks honestly: the **Workers Builds** check passed through #184
+→ re-splice inline copies if you touched an inlined file → pull request → **the founder merges,
+and that merge to `main` is the deploy.**
+
+Read the PR checks honestly: the **Workers Builds** check passed through #184
 (6 September), failed on every merge commit from #185 to #209 (the deploy's triggers step could
 not bind the declared zone routes and then, from #195, the Custom Domains; the code still
 uploaded), and has passed on every PR head and merge commit since #210 (27 September; GitHub
@@ -72,6 +74,13 @@ by AI sessions cannot reach `verumglobal.foundation`, `*.pages.dev` or `*.worker
 hosts from outside, ask the founder to open a URL, or read the connector. Read the log with
 `get_job_logs` (`job_id`, `return_content: true`); the built-in `gh api` cannot fetch Actions
 logs. The last probe ran on 3 October 2026 11:56 UTC on the #214 merge commit 0561ea5 (run 37121243315).
+
+**An agent proposes; it never merges** (founder ruling, 8 December 2026). No agent merges a pull
+request, marks a draft ready for review, enables auto-merge, approves its own change, or pushes
+to `main` - including by asking another automated reviewer to do any of that on its behalf.
+Because the merge to `main` **is** the deploy of verumglobal.foundation, that click belongs to the
+founder alone. When a change is ready, say so in the pull request and stop there. The rule is
+repeated where GitHub Copilot reads it, in `.github/copilot-instructions.md` §0.
 
 **Other repositories that depend on this one.** `Liamhigh/1verum` (Android;
 `core/Constitution.kt` hard-codes `https://verumglobal.foundation/api/v1/rules/manifest` and

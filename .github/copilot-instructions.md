@@ -2,6 +2,15 @@
 
 These directives govern all engine work in this repository. They were written after the 7 Dec 2026 ritzadvocat run (148 pp, engine 5.7.4-web, rule package 1.1.0) and the Sourcery/Codex review of PR #395. Follow them in addition to AGENTS.md.
 
+## 0. You never merge, never deploy
+
+Your work ends at a pull request. Never merge a pull request, never enable auto-merge, never mark
+a draft ready for review, never approve your own change, never push to `main`, and never ask
+another automated reviewer to do any of those things on your behalf. The merge to `main` **is** the
+deploy of verumglobal.foundation, so that click belongs to the founder alone (founder ruling,
+8 December 2026). If a change is complete and green, say so in the pull request and stop there.
+The same rule is stated in `AGENTS.md` under "How a change ships".
+
 ## 1. B9 taxonomy discipline
 
 - Every recommendation must use a type from the fixed CT01-CT61 taxonomy, and the type's definition must match the rationale. If nothing fits, emit CT43 (Document Internal Conflict) or a typed indicator — never an invented hybrid label (no `INCONSISTENT_STATEMENT`, no `CT14_INCONSISTENT_ADDRESS`).
