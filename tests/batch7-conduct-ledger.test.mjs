@@ -254,4 +254,32 @@ t.ok(L.events.every(e => e.payer === null && e.payee === null),
     'the finding carries its conduct_vs_pleading payload; the other payloads stay null');
 }
 
+{
+  // OCR-misread month ("13 Apnl 2025") still parses via the alias table, and
+  // the amount beside an invoice + reference is evidenced, not asserted.
+  const ocr = E.voExtractConductLedger([
+    'Invoice no INV77 dated 13 Apnl 2025 for monthly rental R45,000.00.'
+  ]);
+  t.ok(ocr.summary.event_count === 1 && ocr.events[0].date === '2025-04-13',
+    'OCR-misread month "Apnl" parses as April in the conduct ledger (got ' + (ocr.events[0] || {}).date + ')');
+  t.ok(ocr.events[0].amount_basis === 'evidenced',
+    'an amount beside an invoice and a reference is tagged evidenced');
+}
+{
+  // A pleaded amount with no money instrument and no reference is asserted.
+  const asserted = E.voExtractConductLedger([
+    'The pleading asserts damages of R45,900,000 accruing daily from 30 April 2025.'
+  ]);
+  t.ok(asserted.summary.event_count === 1 && asserted.events[0].amount_basis === 'asserted',
+    'a bare asserted amount is tagged asserted, never evidenced');
+}
+{
+  // A non-month word in the month position is still rejected.
+  const nope = E.voExtractConductLedger([
+    'The parties met on 13 Xxxq 2025 to discuss the invoice for rental R10,000.00.'
+  ]);
+  t.ok(nope.summary.event_count === 0,
+    'an unrecognised month token ("Xxxq") is not guessed into a date');
+}
+
 t.done('batch7-conduct-ledger');

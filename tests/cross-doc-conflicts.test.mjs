@@ -239,5 +239,27 @@ ok(wsp.length === 1 && WS_PAGE1.indexOf(wsp[0].a.quoteFull) !== -1,
 ok(wsp.length === 1 && wsp[0].a.quote && !/\n|\s{2,}/.test(wsp[0].a.quote) && wsp[0].a.quote !== wsp[0].a.quoteFull,
   'quote (display) is whitespace-collapsed and differs from the stored slice — so it is never called "verbatim"');
 
+// ---- bundle segmentation by running-header signature (flattened bundles) ----
+// A 597-page platform-output export carries no per-document "Page x of y", no
+// seal footers and no known headings; repeated running mastheads are the only
+// boundary signal, and the engine must use them rather than fail WF6.
+{
+  const mk = (head, body) => Array.from({ length: 5 }, (_, i) =>
+    head + ' — record page. ' + body + ' Detail line ' + i + ' with ordinary words about the disputed matter.');
+  const bundle = [].concat(
+    mk('ACME LEASE AGREEMENT between the lessor and the lessee', 'Lease clauses and rental terms for the premises.'),
+    mk('BANK STATEMENT FIRST NATIONAL BANK', 'Account entries and balances for the monthly period shown.'),
+    mk('FOUNDING AFFIDAVIT of the deponent', 'Sworn statements of fact in numbered paragraphs of the application.')
+  );
+  const segs = E.voDetectDocuments(bundle);
+  ok(segs.length === 3, 'signature segmentation distinguishes the three documents in a flattened bundle (got ' + segs.length + ')');
+  ok(segs.every(s => s.pages === 5 && s.start >= 1 && s.end <= 15),
+    'each segment covers its own five pages');
+  // A bundle with no repeated masthead still yields nothing rather than a
+  // fabricated split.
+  const flat = Array.from({ length: 12 }, (_, i) => 'Unique page ' + i + ' with entirely different words on every single page of the record.');
+  ok(E.voDetectDocuments(flat).length === 0, 'no repeated masthead means no segmentation (no fabricated boundaries)');
+}
+
 console.log('\ncross-doc-conflicts: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

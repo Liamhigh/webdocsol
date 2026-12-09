@@ -200,6 +200,37 @@ t.ok(D09A([letterA, 'Filler page. '.repeat(30), letterA]).length === 0,
 // Two genuinely different letters — silent.
 t.ok(D09A([letterA, 'An entirely different passage about invoices, banking, transfers and amounts paid in March. '.repeat(8)]).length === 0,
   'D09A silent on distinct texts');
+// Email transport artifacts (live-run F004-F008): MIME headers, antispam
+// reports, base64 blobs, quoted-reply chains, auto-replies and notice
+// footers are not drafted substance and must not pair as coordination.
+{
+  const emailA = [
+    'From: marius@example.co.za',
+    'To: counsel@example.com',
+    'Subject: Re: Notice of demand',
+    'X-Antispam-Report: Forefront Antispam test;BLES:0',
+    'Content-Type: multipart/mixed; boundary="----=_NextPart_000_0001"',
+    '------=_NextPart_000_0001',
+    'VGhpcyBpcyBhIGJhc2U2NCBibG9iIHRoYXQgbXVzdCBub3QgYmUgcmVhZCBhcyBzdWJzdGFuY2U=',
+    'Including Marius\'s Counsel: This notice is also being sent to all cited parties on the distribution list.',
+    'The recipients mailbox is full and the delivery of this message failed automatically.',
+    'Kind regards, The Notice Desk.'
+  ].join('\n');
+  const emailB = [
+    'From: other@example.co.za',
+    'To: attorneys@example.com',
+    'Subject: Fwd: Re: Notice of demand',
+    'X-Antispam-Report: Forefront Antispam test;BLES:1',
+    'Content-Type: multipart/mixed; boundary="----=_NextPart_777_0042"',
+    '------=_NextPart_777_0042',
+    'QW5vdGhlciBiYXNlNjQgYmxvYiB3aXRoIGRpZmZlcmVudCBjaGFyYWN0ZXJzIGhlcmU=',
+    'Including Marius\'s Counsel: This notice is also being sent to all cited parties on the distribution list.',
+    'The recipients mailbox is full and the delivery of this message failed automatically.',
+    'Regards, The Other Desk.'
+  ].join('\n');
+  t.ok(D09A([emailA, 'Filler page of unrelated record text. '.repeat(30), emailB]).length === 0,
+    'D09A silent on email pages whose shared text is only headers, auto-replies and notice footers');
+}
 
 // ---- D10A: s 12B statutory track staffed while the licence is declared dead ----
 // The live-run record (F&R letter to G.L. Seethal Attorneys, 29 Sep 2026,

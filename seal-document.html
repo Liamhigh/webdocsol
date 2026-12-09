@@ -9241,6 +9241,46 @@ function voDetectHeadingDocuments(textBlocks) {
   return out;
 }
 
+// Fallback for flattened bundles (a 597-page platform-output export with no
+// per-document "Page x of y", no seal footers and no known headings): cluster
+// on repeated running-header signatures. A header line that recurs on three or
+// more pages is a document's own masthead; a change of masthead is a boundary.
+function voDetectDocumentsBySignature(textBlocks) {
+  if (!textBlocks || textBlocks.length < 6) return [];
+  var norm = function (s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+  var heads = [], i;
+  for (i = 0; i < textBlocks.length; i++) {
+    heads.push(norm(String(textBlocks[i] || '').slice(0, 80)));
+  }
+  var freq = {};
+  for (i = 0; i < heads.length; i++) if (heads[i].length >= 12) freq[heads[i]] = (freq[heads[i]] || 0) + 1;
+  var starts = [];
+  for (i = 0; i < heads.length; i++) {
+    if (!freq[heads[i]] || freq[heads[i]] < 3) continue;
+    if (i > 0 && heads[i] === heads[i - 1]) continue;
+    starts.push(i);
+  }
+  if (starts.length < 2 || starts[0] !== 0) return [];
+  var out = [], covered = 0;
+  for (var s = 0; s < starts.length; s++) {
+    var end = s + 1 < starts.length ? starts[s + 1] - 1 : textBlocks.length - 1;
+    var len = end - starts[s] + 1;
+    if (len < 3) return [];
+    covered += len;
+    var head = String(textBlocks[starts[s]] || '').replace(/\s+/g, ' ').trim();
+    var title = head.split(/[.;:]/)[0].replace(/[^A-Za-z0-9 &'\/,()-]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (title.length > 58) title = title.substring(0, 58).replace(/\s+\S*$/, '') + '…';
+    out.push({ start: starts[s] + 1, end: end + 1, pages: len, statedTotal: null, title: title.length >= 4 ? title : '' });
+  }
+  if (out.length < 2 || covered < textBlocks.length * 0.5) return [];
+  return out;
+}
+
+function voDetectDocumentsFallback(textBlocks) {
+  var h = voDetectHeadingDocuments(textBlocks);
+  return h.length ? h : voDetectDocumentsBySignature(textBlocks);
+}
+
 function voDetectDocuments(textBlocks) {
   if (textBlocks && _voDocSegsCache.has(textBlocks)) return _voDocSegsCache.get(textBlocks);
   if (!textBlocks || textBlocks.length < 6) return [];
@@ -9293,7 +9333,7 @@ function voDetectDocuments(textBlocks) {
       cur.lastN = mk.n;
     }
   }
-  if (segs.length < 2) return voDetectHeadingDocuments(textBlocks);
+  if (segs.length < 2) return voDetectDocumentsFallback(textBlocks);
   // A run must be substantial to count as a document, and the runs must cover
   // enough of the bundle to be worth stating at all.
   var out = [], covered = 0;
@@ -9303,7 +9343,7 @@ function voDetectDocuments(textBlocks) {
     covered += len;
     out.push({ start: segs[s].start + 1, end: segs[s].end + 1, pages: len, statedTotal: segs[s].total });
   }
-  if (out.length < 2 || covered < textBlocks.length * 0.5) return voDetectHeadingDocuments(textBlocks);
+  if (out.length < 2 || covered < textBlocks.length * 0.5) return voDetectDocumentsFallback(textBlocks);
   // Name each document from the first line of its own first page, so the
   // reader sees "Caltex Franchise Agreement", not just a page range.
   for (var d = 0; d < out.length; d++) {
@@ -10861,6 +10901,12 @@ var DETECTORS = {
         break;
       }
       if (!Erec) continue;
+      // Co-reference check (case-file review F001): "my forensic file" and
+      // "Verum Omnis forensic format" share the token "forensic" but name
+      // different referents. When both sides carry a head noun after the
+      // asset, the head nouns must match; otherwise the pair is suppressed.
+      var pHead = voCt06HeadNoun(P.quote, asset), eHead = voCt06HeadNoun(Erec.quote, asset);
+      if (pHead && eHead && pHead !== eHead) continue;
       findings.push({ type: 'CT06', severity: 4,
         evidence: 'The same asset ("' + asset + '") is claimed as personal property ("' + P.quote + '", p. ' + P.page + ') and attributed to an entity ("' + Erec.quote + '" — ' + Erec.ent + ', p. ' + Erec.page + '). One asset cannot be both a party\'s personal property and the entity\'s; whose it is — and what the invoice shows — is for the record, not the engine.',
         location: 'Page ' + P.page + ' vs Page ' + Erec.page });
@@ -11261,14 +11307,25 @@ var DETECTORS = {
       return -1;
     }
     function stripEmailBoilerplate(T) {
+      // Transport artifacts are not drafted substance (live-run F004-F008:
+      // MIME headers, Forefront-Antispam reports, base64 blobs, quoted-reply
+      // chains, "mailbox is full" auto-replies and notice footers all
+      // produced spurious coordination pairs). Strip them before the
+      // substantive comparison.
+      var raw = String(T || '');
+      raw = raw.replace(/^[ \t]*(?:x-[a-z0-9-]+|content-[a-z-]+|received|from|to|cc|bcc|subject|date|message-id|mime-version|dkim-signature|boundary|reply-to|sender|return-path)\s*:.*$/gim, ' ');
+      raw = raw.replace(/^[ \t]*>.*$/gm, ' ');
+      raw = raw.replace(/\b[A-Za-z0-9+/]{40,}={0,2}\b/g, ' ');
       // Standard confidentiality/transmission language is shared by unrelated
       // firms. It cannot supply the substantive vocabulary for coordination.
-      var parts = String(T || '').match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+      var parts = raw.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
       var keep = [];
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i];
         var standard = /\b(?:confidential|intended\s+solely|named\s+recipient|received\s+this\s+email\s+in\s+error|notify\s+the\s+sender|transmission\s+errors?|interception|corruption|viruses?|email\s+disclaimer)\b/i.test(p) ||
-          (/\bunauthori[sz]ed\s+(?:review|use|disclosure|copying|distribution)\b/i.test(p) && /\b(?:prohibited|delete|email|attachments?)\b/i.test(p));
+          (/\bunauthori[sz]ed\s+(?:review|use|disclosure|copying|distribution)\b/i.test(p) && /\b(?:prohibited|delete|email|attachments?)\b/i.test(p)) ||
+          /\b(?:mailbox\s+is\s+full|automatic(?:ally)?\s+(?:reply|response)|out\s+of\s+office|on\s+vacation|no\s+longer\s+(?:at|with)\s+this\s+(?:employer|company|organisation|organization))\b/i.test(p) ||
+          /\bthis\s+notice\s+is\s+also\s+being\s+sent\b/i.test(p);
         if (!standard) keep.push(p);
       }
       return keep.join(' ');
@@ -13850,9 +13907,20 @@ var DETECTORS = {
     for (var j = 0; j < currencies.length; j++) unique[currencies[j]] = true;
     var currList = Object.keys(unique);
     if (currList.length >= 2) {
-      findings.push({ type: 'CT16', severity: 3,
-        evidence: 'Multiple currencies without conversion: ' + currList.join(', '),
-        location: 'Financial sections' });
+      // Anchor to a financial document (invoice/receipt/statement structure),
+      // never to the bundle at large: a cross-border record legitimately
+      // holds several currencies, and an unanchored currency observation is
+      // dropped by the anchor rule rather than sealed as a finding.
+      var finPages = [];
+      var finRe = /\b(?:tax\s+invoice|invoice\s*(?:no\.?|number|#)|receipt\s*(?:no\.?|number|#)|statement\s+of\s+account|amount\s+due|total\s+due|balance\s+due|remittance\s+advice)\b/i;
+      for (var k = 0; k < textBlocks.length; k++) {
+        if (finRe.test(String(textBlocks[k] || ''))) finPages.push(k + 1);
+      }
+      if (finPages.length) {
+        findings.push({ type: 'CT16', severity: 3,
+          evidence: 'Multiple currencies without conversion (' + currList.join(', ') + ') on financial document(s) at page(s) ' + finPages.join(', ') + '. Whether a conversion was required is for the record, not the engine.',
+          location: 'Pages ' + finPages.join(', ') });
+      }
     }
     return findings;
   },
@@ -15992,6 +16060,14 @@ function voCt06Overlap(personalPhrase, entityPhrase) {
   var keep = shared.length > 0 && score >= 0.2 && !sharedNumericOnly;
   return { score: score, shared: shared, keep: keep };
 }
+// The head noun is the word immediately after the asset in the matched quote
+// ("forensic file" -> "file", "forensic format" -> "format"). Absent when the
+// asset is followed by punctuation or the quote ends ("my camera, valued ...").
+function voCt06HeadNoun(quote, asset) {
+  if (!asset) return null;
+  var m = new RegExp('\\b' + asset + '\\s+([a-z][a-z-]{2,20})\\b', 'i').exec(String(quote || ''));
+  return m ? m[1].toLowerCase() : null;
+}
 function voEnforceAnchorRule(findings) {
   var kept = [], unanchored = [];
   for (var ua = 0; ua < findings.length; ua++) {
@@ -16653,6 +16729,11 @@ function voParsePages(loc) {
 // A sortable calendar key (YYYYMMDD) for a date token, or null if unparseable.
 // Numeric DD/MM/YYYY is read day-first (South African convention).
 var VO_MON = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+// OCR confusions of the three-letter month prefix ("13 Apnl 2025"): only
+// unambiguous misreads are aliased; an ambiguous prefix stays unparsed rather
+// than guessed (precision over recall, ENGINE.md §0).
+var VO_MON_OCR_ALIAS = { apn: 4, apv: 4, mra: 3, mrc: 3, mau: 5, mry: 5, sem: 9 };
+function voMonthOf(tok3) { return VO_MON[tok3] || VO_MON_OCR_ALIAS[tok3] || 0; }
 // "Date: 3 October 2026" on a page, later than the calendar day (Africa/
 // Johannesburg, UTC+2, no daylight saving) of the instant the caller passes
 // as the analysis reference. The engine never reads the clock: the instant is
@@ -16716,8 +16797,8 @@ function voDateSortKey(str) {
     return y * 10000 + mo * 100 + d;
   }
   if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return validKey(m[1], m[2], m[3]);
-  if ((m = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) { var mo = VO_MON[m[2].slice(0, 3)]; if (mo) return validKey(m[3], mo, m[1]); }
-  if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { var mo2 = VO_MON[m[1].slice(0, 3)]; if (mo2) return validKey(m[3], mo2, m[2]); }
+  if ((m = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) { var mo = voMonthOf(m[2].slice(0, 3)); if (mo) return validKey(m[3], mo, m[1]); }
+  if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { var mo2 = voMonthOf(m[1].slice(0, 3)); if (mo2) return validKey(m[3], mo2, m[2]); }
   // Slash/dash numeric dates may carry 2-digit years (15/11/17). DOTTED triples
   // with a short final part ("1.1.10") are far more often CLAUSE NUMBERS than
   // dates in legal text — the AllFuels bundle put "clause 1.1.10" into the
@@ -16826,11 +16907,16 @@ function voExtractConductLedger(textBlocks) {
   var blocks = textBlocks || [];
   var events = [], byEvent = {};
   var citationCueRe = /(?:government\s+notice|government\s+gazette|provincial\s+gazette|proclamation)\s*(?:no\.?|number)?\s*r?\.?\s*\d+/ig;
+  // Wider than VO_DATE_TOKEN_RE on purpose: the month position accepts any
+  // 3+ letter word so an OCR-misread month ("13 Apnl 2025") is captured here;
+  // voDateSortKey (with the VO_MON_OCR_ALIAS table) then accepts it or rejects
+  // it, so no non-date can enter the ledger through this path.
+  var VO_CONDUCT_DATE_RE = /\b(?:\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\.\d{1,2}\.\d{4})\b/gi;
   for (var i = 0; i < blocks.length; i++) {
     var s = String(blocks[i] || '').replace(VO_SEAL_BOILERPLATE_RE, ' ');
-    VO_DATE_TOKEN_RE.lastIndex = 0;
+    VO_CONDUCT_DATE_RE.lastIndex = 0;
     var m;
-    while ((m = VO_DATE_TOKEN_RE.exec(s)) !== null) {
+    while ((m = VO_CONDUCT_DATE_RE.exec(s)) !== null) {
       var dateText = m[0].replace(/\s+/g, ' ').trim();
       var key = voDateSortKey(dateText);
       if (key === null) continue;
@@ -16904,6 +16990,10 @@ function voExtractConductLedger(textBlocks) {
         kind: kind || 'entry',
         amount: am ? voParseAmountSa(am[0]) : null,
         amount_text: am ? am[0].replace(/\s+/g, ' ').trim() : null,
+        // Asserted amounts ("USD 45.9B/day accrues") are claims in the text;
+        // evidenced amounts sit beside a money instrument and a reference
+        // (invoice no., receipt, EFT). The ledger never treats them alike.
+        amount_basis: am ? (/\b(?:invoice|receipt|remittance|eft|proof of payment|bank transfer)\b/i.test(win) && refM ? 'evidenced' : 'asserted') : null,
         reference: refM ? refM[1] : null,
         // Payer/payee are NOT guessed from a snippet: payee is recorded only
         // where the text expressly states the receiving direction.
@@ -18692,6 +18782,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     var _capList = _captureOcrPages.length > 12 ? _captureOcrPages.slice(0, 12).join(', ') + ', … (' + _captureOcrPages.length + ' in total)' : _captureOcrPages.join(', ');
     extractionNote += ' Capture-OCR text layer: ' + _captureOcrPages.length + ' page(s) (p. ' + _capList + ') carry an embedded text layer with a high misread-token rate (capture-quality OCR written into the file, not this engine\'s rescue). They are treated as OCR-recovered pages: findings resting on them carry reduced weight until the quoted characters are verified against the page image.';
   }
+  // Quarantine register: every page whose text is OCR-recovered (this engine's
+  // rescue or a capture-quality layer) is listed here so a reviewer can see
+  // exactly which pages rest on machine-read text.
+  var _ocrQuarantined = _ocrPages.slice();
   var _secondarySegs = voSecondarySegments(_docSegs, textBlocks);
   var _secondaryPages = voSecondaryPages(_docSegs, textBlocks);
   // Markdown-formatted analysis pages (a pasted AI transcript or compiled
@@ -19332,6 +19426,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     imageOnlyPages: _imageOnlyPages,
     ocrRan: _ocrRan,
     ocrPages: _ocrPages,
+    ocrQuarantinedPages: _ocrQuarantined,
     markdownPages: _mdPages,
     reportPages: _secondary ? _secondary.pages : [],
     docSegs: _docSegs || [],
@@ -20013,6 +20108,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voDetectCaptureOcrPages: voDetectCaptureOcrPages,
     voCt06Tokens: voCt06Tokens,
     voCt06Overlap: voCt06Overlap,
+    voCt06HeadNoun: voCt06HeadNoun,
     voIsFooterOnlyPage: voIsFooterOnlyPage,
     voExcludeFooterOnlyPages: voExcludeFooterOnlyPages,
     voCapOcrFormatFindings: voCapOcrFormatFindings,
@@ -25054,7 +25150,11 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null });
   } catch (eJ) { cjJur = null; }
   var candidateLawOf = function (f) {
-    if (!cjJur || !VR || !VR._statutesForFinding || !f || f.source === 'ai' || f.type === 'SERIAL') return [];
+    // Examination limits and similarity indicators are not fraud findings:
+    // attaching candidate law to them invites a court to read the citation as
+    // the engine asserting fraud (case-file review, Priority 7).
+    if (!cjJur || !VR || !VR._statutesForFinding || !f || f.source === 'ai' || f.type === 'SERIAL' ||
+        f.findingClass === 'EXAMINATION_LIMIT' || f.type === 'CT54' || f.type === 'CT55') return [];
     try {
       return (VR._statutesForFinding(f, cjJur) || []).map(function (e) {
         // The first three per jurisdiction, as the report prints them.
