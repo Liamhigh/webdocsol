@@ -1054,6 +1054,38 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     ok(!/retainedEngine/.test(pageSrc) && /all\.push\(Object\.assign\(\{\}, findings\[j\], extra\)\)/.test(pageSrc), 'the review returns every engine finding, so the timeline, the person index and the type count are the engine\'s own');
     const ct20Law = R._statutesForFinding({ type: 'CT20', severity: 2 }, jur0).map(x => x.provisions.join('; ')).join(' ');
     ok(/Common-law fraud/.test(ct20Law) && !/Corrupt Activities|Consumer Protection/.test(ct20Law) && !/Corrupt Activities/.test(R._statutesForFinding({ type: 'CT02', severity: 2 }, jur0).map(x => x.provisions.join('; ')).join(' ')), 'a registration-number note and any Low finding carry no corruption or consumer statute');
+
+    // ---- the 30-document run (9 December 2026) ------------------------------
+    // A TENSION is "recorded for review, not as a contradiction" by the engine's
+    // own class note. Naming common-law fraud and the Companies Act beside it
+    // asserts an offence the engine did not measure; that run carried the same
+    // two provisions on 31 of 36 rows.
+    const tensionLaw = R._statutesForFinding({ type: 'CT03', findingClass: 'TENSION' }, jur0).map(x => x.provisions.join('; ')).join(' ');
+    ok(/Evidentiary/.test(tensionLaw) && !/fraud/i.test(tensionLaw) && !/Companies Act/.test(tensionLaw),
+      'a tension keeps the evidentiary line only, never fraud or the Companies Act (' + tensionLaw + ')');
+    ok(/Common-law fraud/.test(R._statutesForFinding({ type: 'CT03', findingClass: 'CONTRADICTION' }, jur0).map(x => x.provisions.join('; ')).join(' ')),
+      'an established contradiction still carries its candidate law');
+
+    // The 30-document run titled segment after segment after the footer the
+    // bundle's own inner seals print on every page ("OCR GH2 i Verum Omnis
+    // Sealed Document Source"), so the report listed the seal, not the document.
+    const sealPage = (n, body) => 'OCR GH2 i Verum Omnis Sealed Document Source ' + body + ' Page ' + n + ' of 3';
+    const sealSegs = E.voDetectDocuments([sealPage(1, 'clause one'), sealPage(2, 'clause two'), sealPage(3, 'clause three'),
+      sealPage(1, 'invoice one'), sealPage(2, 'invoice two'), sealPage(3, 'invoice three')]);
+    ok(sealSegs.length === 2 && sealSegs.every(s => s.title === ''),
+      'a running seal footer is never printed as a document name (' + JSON.stringify(sealSegs.map(s => s.title)) + ')');
+    ok(E.voDetectDocuments(['MEMORANDUM OF AGREEMENT OF LEASE clause one Page 1 of 2', 'MEMORANDUM OF AGREEMENT OF LEASE clause two Page 2 of 2',
+      'TAX INVOICE 4471 line one Page 1 of 2', 'TAX INVOICE 4471 line two Page 2 of 2']).every(s => /MEMORANDUM|TAX INVOICE/.test(s.title)),
+      'an ordinary title is still read from the first line');
+
+    // The evidence statistics said "Documents analysed 1" beside 34 document
+    // segments; and Brain 9 swept pages 4-65 of 382 while every finding sat at
+    // pages 245-376, because flagged pages were queued last behind a 16-window
+    // cap.
+    ok(/Documents analysed', v: String\(data\.documents\.length\) \+ \(segCount \? ' file, ' \+ segCount \+ ' document segment/.test(pageSrc),
+      'the evidence statistics state the file and the documents inside it');
+    const sweepOrder = /var order = eligible\.filter\(function \(e\) \{ return e\.flagged; \}\)\.concat\(eligible\.filter\(function \(e\) \{ return !e\.flagged; \}\)\)/;
+    ok(sweepOrder.test(pageSrc), 'Brain 9 reads the pages that carry findings before the rest of the bundle');
   };
   await run();
 }

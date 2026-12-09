@@ -637,6 +637,14 @@ var VO_NOT_FOR_ARITHMETIC_RE = /Organised Crime|Financial Intelligence|Corrupt A
 // commercial-fraud statute: common-law misrepresentation at most.
 var VO_NOT_FOR_LIGHT_RE = /Corrupt Activities|Consumer Protection|Commercial Fraud|Penal Code|Organised Crime|Financial Intelligence|Money Laundering/i;
 function statutesForFinding(f, jur) {
+  // A TENSION is not a contradiction, by the engine's own class note: "Two
+  // distinct statements could not be established from the quoted anchors; this
+  // is recorded for review, not as a contradiction." Naming common-law fraud
+  // and the Companies Act beside it asserts an offence the engine did not
+  // measure - the 30-document run (9 December 2026) carried the same two
+  // provisions on 31 of 36 rows, most of them tensions. A tension keeps the
+  // evidentiary line only: corroborate against the record.
+  if (f && f.findingClass === 'TENSION') return statutesForSubject('LOCATION', jur);
   var list = statutesForSubject(subjectOf(f), jur);
   if (!f) return list;
   if (isUnsignedStatement(f)) {
@@ -1826,7 +1834,7 @@ function secExecSummary(ctx, data, opts) {
     for (var t = 0; t < top.length; t++) {
       var fnd = top[t];
       if (fnd.source === 'ai') {
-        ctx.bullet('AI-identified — ' + fnd.type + (CT_NAMES[fnd.type] ? ' ' + ctLabel(fnd.type) : '') + ' — ' + (fnd.rationale || ''), { size: 9.5, after: 5 });
+        ctx.bullet('AI-identified — ' + (CT_NAMES[fnd.type] ? fnd.type + ' ' + ctLabel(fnd.type) + ' — ' : 'no engine type — ') + (fnd.rationale || ''), { size: 9.5, after: 5 });
       } else if (fnd.type === 'SERIAL') {
         ctx.bullet(serialDisplay(fnd, data) + ' — ' + fmtLocation(fnd.location) + ' — ' + quoteEvidence(fnd.evidence), { size: 9.5, after: 5 });
       } else {
@@ -1842,13 +1850,18 @@ function secExecSummary(ctx, data, opts) {
   // evidence stats
   ctx.subHeading('Evidence statistics');
   var doc0 = data.documents[0] || {};
+  // One file can hold many documents (the 30-document run sealed 34 segments
+  // and then said "Documents analysed 1" beside them). The file count and the
+  // segment count are both stated, so the measure cannot contradict the
+  // document structure the report itself lists.
+  var segCount = (data.findings && Array.isArray(data.findings.docSegs)) ? data.findings.docSegs.length : 0;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },
       { key: 'v', title: 'Value', w: 324 }
     ],
     [
-      { k: 'Documents analysed', v: String(data.documents.length) },
+      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? ' file, ' + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
       { k: 'Pages', v: String(doc0.pageCount || data.pageCount || 'n/a') },
       { k: 'Size', v: fmtBytes(doc0.bytes) },
       { k: 'SHA-512', v: doc0.sha512 || 'n/a' }

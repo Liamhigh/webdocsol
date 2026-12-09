@@ -1397,6 +1397,14 @@ var VO_NOT_FOR_ARITHMETIC_RE = /Organised Crime|Financial Intelligence|Corrupt A
 // commercial-fraud statute: common-law misrepresentation at most.
 var VO_NOT_FOR_LIGHT_RE = /Corrupt Activities|Consumer Protection|Commercial Fraud|Penal Code|Organised Crime|Financial Intelligence|Money Laundering/i;
 function statutesForFinding(f, jur) {
+  // A TENSION is not a contradiction, by the engine's own class note: "Two
+  // distinct statements could not be established from the quoted anchors; this
+  // is recorded for review, not as a contradiction." Naming common-law fraud
+  // and the Companies Act beside it asserts an offence the engine did not
+  // measure - the 30-document run (9 December 2026) carried the same two
+  // provisions on 31 of 36 rows, most of them tensions. A tension keeps the
+  // evidentiary line only: corroborate against the record.
+  if (f && f.findingClass === 'TENSION') return statutesForSubject('LOCATION', jur);
   var list = statutesForSubject(subjectOf(f), jur);
   if (!f) return list;
   if (isUnsignedStatement(f)) {
@@ -2586,7 +2594,7 @@ function secExecSummary(ctx, data, opts) {
     for (var t = 0; t < top.length; t++) {
       var fnd = top[t];
       if (fnd.source === 'ai') {
-        ctx.bullet('AI-identified — ' + fnd.type + (CT_NAMES[fnd.type] ? ' ' + ctLabel(fnd.type) : '') + ' — ' + (fnd.rationale || ''), { size: 9.5, after: 5 });
+        ctx.bullet('AI-identified — ' + (CT_NAMES[fnd.type] ? fnd.type + ' ' + ctLabel(fnd.type) + ' — ' : 'no engine type — ') + (fnd.rationale || ''), { size: 9.5, after: 5 });
       } else if (fnd.type === 'SERIAL') {
         ctx.bullet(serialDisplay(fnd, data) + ' — ' + fmtLocation(fnd.location) + ' — ' + quoteEvidence(fnd.evidence), { size: 9.5, after: 5 });
       } else {
@@ -2602,13 +2610,18 @@ function secExecSummary(ctx, data, opts) {
   // evidence stats
   ctx.subHeading('Evidence statistics');
   var doc0 = data.documents[0] || {};
+  // One file can hold many documents (the 30-document run sealed 34 segments
+  // and then said "Documents analysed 1" beside them). The file count and the
+  // segment count are both stated, so the measure cannot contradict the
+  // document structure the report itself lists.
+  var segCount = (data.findings && Array.isArray(data.findings.docSegs)) ? data.findings.docSegs.length : 0;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },
       { key: 'v', title: 'Value', w: 324 }
     ],
     [
-      { k: 'Documents analysed', v: String(data.documents.length) },
+      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? ' file, ' + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
       { k: 'Pages', v: String(doc0.pageCount || data.pageCount || 'n/a') },
       { k: 'Size', v: fmtBytes(doc0.bytes) },
       { k: 'SHA-512', v: doc0.sha512 || 'n/a' }
@@ -9277,6 +9290,9 @@ function voDetectDocumentsBySignature(textBlocks) {
     var head = String(textBlocks[starts[s]] || '').replace(/\s+/g, ' ').trim();
     var title = head.split(/[.;:]/)[0].replace(/[^A-Za-z0-9 &'\/,()-]/g, ' ').replace(/\s{2,}/g, ' ').trim();
     if (title.length > 58) title = title.substring(0, 58).replace(/\s+\S*$/, '') + '…';
+    // The same furniture screen as voDetectDocuments: a running seal footer is
+    // not a document's name.
+    if (/verum omnis|sealed (?:original|document)|verumglobal\.foundation|opentimestamps/i.test(title)) title = '';
     out.push({ start: starts[s] + 1, end: end + 1, pages: len, statedTotal: null, title: title.length >= 4 ? title : '' });
   }
   if (out.length < 2 || covered < textBlocks.length * 0.5) return [];
@@ -9363,8 +9379,15 @@ function voDetectDocuments(textBlocks) {
     if (/^analysis template boilerplate excluded\./.test(head)) { out[d].title = 'Verum Omnis analysis template (set aside from scanning)'; continue; }
     // Drop the page marker and any seal furniture before reading a title. No
     // lookbehind here: Safari before 16.4 throws on it and the whole scan dies.
+    head = head.replace(/^ocr\b[\s:.\-]*/i, ' ');
     head = head.replace(/\b(?:page|p\.?|pg)\s*\d+\s*(?:of|\/)\s*\d+\b/gi, ' ');
     head = head.replace(/^(?:verum omnis[^|]*\||[0-9a-f]{8,}\s*)/i, '').trim();
+    // A head that is the platform's own seal furniture names nothing. The
+    // 30-document run (9 December 2026) titled segment after segment after the
+    // footer its own inner seals print on every page - "OCR GH2 i Verum Omnis
+    // Sealed Document Source" - so the report listed the seal, not the
+    // document, and no reader could tell one exhibit from another.
+    if (/verum omnis|sealed (?:original|document)|verumglobal\.foundation|opentimestamps/i.test(head)) head = '';
     var title = (head.split(/[.;:]/)[0] || '')
       .replace(/[^A-Za-z0-9 &'\/,()-]/g, ' ').replace(/\s{2,}/g, ' ').trim();
     if (title.length > 58) title = title.substring(0, 58).replace(/\s+\S*$/, '') + '…';
@@ -10250,6 +10273,18 @@ var DETECTORS = {
       // email header's or a till slip's own timestamp is the record's and
       // is still checked.
       if (VO_CLOCK_AFTER_RE.test(String(dates[d].after || '')) && voIsStampContext(textBlocks[dates[d].page], dates[d].idx, dates[d].raw.length)) continue;
+      // A date has a month. A token whose two leading fields cannot be a month
+      // (1-12) under EITHER reading is not a mistyped date: it is a table row,
+      // an account number or a reference the recogniser joined out of cells.
+      // The evidence-bundle-30-docs run (9 December 2026) sealed eleven
+      // "Impossible date" findings at the top of the report from two
+      // OCR-rescued bank-statement pages - 05/45/2000, 10/54/2073, 41/1/2001,
+      // 07/33/2016 and the like - and not one was a date anyone had written.
+      // 31/02/2021 still fires: its month reads in both conventions, and only
+      // the calendar refuses it. The page is not lost: the OCR provenance
+      // names it for a person to read.
+      var voMonthReadable = (b >= 1 && b <= 12 && a >= 1 && a <= 31) || (a >= 1 && a <= 12 && b >= 1 && b <= 31);
+      if (!voMonthReadable) continue;
       var okDMY = voValidMD(b, a, year); // day=a, month=b  (DD/MM/YYYY)
       var okMDY = voValidMD(a, b, year); // month=a, day=b  (MM/DD/YYYY)
       if (!okDMY && !okMDY) {
@@ -24352,9 +24387,17 @@ function voB9PageRanges(pages) {
   return out.join(', ');
 }
 
-// Windows: pages the engine flagged nothing on come first (a miss can only be
-// there), then flagged pages; consecutive pages are grouped; every window
-// stays under the size caps. A page too long for one window is read in part.
+// Windows: the pages the engine flagged come first, then the rest; consecutive
+// pages are grouped; every window stays under the size caps. A page too long
+// for one window is read in part.
+//
+// Flagged pages used to come LAST, on the reasoning that only an unflagged page
+// can hide a miss. With a sixteen-window cap and a 382-page bundle that meant
+// the sweep never reached them: the 30-document run read pages 4-65 while every
+// finding sat at pages 245-376, and logged 0 recommendations. The pages that
+// carry evidence are where a second reader is worth most - they are where the
+// engine was looking, and where a contradiction it did not list would matter
+// most - so they are read first.
 function voBuildSweepWindows(textBlocks, engineFindings, options) {
   options = options || {};
   var quarantined = Array.isArray(options.quarantinedPages) ? options.quarantinedPages : [];
@@ -24372,7 +24415,7 @@ function voBuildSweepWindows(textBlocks, engineFindings, options) {
     if (mass < AI_SWEEP_MIN_PAGE_CHARS) continue;
     eligible.push({ page: p + 1, text: t, flagged: !!flagged[p + 1] });
   }
-  var order = eligible.filter(function (e) { return !e.flagged; }).concat(eligible.filter(function (e) { return e.flagged; }));
+  var order = eligible.filter(function (e) { return e.flagged; }).concat(eligible.filter(function (e) { return !e.flagged; }));
   var windows = [], cur = [], curChars = 0;
   for (var o = 0; o < order.length; o++) {
     var e = order[o];
@@ -24654,6 +24697,12 @@ async function aiAssessFindings(findings) {
       for (var a = 0; a < res.additionalFindings.length && added.length < 20; a++) {
         var af = res.additionalFindings[a] || {};
         var aType = (typeof af.type === 'string' && af.type.trim()) ? af.type.trim().slice(0, 64) : 'AI_CANDIDATE';
+        // A candidate's label is the engine's or none. The 30-document run
+        // (9 December 2026) sealed INCONSISTENT_ID and GOODWILL_CONFLICT as if
+        // they were finding types, with no taxonomy name and no definition
+        // beside them. A model may describe what it saw; it may not mint a
+        // finding type (copilot-instructions §1, Brain 9's own rule).
+        if (!/^CT\d{2}$/.test(aType) || (typeof voCtById === 'function' && !voCtById(aType))) aType = 'AI_CANDIDATE';
         var aSev = parseInt(af.severity, 10);
         if (!isFinite(aSev) || aSev < 1 || aSev > 5) aSev = 3;
         var aRationale = (typeof af.rationale === 'string' ? af.rationale : String(af.rationale === undefined || af.rationale === null ? '' : af.rationale)).slice(0, 500);
@@ -25056,12 +25105,29 @@ function voCtMapById() {
 // OCR provenance for one finding: true when EVERY cited page came through OCR,
 // 'partial' when some did, false otherwise; confidence is the lowest recogniser
 // confidence across its OCR pages (null when unknown).
+//
+// The JSON emitter lives in its own <script> tag, so it carries its own page
+// parser. It returns page NUMBERS: the engine's page arrays are numeric, and a
+// version of this function that returned strings made every comparison against
+// them fail silently (the 30-document run, 9 December 2026, printed "32 of 33
+// anchored only on OCR-recovered pages" while its JSON said ocr_anchored: false
+// on all 36). Range-aware, and the same guards as voRulePagesOf: "and 3 more"
+// is a count, "(clause 7)" a qualifier, neither is a page.
 function voFindingPages(f) {
-  var loc = String((f && (f.location || f.page)) || '');
-  // The engine's own range-aware parser (inlined below), so ocr_provenance,
-  // ocr_confidence and severity_capped_for_ocr reason over one page set.
-  if (typeof voRulePagesOf === 'function') return voRulePagesOf(loc).map(String);
-  return loc.match(/\d+/g) || [];
+  if (f && Array.isArray(f.pages) && f.pages.length) {
+    var fromArray = [];
+    for (var a = 0; a < f.pages.length; a++) { var na = parseInt(f.pages[a], 10); if (na > 0 && fromArray.indexOf(na) === -1) fromArray.push(na); }
+    if (fromArray.length) return fromArray;
+  }
+  var loc = String((f && (f.location || f.page)) || '').replace(/\s+and\s+\d+\s+more\b/gi, ' ').replace(/\([^)]*\)/g, ' ');
+  var out = [], seen = {}, re = /(\d{1,5})(?:\s*[-\u2013]\s*(\d{1,5}))?/g, m;
+  while ((m = re.exec(loc)) !== null) {
+    var lo = parseInt(m[1], 10), hi = m[2] ? parseInt(m[2], 10) : lo;
+    if (!(lo > 0)) continue;
+    if (!(hi >= lo) || hi - lo > 2000) hi = lo;
+    for (var pg = lo; pg <= hi; pg++) if (!seen[pg]) { seen[pg] = true; out.push(pg); }
+  }
+  return out;
 }
 function voFindingOcrProvenance(f) {
   var ocr = (typeof _voOcrRescuedPages !== 'undefined' && _voOcrRescuedPages) ? _voOcrRescuedPages : [];
@@ -25143,6 +25209,23 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
   var list = (result && Array.isArray(result.findings)) ? result.findings.filter(Boolean) : [];
   var caseIdentifiers = voCaseIdentifiers(result && result.pageTexts);
   var ctById = voCtMapById();
+  // The bundle is the FILE; a finding sits in one of the documents inside it.
+  // The 30-document run (9 December 2026) gave all 36 records the bundle as
+  // their source_document, so nothing could be re-found from the JSON. The
+  // segment the cited page falls in is the document the finding is about; the
+  // file itself stays stated at the top level (source_bundle).
+  var segs = (result && Array.isArray(result.docSegs)) ? result.docSegs : [];
+  var sourceDocOf = function (page) {
+    var n = Number(page);
+    if (!segs.length || !(n > 0)) return docName;
+    for (var sg = 0; sg < segs.length; sg++) {
+      var g = segs[sg];
+      if (!g || !(g.start <= n) || !(n <= g.end)) continue;
+      var range = 'p. ' + g.start + (g.end && g.end !== g.start ? '-' + g.end : '');
+      return (g.title ? g.title + ' (' + range + ')' : 'Document (' + range + ')');
+    }
+    return docName;
+  };
   var records = [];
   // v1.8.0: the candidate law the sealed report prints beside each finding
   // ("for counsel to confirm"), read from the same report functions and the
@@ -25174,6 +25257,7 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
     var fromAi = f.source === 'ai';
     var quote = String(f.evidence || f.description || f.rationale || '').slice(0, 800);
     var typeName = f.type === 'SERIAL' ? (f.serialPattern || 'SERIAL_PATTERN') : (f.type || 'UNKNOWN');
+    var ocrProvenance = voFindingOcrProvenance(f);
     var method = fromAi
       ? 'AI review (Cloudflare Workers AI) over sealed engine findings'
       : (f.packageRule
@@ -25195,8 +25279,8 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
     records.push({
       contradiction_id: 'VO-WEB-F' + String(i + 1).padStart(3, '0'),
       type: typeName,
-      ct_name: f.type === 'SERIAL' ? (f.serialName || 'Serial fraud pattern') : (ctDef ? ctDef.name : null),
-      ct_category: f.type === 'SERIAL' ? 'SERIAL_PATTERN' : (ctDef ? ctDef.category : null),
+      ct_name: f.type === 'SERIAL' ? (f.serialName || 'Serial fraud pattern') : (ctDef ? ctDef.name : (fromAi ? 'AI-identified candidate' : null)),
+      ct_category: f.type === 'SERIAL' ? 'SERIAL_PATTERN' : (ctDef ? ctDef.category : (fromAi ? 'AI_CANDIDATE' : null)),
       ct_definition: ctDef ? ctDef.desc : null,
       // v1.7.0 (evidence-bundle-7-docs review, 5 October 2026): an AI-raised
       // candidate carries no severity and no confidence band (PD1) — the
@@ -25236,7 +25320,7 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       },
       clause_references: (anc.clauses || []),
       document_cited_provisions: ancLaw,
-      source_document: docName,
+      source_document: sourceDocOf(voFirstPage(f.location || f.page)),
       source_page: voFirstPage(f.location || f.page),
       source_line: 0,
       sha512_anchor: String(docSha512 || '').toLowerCase(),
@@ -25244,7 +25328,7 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       temporal_analysis: ancWhen.length ? ancWhen.join(', ') : null,
       detected_fact: {
         fact_text: quote,
-        source_document: docName,
+        source_document: sourceDocOf(voFirstPage(f.location || f.page)),
         source_page: voFirstPage(f.location || f.page),
         source_line: 0,
         sha512_hash: String(docSha512 || '').toLowerCase(),
@@ -25280,14 +25364,18 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       // says the engine lowered the severity for that reason (a format check
       // to Low, a contradiction on OCR-only pages to 3 — see ocr_held).
       review_status: fromAi ? 'ai_raised_candidate' : ((typeof window !== 'undefined' && window._voAiReviewApplied === true && f.aiAssessed === true) ? 'ai_reviewed' : 'unreviewed'),
-      ocr_provenance: voFindingOcrProvenance(f),
+      ocr_provenance: ocrProvenance,
       ocr_confidence: voFindingOcrConfidence(f),
       severity_capped_for_ocr: !!f.ocrCapped,
       // v1.4.0 (evidence-bundle-4 critique): the other two reduced-weight
       // flags travel with the finding, so a consumer re-rendering from the
       // JSON need not depend on the evidence-string tags.
       secondary_capped: !!f.secondaryCapped,
-      ocr_anchored: !!f.ocrAnchored,
+      // One computation, two fields: ocr_anchored is exactly "every cited page
+      // came through OCR", the same test ocr_provenance applies. It used to be
+      // read from a flag only a later pass sets, so the two disagreed on the
+      // same record.
+      ocr_anchored: ocrProvenance === true || !!f.ocrAnchored,
       // v1.5.0: a contradiction anchored only on OCR pages held at severity 3.
       ocr_held: !!f.ocrHeld,
       // v1.10.0 (batch 5f): a serial pattern's stage-by-stage trace — scheme
