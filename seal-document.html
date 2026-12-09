@@ -1404,8 +1404,17 @@ function statutesForFinding(f, jur) {
   // measure - the 30-document run (9 December 2026) carried the same two
   // provisions on 31 of 36 rows, most of them tensions. A tension keeps the
   // evidentiary line only: corroborate against the record.
-  if (f && f.findingClass === 'TENSION') return statutesForSubject('LOCATION', jur);
-  var list = statutesForSubject(subjectOf(f), jur);
+  // The class travels on modern findings; a finding rendered from an older
+  // record (or from a caller that never stamped one) still has a type, so the
+  // engine's own classifier decides. Reading the stamp alone left legacy
+  // tensions carrying fraud and the Companies Act - the defect this guard exists
+  // to remove. Only the generic contradiction default is replaced: an unsigned
+  // agreement, a custody record and a contract finding keep the subject their
+  // own rule gives them.
+  var tensionSubject = subjectOf(f);
+  var tensionClass = f ? (f.findingClass || (typeof voFindingClassOf === 'function' ? voFindingClassOf(f) : null)) : null;
+  if (tensionClass === 'TENSION' && tensionSubject === 'CONTRADICTION') return statutesForSubject('LOCATION', jur);
+  var list = statutesForSubject(tensionSubject, jur);
   if (!f) return list;
   if (isUnsignedStatement(f)) {
     var outU = [];
@@ -2614,7 +2623,13 @@ function secExecSummary(ctx, data, opts) {
   // and then said "Documents analysed 1" beside them). The file count and the
   // segment count are both stated, so the measure cannot contradict the
   // document structure the report itself lists.
-  var segCount = (data.findings && Array.isArray(data.findings.docSegs)) ? data.findings.docSegs.length : 0;
+  // The segment list is owned by the scan RESULT, which the page passes as
+  // opts.findings (data.findings) - but a caller may pass the list at the root
+  // or hand a bare findings array, in which case the count must be 0 rather
+  // than an accident of shape.
+  var segCount = 0;
+  if (Array.isArray(data.segments)) segCount = data.segments.length;
+  else if (data.findings && !Array.isArray(data.findings) && Array.isArray(data.findings.docSegs)) segCount = data.findings.docSegs.length;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },
@@ -24429,6 +24444,26 @@ function voBuildSweepWindows(textBlocks, engineFindings, options) {
   return { windows: windows, eligiblePages: eligible.length };
 }
 
+// The sixteen-window cap must not let the pages that carry findings consume the
+// whole budget. Brain 9 exists to catch what the engine missed, so a quarter of
+// the windows is reserved for the rest of the bundle: the 30-document run read
+// pages 4-65 of 382 and logged nothing, and reading only the flagged pages would
+// swing the error the other way.
+function voSweepBudget(all, max) {
+  if (!Array.isArray(all) || all.length <= max) return (all || []).slice();
+  var flagged = [], rest = [];
+  for (var i = 0; i < all.length; i++) {
+    var hasFlag = false;
+    for (var k = 0; k < (all[i] || []).length; k++) if (all[i][k] && all[i][k].flagged) { hasFlag = true; break; }
+    (hasFlag ? flagged : rest).push(all[i]);
+  }
+  if (!flagged.length || !rest.length) return all.slice(0, max);
+  var reserve = Math.min(rest.length, Math.max(1, Math.round(max / 4)));
+  var out = flagged.slice(0, max - reserve).concat(rest.slice(0, reserve));
+  out.sort(function (a, b) { return ((a[0] && a[0].page) || 0) - ((b[0] && b[0].page) || 0); });
+  return out;
+}
+
 async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
   options = options || {};
   var quarantined = Array.isArray(options.quarantinedPages) ? options.quarantinedPages : [];
@@ -24440,7 +24475,7 @@ async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
   var built = voBuildSweepWindows(textBlocks, engineFindings, options);
   info.eligiblePages = built.eligiblePages;
   info.windowsPlanned = built.windows.length;
-  var windows = built.windows.slice(0, AI_SWEEP_MAX_WINDOWS);
+  var windows = voSweepBudget(built.windows, AI_SWEEP_MAX_WINDOWS);
   if (!windows.length) { info.reason = 'no page carried enough text to read'; return { info: info, recommendations: recs }; }
   // The types the eight brains already reported, per page: the model reports
   // only what they did not, and a duplicate of an engine finding is dropped.
@@ -25214,7 +25249,8 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
   // their source_document, so nothing could be re-found from the JSON. The
   // segment the cited page falls in is the document the finding is about; the
   // file itself stays stated at the top level (source_bundle).
-  var segs = (result && Array.isArray(result.docSegs)) ? result.docSegs : [];
+  var segs = (result && Array.isArray(result.docSegs) && result.docSegs.length) ? result.docSegs
+    : ((result && Array.isArray(result.documentMap)) ? result.documentMap : []);
   var sourceDocOf = function (page) {
     var n = Number(page);
     if (!segs.length || !(n > 0)) return docName;
@@ -25320,7 +25356,13 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       },
       clause_references: (anc.clauses || []),
       document_cited_provisions: ancLaw,
-      source_document: sourceDocOf(voFirstPage(f.location || f.page)),
+      source_document: docName,
+      // v1.12.0 additive field: the document INSIDE the file that the cited
+      // page falls in. source_document keeps its documented meaning (the
+      // uploaded file), so no consumer that resolves a file by that field
+      // breaks; the 30-document run gave all 36 records the file and nothing
+      // that identified the exhibit.
+      source_segment: sourceDocOf(voFirstPage(f.location || f.page)),
       source_page: voFirstPage(f.location || f.page),
       source_line: 0,
       sha512_anchor: String(docSha512 || '').toLowerCase(),
@@ -25328,7 +25370,8 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       temporal_analysis: ancWhen.length ? ancWhen.join(', ') : null,
       detected_fact: {
         fact_text: quote,
-        source_document: sourceDocOf(voFirstPage(f.location || f.page)),
+        source_document: docName,
+        source_segment: sourceDocOf(voFirstPage(f.location || f.page)),
         source_page: voFirstPage(f.location || f.page),
         source_line: 0,
         sha512_hash: String(docSha512 || '').toLowerCase(),
@@ -25374,8 +25417,8 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       // One computation, two fields: ocr_anchored is exactly "every cited page
       // came through OCR", the same test ocr_provenance applies. It used to be
       // read from a flag only a later pass sets, so the two disagreed on the
-      // same record.
-      ocr_anchored: ocrProvenance === true || !!f.ocrAnchored,
+      // same record; OR-ing the flag back in would let it disagree again.
+      ocr_anchored: ocrProvenance === true,
       // v1.5.0: a contradiction anchored only on OCR pages held at severity 3.
       ocr_held: !!f.ocrHeld,
       // v1.10.0 (batch 5f): a serial pattern's stage-by-stage trace — scheme

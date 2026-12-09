@@ -683,9 +683,17 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   // engine missed is evidence of a gap in the ENGINE, so it is printed inside
   // the sealed narrative, marked [AI], and counted - never as an engine finding.
   {
-    const gObs = await gate(PAD + 'The two paragraphs on the value of the business cannot both be right.');
-    ok(gObs.generated === true && /\[AI\] The two paragraphs on the value/.test(String(gObs.text || '')) && gObs.aiObservations === 1,
+    const line = 'The seller wrote that the funds were routed through the trust account and that nothing else moved, which cannot both be true.';
+    const gObs = await gate(PAD + line);
+    ok(gObs.generated === true && /\[AI\] The seller wrote/.test(String(gObs.text || '')) && gObs.aiObservations === 1,
       'an observation the engine did not list is printed, marked [AI], and counted (' + (gObs && gObs.aiObservations) + ')');
+    ok(/cannot both be true/.test(String(gObs.text || '')),
+      'a contradiction the engine did not list reaches the [AI] path, not the overclaim bin');
+  }
+  {
+    const gAir = await gate(PAD + 'The respondent kept a second ledger in Dubai and concealed it from the auditors.');
+    ok(!/second ledger in Dubai/.test(String(gAir.text || '')) && gAir.gate && gAir.gate.invented >= 1,
+      'an observation about a subject the sealed text never mentions is deleted, figures or no figures (' + JSON.stringify(gAir.gate) + ')');
   }
   {
     const gFig = await gate(PAD + 'The parties also agreed a payment of R9,876,543 on 12 December 2029.');
@@ -700,8 +708,8 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(await kept('The verdict on any named person is for the court.'), 'the verdict reservation needs no anchor');
   ok(await kept('Inducement: INSUFFICIENT on the record.'), 'a stated gap (INSUFFICIENT) needs no anchor (PD6)');
   {
-    const gAdj = await gate(PAD + 'The seller had insufficient funds for the deposit.');
-    ok(gAdj.generated === true && /\[AI\] The seller had insufficient funds/.test(String(gAdj.text || '')) && gAdj.gate.labelled >= 1,
+    const gAdj = await gate(PAD + 'The funds in the trust account were insufficient for the deposit.');
+    ok(gAdj.generated === true && /\[AI\] The funds in the trust account were insufficient/.test(String(gAdj.text || '')) && gAdj.gate.labelled >= 1,
       'the lower-case adjective earns no gap exemption: the sentence prints as an [AI] observation');
   }
   ok(await kept('The seller wrote: "the funds were routed through the trust account on 3 May 2026. Nothing else moved."'), 'a verified quotation is an anchor, and its inner full stop does not split it');

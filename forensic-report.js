@@ -644,8 +644,17 @@ function statutesForFinding(f, jur) {
   // measure - the 30-document run (9 December 2026) carried the same two
   // provisions on 31 of 36 rows, most of them tensions. A tension keeps the
   // evidentiary line only: corroborate against the record.
-  if (f && f.findingClass === 'TENSION') return statutesForSubject('LOCATION', jur);
-  var list = statutesForSubject(subjectOf(f), jur);
+  // The class travels on modern findings; a finding rendered from an older
+  // record (or from a caller that never stamped one) still has a type, so the
+  // engine's own classifier decides. Reading the stamp alone left legacy
+  // tensions carrying fraud and the Companies Act - the defect this guard exists
+  // to remove. Only the generic contradiction default is replaced: an unsigned
+  // agreement, a custody record and a contract finding keep the subject their
+  // own rule gives them.
+  var tensionSubject = subjectOf(f);
+  var tensionClass = f ? (f.findingClass || (typeof voFindingClassOf === 'function' ? voFindingClassOf(f) : null)) : null;
+  if (tensionClass === 'TENSION' && tensionSubject === 'CONTRADICTION') return statutesForSubject('LOCATION', jur);
+  var list = statutesForSubject(tensionSubject, jur);
   if (!f) return list;
   if (isUnsignedStatement(f)) {
     var outU = [];
@@ -1854,7 +1863,13 @@ function secExecSummary(ctx, data, opts) {
   // and then said "Documents analysed 1" beside them). The file count and the
   // segment count are both stated, so the measure cannot contradict the
   // document structure the report itself lists.
-  var segCount = (data.findings && Array.isArray(data.findings.docSegs)) ? data.findings.docSegs.length : 0;
+  // The segment list is owned by the scan RESULT, which the page passes as
+  // opts.findings (data.findings) - but a caller may pass the list at the root
+  // or hand a bare findings array, in which case the count must be 0 rather
+  // than an accident of shape.
+  var segCount = 0;
+  if (Array.isArray(data.segments)) segCount = data.segments.length;
+  else if (data.findings && !Array.isArray(data.findings) && Array.isArray(data.findings.docSegs)) segCount = data.findings.docSegs.length;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },

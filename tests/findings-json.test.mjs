@@ -355,13 +355,15 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
     ],
     docSegs: segs
   }, 'bundle.pdf', 'a'.repeat(128), 20, {});
-  ok(segmentJson.contradictions[0].source_document === 'Franchise Agreement (p. 1-10)' &&
-     segmentJson.contradictions[1].source_document === 'Document (p. 11-20)' &&
+  ok(segmentJson.contradictions[0].source_segment === 'Franchise Agreement (p. 1-10)' &&
+     segmentJson.contradictions[1].source_segment === 'Document (p. 11-20)' &&
+     segmentJson.contradictions.every(c => c.source_document === 'bundle.pdf') &&
      segmentJson.source_bundle === 'bundle.pdf',
-    'source_document names the segment the finding sits in, never the file for everything (' +
-    JSON.stringify(segmentJson.contradictions.map(c => c.source_document)) + ')');
-  ok(segmentJson.contradictions[0].detected_fact.source_document === 'Franchise Agreement (p. 1-10)',
-    'the machine-readable detected_fact names the same document');
+    'source_segment names the document the finding sits in, and source_document keeps its documented meaning (' +
+    JSON.stringify(segmentJson.contradictions.map(c => [c.source_document, c.source_segment])) + ')');
+  ok(segmentJson.contradictions[0].detected_fact.source_segment === 'Franchise Agreement (p. 1-10)' &&
+     segmentJson.contradictions[0].detected_fact.source_document === 'bundle.pdf',
+    'the machine-readable detected_fact carries both the file and the segment');
 
   globalThis._voOcrRescuedPages = [4];
   const ocrJson = buildFindingsJson({

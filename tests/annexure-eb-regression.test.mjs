@@ -1074,9 +1074,11 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
       sealPage(1, 'invoice one'), sealPage(2, 'invoice two'), sealPage(3, 'invoice three')]);
     ok(sealSegs.length === 2 && sealSegs.every(s => s.title === ''),
       'a running seal footer is never printed as a document name (' + JSON.stringify(sealSegs.map(s => s.title)) + ')');
-    ok(E.voDetectDocuments(['MEMORANDUM OF AGREEMENT OF LEASE clause one Page 1 of 2', 'MEMORANDUM OF AGREEMENT OF LEASE clause two Page 2 of 2',
-      'TAX INVOICE 4471 line one Page 1 of 2', 'TAX INVOICE 4471 line two Page 2 of 2']).every(s => /MEMORANDUM|TAX INVOICE/.test(s.title)),
-      'an ordinary title is still read from the first line');
+    const plainSegs = E.voDetectDocuments(['MEMORANDUM OF AGREEMENT OF LEASE clause one Page 1 of 3',
+      'MEMORANDUM OF AGREEMENT OF LEASE clause two Page 2 of 3', 'MEMORANDUM OF AGREEMENT OF LEASE clause three Page 3 of 3',
+      'TAX INVOICE 4471 line one Page 1 of 3', 'TAX INVOICE 4471 line two Page 2 of 3', 'TAX INVOICE 4471 line three Page 3 of 3']);
+    ok(plainSegs.length === 2 && plainSegs.every(s => /MEMORANDUM|TAX INVOICE/.test(s.title)),
+      'an ordinary title is still read from the first line (' + JSON.stringify(plainSegs.map(s => s.title)) + ')');
 
     // The evidence statistics said "Documents analysed 1" beside 34 document
     // segments; and Brain 9 swept pages 4-65 of 382 while every finding sat at
@@ -1084,8 +1086,22 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     // cap.
     ok(/Documents analysed', v: String\(data\.documents\.length\) \+ \(segCount \? ' file, ' \+ segCount \+ ' document segment/.test(pageSrc),
       'the evidence statistics state the file and the documents inside it');
-    const sweepOrder = /var order = eligible\.filter\(function \(e\) \{ return e\.flagged; \}\)\.concat\(eligible\.filter\(function \(e\) \{ return !e\.flagged; \}\)\)/;
-    ok(sweepOrder.test(pageSrc), 'Brain 9 reads the pages that carry findings before the rest of the bundle');
+    // Behaviour, not a source grep: Brain 9's windows must start on the pages
+    // that carry findings, and must still reserve part of the capped budget for
+    // the rest of the bundle.
+    const sweepSrc = pageSrc.slice(pageSrc.indexOf('function voBuildSweepWindows'), pageSrc.indexOf('function voSweepBudget'));
+    const budgetSrc = pageSrc.slice(pageSrc.indexOf('function voSweepBudget'), pageSrc.indexOf('async function aiBrain9Sweep'));
+    const sweepBox = { voRulePagesOf: E.voRulePagesOf || (() => []), voContentMass: t => String(t || '').replace(/\s+/g, '').length };
+    new Function('g', 'var AI_SWEEP_WINDOW_CHARS=2000, AI_SWEEP_MAX_PAGES_PER_WINDOW=8, AI_SWEEP_MIN_PAGE_CHARS=40;' +
+      'var voSweepPagesOf=function(loc){return (String(loc||"").match(/\\d+/g)||[]).map(Number);};' +
+      sweepSrc + '\n' + budgetSrc + '\ng._build=voBuildSweepWindows; g._budget=voSweepBudget;')(sweepBox);
+    const sweepPages = Array.from({ length: 40 }, (_, i) => 'page ' + (i + 1) + ' ' + 'text '.repeat(60) + ' Page ' + (i + 1) + ' of 40');
+    const swept = sweepBox._build(sweepPages, [{ type: 'CT01', location: 'Page 38' }], {});
+    ok(swept.windows.length > 1 && swept.windows[0][0].page === 38 && swept.windows[0][0].flagged === true,
+      'the first sweep window is the page that carries a finding (' + JSON.stringify(swept.windows.slice(0, 1).map(w => w.map(x => x.page))) + ')');
+    const capped = sweepBox._budget(swept.windows, 4);
+    ok(capped.length <= 4 && capped.some(w => w.every(x => !x.flagged)) && capped.some(w => w.some(x => x.flagged)),
+      'a capped budget still reads part of the bundle that carries no finding (' + JSON.stringify(capped.map(w => w.map(x => x.page))) + ')');
   };
   await run();
 }

@@ -2682,6 +2682,17 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           }
           if (refsFound === 1 && !shares) bad = "anchor";
         }
+        // A sentence that calls two things contradictory without an [F#] was
+        // caught by the overclaim rule before it could ever reach the
+        // observation path - exactly the observation this ruling admits. The
+        // overclaim rule exists to stop the RECORD being credited with a
+        // conclusion it does not carry; an [AI] observation carries no such
+        // credit. A sentence that says the record ESTABLISHES something, or
+        // characterises a person, still goes.
+        if (bad === "overclaim" && !ac.anchored && !ac.finding && !humanCharacterises(s)) {
+          const ocMasked = humanOverclaimMask(s);
+          if (HUMAN_CONTRADICT_RE.test(ocMasked) && !humanAssertsEstablished(ocMasked)) bad = "unanchored";
+        }
         if (bad === "unanchored") {
           // Founder ruling, 9 December 2026 (CCT 19/20 record): an observation
           // the engine missed is evidence of a gap in the ENGINE, not a defect
@@ -2755,7 +2766,17 @@ function humanObservationGrounded(sentence, corpusNorm) {
     if (digits.length < 2) continue;
     if (corpus.indexOf("\u0001" + digits + "\u0001") < 0) return false;
   }
-  return true;
+  // A sentence with no figures was never checked at all, so an [AI] observation
+  // could import a subject the record does not contain ("the two paragraphs on
+  // the value of the business" over an excerpt that never mentions value). Half
+  // of the sentence's content words must appear in the sealed text: a narrator
+  // may describe what the record says in its own words, not invent a subject.
+  const words = humanContentWords(sentence);
+  if (words.length < 3) return true;
+  const hay = String(corpusNorm || "").toLowerCase();
+  let hit = 0;
+  for (const w of words) if (hay.indexOf(w) >= 0) hit++;
+  return hit / words.length >= 0.5;
 }
 __name(humanObservationGrounded, "humanObservationGrounded");
 function humanGatePasses(stats) {
@@ -2774,7 +2795,9 @@ function humanGatePasses(stats) {
   // Sentences marked [AI] are kept and are NOT part of that arithmetic.
   if (!stats) return false;
   if (!(stats.kept >= 1)) return false;
-  const prohibited = (stats.language || 0) + (stats.quote || 0) + (stats.overclaim || 0) + (stats.pillar || 0) + (stats.anchor || 0);
+  // An invented figure is a removal like any other: a draft whose [AI] sentences
+  // were mostly fabricated numbers must not pass on the minority that was not.
+  const prohibited = (stats.language || 0) + (stats.quote || 0) + (stats.overclaim || 0) + (stats.pillar || 0) + (stats.anchor || 0) + (stats.invented || 0);
   return prohibited <= stats.kept;
 }
 __name(humanGatePasses, "humanGatePasses");
@@ -2799,7 +2822,7 @@ function humanGateFailureSummary(stats) {
   const s = stats || {};
   const parts = [];
   if (s.labelled) parts.push("marked as AI observations: " + s.labelled + " sentence(s) cited no page or finding");
-  if (s.invented) parts.push("invented-figure gate: " + s.invented + " sentence(s) carried a date, amount or number absent from the sealed text");
+  if (s.invented) parts.push("invented-figure gate: " + s.invented + " sentence(s) carried a date, amount, number or subject absent from the sealed text");
   if (s.anchor) parts.push("anchor gate: " + s.anchor + " sentence(s) had no verifiable finding, page or verified-law anchor");
   if (s.language) parts.push("language gate: " + s.language + " sentence(s) used prohibited hedge, score, verdict or court-history language");
   if (s.quote) parts.push("quote gate: " + s.quote + " sentence(s) quoted text not present in the inputs");
