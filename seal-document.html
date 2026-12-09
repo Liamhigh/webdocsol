@@ -5187,7 +5187,10 @@ function voHeadingBanned(s) {
 // Gate policy, named so it can be reasoned about rather than read out of an
 // inline comparison: a telling must carry at least this many compliant
 // sentences, and must not be majority-prohibited, to lead a sealed report.
-var VO_GATE_MIN_KEPT = 2;
+// The floor is one sentence. It was two until the founder ruling of 9 December
+// 2026: a two-sentence floor discarded sections the server had already passed
+// and labelled, and a citizen could not get a readable narrative.
+var VO_GATE_MIN_KEPT = 1;
 // The heading the technical report's AI section prints, so every reference to
 // it names the section that is actually there.
 function aiSectionName(data) {
@@ -5196,7 +5199,9 @@ function aiSectionName(data) {
   return 'AI REVIEW';
 }
 function voGatePasses(scrub) {
-  return scrub.kept >= VO_GATE_MIN_KEPT && scrub.kept >= scrub.dropped;
+  // Prohibited prose still cannot dominate: what the render-time language gate
+  // removes may not outnumber what it prints (ENGINE.md 13.6).
+  return scrub.kept >= VO_GATE_MIN_KEPT && scrub.dropped <= scrub.kept;
 }
 
 function scrubNarrative(text, allowedPageContradictions, quoteSources) {
@@ -6763,6 +6768,8 @@ async function buildHumanReport(opts) {
         // is a finding (evidence-bundle-7-docs: the author's own email was
         // narrated as "the core pattern the record establishes").
         var note = 'Written by the AI narrator from the sealed findings and the page text; a sentence that cites a page, not an [F#], reports what that page states and is not a finding';
+        var aiMarks = (String(scrub.text).match(/\[AI\]/g) || []).length;
+        if (aiMarks) note += ' \u2014 ' + aiMarks + ' sentence' + (aiMarks === 1 ? '' : 's') + ' marked [AI] cite no page: they are AI observations the engine did not list, printed inside the sealed record as leads for review, and they are not findings';
         var removed = scrub.dropped + serverDropped;
         if (removed) note += ' — ' + removed + ' sentence' + (removed === 1 ? '' : 's') + ' removed by the §15.2 language and anchor gate';
         if (scrub.orphaned) note += ' — ' + scrub.orphaned + ' sentence' + (scrub.orphaned === 1 ? '' : 's') + ' dropped with a claim the gate removed';

@@ -676,9 +676,31 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const kept = async (sentence, body) => { const j = await gate(PAD + sentence, body); return !!(j.text && j.text.indexOf(sentence.slice(0, 18)) >= 0); };
   // PD2: no anchor, no sentence
   ok(!(await kept('The respondent transferred R4,000,000 to a Panama account on 3 March 2026.')), 'an invented sentence with no anchor is dropped (PD2)');
+  // Founder ruling, 9 December 2026 (CCT 19/20 record): an observation the
+  // engine missed is evidence of a gap in the ENGINE, so it is printed inside
+  // the sealed narrative, marked [AI], and counted - never as an engine finding.
+  {
+    const gObs = await gate(PAD + 'The two paragraphs on the value of the business cannot both be right.');
+    ok(gObs.generated === true && /\[AI\] The two paragraphs on the value/.test(String(gObs.text || '')) && gObs.aiObservations === 1,
+      'an observation the engine did not list is printed, marked [AI], and counted (' + (gObs && gObs.aiObservations) + ')');
+  }
+  {
+    const gFig = await gate(PAD + 'The parties also agreed a payment of R9,876,543 on 12 December 2029.');
+    ok(!/9,876,543/.test(String(gFig.text || '')) && gFig.gate && gFig.gate.invented >= 1,
+      'a figure absent from the sealed text never enters an AI observation');
+  }
+  {
+    const gPage = await gate(PAD + 'A further contradiction appears at p. 99.');
+    ok(!/further contradiction/.test(String(gPage.text || '')) && gPage.gate && gPage.gate.anchor >= 1,
+      'an invented page number is still deleted, never labelled');
+  }
   ok(await kept('The verdict on any named person is for the court.'), 'the verdict reservation needs no anchor');
   ok(await kept('Inducement: INSUFFICIENT on the record.'), 'a stated gap (INSUFFICIENT) needs no anchor (PD6)');
-  ok(!(await kept('The seller had insufficient funds for the deposit.')), 'the lower-case adjective is not the gap token');
+  {
+    const gAdj = await gate(PAD + 'The seller had insufficient funds for the deposit.');
+    ok(gAdj.generated === true && /\[AI\] The seller had insufficient funds/.test(String(gAdj.text || '')) && gAdj.gate.labelled >= 1,
+      'the lower-case adjective earns no gap exemption: the sentence prints as an [AI] observation');
+  }
   ok(await kept('The seller wrote: "the funds were routed through the trust account on 3 May 2026. Nothing else moved."'), 'a verified quotation is an anchor, and its inner full stop does not split it');
   // headings
   let g = await gate('GUILTY OF FRAUD AND PERJURY\n\n' + PAD);
@@ -735,7 +757,8 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     ok(g.generated === true && g.text.trim() === t && g.gate.exact === 1, 'sanctioned one-line answer passes: ' + t);
   }
   g = await gate('None identified. The respondent is guilty [F1] (p. 2).');
-  ok(g.generated === false && g.reason === 'gate_failed', 'a one-line answer plus a dropped sentence does not pass');
+  ok(g.generated === true && String(g.text || '').trim() === 'None identified.' && !/guilty/.test(String(g.text || '')) && g.gate.language >= 1,
+    'a one-line answer survives beside a sentence the language gate killed; the killed sentence is not printed');
   // timeouts: the fallback runs inside the client's wait, on a trimmed prompt
   {
     const src = fs.readFileSync(path.join(__dirname, '..', 'worker', 'verum-rules.js'), 'utf8');

@@ -1001,7 +1001,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
         humanSections: {
           counter_narratives: { provenance: 'ai', text: 'The respondent may have signed the lease under pressure from the franchisor.\n\nThis account conflicts with the record at p. 7, which states "Commencement Date 1/8/2001". Assessment: contradicted by the record at p. 7.\n\nThe franchisor states that the lease commenced on 1 August 2001 and ran its full term.\n\nRecord:\n\nThis account conflicts with the record at p. 9, which states "commenced 1/8/2003". Assessment: contradicted by the record at p. 9.\n\nThe respondent may have paid the deposit in cash. (p. 20)\n\nThe record at p. 11 states "no deposit received". Assessment: contradicted by the record at p. 11.', gate: { dropped: 1 } },
           // a section the render-time gate rejects whole: its server-gate count still counts (Sourcery, PR #212)
-          legal_framework: { provenance: 'ai', text: 'This may constitute fraud. It could indicate dishonesty by the franchisor.', gate: { dropped: 2 } }
+          legal_framework: { provenance: 'ai', text: 'The respondent may have committed fraud. It could indicate dishonesty by the franchisor.', gate: { dropped: 2 } }
         },
         humanProvenance: { sectionsAttempted: 7, model: 'test-narrator' }
       })));
