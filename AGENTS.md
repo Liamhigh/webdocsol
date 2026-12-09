@@ -831,7 +831,13 @@ and in `ENGINE.md` §12.12–§12.15.
    `[AI]` sentence carrying a date, amount or number the sealed text does not contain is deleted
    as an invention. The section gate no longer discards a whole section for one unanchored
    sentence: the 9 December 2026 live run lost 3 of 3 narrative parts and 5 of 8 sections to that
-   rule and printed a fixed template instead. `ENGINE.md` §13.6.
+   rule and printed a fixed template instead. **And a section whose only content is such an
+   observation is a section** (founder ruling, 9 December 2026: "it shouldn't change what can go in
+   the court document"). Constitution rule 3 - contradictions are logged, surfaced and included in
+   sealed outputs, no exceptions - sets no per-section quota, so the printable floor counts anchored
+   sentences **plus** grounded `[AI]` observations (`humanGatePasses`). The narration is a hybrid by
+   design: the engine and the advisors are the paralegals, and a contradiction either side finds
+   reaches the record. `ENGINE.md` §13.6.
 20. **The Constitution is the narrator's rulebook, not the prompt (2026-12-09).** Founder direction:
    the wall of prohibitions in `HUMAN_SYSTEM` was itself the problem - "all those rules, it's causing
    problems; it's the Constitution in the JSON that's important." The prompt now opens by making the

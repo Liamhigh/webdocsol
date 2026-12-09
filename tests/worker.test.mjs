@@ -691,6 +691,32 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
       'a contradiction the engine did not list reaches the [AI] path, not the overclaim bin');
   }
   {
+    // Founder ruling, 9 December 2026 (second): rule 3 has no per-section
+    // quota, so a part whose ONLY content is a grounded observation is a part.
+    const line = 'The seller wrote that the funds were routed through the trust account and that nothing else moved, which cannot both be true.';
+    const gOnly = await gate(line);
+    ok(gOnly.generated === true && /\[AI\] The seller wrote/.test(String(gOnly.text || '')) && gOnly.aiObservations === 1,
+      'a section that is only a grounded observation prints, marked [AI] (' + JSON.stringify(gOnly && { gen: gOnly.generated, ai: gOnly.aiObservations, reason: gOnly.reason }) + ')');
+    ok(gOnly.gate && gOnly.gate.kept === 0 && gOnly.gate.labelled === 1,
+      'the observation-only section is counted as labelled, not as an anchored sentence');
+  }
+  {
+    // The floor counts what PRINTS, so an invented sentence beside a grounded
+    // observation is removed and counted, and the observation still prints.
+    const gOnlyBad = await gate('The parties also agreed a payment of R9,876,543 on 12 December 2029. The seller wrote that the funds were routed through the trust account and that nothing else moved.');
+    ok(gOnlyBad.generated === true && !/9,876,543/.test(String(gOnlyBad.text || '')) && /\[AI\] The seller wrote/.test(String(gOnlyBad.text || '')),
+      'a fabricated sentence beside a grounded observation is removed, and the observation prints without it');
+    ok(gOnlyBad.gate && gOnlyBad.gate.invented >= 1 && gOnlyBad.gate.labelled === 1,
+      'the removal is still counted against the section (' + JSON.stringify(gOnlyBad.gate) + ')');
+  }
+  {
+    // Two fabrications against one grounded observation: prohibited outnumbers
+    // what prints, so the section still fails.
+    const gMostlyBad = await gate('The parties also agreed a payment of R9,876,543 on 12 December 2029. A further payment of R5,000,000 was made in Dubai. The seller wrote that the funds were routed through the trust account and that nothing else moved.');
+    ok(gMostlyBad.generated === false && gMostlyBad.reason === 'gate_failed',
+      'a section whose fabrications outnumber what prints still fails the gate');
+  }
+  {
     const gAir = await gate(PAD + 'The respondent kept a second ledger in Dubai and concealed it from the auditors.');
     ok(!/second ledger in Dubai/.test(String(gAir.text || '')) && gAir.gate && gAir.gate.invented >= 1,
       'an observation about a subject the sealed text never mentions is deleted, figures or no figures (' + JSON.stringify(gAir.gate) + ')');

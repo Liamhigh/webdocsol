@@ -53,7 +53,8 @@ Non-negotiables, in one place:
    The one sanctioned exception is founder ruling 19 (9 December 2026, `AGENTS.md`, `ENGINE.md`
    §13.6): a sentence that cites no page and no finding is printed **inside the sealed narrative,
    marked `[AI]`**, counted apart, and is never an engine finding; an invented page, `[F#]` or
-   figure still deletes it, and one printable sentence is a section. Nothing else in the gate moved,
+   figure still deletes it, one printable sentence is a section, and a grounded observation may be
+   that only sentence. Nothing else in the gate moved,
    and what the report calls a finding is untouched.
 4. Never commit a secret or a real matter's documents. `ADMIN_TOKEN`, `RULE_PRIVATE_KEY` and the
    optional `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL` are set on the Worker in the Cloudflare
