@@ -259,8 +259,19 @@ const E = require('../forensic-engine-page.js');
   // date and still fires.
   const real = E.DETECTORS.D03_DETECT_DATE_INCONSISTENCY(['The deed is dated 31/02/2021.']);
   ok(real.length === 1 && /Impossible date: 31\/02\/2021/.test(real[0].evidence), 'a plausible-year impossible date still fires');
+  // A token whose two leading fields cannot be a month is a code, not a date,
+  // whatever its year: 15.20.2025 was sealed as a fabricated date beside the
+  // commodity code 15.20.9094 it sits next to. The year horizon alone could
+  // not see it; the month rule does (evidence-bundle-30-docs, 9 Dec 2026).
   const dotted = E.DETECTORS.D03_DETECT_DATE_INCONSISTENCY(['recorded 15.20.2025 in the ledger']);
-  ok(dotted.length === 1, 'a dotted impossible date with a real year still fires');
+  ok(dotted.length === 0, 'a dotted code with a real year is still not a date (' + dotted.length + ')');
+  // The eleven tokens that run sealed as "Impossible date" on two OCR-rescued
+  // bank-statement pages: no reading of any of them yields a month.
+  const ocrCells = ['05/45/2000', '17/31/2013', '03/35/2015', '07/33/2016', '10/54/2073', '07/34/2018',
+    '09/50/2022', '23/59/2037', '22/31/2011', '03/51/2018', '41/1/2001'];
+  const cells = E.DETECTORS.D03_DETECT_DATE_INCONSISTENCY([ocrCells.join(' ')]);
+  ok(cells.filter(f => /Impossible date/.test(f.evidence)).length === 0,
+    'an OCR table row is not eleven impossible dates (' + cells.length + ')');
 }
 
 // ---- 9.2 identical impossible tokens group into one finding, pages cited ----
