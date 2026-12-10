@@ -47,6 +47,29 @@ ok(/Version History/.test(conHtml) && conHtml.includes('VO-4FFEA8A806C1') && con
 ok(/the free tier overrides every revenue provision, always/i.test(conHtml),
   'constitution.html full text carries the free-tier override');
 
+// No live page may call v6.0 "Final". Describing v6.0 as the version filed with
+// the Constitutional Court is required (it is), but calling it Final contradicts
+// the sealed report's own \u00a728, which states that v6.1 supersedes v6.0 and that
+// v8.0 governs the platform - and an opposing party may screenshot the footer.
+// The seal page and the home page said "Constitution v6.0 Final" until 10
+// December 2026.
+{
+  const livePages = ['index.html', 'constitution.html', 'documents-resources.html', 'seal-document.html', 'verify.html', 'dashboard.html'];
+  const staleFinal = [];
+  for (const page of livePages) {
+    let live;
+    try { live = stripComments(readFileSync(page, 'utf8')); } catch { continue; }
+    // Source comments may name the old wording (they record what was fixed);
+    // only text a visitor can read counts.
+    live = live.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, ' ');
+    if (/Constitution v6\.0 Final/.test(live)) staleFinal.push(page);
+  }
+  ok(staleFinal.length === 0, 'no live page calls Constitution v6.0 "Final" (' + staleFinal.join(', ') + ')');
+  const sealPage = stripComments(readFileSync('seal-document.html', 'utf8'));
+  ok(/Constitution v8\.0 FINAL governs the platform/.test(sealPage) && /v6\.1 is the engine/.test(sealPage),
+    'the seal page footer names the governing charter and the engine instrument, not a superseded version');
+}
+
 // No live page may present a superseded version as the current constitution.
 // "supersedes ... v5.2.7" phrasing is allowed; "Constitution v5.2.7" as a
 // standalone current-version claim is not.
