@@ -3279,7 +3279,12 @@ function secMethodology(ctx, data) {
   ctx.bullet('Mode: deterministic — keyword, pattern, numeric and structural heuristics over extracted page text. No generative AI was used to produce findings.', { size: 9.5 });
   ctx.bullet('AI review (Llama 3.3 70B on Cloudflare Workers AI, 8B fallback; single model, advisory): ' + (data.aiReview && data.aiReview.applied ? 'applied (advisory) — see the ' + aiSectionName(data) + ' section.' : (data.aiReview && data.aiReview.applied === false ? 'NOT RUN (' + (data.aiReview.reason || 'service unavailable') + ') — findings are engine output, unreviewed.' : 'NOT RUN (no review was requested, or the engine reported nothing to review) — findings are engine output, unreviewed.')), { size: 9.5 });
   if (data.aiNarrativeError && data.aiNarrativeError.detail) {
-    ctx.bullet(san(String(data.aiNarrativeError.detail)) + ' (class: ' + san(String(data.aiNarrativeError.error || 'model_error')) + '). The deterministic narrative fallback was used; no AI authorship is claimed for it.', { size: 9.5 });
+    var narrClass = String(data.aiNarrativeError.error || 'model_error');
+    // A repaired or template-supplied section is still disclosed; only a
+    // genuine model failure carries the "fallback was used" claim, so the
+    // report never states a fallback that did not happen.
+    var narrTail = narrClass === 'format' ? '' : ' The deterministic narrative fallback was used; no AI authorship is claimed for it.';
+    ctx.bullet(san(String(data.aiNarrativeError.detail)) + ' (class: ' + san(narrClass) + ').' + narrTail, { size: 9.5 });
   }
   ctx.bullet(rulePackageLine(data), { size: 9.5 });
   ctx.bullet(brain9SweepLine(data), { size: 9.5 });
@@ -4947,6 +4952,12 @@ function secNarrative(ctx, data, opts) {
 // Separator rows (===, ---) are dropped. Exported as _narrativeBlocks for tests.
 function narrativeBlocks(narr) {
   var out = [];
+  // A degraded generation can repeat one sentence until the context closes.
+  // The evidence-bundle-3 run of 10 December 2026 printed the same closing
+  // paragraph seven times inside a sealed report. A record states a thing once;
+  // a sentence already made is not made again by saying it twice.
+  var saidAlready = {};
+  var saidKey = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
   // A narrator's markdown emphasis ("**Misrepresentation**:") is not printed.
   var paras = String(narr || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/__([^_\n]+)__/g, '$1').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
@@ -4965,6 +4976,11 @@ function narrativeBlocks(narr) {
       var sentences = splitSentences(blockTxt);
       var cur = '', n = 0;
       for (var s = 0; s < sentences.length; s++) {
+        var sKey = saidKey(sentences[s]);
+        if (sKey.length >= 40) {
+          if (saidAlready[sKey]) continue;
+          saidAlready[sKey] = true;
+        }
         cur += sentences[s];
         n++;
         if ((n >= 3 && cur.length > 280) || cur.length > 600) {
@@ -11387,6 +11403,14 @@ var DETECTORS = {
       return heading[0].replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + '|' +
         stamped[0].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     }
+    // A statutory form is not a hand. The evidence-bundle-3 run reported the
+    // DMRE "DOCUMENTS TO BE ATTACHED ..." checklist (pp. 24 vs 67 and 27 vs 70)
+    // and the CIPC COR39 field block (pp. 37 vs 88) as coordinated drafting:
+    // two separate applications legitimately carry the same printed form, so
+    // 87-94% shared vocabulary is the printing, not two people writing alike.
+    // A shared sequence that IS the form's own instructions proves the form was
+    // printed twice; it does not prove one hand drafted both.
+    var FORM_INSTRUCTION_RE = /\bdocuments?\s+to\s+be\s+attached\b|\bfor\s+official\s+use\s+only\b|\ba\s+motivation\b|\bauditor\s*(?:&|and)\s*annual\s+return\b|\bdirector\s+details\b|\bcomplete\s+all\s+applicable\b|\btick\s+the\s+applicable\b/i;
     function documentForPage(page) {
       var segments = Array.isArray(options.docSegs) ? options.docSegs : [];
       for (var i = 0; i < segments.length; i++) {
@@ -11491,7 +11515,7 @@ var DETECTORS = {
         for (var shKey in shSmall) {
           if (!Object.prototype.hasOwnProperty.call(shSmall, shKey) || !shBig[shKey]) continue;
           shInter++;
-          if (!sharedShingle) {
+          if (!sharedShingle && !FORM_INSTRUCTION_RE.test(shKey)) {
             var quoteA = quoteForShingle(A.source, A.sourceTokens, shKey);
             var quoteB = quoteForShingle(B.source, B.sourceTokens, shKey);
             if (quoteA && quoteB) { sharedShingle = shKey; sharedQuoteA = quoteA; sharedQuoteB = quoteB; }
@@ -26330,6 +26354,28 @@ function voBuildNarrateExcerpt(textBlocks, findings, maxChars) {
   return out.join('\n\n').slice(0, maxChars);
 }
 
+var VO_NARRATIVE_SECTION_KEYS = ['summary', 'findings', 'contradictions', 'impact', 'legalContext', 'evidence', 'seal', 'limits',
+  'executiveSummary', 'forensicNarrative', 'credibilityAnalysis', 'victimImpact', 'legalAnalysis', 'conclusionsMap', 'chainOfCustody', 'disclaimer',
+  'narrative', 'criticalEvidence'];
+// Unwrap a narrative section that arrived as a JSON object. Only a value that
+// is wholly a JSON object is unwrapped: prose that merely quotes a brace is
+// left exactly as the model wrote it.
+function voPlainNarrativeText(value) {
+  var s = String(value == null ? '' : value).trim();
+  if (s.charAt(0) !== '{' || s.charAt(s.length - 1) !== '}') return s;
+  var parsed = null;
+  try { parsed = JSON.parse(s); } catch (e) { parsed = null; }
+  if (!parsed || typeof parsed !== 'object') return s;
+  var order = ['summary', 'text', 'narrative', 'content', 'value'];
+  for (var i = 0; i < order.length; i++) {
+    if (typeof parsed[order[i]] === 'string' && parsed[order[i]].trim()) return parsed[order[i]].trim();
+  }
+  var longest = '';
+  for (var k in parsed) {
+    if (Object.prototype.hasOwnProperty.call(parsed, k) && typeof parsed[k] === 'string' && parsed[k].trim().length > longest.length) longest = parsed[k].trim();
+  }
+  return longest || s;
+}
 async function aiNarrateReport(findings, score, verdict) {
   // Build the exact shape the worker's /api/v1/ai/narrate contract requires.
   // The old payload sent {findings, score, verdict} but the worker validates
@@ -26447,6 +26493,37 @@ async function aiNarrateReport(findings, score, verdict) {
     return null;
   }
 
+  // A model that answers in the agreed JSON shape can have its whole object
+  // returned in one field. The evidence-bundle-3 run of 10 December 2026 then
+  // printed SUMMARY{"summary":"This investigation report concerns..." - the
+  // raw envelope - into the plain-language section of a sealed report. Unwrap
+  // any section that arrives as a JSON object before it reaches the page.
+  var repairedSections = 0;
+  for (var nk = 0; nk < VO_NARRATIVE_SECTION_KEYS.length; nk++) {
+    var key = VO_NARRATIVE_SECTION_KEYS[nk];
+    if (typeof res[key] !== 'string') continue;
+    var asSent = res[key];
+    res[key] = voPlainNarrativeText(asSent);
+    if (res[key] !== asSent) repairedSections++;
+  }
+  // Constitution rule 6: a section the narrator did not deliver as prose is a
+  // failure mode, and a failure mode is stated in the sealed report, never
+  // silently repaired. The 10 December 2026 run sealed a report whose
+  // plain-language section had been unwrapped with no note of the repair.
+  if (repairedSections && !window._voNarrateError) {
+    window._voNarrateError = {
+      error: 'format',
+      detail: 'The AI narrator returned ' + repairedSections + ' section(s) as a JSON object rather than prose; the text was unwrapped before printing',
+      endpoint: '/api/v1/ai/narrate', status: narrateDiagnostic.status, elapsedMs: narrateDiagnostic.elapsedMs
+    };
+  }
+  if (window._voNarrateTemplate && !window._voNarrateError) {
+    window._voNarrateError = {
+      error: 'template_fallback',
+      detail: 'The AI narrator did not return a compliant draft for this report; the fixed template supplied it',
+      endpoint: '/api/v1/ai/narrate', status: narrateDiagnostic.status, elapsedMs: narrateDiagnostic.elapsedMs
+    };
+  }
   var sections = [];
 
   // New plain-language format (preferred): uses simpler field names
@@ -26558,12 +26635,34 @@ function voForensicNarrativeDate(value) {
   return { key: y * 10000 + m * 100 + d, day: stamp / 86400000, label: s };
 }
 
+// A date introduced by a relative marker states a threshold inside a clause,
+// not an event in the record. The evidence-bundle-3 run of 10 December 2026
+// opened the whole chronology on "For retailing operations that existed before
+// the 31 March 2006" (pp. 23 and 66) - a form instruction on a blank licence
+// application - and the header of the sealed narrative read "From 31 March 2006".
+var VO_NARRATIVE_THRESHOLD_RE = /\b(?:before|prior\s+to|not\s+later\s+than|with\s+effect\s+from|as\s+from|as\s+at|until|till)\s+(?:the\s+)?$/i;
+function voNarrativeDateIsThreshold(evidence, label) {
+  var s = String(evidence || '');
+  var needle = String(label || '').trim();
+  if (!s || !needle) return false;
+  var at = s.toLowerCase().indexOf(needle.toLowerCase());
+  if (at < 0) return false;
+  return VO_NARRATIVE_THRESHOLD_RE.test(s.slice(Math.max(0, at - 32), at).toLowerCase());
+}
 function voForensicNarrativePartPlan(fraudResult) {
   var events = [], seen = {};
   var timeline = fraudResult && fraudResult.timeline && Array.isArray(fraudResult.timeline.events) ? fraudResult.timeline.events : [];
+  // An event cannot post-date the instant the bundle was analysed. The same run
+  // closed Part III on 28 May 2028 - a municipal rates resolution for the
+  // 2026/2027 financial year read as a historical event, two years after the
+  // seal. A date ahead of the analysis instant is a projection, not an event.
+  var referenceMs = (fraudResult && fraudResult.referenceTime) ? Date.parse(String(fraudResult.referenceTime)) : NaN;
+  var referenceDay = isFinite(referenceMs) ? Math.floor(referenceMs / 86400000) : null;
   function add(date, page, evidence) {
     var parsed = voForensicNarrativeDate(date);
     if (!parsed) return;
+    if (referenceDay !== null && parsed.day > referenceDay) return;
+    if (voNarrativeDateIsThreshold(evidence, parsed.label)) return;
     var key = parsed.key + '|' + (page || 0) + '|' + String(evidence || '').slice(0, 80);
     if (seen[key]) return;
     seen[key] = true;

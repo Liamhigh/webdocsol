@@ -2711,6 +2711,14 @@ var DETECTORS = {
       return heading[0].replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + '|' +
         stamped[0].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     }
+    // A statutory form is not a hand. The evidence-bundle-3 run reported the
+    // DMRE "DOCUMENTS TO BE ATTACHED ..." checklist (pp. 24 vs 67 and 27 vs 70)
+    // and the CIPC COR39 field block (pp. 37 vs 88) as coordinated drafting:
+    // two separate applications legitimately carry the same printed form, so
+    // 87-94% shared vocabulary is the printing, not two people writing alike.
+    // A shared sequence that IS the form's own instructions proves the form was
+    // printed twice; it does not prove one hand drafted both.
+    var FORM_INSTRUCTION_RE = /\bdocuments?\s+to\s+be\s+attached\b|\bfor\s+official\s+use\s+only\b|\ba\s+motivation\b|\bauditor\s*(?:&|and)\s*annual\s+return\b|\bdirector\s+details\b|\bcomplete\s+all\s+applicable\b|\btick\s+the\s+applicable\b/i;
     function documentForPage(page) {
       var segments = Array.isArray(options.docSegs) ? options.docSegs : [];
       for (var i = 0; i < segments.length; i++) {
@@ -2815,7 +2823,7 @@ var DETECTORS = {
         for (var shKey in shSmall) {
           if (!Object.prototype.hasOwnProperty.call(shSmall, shKey) || !shBig[shKey]) continue;
           shInter++;
-          if (!sharedShingle) {
+          if (!sharedShingle && !FORM_INSTRUCTION_RE.test(shKey)) {
             var quoteA = quoteForShingle(A.source, A.sourceTokens, shKey);
             var quoteB = quoteForShingle(B.source, B.sourceTokens, shKey);
             if (quoteA && quoteB) { sharedShingle = shKey; sharedQuoteA = quoteA; sharedQuoteB = quoteB; }

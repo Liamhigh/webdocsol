@@ -2519,7 +2519,12 @@ function secMethodology(ctx, data) {
   ctx.bullet('Mode: deterministic — keyword, pattern, numeric and structural heuristics over extracted page text. No generative AI was used to produce findings.', { size: 9.5 });
   ctx.bullet('AI review (Llama 3.3 70B on Cloudflare Workers AI, 8B fallback; single model, advisory): ' + (data.aiReview && data.aiReview.applied ? 'applied (advisory) — see the ' + aiSectionName(data) + ' section.' : (data.aiReview && data.aiReview.applied === false ? 'NOT RUN (' + (data.aiReview.reason || 'service unavailable') + ') — findings are engine output, unreviewed.' : 'NOT RUN (no review was requested, or the engine reported nothing to review) — findings are engine output, unreviewed.')), { size: 9.5 });
   if (data.aiNarrativeError && data.aiNarrativeError.detail) {
-    ctx.bullet(san(String(data.aiNarrativeError.detail)) + ' (class: ' + san(String(data.aiNarrativeError.error || 'model_error')) + '). The deterministic narrative fallback was used; no AI authorship is claimed for it.', { size: 9.5 });
+    var narrClass = String(data.aiNarrativeError.error || 'model_error');
+    // A repaired or template-supplied section is still disclosed; only a
+    // genuine model failure carries the "fallback was used" claim, so the
+    // report never states a fallback that did not happen.
+    var narrTail = narrClass === 'format' ? '' : ' The deterministic narrative fallback was used; no AI authorship is claimed for it.';
+    ctx.bullet(san(String(data.aiNarrativeError.detail)) + ' (class: ' + san(narrClass) + ').' + narrTail, { size: 9.5 });
   }
   ctx.bullet(rulePackageLine(data), { size: 9.5 });
   ctx.bullet(brain9SweepLine(data), { size: 9.5 });
@@ -4187,6 +4192,12 @@ function secNarrative(ctx, data, opts) {
 // Separator rows (===, ---) are dropped. Exported as _narrativeBlocks for tests.
 function narrativeBlocks(narr) {
   var out = [];
+  // A degraded generation can repeat one sentence until the context closes.
+  // The evidence-bundle-3 run of 10 December 2026 printed the same closing
+  // paragraph seven times inside a sealed report. A record states a thing once;
+  // a sentence already made is not made again by saying it twice.
+  var saidAlready = {};
+  var saidKey = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
   // A narrator's markdown emphasis ("**Misrepresentation**:") is not printed.
   var paras = String(narr || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/__([^_\n]+)__/g, '$1').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
@@ -4205,6 +4216,11 @@ function narrativeBlocks(narr) {
       var sentences = splitSentences(blockTxt);
       var cur = '', n = 0;
       for (var s = 0; s < sentences.length; s++) {
+        var sKey = saidKey(sentences[s]);
+        if (sKey.length >= 40) {
+          if (saidAlready[sKey]) continue;
+          saidAlready[sKey] = true;
+        }
         cur += sentences[s];
         n++;
         if ((n >= 3 && cur.length > 280) || cur.length > 600) {
