@@ -2130,9 +2130,18 @@ function sanitizeHumanTechnicalReport(v) {
 }
 __name(sanitizeHumanTechnicalReport, "sanitizeHumanTechnicalReport");
 var HUMAN_DOT = "\x01";
+// A domain or URL is one token, never a sentence boundary. Without this, a
+// dotted host such as www.jozini.gov.za splits into four "sentences" and each
+// fragment collects its own [AI] label. Any trailing comma or full stop is
+// left in place so the sentence still ends where the prose ends.
+var DOMAIN_DOTS = (m) => {
+  const tail = (String(m).match(/[.,;:]+$/) || [""])[0];
+  const body = tail ? String(m).slice(0, -tail.length) : String(m);
+  return body.replace(/\./g, HUMAN_DOT) + tail;
+};
 var HUMAN_ABBREV_RE = /\b(?:mr|mrs|ms|dr|prof|hon|adv|inc|ltd|pty|cc|co|corp|no|nos|vs|v|etc|eg|ie|al|st|ave|rd|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|p|pp|para|paras|s|ss|cl|art|sec|fig|ch|ex)\.(?=\s|$)/gi;
 function humanSplitSentences(text) {
-  const masked = String(text || "").replace(/\.\.\./g, HUMAN_DOT + HUMAN_DOT + HUMAN_DOT).replace(/["“]([^"“”]{1,400}?)["”]/g, (m) => m.replace(/\./g, HUMAN_DOT)).replace(/(\d)\.(?=\d)/g, "$1" + HUMAN_DOT).replace(/\b(?:pp?|pgs?)\.(?=\s*\d)/gi, (m) => m.slice(0, -1) + HUMAN_DOT).replace(/\b([A-Z])\.(?=\s*[A-Z])/g, "$1" + HUMAN_DOT).replace(HUMAN_ABBREV_RE, (m) => m.slice(0, -1) + HUMAN_DOT);
+  const masked = String(text || "").replace(/\.\.\./g, HUMAN_DOT + HUMAN_DOT + HUMAN_DOT).replace(/\b(?:[a-z0-9-]+\.){2,}[a-z]{2,24}(?:\/[^\s"'<>()[\]{}]*)?/gi, DOMAIN_DOTS).replace(/\bhttps?:\/\/[^\s"'<>()[\]{}]+/gi, DOMAIN_DOTS).replace(/["“]([^"“”]{1,400}?)["”]/g, (m) => m.replace(/\./g, HUMAN_DOT)).replace(/(\d)\.(?=\d)/g, "$1" + HUMAN_DOT).replace(/\b(?:pp?|pgs?)\.(?=\s*\d)/gi, (m) => m.slice(0, -1) + HUMAN_DOT).replace(/\b([A-Z])\.(?=\s*[A-Z])/g, "$1" + HUMAN_DOT).replace(HUMAN_ABBREV_RE, (m) => m.slice(0, -1) + HUMAN_DOT);
   const parts = masked.match(/[^.!?]+[.!?]+(?:["')\]]+)?\s*|[^.!?]+$/g) || [masked];
   const out = [];
   for (const p of parts) {
@@ -2142,6 +2151,18 @@ function humanSplitSentences(text) {
   return out;
 }
 __name(humanSplitSentences, "humanSplitSentences");
+// A sentence may only publish as an [AI] observation if it is a sentence. The
+// splitter hands back whatever sat between two full stops, so a truncated tail
+// ("On 19 June 2026, the status") or a stray JSON key ("plainTerms") arrives
+// here looking like prose. Neither is a statement of anything, and printing
+// either inside a sealed record damages the record's credibility.
+function humanIncompleteFragment(s) {
+  const t = String(s || "").trim();
+  if (!t || !/[A-Za-z]/.test(t)) return true;
+  if (/^[A-Za-z_][A-Za-z0-9_]{0,31}["']?\s*:\s*[\{\["]/.test(t)) return true;
+  return !/[.!?\u2026]["'\u201d\u2019)\]]*$/.test(t);
+}
+__name(humanIncompleteFragment, "humanIncompleteFragment");
 var HUMAN_BANNED_RES = [
   // hedging and inference language (§15.2) — the prompt's BANNED list, enforced
   /\b(?:may|might|maybe|perhaps|possibly|possible|potentially|potential|could|would|seems?|seemed|appears?\s+(?:to|that)|appeared\s+to|apparently|allegedly|likely|unlikely|probably|probable|presumably|arguably|suggests?|suggested|suggesting|imply|implies|implied|indicat(?:es|ed|ing|ive)|consistent\s+with|I\s+(?:believe|think|suspect))\b/i,
@@ -2521,7 +2542,7 @@ function humanContentWords(s) {
 __name(humanContentWords, "humanContentWords");
 function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMatchers, pageText, idText, tolerantCorpus, tolerantPages, corpusQuoteNorms, tolerantCorpusQuoteNorms, quotePageText, tolerantQuotePageText) {
   const out = [];
-  const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
+  const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, fragment: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
   const pageContradictions = [];
   const types = idType || /* @__PURE__ */ new Map();
   const pageTextNorms = pageText || /* @__PURE__ */ new Map();
@@ -2705,6 +2726,13 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           if (!humanObservationGrounded(s, corpusNorm)) {
             stats.dropped++;
             stats.invented++;
+            continue;
+          }
+          // An observation is a sentence. A truncated tail or a leaked JSON
+          // key is neither, so it never earns the [AI] label.
+          if (humanIncompleteFragment(s)) {
+            stats.dropped++;
+            stats.fragment++;
             continue;
           }
           stats.labelled++;
