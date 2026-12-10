@@ -308,9 +308,10 @@ ok(R._subjectOf({ type: 'CT18' }) === 'FINANCIAL', 'subjectOf: CT18 -> FINANCIAL
   ok(/SUMMARY/.test(heads.text), 'headings pass through the gate untouched');
   // A draft that is mostly prohibited language must not lead the report.
   const src2 = require('fs').readFileSync(require('path').join(__dirname, '..', 'forensic-report.js'), 'utf8');
-  ok(/function voGatePasses\(scrub\)/.test(src2) && /scrub\.kept >= VO_GATE_MIN_KEPT && scrub\.kept >= scrub\.dropped/.test(src2)
+  ok(/function voGatePasses\(scrub\)/.test(src2) && /var VO_GATE_MIN_KEPT = 1;/.test(src2)
+    && /scrub\.kept >= VO_GATE_MIN_KEPT && scrub\.dropped <= scrub\.kept/.test(src2)
     && /var fBlocks = voGatePasses\(scrub\)/.test(src2),
-    'a draft with more prohibited than compliant sentences never leads the story (named policy)');
+    'a draft with more prohibited than compliant sentences never leads the story (named policy; the floor is one sentence since 9 December 2026)');
   ok(/sentence' \+ \(scrub\.dropped === 1 \? '' : 's'\) \+ ' of the draft above/.test(src2),
     'the report discloses how many sentences the gate removed');
   ok(/var narr = voGatePasses\(narrScrub\) \? narrScrub\.text : ''/.test(src2),

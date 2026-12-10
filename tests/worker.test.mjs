@@ -627,8 +627,11 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(/CONSTITUTION/.test(capUser) && /Truth over probability/.test(capUser), 'the Constitution precedes every section');
   ok(/Section: EXECUTIVE SUMMARY/.test(capUser), 'the section rules reach the model');
   ok(!/18\.4|phone/.test(capUser) && !/gps|device/i.test(JSON.stringify(hj)), 'GPS and device data never reach the narrator or the reply');
-  ok(/never say a court adopted/i.test(capSystem) && /No scores, no percentages/.test(capSystem), 'the system prompt carries the honesty rules');
+  ok(/Constitution above is your rulebook/.test(capSystem) && /No scores, no percentages/.test(capUser),
+    'the system prompt defers to the Constitution, and the Constitution that precedes every section carries the honesty rules');
   ok(/never claim personal observation, belief or oath/.test(capSystem), 'the writer is told it is not the human investigator and claims no oath');
+  ok(/never say a court adopted/i.test(capSystem) && /prints marked \[AI\]/.test(capSystem) && !/sentence without one is deleted/i.test(capSystem),
+    'the system prompt keeps the court-history ban and lets the narrator offer an observation the engine missed');
   const quoteHeading = 'THE WITNESS SAID “I COULD NOT RECALL”';
   const quoteHeadingBody = { ...hGood, excerpt: hGood.excerpt + '\n[Page 2] I could not recall the date.' };
   const quoteHeadingDraft = quoteHeading + '\n\nThe agreement is dated twice [F1] (p. 2, p. 5).\n\nThe counterpart carries no signature [F2] (p. 7).';
@@ -676,9 +679,65 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const kept = async (sentence, body) => { const j = await gate(PAD + sentence, body); return !!(j.text && j.text.indexOf(sentence.slice(0, 18)) >= 0); };
   // PD2: no anchor, no sentence
   ok(!(await kept('The respondent transferred R4,000,000 to a Panama account on 3 March 2026.')), 'an invented sentence with no anchor is dropped (PD2)');
+  // Founder ruling, 9 December 2026 (CCT 19/20 record): an observation the
+  // engine missed is evidence of a gap in the ENGINE, so it is printed inside
+  // the sealed narrative, marked [AI], and counted - never as an engine finding.
+  {
+    const line = 'The seller wrote that the funds were routed through the trust account and that nothing else moved, which cannot both be true.';
+    const gObs = await gate(PAD + line);
+    ok(gObs.generated === true && /\[AI\] The seller wrote/.test(String(gObs.text || '')) && gObs.aiObservations === 1,
+      'an observation the engine did not list is printed, marked [AI], and counted (' + (gObs && gObs.aiObservations) + ')');
+    ok(/cannot both be true/.test(String(gObs.text || '')),
+      'a contradiction the engine did not list reaches the [AI] path, not the overclaim bin');
+  }
+  {
+    // Founder ruling, 9 December 2026 (second): rule 3 has no per-section
+    // quota, so a part whose ONLY content is a grounded observation is a part.
+    const line = 'The seller wrote that the funds were routed through the trust account and that nothing else moved, which cannot both be true.';
+    const gOnly = await gate(line);
+    ok(gOnly.generated === true && /\[AI\] The seller wrote/.test(String(gOnly.text || '')) && gOnly.aiObservations === 1,
+      'a section that is only a grounded observation prints, marked [AI] (' + JSON.stringify(gOnly && { gen: gOnly.generated, ai: gOnly.aiObservations, reason: gOnly.reason }) + ')');
+    ok(gOnly.gate && gOnly.gate.kept === 0 && gOnly.gate.labelled === 1,
+      'the observation-only section is counted as labelled, not as an anchored sentence');
+  }
+  {
+    // The floor counts what PRINTS, so an invented sentence beside a grounded
+    // observation is removed and counted, and the observation still prints.
+    const gOnlyBad = await gate('The parties also agreed a payment of R9,876,543 on 12 December 2029. The seller wrote that the funds were routed through the trust account and that nothing else moved.');
+    ok(gOnlyBad.generated === true && !/9,876,543/.test(String(gOnlyBad.text || '')) && /\[AI\] The seller wrote/.test(String(gOnlyBad.text || '')),
+      'a fabricated sentence beside a grounded observation is removed, and the observation prints without it');
+    ok(gOnlyBad.gate && gOnlyBad.gate.invented >= 1 && gOnlyBad.gate.labelled === 1,
+      'the removal is still counted against the section (' + JSON.stringify(gOnlyBad.gate) + ')');
+  }
+  {
+    // Two fabrications against one grounded observation: prohibited outnumbers
+    // what prints, so the section still fails.
+    const gMostlyBad = await gate('The parties also agreed a payment of R9,876,543 on 12 December 2029. A further payment of R5,000,000 was made in Dubai. The seller wrote that the funds were routed through the trust account and that nothing else moved.');
+    ok(gMostlyBad.generated === false && gMostlyBad.reason === 'gate_failed',
+      'a section whose fabrications outnumber what prints still fails the gate');
+  }
+  {
+    const gAir = await gate(PAD + 'The respondent kept a second ledger in Dubai and concealed it from the auditors.');
+    ok(!/second ledger in Dubai/.test(String(gAir.text || '')) && gAir.gate && gAir.gate.invented >= 1,
+      'an observation about a subject the sealed text never mentions is deleted, figures or no figures (' + JSON.stringify(gAir.gate) + ')');
+  }
+  {
+    const gFig = await gate(PAD + 'The parties also agreed a payment of R9,876,543 on 12 December 2029.');
+    ok(!/9,876,543/.test(String(gFig.text || '')) && gFig.gate && gFig.gate.invented >= 1,
+      'a figure absent from the sealed text never enters an AI observation');
+  }
+  {
+    const gPage = await gate(PAD + 'A further contradiction appears at p. 99.');
+    ok(!/further contradiction/.test(String(gPage.text || '')) && gPage.gate && gPage.gate.anchor >= 1,
+      'an invented page number is still deleted, never labelled');
+  }
   ok(await kept('The verdict on any named person is for the court.'), 'the verdict reservation needs no anchor');
   ok(await kept('Inducement: INSUFFICIENT on the record.'), 'a stated gap (INSUFFICIENT) needs no anchor (PD6)');
-  ok(!(await kept('The seller had insufficient funds for the deposit.')), 'the lower-case adjective is not the gap token');
+  {
+    const gAdj = await gate(PAD + 'The funds in the trust account were insufficient for the deposit.');
+    ok(gAdj.generated === true && /\[AI\] The funds in the trust account were insufficient/.test(String(gAdj.text || '')) && gAdj.gate.labelled >= 1,
+      'the lower-case adjective earns no gap exemption: the sentence prints as an [AI] observation');
+  }
   ok(await kept('The seller wrote: "the funds were routed through the trust account on 3 May 2026. Nothing else moved."'), 'a verified quotation is an anchor, and its inner full stop does not split it');
   // headings
   let g = await gate('GUILTY OF FRAUD AND PERJURY\n\n' + PAD);
@@ -735,7 +794,8 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     ok(g.generated === true && g.text.trim() === t && g.gate.exact === 1, 'sanctioned one-line answer passes: ' + t);
   }
   g = await gate('None identified. The respondent is guilty [F1] (p. 2).');
-  ok(g.generated === false && g.reason === 'gate_failed', 'a one-line answer plus a dropped sentence does not pass');
+  ok(g.generated === true && String(g.text || '').trim() === 'None identified.' && !/guilty/.test(String(g.text || '')) && g.gate.language >= 1,
+    'a one-line answer survives beside a sentence the language gate killed; the killed sentence is not printed');
   // timeouts: the fallback runs inside the client's wait, on a trimmed prompt
   {
     const src = fs.readFileSync(path.join(__dirname, '..', 'worker', 'verum-rules.js'), 'utf8');
@@ -1023,7 +1083,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const j = await gate(PAD + 'The core pattern the record establishes is that All Fuels has cut fuel supply (p. 2).');
   ok(j.gate && j.gate.dropped === 1 && j.gate.overclaim === 1, 'the overclaim is counted in the gate statistics (' + JSON.stringify(j.gate) + ')');
   const wsrc = fs.readFileSync(path.join(__dirname, '..', 'worker', 'verum-rules.js'), 'utf8');
-  ok(/Only an \[F#\] finding is an engine-established finding\. A page-only sentence says what that page STATES/.test(wsrc) && /[Nn]ever call conduct fraud, coercion or any offence outside "may constitute" candidate law/.test(wsrc), 'the narrator is told the rule the gate enforces');
+  ok(/Only an \[F#\] establishes anything; a page-only sentence reports what that page STATES/.test(wsrc) && /Conduct is never called fraud, coercion or any offence outside candidate law/.test(wsrc), 'the narrator is told the rule the gate enforces');
   // The render-time gate holds the same three rules for every machine-written telling.
   globalThis.PDFLib = globalThis.PDFLib || { rgb: (r, g, b) => ({ r, g, b }), StandardFonts: {}, PDFDocument: {} };
   const RR = (await import('../forensic-report.js')).default || globalThis.VerumReport;

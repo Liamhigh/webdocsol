@@ -236,10 +236,17 @@ ok(failedEngineBuild.bytes === null && failedEngineBuild.passingParts === 0,
   'deterministic provenance does not bypass the existing render-time language gate');
 
 const failedBuild = await globalThis.VerumReport.buildForensicNarrative({
-  narrativeParts: [{ index: 1, count: 1, provenance: 'ai', text: 'This is a single sentence.' }]
+  narrativeParts: [{ index: 1, count: 1, provenance: 'ai', text: 'The respondent is guilty of fraud.' }]
 });
 ok(failedBuild.bytes === null && failedBuild.passingParts === 0,
-  'a gate-failed part creates no PDF bytes');
+  'an AI part carrying only prohibited prose creates no PDF bytes');
+const singleBuild = await globalThis.VerumReport.buildForensicNarrative({
+  images: { logo: new Uint8Array([1]) },
+  documents: [{ name: 'record.pdf', pageCount: 3, sha512: 'd'.repeat(128), sealId: 'VO-SOURCE' }],
+  narrativeParts: [{ index: 1, count: 1, provenance: 'ai', text: 'The lease commenced on 1 August 2001, as the record states on p. 2.' }]
+});
+ok(singleBuild.bytes instanceof Uint8Array && singleBuild.passingParts === 1,
+  'one clean sentence is a section (founder ruling, 9 December 2026: the two-sentence floor is gone)');
 const pageCountBeforeBuilt = pages.length;
 const narrativeHeadersBeforeBuilt = drawnText.filter((text) => text === 'VERUM OMNIS · FORENSIC NARRATIVE').length;
 const built = await globalThis.VerumReport.buildForensicNarrative({

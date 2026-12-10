@@ -185,6 +185,30 @@ ok(await sb3.aiAssessFindings(big) === null, 'the worker\'s reviewed:false fallb
     'unanchored candidates are dropped before any duplicate check and counted as dropped, not kept (added=' + JSON.stringify(r5.added.map(a => a.type)) + ', dropped=' + r5.droppedUnanchored + ', dup=' + r5.duplicates + ')');
 }
 
+// --- a candidate may not mint a finding type ---
+// The 30-document run (9 December 2026) sealed INCONSISTENT_ID and
+// GOODWILL_CONFLICT as if they were taxonomy types, with a null ct_name and no
+// definition beside them. A model may describe what it saw; the code it returns
+// is the only thing a lawyer reads, so an invented label becomes an
+// AI-identified candidate with no engine type.
+{
+  const eng = [{ id: 0, type: 'CT44', severity: 5, location: 'Page 285 vs Page 327', evidence: 'Termination rests on a lessee-only clause' }];
+  async function postT(path, payload) {
+    return { verdicts: payload.findings.map(f => ({ id: f.id, verdict: 'supported', reason: 'ok' })), additionalFindings: [
+      { type: 'INCONSISTENT_ID', severity: 3, rationale: 'the identity numbers attributed to one person differ', quote: 'identity number 7303065059082', page: 1 },
+      { type: 'CT09', severity: 3, rationale: 'the record attributes several identity numbers to the same person', quote: '7102165225084', page: 2 }
+    ] };
+  }
+  const sb6 = { JSON, Object, String, parseInt, isFinite, aiApiPost: postT, console, window: { VerumReport: { _ctLabel: t => t } },
+    voAnchorAiQuote: (q, pg) => ({ found: true, quote: q, location: 'Page ' + pg }) };
+  sb6.globalThis = sb6; vm.createContext(sb6);
+  vm.runInContext(consts + '\n' + batchesFn + '\n' + findingsFn + '\n; this.aiAssessFindings = aiAssessFindings;', sb6);
+  const r6 = await sb6.aiAssessFindings(eng);
+  const types = r6.added.map(a => a.type);
+  ok(types.indexOf('INCONSISTENT_ID') === -1 && types.indexOf('AI_CANDIDATE') !== -1 && types.indexOf('CT09') !== -1,
+    'a made-up type is recorded as an AI-identified candidate, never as a finding type (' + types.join(',') + ')');
+}
+
 console.log(`\n[ai-assess-batch] PASS=${pass} FAIL=${fail}`);
 if (fail > 0) { console.log('[ai-assess-batch] FAILURES'); process.exit(1); }
 console.log('[ai-assess-batch] ALL GREEN');

@@ -630,6 +630,9 @@ function voDetectDocumentsBySignature(textBlocks) {
     var head = String(textBlocks[starts[s]] || '').replace(/\s+/g, ' ').trim();
     var title = head.split(/[.;:]/)[0].replace(/[^A-Za-z0-9 &'\/,()-]/g, ' ').replace(/\s{2,}/g, ' ').trim();
     if (title.length > 58) title = title.substring(0, 58).replace(/\s+\S*$/, '') + '…';
+    // The same furniture screen as voDetectDocuments: a running seal footer is
+    // not a document's name.
+    if (/verum omnis|sealed (?:original|document)|verumglobal\.foundation|opentimestamps/i.test(title)) title = '';
     out.push({ start: starts[s] + 1, end: end + 1, pages: len, statedTotal: null, title: title.length >= 4 ? title : '' });
   }
   if (out.length < 2 || covered < textBlocks.length * 0.5) return [];
@@ -716,8 +719,15 @@ function voDetectDocuments(textBlocks) {
     if (/^analysis template boilerplate excluded\./.test(head)) { out[d].title = 'Verum Omnis analysis template (set aside from scanning)'; continue; }
     // Drop the page marker and any seal furniture before reading a title. No
     // lookbehind here: Safari before 16.4 throws on it and the whole scan dies.
+    head = head.replace(/^ocr\b[\s:.\-]*/i, ' ');
     head = head.replace(/\b(?:page|p\.?|pg)\s*\d+\s*(?:of|\/)\s*\d+\b/gi, ' ');
     head = head.replace(/^(?:verum omnis[^|]*\||[0-9a-f]{8,}\s*)/i, '').trim();
+    // A head that is the platform's own seal furniture names nothing. The
+    // 30-document run (9 December 2026) titled segment after segment after the
+    // footer its own inner seals print on every page - "OCR GH2 i Verum Omnis
+    // Sealed Document Source" - so the report listed the seal, not the
+    // document, and no reader could tell one exhibit from another.
+    if (/verum omnis|sealed (?:original|document)|verumglobal\.foundation|opentimestamps/i.test(head)) head = '';
     var title = (head.split(/[.;:]/)[0] || '')
       .replace(/[^A-Za-z0-9 &'\/,()-]/g, ' ').replace(/\s{2,}/g, ' ').trim();
     if (title.length > 58) title = title.substring(0, 58).replace(/\s+\S*$/, '') + '…';
@@ -1603,6 +1613,18 @@ var DETECTORS = {
       // email header's or a till slip's own timestamp is the record's and
       // is still checked.
       if (VO_CLOCK_AFTER_RE.test(String(dates[d].after || '')) && voIsStampContext(textBlocks[dates[d].page], dates[d].idx, dates[d].raw.length)) continue;
+      // A date has a month. A token whose two leading fields cannot be a month
+      // (1-12) under EITHER reading is not a mistyped date: it is a table row,
+      // an account number or a reference the recogniser joined out of cells.
+      // The evidence-bundle-30-docs run (9 December 2026) sealed eleven
+      // "Impossible date" findings at the top of the report from two
+      // OCR-rescued bank-statement pages - 05/45/2000, 10/54/2073, 41/1/2001,
+      // 07/33/2016 and the like - and not one was a date anyone had written.
+      // 31/02/2021 still fires: its month reads in both conventions, and only
+      // the calendar refuses it. The page is not lost: the OCR provenance
+      // names it for a person to read.
+      var voMonthReadable = (b >= 1 && b <= 12 && a >= 1 && a <= 31) || (a >= 1 && a <= 12 && b >= 1 && b <= 31);
+      if (!voMonthReadable) continue;
       var okDMY = voValidMD(b, a, year); // day=a, month=b  (DD/MM/YYYY)
       var okMDY = voValidMD(a, b, year); // month=a, day=b  (MM/DD/YYYY)
       if (!okDMY && !okMDY) {

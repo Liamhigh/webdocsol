@@ -34,6 +34,7 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     VO_SWEEP_LANES: 3, window: {},
     VO_B9_TWO_STATEMENT_TYPES: {},
     voBuildSweepWindows: () => ({ eligiblePages: 5, windows: [0, 1, 2, 3, 4].map(i => [{ page: i + 1, text: 'page ' + (i + 1) }]) }),
+    voSweepBudget: (all, max) => all.slice(0, max),
     voSweepPagesOf: () => [], voB9PageRanges: pages => pages.join(','),
     voAnchorSweepQuote: (quote, page) => ({ found: true, quote, page, location: 'Page ' + page }),
     voB9StandardSignoff: () => false, voB9FirstPartyQuestion: () => false,

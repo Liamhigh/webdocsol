@@ -1001,7 +1001,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
         humanSections: {
           counter_narratives: { provenance: 'ai', text: 'The respondent may have signed the lease under pressure from the franchisor.\n\nThis account conflicts with the record at p. 7, which states "Commencement Date 1/8/2001". Assessment: contradicted by the record at p. 7.\n\nThe franchisor states that the lease commenced on 1 August 2001 and ran its full term.\n\nRecord:\n\nThis account conflicts with the record at p. 9, which states "commenced 1/8/2003". Assessment: contradicted by the record at p. 9.\n\nThe respondent may have paid the deposit in cash. (p. 20)\n\nThe record at p. 11 states "no deposit received". Assessment: contradicted by the record at p. 11.', gate: { dropped: 1 } },
           // a section the render-time gate rejects whole: its server-gate count still counts (Sourcery, PR #212)
-          legal_framework: { provenance: 'ai', text: 'This may constitute fraud. It could indicate dishonesty by the franchisor.', gate: { dropped: 2 } }
+          legal_framework: { provenance: 'ai', text: 'The respondent may have committed fraud. It could indicate dishonesty by the franchisor.', gate: { dropped: 2 } }
         },
         humanProvenance: { sectionsAttempted: 7, model: 'test-narrator' }
       })));
@@ -1054,6 +1054,54 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     ok(!/retainedEngine/.test(pageSrc) && /all\.push\(Object\.assign\(\{\}, findings\[j\], extra\)\)/.test(pageSrc), 'the review returns every engine finding, so the timeline, the person index and the type count are the engine\'s own');
     const ct20Law = R._statutesForFinding({ type: 'CT20', severity: 2 }, jur0).map(x => x.provisions.join('; ')).join(' ');
     ok(/Common-law fraud/.test(ct20Law) && !/Corrupt Activities|Consumer Protection/.test(ct20Law) && !/Corrupt Activities/.test(R._statutesForFinding({ type: 'CT02', severity: 2 }, jur0).map(x => x.provisions.join('; ')).join(' ')), 'a registration-number note and any Low finding carry no corruption or consumer statute');
+
+    // ---- the 30-document run (9 December 2026) ------------------------------
+    // A TENSION is "recorded for review, not as a contradiction" by the engine's
+    // own class note. Naming common-law fraud and the Companies Act beside it
+    // asserts an offence the engine did not measure; that run carried the same
+    // two provisions on 31 of 36 rows.
+    const tensionLaw = R._statutesForFinding({ type: 'CT03', findingClass: 'TENSION' }, jur0).map(x => x.provisions.join('; ')).join(' ');
+    ok(/Evidentiary/.test(tensionLaw) && !/fraud/i.test(tensionLaw) && !/Companies Act/.test(tensionLaw),
+      'a tension keeps the evidentiary line only, never fraud or the Companies Act (' + tensionLaw + ')');
+    ok(/Common-law fraud/.test(R._statutesForFinding({ type: 'CT03', findingClass: 'CONTRADICTION' }, jur0).map(x => x.provisions.join('; ')).join(' ')),
+      'an established contradiction still carries its candidate law');
+
+    // The 30-document run titled segment after segment after the footer the
+    // bundle's own inner seals print on every page ("OCR GH2 i Verum Omnis
+    // Sealed Document Source"), so the report listed the seal, not the document.
+    const sealPage = (n, body) => 'OCR GH2 i Verum Omnis Sealed Document Source ' + body + ' Page ' + n + ' of 3';
+    const sealSegs = E.voDetectDocuments([sealPage(1, 'clause one'), sealPage(2, 'clause two'), sealPage(3, 'clause three'),
+      sealPage(1, 'invoice one'), sealPage(2, 'invoice two'), sealPage(3, 'invoice three')]);
+    ok(sealSegs.length === 2 && sealSegs.every(s => s.title === ''),
+      'a running seal footer is never printed as a document name (' + JSON.stringify(sealSegs.map(s => s.title)) + ')');
+    const plainSegs = E.voDetectDocuments(['MEMORANDUM OF AGREEMENT OF LEASE clause one Page 1 of 3',
+      'MEMORANDUM OF AGREEMENT OF LEASE clause two Page 2 of 3', 'MEMORANDUM OF AGREEMENT OF LEASE clause three Page 3 of 3',
+      'TAX INVOICE 4471 line one Page 1 of 3', 'TAX INVOICE 4471 line two Page 2 of 3', 'TAX INVOICE 4471 line three Page 3 of 3']);
+    ok(plainSegs.length === 2 && plainSegs.every(s => /MEMORANDUM|TAX INVOICE/.test(s.title)),
+      'an ordinary title is still read from the first line (' + JSON.stringify(plainSegs.map(s => s.title)) + ')');
+
+    // The evidence statistics said "Documents analysed 1" beside 34 document
+    // segments; and Brain 9 swept pages 4-65 of 382 while every finding sat at
+    // pages 245-376, because flagged pages were queued last behind a 16-window
+    // cap.
+    ok(/Documents analysed', v: String\(data\.documents\.length\) \+ \(segCount \? ' file, ' \+ segCount \+ ' document segment/.test(pageSrc),
+      'the evidence statistics state the file and the documents inside it');
+    // Behaviour, not a source grep: Brain 9's windows must start on the pages
+    // that carry findings, and must still reserve part of the capped budget for
+    // the rest of the bundle.
+    const sweepSrc = pageSrc.slice(pageSrc.indexOf('function voBuildSweepWindows'), pageSrc.indexOf('function voSweepBudget'));
+    const budgetSrc = pageSrc.slice(pageSrc.indexOf('function voSweepBudget'), pageSrc.indexOf('async function aiBrain9Sweep'));
+    const sweepBox = { voRulePagesOf: E.voRulePagesOf || (() => []), voContentMass: t => String(t || '').replace(/\s+/g, '').length };
+    new Function('g', 'var AI_SWEEP_WINDOW_CHARS=2000, AI_SWEEP_MAX_PAGES_PER_WINDOW=8, AI_SWEEP_MIN_PAGE_CHARS=40;' +
+      'var voSweepPagesOf=function(loc){return (String(loc||"").match(/\\d+/g)||[]).map(Number);};' +
+      sweepSrc + '\n' + budgetSrc + '\ng._build=voBuildSweepWindows; g._budget=voSweepBudget;')(sweepBox);
+    const sweepPages = Array.from({ length: 40 }, (_, i) => 'page ' + (i + 1) + ' ' + 'text '.repeat(60) + ' Page ' + (i + 1) + ' of 40');
+    const swept = sweepBox._build(sweepPages, [{ type: 'CT01', location: 'Page 38' }], {});
+    ok(swept.windows.length > 1 && swept.windows[0][0].page === 38 && swept.windows[0][0].flagged === true,
+      'the first sweep window is the page that carries a finding (' + JSON.stringify(swept.windows.slice(0, 1).map(w => w.map(x => x.page))) + ')');
+    const capped = sweepBox._budget(swept.windows, 4);
+    ok(capped.length <= 4 && capped.some(w => w.every(x => !x.flagged)) && capped.some(w => w.some(x => x.flagged)),
+      'a capped budget still reads part of the bundle that carries no finding (' + JSON.stringify(capped.map(w => w.map(x => x.page))) + ')');
   };
   await run();
 }

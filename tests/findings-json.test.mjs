@@ -342,6 +342,52 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
     scanned.documentMap.length === 2, 'the real PDF extraction pipeline detects the synthetic instrument boundaries');
 }
 
+// --- v1.12.1: the record names the document, and its OCR flags agree ---
+// The 30-document run (9 December 2026) gave all 36 records the bundle as
+// source_document, so no finding could be re-found in the bundle; and it wrote
+// ocr_anchored: false on all 36 while ocr_provenance said true on 35.
+{
+  const segs = [{ start: 1, end: 10, title: 'Franchise Agreement' }, { start: 11, end: 20, title: '' }];
+  const segmentJson = buildFindingsJson({
+    findings: [
+      { type: 'CT44', severity: 5, evidence: 'the FRANCHISOR is not the owner', location: 'Page 4' },
+      { type: 'CT01', severity: 4, evidence: 'signed and not signed', location: 'Page 12' }
+    ],
+    docSegs: segs
+  }, 'bundle.pdf', 'a'.repeat(128), 20, {});
+  ok(segmentJson.contradictions[0].source_segment === 'Franchise Agreement (p. 1-10)' &&
+     segmentJson.contradictions[1].source_segment === 'Document (p. 11-20)' &&
+     segmentJson.contradictions.every(c => c.source_document === 'bundle.pdf') &&
+     segmentJson.source_bundle === 'bundle.pdf',
+    'source_segment names the document the finding sits in, and source_document keeps its documented meaning (' +
+    JSON.stringify(segmentJson.contradictions.map(c => [c.source_document, c.source_segment])) + ')');
+  ok(segmentJson.contradictions[0].detected_fact.source_segment === 'Franchise Agreement (p. 1-10)' &&
+     segmentJson.contradictions[0].detected_fact.source_document === 'bundle.pdf',
+    'the machine-readable detected_fact carries both the file and the segment');
+
+  globalThis._voOcrRescuedPages = [4];
+  const ocrJson = buildFindingsJson({
+    findings: [
+      { type: 'CT44', severity: 5, evidence: 'the FRANCHISOR is not the owner', location: 'Page 4' },
+      { type: 'CT01', severity: 4, evidence: 'signed and not signed', location: 'Page 12' }
+    ],
+    docSegs: segs
+  }, 'bundle.pdf', 'a'.repeat(128), 20, {});
+  delete globalThis._voOcrRescuedPages;
+  const ocrRec = ocrJson.contradictions[0], textRec = ocrJson.contradictions[1];
+  ok(ocrRec.ocr_provenance === true && ocrRec.ocr_anchored === true &&
+     textRec.ocr_provenance === false && textRec.ocr_anchored === false,
+    'ocr_anchored cannot disagree with ocr_provenance on the same record (' +
+    JSON.stringify([ocrRec.ocr_provenance, ocrRec.ocr_anchored, textRec.ocr_provenance, textRec.ocr_anchored]) + ')');
+
+  const aiJson = buildFindingsJson({
+    findings: [{ type: 'AI_CANDIDATE', severity: 3, evidence: 'identity numbers differ', location: 'Page 5', source: 'ai' }]
+  }, 'bundle.pdf', 'a'.repeat(128), 20, {});
+  const aiRec = aiJson.contradictions[0];
+  ok(aiRec.type === 'AI_CANDIDATE' && aiRec.ct_name === 'AI-identified candidate' && aiRec.ct_category === 'AI_CANDIDATE' && aiRec.ct_definition === null,
+    'an AI candidate carries no invented taxonomy name, and says so (' + JSON.stringify([aiRec.type, aiRec.ct_name, aiRec.ct_category]) + ')');
+}
+
 console.log(`\n[findings-json] PASS=${pass} FAIL=${fail}`);
 if (fail > 0) { console.log('[findings-json] FAILURES'); process.exit(1); }
 console.log('[findings-json] ALL GREEN');

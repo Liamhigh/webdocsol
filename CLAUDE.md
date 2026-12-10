@@ -50,6 +50,12 @@ Non-negotiables, in one place:
    page snapshots that do not match the live pages; a change made only there ships nothing.
 3. Never loosen a gate to get better prose: the §15.2 language gate (in the Worker and at render
    time), PD2 anchoring, the four-pillars gate, the court-language ban, the seal guard.
+   The one sanctioned exception is founder ruling 19 (9 December 2026, `AGENTS.md`, `ENGINE.md`
+   §13.6): a sentence that cites no page and no finding is printed **inside the sealed narrative,
+   marked `[AI]`**, counted apart, and is never an engine finding; an invented page, `[F#]` or
+   figure still deletes it, one printable sentence is a section, and a grounded observation may be
+   that only sentence. Nothing else in the gate moved,
+   and what the report calls a finding is untouched.
 4. Never commit a secret or a real matter's documents. `ADMIN_TOKEN`, `RULE_PRIVATE_KEY` and the
    optional `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL` are set on the Worker in the Cloudflare
    dashboard only.

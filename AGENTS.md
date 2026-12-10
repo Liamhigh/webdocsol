@@ -595,8 +595,8 @@ Each was a real failure the founder reported. Read `ENGINE.md` before touching a
    replaced ruling 5's story-first order on 5 October 2026). Moving the plain-language pages back
    in front of section 1 undoes the ruling.
 2. **The §15.2 narrative gate** — `scrubNarrative` DROPS prohibited sentences and never
-   rewrites them; `voGatePasses` requires `kept >= 2 && kept >= dropped` or the deterministic
-   narrative is used instead (`ENGINE.md` §4.13). The worker prompt is a request; the gate is
+   rewrites them; `voGatePasses` requires `kept >= 1 && kept >= dropped` or the deterministic
+   narrative is used instead (`ENGINE.md` §4.13, §13.6). The worker prompt is a request; the gate is
    the guarantee.
 3. **OCR deadlines** — `voOcrDeadline` + worker retirement + the raster cap. Without them a
    worker killed by the OS leaves a promise that never settles and the scan hangs forever
@@ -831,6 +831,32 @@ and in `ENGINE.md` §12.12–§12.15.
    §15.4 sections 1–7 after the cover and contents; the plain-language pages follow as annexes;
    the "How any change is detected" page is gone (PD20: no manuals; section 7 states what the seal
    shows and cannot show). `ENGINE.md` §7.
+19. **An observation the engine missed is evidence, not noise (2026-12-09).** Founder direction:
+   Mistral, DeepSeek and the Brain 9 sweep may put a contradiction on the record that the engine
+   did not detect - they read the sealed document, and the sealed bundle does not leave the
+   device. Such a sentence is printed **inside** the sealed narrative marked `[AI]`, counted
+   apart, and is never an engine finding. The hard lines are unchanged: a verdict, an offence
+   word, a score, a hedge or an invented page/finding number still deletes the sentence, and an
+   `[AI]` sentence carrying a date, amount or number the sealed text does not contain is deleted
+   as an invention. The section gate no longer discards a whole section for one unanchored
+   sentence: the 9 December 2026 live run lost 3 of 3 narrative parts and 5 of 8 sections to that
+   rule and printed a fixed template instead. **And a section whose only content is such an
+   observation is a section** (founder ruling, 9 December 2026: "it shouldn't change what can go in
+   the court document"). Constitution rule 3 - contradictions are logged, surfaced and included in
+   sealed outputs, no exceptions - sets no per-section quota, so the printable floor counts anchored
+   sentences **plus** grounded `[AI]` observations (`humanGatePasses`). The narration is a hybrid by
+   design: the engine and the advisors are the paralegals, and a contradiction either side finds
+   reaches the record. `ENGINE.md` §13.6.
+20. **The Constitution is the narrator's rulebook, not the prompt (2026-12-09).** Founder direction:
+   the wall of prohibitions in `HUMAN_SYSTEM` was itself the problem - "all those rules, it's causing
+   problems; it's the Constitution in the JSON that's important." The prompt now opens by making the
+   injected Constitution the governing instruction and keeps only what a narrator needs to write a
+   section the gate can pass: how to write the section, the `[AI]` observation line, anchor-and-state-
+   flatly, verbatim quotation, candidate law only, no court endorsement, INSUFFICIENT for gaps, and
+   the JSON reply shape. Prime Directive 1 already carries the score ban, Directive 16 the flat
+   statement and the verdict reservation, Article X the limits: do not copy them back. Do not
+   re-inflate the prompt without a founder ruling - a longer prompt does not make a stricter record,
+   it makes a shorter narrative. `ENGINE.md` §13.7.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

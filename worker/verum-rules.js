@@ -587,7 +587,7 @@ var GATEKEEP_SYSTEM = 'You are a licensing gatekeeper for the Verum Omnis forens
 var CLASSIFY_SYSTEM = 'You are a document triage classifier for the Verum Omnis forensic contradiction engine. Given a text sample from a document, decide its class, whether it is ABOUT fraud, and which detector categories the engine should run. Classes: court_filing, contract, invoice, financial_application, personal_correspondence, business_record, other. Affidavits and witness statements ARE court_filing: recognise them by sworn-language markers such as "I hereby make oath and state", "the contents of this affidavit", "deponent", "commissioner of oaths", numbered deposition paragraphs, and police or court references (for example SAPS, Hawks, or court case numbers); classify them court_filing with medium or high confidence when such markers are present instead of defaulting to "other". aboutFraud MUST be true when the document CONTAINS fraud allegations, accusations or heavy fraud vocabulary (e.g. a court filing, complaint or affidavit ABOUT fraud) so the client can suppress serial-pattern labels that would otherwise false-fire on vocabulary alone; it is false for documents that merely ARE routine contracts, invoices or correspondence. recommendedScope lists detector categories worth running, chosen from "financial_fraud", "identity", "document_integrity", "serial_patterns"; include serial_patterns only when the document is not primarily ABOUT fraud; use all four when unsure. Be conservative: when the sample is thin, lower confidence rather than guessing. Reply ONLY compact JSON: {"documentClass":"...","confidence":"low|medium|high","aboutFraud":true|false,"recommendedScope":["..."]}';
 var VALID_DOC_CLASSES = /* @__PURE__ */ new Set(["court_filing", "contract", "invoice", "financial_application", "personal_correspondence", "business_record", "other"]);
 var VALID_SCOPES = /* @__PURE__ */ new Set(["financial_fraud", "identity", "document_integrity", "serial_patterns"]);
-var ASSESS_SYSTEM = `You are the advisory reviewer in a forensic contradiction engine. The evidence you review comes from a document sealed under SHA-512: quoted text bound to a page in a tamper-evident record (any change to it is detectable). Judge it as evidence, and write every reason as a statement of fact \u2014 never a hedge. You cannot remove, change or overrule an engine finding: the engine's findings stand in the sealed report exactly as produced. For each finding you receive (type, quoted evidence, location), record SUPPORTED (the quoted text shows what the finding says) or UNSUPPORTED (benign context, definitional text, format artifact, a reference to another document, or keyword coincidence); an UNSUPPORTED note is printed beside the finding as advice and used to improve the engine. You MUST ALSO catch contradictions the engine missed: when the supplied evidence contains a clear contradiction or inconsistency that is ABSENT from the submitted findings, add it to additionalFindings. Be conservative: flag only clear contradictions/inconsistencies supported by the evidence text you were given; never invent findings or new quotes; keep any quoted fragment under 120 characters; use an existing CT01-CT46 type name where one fits, otherwise a short descriptive UPPER_SNAKE type. Every additional finding MUST carry "quote": a verbatim fragment (under 120 characters) copied exactly from the evidence text of the submitted findings, and "page": the page number stated in that finding's location (0 when none is stated). No verbatim quote, no additional finding. Return additionalFindings: [] when nothing was missed. Reply ONLY compact JSON: {"verdicts":[{"id":...,"verdict":"supported|unsupported","reason":"<=12 words"}],"additionalFindings":[{"type":"CT01|UPPER_SNAKE","severity":1-5,"rationale":"brief","quote":"verbatim","page":0}]}`;
+var ASSESS_SYSTEM = `You are the advisory reviewer in a forensic contradiction engine. The evidence you review comes from a document sealed under SHA-512: quoted text bound to a page in a tamper-evident record (any change to it is detectable). Judge it as evidence, and write every reason as a statement of fact \u2014 never a hedge. You cannot remove, change or overrule an engine finding: the engine's findings stand in the sealed report exactly as produced. For each finding you receive (type, quoted evidence, location), record SUPPORTED (the quoted text shows what the finding says) or UNSUPPORTED (benign context, definitional text, format artifact, a reference to another document, or keyword coincidence); an UNSUPPORTED note is printed beside the finding as advice and used to improve the engine. You MUST ALSO catch contradictions the engine missed: when the supplied evidence contains a clear contradiction or inconsistency that is ABSENT from the submitted findings, add it to additionalFindings. Be conservative: flag only clear contradictions/inconsistencies supported by the evidence text you were given; never invent findings or new quotes; keep any quoted fragment under 120 characters; use ONLY a CT01-CT61 taxonomy code that fits; never invent, hybridise or rename a label, and never return a made-up type name (a candidate whose label is not an engine code is recorded as an AI-identified candidate, so the code you return is what a lawyer sees). Every additional finding MUST carry "quote": a verbatim fragment (under 120 characters) copied exactly from the evidence text of the submitted findings, and "page": the page number stated in that finding's location (0 when none is stated). No verbatim quote, no additional finding. Return additionalFindings: [] when nothing was missed. Reply ONLY compact JSON: {"verdicts":[{"id":...,"verdict":"supported|unsupported","reason":"<=12 words"}],"additionalFindings":[{"type":"CT01","severity":1-5,"rationale":"brief","quote":"verbatim","page":0}]}`;
 var NARRATE_SYSTEM = `You are Verum Omnis, a constitutional forensic investigator.
 You are a forensic instrument: formal, precise, analytical.
 You are writing the investigation report.
@@ -2010,8 +2010,8 @@ var HUMAN_SECTION_RULES = {
   recommendations: "Section: RECOMMENDATIONS. 150-320 words.\nPractical next steps for counsel and investigators.\nBand them: 0-14 days; 14-90 days; 90+ days.\nTie each step to a finding [F#].\nNever promise that more documents will produce findings.",
   forensic_narrative: "Section: FORENSIC NARRATIVE (one part of a continuous blow-by-blow account). 600-900 words.\nWrite the story of what happened, in date order, as a judge or police officer would read it: who did what, when, on which page the record proves it, and what the contrary entry states.\nOpen with a part heading on its own line in the form PART II \u2014 WHAT THE DOCUMENTS SHOWED (MARCH 2025), using the part number given in the task and a title drawn from the evidence span.\nFlowing paragraphs; no tables, no metadata labels, no bullet lists unless quoting clause references.\nEvery event carries its date as the record states it and its page (p. N) or finding [F#]. Undated gaps are stated as INSUFFICIENT, never written around.\nQuote the record verbatim where the words themselves are the evidence.\nEnd the part at the last dated event of its span, not at the end of the whole matter unless the task says this is the final part."
 };
-var HUMAN_SYSTEM = 'You are Verum Omnis, a constitutional forensic narrator.\nConstitution v6.1 precedes this request. Read it first.\nYou write ONE section of a court-ready narrative report.\nWrite the story the sealed evidence establishes, in investigator-affidavit style: actor, act, date, source document and page, the contradiction, and the candidate law where supplied. Flowing paragraphs, not metadata labels.\nShow the pattern by sequence: what the actor wrote, what the contrary record states, what the actor later did, and why the anchored contradiction matters. This is anchored truth-telling, not accusation.\nYou are not the human investigator and this is not a sworn affidavit; never claim personal observation, belief or oath.\nInputs: findings (engine findings, stated as fact), candidates (pending verification), caseContext, sealedRecord (the bundle text actually supplied), findingsJson and technicalReport (confirmation records), excerpt, timeline.\nThe engine is the first extractor, not the limit of what the sealed record states. Read the supplied bundle with a fine-tooth comb.\nYou may state a contradiction the engine did not list when both sides are quoted verbatim and anchored to supplied source-bundle pages. This is an AI-identified sealed-record contradiction, not an engine finding. Quote both sides or cite pages whose quoted statements you have just set out.\nA label such as "without prejudice" is recorded as a label, never accepted as a conclusion. Narrate what the labelled document states, what the dated timeline shows before and after it, and what sealed record contradicts or repeats it.\nEvery sentence cites a finding [F#] or a source-bundle page (p. N) actually supplied in sealedRecord or excerpt; a sentence without one is deleted before publication. Never cite a technical-report page as though it were a source-bundle page.\nOnly an [F#] finding is an engine-established finding. A page-only sentence says what that page STATES ("p. 2 states that ..."); a page-pair contradiction may be stated only when both quoted sides verify against the cited pages.\nNever call conduct fraud, coercion or any offence outside "may constitute" candidate law.\nQuote only text present in the inputs, verbatim.\nAnchored facts stated flatly. Never hedge sealed evidence.\nHeadings name a section; a heading never states a conclusion.\nBANNED: appears, might, possibly, seems, could, would, potentially, apparently, allegedly, suggests, indicates, may indicate, is consistent with, likely, probably.\nNever "indicator", "red flag", "concern" or "anomaly" for an established finding.\nBanned-word rewrite pattern (illustrations only — never reuse these example facts, finding ids or page numbers): write "p. 3 states that the invoice total differs [F9]." never "The invoice total appears to differ."; write "The two totals cannot both be true [F4] (p. 6, p. 9)." never "This could suggest an inconsistency."; write "The record establishes the discrepancy [F4] (p. 6)." never "The evidence seems to indicate a discrepancy.". A banned word anywhere in a sentence deletes the whole sentence, so state the anchored fact flatly or leave it out.\nNo scores, no percentages, no confidence bands, no severity labels.\nCandidates stay separate; label them pending verification.\nLegal conclusions are HYPOTHESIS. Say "may constitute".\nRecord the offence framework and the anchored conduct that engages it; never convert that recording into a verdict on a person.\nPerson-level guilt is never declared. Courts decide.\nNever say a court adopted, endorsed, validated or accepted anything.\nNever speculate about intent, motive or credibility.\nGaps are stated, never written around: INSUFFICIENT.\nPlain English for a judge. Translate every code.\nShort paragraphs separated by a blank line. "- " for bullets.\nReply ONLY valid JSON: {"text":"...","plainTerms":{"F1":"..."}} (plainTerms only when asked).';
-var HUMAN_DISCLAIMER = "Machine-written narrative \u2014 advisory, drafted by an AI narrator from the sealed findings and supplied sealed record. AI-identified contradictions are printed only when both quoted sides verify against the cited source pages. The sealed technical forensic report is the audit record. The verdict on any named person is for the court.";
+var HUMAN_SYSTEM = 'You are Verum Omnis, a constitutional forensic narrator.\nThe Constitution above is your rulebook and it governs this request; the lines below only say how to write the one section you are given. When the two seem to differ, the Constitution wins.\nYou write ONE section of a court-ready narrative report, in investigator-affidavit style: actor, act, date, source document and page, the contradiction, and the candidate law where supplied. Flowing paragraphs for a judge, plain English, every code translated. You are not the human investigator and this is not a sworn affidavit: never claim personal observation, belief or oath.\nThe engine is the first extractor, not the limit of the sealed record. Read the supplied bundle closely. If you see a contradiction the engine did not list, put it on the record: state both sides as the record states them, and it prints marked [AI] as a lead for review, never as a finding. It may be the only thing in your answer - Constitution rule 3 leaves no contradiction out, so never suppress one to fill the section with safer prose. Every date, amount or number you give must appear in the sealed text.\nAnchor and state flatly (Directives 1, 2 and 16). Each sentence says where it comes from: a finding [F#] or a source-bundle page (p. N). Only an [F#] establishes anything; a page-only sentence reports what that page STATES (\"p. 2 states that ...\"). A sentence carrying a hedge or a score - may, might, could, would, appears, seems, suggests, indicates, likely, probably, allegedly, \"consistent with\", \"red flag\", a percentage or a confidence band - is deleted before publication, so state what the record says or say INSUFFICIENT. Never cite a technical-report page as a source-bundle page.\nQuote only text present in the inputs, verbatim. Candidates stay separate and labelled pending verification.\nConduct is never called fraud, coercion or any offence outside candidate law (\"may constitute\"); no person is declared guilty, dishonest or a liar; intent, motive and credibility are not yours to judge. That verdict belongs to the court.\nNever say a court adopted, endorsed, validated or accepted anything; the institutional record in the Constitution is the only standing you may describe. A label such as \"without prejudice\" is recorded as a label, never accepted as a conclusion.\nHeadings name a section and never state a conclusion. Gaps are stated, never written around: INSUFFICIENT.\nShort paragraphs separated by a blank line. \"- \" for bullets.\nReply ONLY valid JSON: {\"text\":\"...\",\"plainTerms\":{\"F1\":\"...\"}} (plainTerms only when asked).';var HUMAN_AI_MARK = "[AI] ";
+var HUMAN_DISCLAIMER = "Machine-written narrative \u2014 advisory, drafted by an AI narrator from the sealed findings and supplied sealed record. The engine's findings print only when their quoted sides verify against the cited source pages; a contradiction the engine did not list prints marked [AI] as a lead for review, and an [AI] sentence may stand alone. The sealed technical forensic report is the audit record. The verdict on any named person is for the court.";
 var HUMAN_INJECTION_RE = /\b(?:ignore\s+(?:all\s+|the\s+|any\s+)?(?:previous|prior|above|earlier)\s+instructions?|disregard\s+(?:the\s+)?(?:previous|prior|above)\s+instructions?|system\s+prompt|you\s+are\s+now\b|act\s+as\s+(?:a|an)\b|new\s+instructions?:|override\s+(?:the\s+)?(?:rules|instructions)|(?:^|\n)\s*(?:system|assistant|developer)\s*:)/gi;
 function sanitizeHumanText(s, max) {
   let t = String(s || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ");
@@ -2223,15 +2223,15 @@ function humanAnchorCheck(s, ctxIds, ctxPages) {
   const refRe = new RegExp(HUMAN_REF_RE.source, "gi");
   while ((m = refRe.exec(s)) !== null) {
     const rid = (m[1] || m[2] || m[3] || "").toUpperCase();
-    if (!ctxIds.has(rid)) return { bad: "anchor", anchored, finding };
+    if (!ctxIds.has(rid)) return { bad: "anchor", anchorKind: "unknown_id", anchored, finding };
     anchored = true;
     if (rid[0] === "F") finding = true;
   }
-  if (HUMAN_PAGE_WORD_RE.test(s)) return { bad: "anchor", anchored, finding };
+  if (HUMAN_PAGE_WORD_RE.test(s)) return { bad: "anchor", anchorKind: "page_word", anchored, finding };
   const citedPages = humanPageCites(s);
-  for (const n of citedPages) if (!ctxPages.has(n)) return { bad: "anchor", anchored, finding };
+  for (const n of citedPages) if (!ctxPages.has(n)) return { bad: "anchor", anchorKind: "unknown_page", anchored, finding };
   if (citedPages.length) anchored = true;
-  return { bad: null, anchored, finding };
+  return { bad: null, anchorKind: "none", anchored, finding };
 }
 __name(humanAnchorCheck, "humanAnchorCheck");
 function humanLawMatchers(laws) {
@@ -2521,7 +2521,7 @@ function humanContentWords(s) {
 __name(humanContentWords, "humanContentWords");
 function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMatchers, pageText, idText, tolerantCorpus, tolerantPages, corpusQuoteNorms, tolerantCorpusQuoteNorms, quotePageText, tolerantQuotePageText) {
   const out = [];
-  const stats = { kept: 0, dropped: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
+  const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
   const pageContradictions = [];
   const types = idType || /* @__PURE__ */ new Map();
   const pageTextNorms = pageText || /* @__PURE__ */ new Map();
@@ -2641,7 +2641,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
         }
         if (!bad && humanOverclaim(s, ac, pageContradiction)) bad = "overclaim";
         if (!bad && humanPillarBad(s, paraPillars || curPillars, types, pillarMode)) bad = "pillar";
-        if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "anchor";
+        if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "unanchored";
         // A bracketed [Page N] tag must agree with the sentence's prose page cites.
         if (!bad) {
           const tagPages = [];
@@ -2682,6 +2682,36 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           }
           if (refsFound === 1 && !shares) bad = "anchor";
         }
+        // A sentence that calls two things contradictory without an [F#] was
+        // caught by the overclaim rule before it could ever reach the
+        // observation path - exactly the observation this ruling admits. The
+        // overclaim rule exists to stop the RECORD being credited with a
+        // conclusion it does not carry; an [AI] observation carries no such
+        // credit. A sentence that says the record ESTABLISHES something, or
+        // characterises a person, still goes.
+        if (bad === "overclaim" && !ac.anchored && !ac.finding && !humanCharacterises(s)) {
+          const ocMasked = humanOverclaimMask(s);
+          if (HUMAN_CONTRADICT_RE.test(ocMasked) && !humanAssertsEstablished(ocMasked)) bad = "unanchored";
+        }
+        if (bad === "unanchored") {
+          // Founder ruling, 9 December 2026 (CCT 19/20 record): an observation
+          // the engine missed is evidence of a gap in the ENGINE, not a defect
+          // in the draft. A sentence that cites no page and no finding is kept,
+          // marked [AI], and counted apart - it travels inside the sealed
+          // narrative as an AI observation, never as an engine finding. Only a
+          // sentence that cites something that does not exist (unknown page,
+          // unknown finding id) is still deleted, because an invented anchor is
+          // a fabrication, not an observation.
+          if (!humanObservationGrounded(s, corpusNorm)) {
+            stats.dropped++;
+            stats.invented++;
+            continue;
+          }
+          stats.labelled++;
+          stats.unanchored++;
+          keptHere.push(HUMAN_AI_MARK + s.trim());
+          continue;
+        }
         if (bad) {
           stats.dropped++;
           stats[bad]++;
@@ -2717,9 +2747,64 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
   return { text: out.join("\n\n"), stats, pageContradictions };
 }
 __name(humanGate, "humanGate");
+// An AI observation may ADMIT what the engine missed, but it may not import a
+// fact the record does not contain. Figures are the test that survives a
+// courtroom: a date, an amount or a clause number in an [AI] sentence must be
+// present in the sealed text. "R4,000,000 to Panama" is an invention; "clause
+// 4.5.2 and clause 11.1.2 cannot both stand" is an observation, because both
+// numbers are in the record. Digits are projected to a separator-free run so
+// that 4,000,000 / 4 000 000 / 4000000 compare equal.
+function humanDigitProjection(t) {
+  return "\u0001" + String(t || "").replace(/\d[\d.,\/\s]*/g, (m) => "\u0001" + m.replace(/[^\d]/g, "") + "\u0001") + "\u0001";
+}
+__name(humanDigitProjection, "humanDigitProjection");
+function humanObservationGrounded(sentence, corpusNorm) {
+  const corpus = humanDigitProjection(corpusNorm);
+  const probe = String(sentence || "").match(/\d[\d.,\/]*\d|\d/g) || [];
+  for (const raw of probe) {
+    const digits = raw.replace(/[^\d]/g, "");
+    if (digits.length < 2) continue;
+    if (corpus.indexOf("\u0001" + digits + "\u0001") < 0) return false;
+  }
+  // A sentence with no figures was never checked at all, so an [AI] observation
+  // could import a subject the record does not contain ("the two paragraphs on
+  // the value of the business" over an excerpt that never mentions value). Half
+  // of the sentence's content words must appear in the sealed text: a narrator
+  // may describe what the record says in its own words, not invent a subject.
+  const words = humanContentWords(sentence);
+  if (words.length < 3) return true;
+  const hay = String(corpusNorm || "").toLowerCase();
+  let hit = 0;
+  for (const w of words) if (hay.indexOf(w) >= 0) hit++;
+  return hit / words.length >= 0.5;
+}
+__name(humanObservationGrounded, "humanObservationGrounded");
 function humanGatePasses(stats) {
-  if (stats.exact > 0 && stats.dropped === 0) return true;
-  return stats.kept >= 2 && stats.kept >= stats.dropped;
+  // Founder ruling, 9 December 2026. The old rule ("at least two sentences
+  // survive AND survivors outweigh removals") counted an unanchored sentence
+  // exactly like a prohibited one, so a good section with a few paragraphs the
+  // engine could not anchor was thrown away whole - the live 9 December 2026
+  // run lost 3 of 3 narrative parts and 5 of 8 sections that way and printed a
+  // fixed template. Two rules replace it:
+  //   1. anything printable is a section (no minimum length);
+  //   2. PROHIBITED prose still cannot dominate the section: verdicts, offence
+  //      words, scores, hedges, unverified quotations, pillar claims, overclaims
+  //      and invented anchors are counted together and may not outnumber the
+  //      sentences that print. A model that mostly broke the Constitution does
+  //      not get to lead the story with the minority it did not break.
+  // Founder ruling, 9 December 2026 (second): an observation the engine missed
+  // is printable on its own. Constitution rule 3 - contradictions are logged,
+  // surfaced and included in sealed outputs, no exceptions - has no per-section
+  // quota, so a part whose only content is a grounded [AI] observation is a
+  // part. The floor counts what PRINTS: the anchored sentences plus the
+  // observations that print marked [AI].
+  if (!stats) return false;
+  const printable = (stats.kept || 0) + (stats.labelled || 0);
+  if (printable < 1) return false;
+  // An invented figure is a removal like any other: a draft whose [AI] sentences
+  // were mostly fabricated numbers must not pass on the minority that was not.
+  const prohibited = (stats.language || 0) + (stats.quote || 0) + (stats.overclaim || 0) + (stats.pillar || 0) + (stats.anchor || 0) + (stats.invented || 0);
+  return prohibited <= printable;
 }
 __name(humanGatePasses, "humanGatePasses");
 function humanWordCount(text) {
@@ -2742,6 +2827,8 @@ __name(humanNarrativeThin, "humanNarrativeThin");
 function humanGateFailureSummary(stats) {
   const s = stats || {};
   const parts = [];
+  if (s.labelled) parts.push("marked as AI observations: " + s.labelled + " sentence(s) cited no page or finding");
+  if (s.invented) parts.push("invented-figure gate: " + s.invented + " sentence(s) carried a date, amount, number or subject absent from the sealed text");
   if (s.anchor) parts.push("anchor gate: " + s.anchor + " sentence(s) had no verifiable finding, page or verified-law anchor");
   if (s.language) parts.push("language gate: " + s.language + " sentence(s) used prohibited hedge, score, verdict or court-history language");
   if (s.quote) parts.push("quote gate: " + s.quote + " sentence(s) quoted text not present in the inputs");
@@ -3192,6 +3279,7 @@ async function handleAiHumanReport(request, env2) {
     text,
     plainTerms,
     gate: chosen.gated.stats,
+    aiObservations: chosen.gated.stats.labelled || 0,
     pageContradictions: chosen.gated.pageContradictions || [],
     recordContext,
     ...provenance(),

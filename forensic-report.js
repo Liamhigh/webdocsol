@@ -637,7 +637,24 @@ var VO_NOT_FOR_ARITHMETIC_RE = /Organised Crime|Financial Intelligence|Corrupt A
 // commercial-fraud statute: common-law misrepresentation at most.
 var VO_NOT_FOR_LIGHT_RE = /Corrupt Activities|Consumer Protection|Commercial Fraud|Penal Code|Organised Crime|Financial Intelligence|Money Laundering/i;
 function statutesForFinding(f, jur) {
-  var list = statutesForSubject(subjectOf(f), jur);
+  // A TENSION is not a contradiction, by the engine's own class note: "Two
+  // distinct statements could not be established from the quoted anchors; this
+  // is recorded for review, not as a contradiction." Naming common-law fraud
+  // and the Companies Act beside it asserts an offence the engine did not
+  // measure - the 30-document run (9 December 2026) carried the same two
+  // provisions on 31 of 36 rows, most of them tensions. A tension keeps the
+  // evidentiary line only: corroborate against the record.
+  // The class travels on modern findings; a finding rendered from an older
+  // record (or from a caller that never stamped one) still has a type, so the
+  // engine's own classifier decides. Reading the stamp alone left legacy
+  // tensions carrying fraud and the Companies Act - the defect this guard exists
+  // to remove. Only the generic contradiction default is replaced: an unsigned
+  // agreement, a custody record and a contract finding keep the subject their
+  // own rule gives them.
+  var tensionSubject = subjectOf(f);
+  var tensionClass = f ? (f.findingClass || (typeof voFindingClassOf === 'function' ? voFindingClassOf(f) : null)) : null;
+  if (tensionClass === 'TENSION' && tensionSubject === 'CONTRADICTION') return statutesForSubject('LOCATION', jur);
+  var list = statutesForSubject(tensionSubject, jur);
   if (!f) return list;
   if (isUnsignedStatement(f)) {
     var outU = [];
@@ -1826,7 +1843,7 @@ function secExecSummary(ctx, data, opts) {
     for (var t = 0; t < top.length; t++) {
       var fnd = top[t];
       if (fnd.source === 'ai') {
-        ctx.bullet('AI-identified — ' + fnd.type + (CT_NAMES[fnd.type] ? ' ' + ctLabel(fnd.type) : '') + ' — ' + (fnd.rationale || ''), { size: 9.5, after: 5 });
+        ctx.bullet('AI-identified — ' + (CT_NAMES[fnd.type] ? fnd.type + ' ' + ctLabel(fnd.type) + ' — ' : 'no engine type — ') + (fnd.rationale || ''), { size: 9.5, after: 5 });
       } else if (fnd.type === 'SERIAL') {
         ctx.bullet(serialDisplay(fnd, data) + ' — ' + fmtLocation(fnd.location) + ' — ' + quoteEvidence(fnd.evidence), { size: 9.5, after: 5 });
       } else {
@@ -1842,13 +1859,24 @@ function secExecSummary(ctx, data, opts) {
   // evidence stats
   ctx.subHeading('Evidence statistics');
   var doc0 = data.documents[0] || {};
+  // One file can hold many documents (the 30-document run sealed 34 segments
+  // and then said "Documents analysed 1" beside them). The file count and the
+  // segment count are both stated, so the measure cannot contradict the
+  // document structure the report itself lists.
+  // The segment list is owned by the scan RESULT, which the page passes as
+  // opts.findings (data.findings) - but a caller may pass the list at the root
+  // or hand a bare findings array, in which case the count must be 0 rather
+  // than an accident of shape.
+  var segCount = 0;
+  if (Array.isArray(data.segments)) segCount = data.segments.length;
+  else if (data.findings && !Array.isArray(data.findings) && Array.isArray(data.findings.docSegs)) segCount = data.findings.docSegs.length;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },
       { key: 'v', title: 'Value', w: 324 }
     ],
     [
-      { k: 'Documents analysed', v: String(data.documents.length) },
+      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? ' file, ' + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
       { k: 'Pages', v: String(doc0.pageCount || data.pageCount || 'n/a') },
       { k: 'Size', v: fmtBytes(doc0.bytes) },
       { k: 'SHA-512', v: doc0.sha512 || 'n/a' }
@@ -4427,7 +4455,10 @@ function voHeadingBanned(s) {
 // Gate policy, named so it can be reasoned about rather than read out of an
 // inline comparison: a telling must carry at least this many compliant
 // sentences, and must not be majority-prohibited, to lead a sealed report.
-var VO_GATE_MIN_KEPT = 2;
+// The floor is one sentence. It was two until the founder ruling of 9 December
+// 2026: a two-sentence floor discarded sections the server had already passed
+// and labelled, and a citizen could not get a readable narrative.
+var VO_GATE_MIN_KEPT = 1;
 // The heading the technical report's AI section prints, so every reference to
 // it names the section that is actually there.
 function aiSectionName(data) {
@@ -4436,7 +4467,9 @@ function aiSectionName(data) {
   return 'AI REVIEW';
 }
 function voGatePasses(scrub) {
-  return scrub.kept >= VO_GATE_MIN_KEPT && scrub.kept >= scrub.dropped;
+  // Prohibited prose still cannot dominate: what the render-time language gate
+  // removes may not outnumber what it prints (ENGINE.md 13.6).
+  return scrub.kept >= VO_GATE_MIN_KEPT && scrub.dropped <= scrub.kept;
 }
 
 function scrubNarrative(text, allowedPageContradictions, quoteSources) {
@@ -6003,6 +6036,8 @@ async function buildHumanReport(opts) {
         // is a finding (evidence-bundle-7-docs: the author's own email was
         // narrated as "the core pattern the record establishes").
         var note = 'Written by the AI narrator from the sealed findings and the page text; a sentence that cites a page, not an [F#], reports what that page states and is not a finding';
+        var aiMarks = (String(scrub.text).match(/\[AI\]/g) || []).length;
+        if (aiMarks) note += ' \u2014 ' + aiMarks + ' sentence' + (aiMarks === 1 ? '' : 's') + ' marked [AI] cite no page: they are AI observations the engine did not list, printed inside the sealed record as leads for review, and they are not findings';
         var removed = scrub.dropped + serverDropped;
         if (removed) note += ' — ' + removed + ' sentence' + (removed === 1 ? '' : 's') + ' removed by the §15.2 language and anchor gate';
         if (scrub.orphaned) note += ' — ' + scrub.orphaned + ' sentence' + (scrub.orphaned === 1 ? '' : 's') + ' dropped with a claim the gate removed';

@@ -87,8 +87,8 @@ ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 8 |') &&
    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),
   'ENGINE records the measured recipient-suite assertion counts');
 const testReadme = read('tests/README.md');
-ok(engineDoc.includes('| `annexure-eb-regression.test.mjs` | 502 |') &&
-   testReadme.includes('| 33 | `annexure-eb` | `annexure-eb-regression.test.mjs` | 502 |') &&
+ok(engineDoc.includes('| `annexure-eb-regression.test.mjs` | 515 |') &&
+   testReadme.includes('| 33 | `annexure-eb` | `annexure-eb-regression.test.mjs` | 515 |') &&
    engineDoc.includes('| `redaction-fixtures.test.mjs` | 54 |') &&
    testReadme.includes('| 64 | `redaction-fixtures` | `redaction-fixtures.test.mjs` | 54 |'),
   'Annexure EB and redaction fixture assertion counts match the measured suite outputs in both inventories');
