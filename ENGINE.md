@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**75 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite; recount assertions after any test change).
+**76 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite + 1 evidence-bundle-3 suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -925,6 +925,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 515 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
+| `evidence-bundle-3-regression.test.mjs` | 61 | **The evidence-bundle-3-docs run** (§12.34): a licence file number is not a date and the chronology no longer opens on `11/06/0003` widened to 2003; `i admit` never matches inside `i Admitted Attorney` on an oath block; a conditional is not an unsigned agreement; a qualification and a licence-condition noun are not factive commitments; two copies of one form with the same heading and date are not coordinated drafting; and a narrator reply cut off inside its text field is salvaged rather than returning `no_json` — every false case beside a positive control of the same type |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
 | `doc-fact-index.test.mjs` | 27 | **Document fact index** (§12.21, cross-doc stage A): page classification (ownership-notice/sale/swap/lease/permit/certificate/correspondence/analysis-secondary) and page-anchored fact extraction (vessel, parties + owner direction, date, amount, right, company reg) with a verbatim quote; descriptive only; secondary/analysis pages excluded from the record set |
@@ -3138,6 +3139,69 @@ artefacts:
 
 What did **not** change: every gate, every taxonomy name, the report's structure, and the rule that
 an AI review removes and changes nothing.
+
+### 12.34 The evidence-bundle-3 run: seven precision defects and a narrator that never spoke (2026-12-09)
+
+The founder sealed `evidence-bundle-3-docs.pdf` (102 pages) from the Drive folder of 9 December 2026.
+The AI narrator wrote **nothing**: all three parts returned `no_json` at 17,118 / 16,340 / 20,991 ms
+with HTTP 200, so the narrative fell back wholly to the deterministic chronology. The report carried
+eight findings; five were artefacts of the same kind — a cue matched as a fragment of a word that
+means something else.
+
+1. **The chronology opened on a licence file number.** `E/2025/11/06/0003` (bundle p. 6) contains the
+   run `11/06/0003`; `VO_DATE_TOKEN_RE` read it as a date, and the narrative planner's `y < 100`
+   widening turned the year `0003` into **2003**, so it sorted first, bounded Part I, and forced the
+   three-part split. **Guard:** a date token immediately preceded or followed by `/` or `-` inside a
+   longer alphanumeric run is a reference, not a date (`voDateInsideReference`), and a four-digit year
+   with a leading zero is not a year (the planner returns null). `31/02/2021` still fires.
+2. **"i admit" matched inside "i Admitted Attorney".** The commissioner-of-oaths block
+   "HAROUN TIMOL | i Commissioner of Oaths i i Admitted Attorney (RSA)" (p. 60) was sealed as
+   **CT01 Conduct Admission** — the four characters `i i ` before `Admitted` supplied the cue.
+   **Guard:** every admission cue is matched as whole words with a non-alphanumeric boundary
+   (`voCueAt`), so `i admit` can never be a prefix of `admitted`.
+3. **A conditional was sealed as an unsigned agreement.** "If the files produce a surrender document
+   the incumbent never signed, or the original certificate he lost, …" (p. 10) became **CT23**.
+   **Guard:** a signature stated as missing inside a conditional head (`if`, `unless`, `whether`,
+   `in the event`, `provided that`, `assuming`) within the same sentence is the writer's hypothesis,
+   not the record's statement (`voHypotheticalAt`).
+4. **A qualification was sealed as a factive commitment.** **CT57** paired the oath letterhead
+   "Admitted Attorney (RSA) Unit 13, Lakeside Office Park …" (p. 16) with a memorandum clause on
+   shareholders' meetings (p. 19); a second pair used the licence-condition noun "declaration by the
+   licensed wholesaler …" (p. 31 vs 39). **Guard:** `admit*` before an occupation
+   (attorney/advocate/notary/conveyancer/practitioner) is an admission *to practice*, and
+   `declaration by/of …` is a document, not the author behind a proposition.
+5. **Two copies of one form were sealed as coordinated drafting.** Pages 22 and 67 are both
+   "MOTIVATION FOR RETAIL LICENCE APPLICATION 10 February 2026", 91% shared vocabulary because they
+   are the same instrument printed twice; OCR noise at each page's end satisfied the "different
+   closing blocks" test. **Guard:** the same form heading **and** the same date at the two page heads
+   (`formSignature`) identify one instrument, so the pair stays silent; two different letters on one
+   letterhead, or the same words under different hands on different dates, still fire.
+6. **The narrator's answer was there; its JSON was not closed.** All three parts ended in `no_json`
+   because the model reached the token ceiling inside the `text` field, so no closing brace existed
+   and `extractJsonObject` returned null; the section then fell back to the fixed template.
+   **Guard:** `humanSalvageTruncatedText` recovers the text that did arrive, cuts at the last whole
+   sentence, and hands it to the evidence gate — which still drops every unanchored sentence, so a
+   truncated draft can lose sentences but cannot invent them.
+
+7. **The engine read the founder's own narrative back as evidence.** Pages 1-11 of the bundle are
+   his Third Edition account; the engine used its conditionals ("If the files produce a surrender
+   document the incumbent never signed", p. 10) and its analysis ("Each hat is a different lever
+   against an incumbent", p. 4) as the record's own statements. Text classification cannot separate
+   "our analysis, bound into the bundle" from "a court document that quotes analysis", and guessing
+   would hide real findings. **Guard:** the intake already knows which source file each page came
+   from, so `voMergeBundle` records the page ranges of files this platform produced (sealed report,
+   narrative, court-ready narrative, findings record, anchor certificate; not the sealed bundle,
+   which is the record) and `runForensicEngine` takes them as `opts.selfAuthoredPages`. Those pages
+   are excluded from detection exactly as a prior Verum report is, and the extraction note says so
+   by name: "The platform's own output: page(s) 1-11 came from a file this engine produced".
+
+Two things this run did **not** have, both already built and unmerged at the time: the seal front
+cover with the QR record (#415) and the `[AI]` observations, one-sentence sections and narrowed
+narrator rulebook (#416). Neither is a defect of the engine at `222f401`; both are work waiting on a
+merge. What the run did prove: the Constitution block was in the report (§28, 16 binding rules and
+Article X) and in the findings JSON (`constitution.binding_rules`), and Brain 9 read the flagged pages
+first — "1-2, 4-6, 8-11, 16, 19, 22, 31, 39, 46, 60, 67" of 102 — and issued three anchored/unanchored
+recommendations, exactly the R&D loop the founder specified.
 
 ## 13. The court-ready narrative (the "human report")
 

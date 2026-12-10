@@ -1870,6 +1870,7 @@ function secExecSummary(ctx, data, opts) {
   var segCount = 0;
   if (Array.isArray(data.segments)) segCount = data.segments.length;
   else if (data.findings && !Array.isArray(data.findings) && Array.isArray(data.findings.docSegs)) segCount = data.findings.docSegs.length;
+  else if (data.findings && !Array.isArray(data.findings) && Array.isArray(data.findings.documentMap)) segCount = data.findings.documentMap.length;
   ctx.table(
     [
       { key: 'k', title: 'Measure', w: 180 },

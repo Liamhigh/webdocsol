@@ -82,6 +82,7 @@ const suites = [
   'verify-first-timer.test.mjs',
   'verify-gps-visibility.test.mjs',
   'verify-receipt-label.test.mjs',
+  'evidence-bundle-3-regression.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN

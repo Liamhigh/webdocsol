@@ -1041,6 +1041,20 @@ var DETECTORS = {
     // it does not judge what was admitted (narrative admissions that only
     // read as admissions in context belong to the AI review layer). One
     // aggregated finding, every stating page cited.
+    // A cue is a phrase, not a fragment. In a commissioner-of-oaths block the
+    // letters of "i admit" sit inside "i Admitted Attorney (RSA)", and the
+    // evidence-bundle-3 run (9 December 2026) sealed that oath block as an
+    // explicit admission (p. 60). Every cue is matched as whole words.
+    var VO_CUE_BOX = {};
+    function voCueAt(hay, cue, from) {
+      var re = VO_CUE_BOX[cue];
+      if (!re) {
+        re = VO_CUE_BOX[cue] = new RegExp('(?:^|[^a-z0-9])(' + cue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![a-z0-9])', 'g');
+      }
+      re.lastIndex = from || 0;
+      var m = re.exec(hay);
+      return m ? m.index + (m[0].length - m[1].length) : -1;
+    }
     var admissionCues = ['i admit', 'we admit', 'i concede', 'we concede',
       'i acknowledge that', 'we acknowledge that', 'i accept that', 'we accept that',
       'i was wrong', 'we were wrong', 'i misled', 'we misled',
@@ -1081,7 +1095,7 @@ var DETECTORS = {
       var lowA = (textBlocks[ap] || '').toLowerCase();
       var admCounted = false;
       for (var ac = 0; ac < admissionCues.length && !admCounted; ac++) {
-        var atA = lowA.indexOf(admissionCues[ac]);
+        var atA = voCueAt(lowA, admissionCues[ac], 0);
         while (atA !== -1) {
           // The cue's own sentence: from the cue to the next sentence end (a
           // clause number's "13.2" has no space after its point).
@@ -1094,7 +1108,7 @@ var DETECTORS = {
             var headBreak = Math.max(headA.lastIndexOf('. '), headA.lastIndexOf('; '), headA.lastIndexOf('! '), headA.lastIndexOf('? '), headA.lastIndexOf('\n'));
             if (headBreak !== -1) headA = headA.slice(headBreak + 1);
             if (VO_ADM_CHARACTERISATION_RE.test(headA)) {
-              atA = lowA.indexOf(admissionCues[ac], atA + admissionCues[ac].length);
+              atA = voCueAt(lowA, admissionCues[ac], atA + admissionCues[ac].length);
               continue;
             }
           }
@@ -1103,7 +1117,7 @@ var DETECTORS = {
           // you'll think … I was wrong" in Liam's Greensky letter).
           var beforeCueA = lowA.slice(Math.max(0, atA - 90), atA);
           if (/\b(?:you|he|she|they)\b[^.;!?]{0,80}\b(?:think|may|might|could|would|predict|expect)\b[^.;!?]{0,45}$/i.test(beforeCueA)) {
-            atA = lowA.indexOf(admissionCues[ac], atA + admissionCues[ac].length);
+            atA = voCueAt(lowA, admissionCues[ac], atA + admissionCues[ac].length);
             continue;
           }
           var admKey = sentA.replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1137,7 +1151,7 @@ var DETECTORS = {
             admCounted = true; // one count per page
             break;
           }
-          atA = lowA.indexOf(admissionCues[ac], atA + admissionCues[ac].length);
+          atA = voCueAt(lowA, admissionCues[ac], atA + admissionCues[ac].length);
         }
       }
     }
@@ -2681,6 +2695,22 @@ var DETECTORS = {
         /\b(?:signed\s+by|yours\s+(?:faithfully|sincerely)|kind\s+regards|regards|sincerely)\s*[,:\-]?\s*([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){1,3})/i.exec(s);
       return match ? match[1].toLowerCase().replace(/[^a-z]+/g, ' ').trim() : '';
     }
+    // The same form, printed twice, is one instrument, not two hands. Both
+    // copies carry the same form heading and the same date at the head; the
+    // evidence-bundle-3 run read two copies of "MOTIVATION FOR RETAIL LICENCE
+    // APPLICATION 10 February 2026" (pp. 22 and 67) as coordinated drafting,
+    // because OCR noise at each page's end looked like a different closing
+    // block. The guard needs BOTH the heading and the date: two different
+    // letters on one letterhead stay detectable.
+    function formSignature(text) {
+      var head = voStripSealFurniture(String(text || '')).replace(/\s+/g, ' ').trim().slice(0, 240);
+      var heading = head.match(/\b[A-Z][A-Z0-9 ,'&\/()\u2013-]{14,}\b/);
+      if (!heading) return '';
+      var stamped = head.match(/\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b|\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b/i);
+      if (!stamped) return '';
+      return heading[0].replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + '|' +
+        stamped[0].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    }
     function documentForPage(page) {
       var segments = Array.isArray(options.docSegs) ? options.docSegs : [];
       for (var i = 0; i < segments.length; i++) {
@@ -2750,6 +2780,7 @@ var DETECTORS = {
         set: set, n: n, tail: tset, shingles: shingles,
         shingleCount: Math.max(0, seq.length - 7), standardForm: standardForm,
         source: source, author: n >= 40 ? explicitAuthor(source) : '',
+        form: n >= 40 ? formSignature(source) : '',
         sourceTokens: n >= 40 ? sourceTokens(source) : []
       };
     }
@@ -2766,6 +2797,9 @@ var DETECTORS = {
             documentForPage(profs[a].page) === documentForPage(profs[c].page)) continue;
         var authorA = A.author, authorB = B.author;
         if (authorA && authorB && authorA === authorB) continue;
+        // One instrument printed twice is not two hands. Two DIFFERENT named
+        // authors on the same form and date are two hands, and stay reportable.
+        if (A.form && B.form && A.form === B.form && !(authorA && authorB && authorA !== authorB)) continue;
         var lo = Math.min(A.n, B.n), hi = Math.max(A.n, B.n);
         if (lo / hi < 0.7) continue;
         var small = A.n <= B.n ? A.set : B.set, big = A.n <= B.n ? B.set : A.set;
@@ -2947,6 +2981,16 @@ var DETECTORS = {
         if (NEG_G.test(prop)) continue; // a negative commitment is not a deniable positive
         CITE_G.lastIndex = 0;
         if (CITE_G.test(m[0])) continue; // authority recital, not a party commitment
+        // "Admitted Attorney (RSA)" is an admission to practice, not an
+        // admission of a fact: the participle names a qualification and the
+        // complement that follows is a letterhead (address, phone, web). The
+        // evidence-bundle-3 run paired one such letterhead (p. 16) with a
+        // memorandum clause on shareholders' meetings (p. 19) and sealed the
+        // pair as a factive commitment and its denial.
+        if (/^admit/i.test(m[1]) && /^\s*(?:attorney|advocate|notar|conveyanc|legal\s+practitioner|practitioner|as\s+an?\s+attorney)/i.test(prop)) continue;
+        // A "declaration by the licensed wholesaler …" is a form of licence
+        // condition, not the author standing behind a proposition (pp. 31/39).
+        if (/^declaration/i.test(m[1]) && /^\s*(?:by|of)\b/i.test(prop)) continue;
         // Negation BEFORE the verb makes the sentence itself the denial
         // ("the Respondent does not acknowledge any rights ...", b3/b4).
         var sentStart = Math.max(t.lastIndexOf('.', m.index), t.lastIndexOf('!', m.index), t.lastIndexOf('?', m.index)) + 1;
@@ -5204,13 +5248,27 @@ var DETECTORS = {
         // A plural with a determiner or count before it ("the unsigned
         // agreements dated …", "both unsigned leases"), or a date or annexure
         // after it, names specific instruments and still counts.
+        // A signature stated as missing inside a conditional is the writer's
+        // hypothesis, not the record's statement: "If the files produce a
+        // surrender document the incumbent never signed …" was sealed as an
+        // unsigned agreement (evidence-bundle-3, p. 10).
+        var voHypotheticalAt = function (lowText, pos) {
+          // Only the clause the cue sits in is read: a conditional separated by
+          // a semicolon or colon from an independent assertion does not make
+          // that assertion hypothetical.
+          var win = String(lowText || '').slice(Math.max(0, pos - 160), pos);
+          var cut = Math.max(win.lastIndexOf('. '), win.lastIndexOf('? '), win.lastIndexOf('! '), win.lastIndexOf('\n'),
+            win.lastIndexOf(';'), win.lastIndexOf(':'));
+          if (cut !== -1) win = win.slice(cut + 1);
+          return /\b(?:if|unless|whether|in\s+the\s+event|provided\s+that|assuming)\b/.test(win);
+        };
         var voCategoryPlural = function (pos, cue) {
           if (!/^unsigned /.test(cue) || !/^s\b/.test(lowU.slice(pos + cue.length))) return false;
           if (/\b(?:the|both|two|three|four|these|those|its|their|his|her|our|said|such)\s+$/.test(lowU.slice(Math.max(0, pos - 24), pos))) return false;
           if (/\b(?:dated|annexures?|marked|signed\s+on)\b/.test(lowU.slice(pos + cue.length + 1, pos + cue.length + 61))) return false;
           return true;
         };
-        while (at !== -1 && (voCategoryPlural(at, unsignedCues[q]) ||
+        while (at !== -1 && (voCategoryPlural(at, unsignedCues[q]) || voHypotheticalAt(lowU, at) ||
             (Array.isArray(unanchoredProcedures) && unanchoredProcedures.some(function (observation) {
               if (observation && observation.re && typeof observation.page === 'number') {
                 return observation.page === u + 1 && observation.index === at &&
@@ -6753,13 +6811,28 @@ function voReportPageContinues(previous, current) {
   return !!previous && !!current && current.page === previous.page + 1 &&
     (current.total === previous.total || (previous.page === 1 && previous.total === null && current.page === 2));
 }
-function voExcludeSecondaryReportPages(textBlocks) {
+function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
   if (!textBlocks || !textBlocks.length) return null;
+  // Pages the intake step already knows are the platform's own output. A
+  // bundle assembled from this engine's own report, narrative or certificate
+  // is analysis of the record, not the record: the evidence-bundle-3 run
+  // (9 December 2026) read the founder's own narrative back as evidence and
+  // sealed its conditionals as admissions (pp. 4, 10). The intake names them;
+  // the classifier is never asked to guess from page text it cannot see.
+  var seeded = {}, seededPages = [];
+  var seedList = Array.isArray(selfAuthoredPages) ? selfAuthoredPages : [];
+  for (var sd = 0; sd < seedList.length; sd++) {
+    var seedPage = Number(seedList[sd]);
+    if (!(seedPage > 0) || seedPage > textBlocks.length || seeded[seedPage]) continue;
+    seeded[seedPage] = true;
+    seededPages.push(seedPage);
+  }
+  seededPages.sort(function (a, b) { return a - b; });
   var isReport = [], platformReport = [], i;
   for (i = 0; i < textBlocks.length; i++) {
-    isReport[i] = voIsSecondaryReportPage(textBlocks[i]);
+    isReport[i] = !!seeded[i + 1] || voIsSecondaryReportPage(textBlocks[i]);
     if (!isReport[i]) continue;
-    platformReport[i] = voIsPlatformAnalysisPage(textBlocks[i]) || voIsPlatformOutputPage(textBlocks[i]);
+    platformReport[i] = !!seeded[i + 1] || voIsPlatformAnalysisPage(textBlocks[i]) || voIsPlatformOutputPage(textBlocks[i]);
   }
   // Independent analysis content opens a run. Matching sequential page markers
   // corroborate continuations, but primary-record heads and page-number resets
@@ -6796,7 +6869,11 @@ function voExcludeSecondaryReportPages(textBlocks) {
     textBlocks[i] = platformReport[i] ? VO_SECONDARY_REPORT_PLACEHOLDER : VO_GENERIC_REPORT_PLACEHOLDER;
   }
   if (!pages.length) return null;
-  var notePrefix = 'Prior analysis report: ';
+  var seededNote = seededPages.length
+    ? 'The platform\'s own output: page(s) ' + (seededPages.length > 12 ? seededPages.slice(0, 12).join(', ') + ', \u2026 (' + seededPages.length + ' in total)' : seededPages.join(', ')) +
+      ' came from a file this engine produced (a sealed report, narrative, findings record or certificate). That file is analysis of the record, not the record, so those pages were excluded from contradiction scanning. '
+    : '';
+  var notePrefix = seededNote + 'Prior analysis report: ';
   var pageNotes = pages.map(function (p) { return 'Prior analysis excluded: page ' + p + '.'; }).join(' ');
   if (pages.length === textBlocks.length) {
     return { pages: pages, note: notePrefix + 'every page (' + pages.length + ') was identified by independent analysis-content signals or a sequential continuation of that analysis. A prior report is analysis, not evidence, and is never scanned for contradictions; nothing in this file was examined as evidence. ' + pageNotes };
@@ -7954,10 +8031,21 @@ function voBuildNameRoster(blocks, minMentions, secondaryPages) {
 // the stamp however OCR left the clock.
 var VO_DATE_TOKEN_RE = /\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\.\d{1,2}\.\d{4})\b/gi;
 var VO_CLAUSE_CUE_RE = /(?:\b(?:clause|cl|para|paragraph|section|sec|item|annexure|schedule)\.?|\bC)\s*$/i;
+// A date-shaped run inside a longer reference is a filing number, not a date.
+// "E/2025/11/06/0003" contains "11/06/0003"; the evidence-bundle-3 run
+// (9 December 2026) opened its whole chronology on that fragment, sorted it
+// first as the year 2003, and split the record into three parts around it.
+function voDateInsideReference(s, start, len) {
+  var before = s.charAt(start - 1), after = s.charAt(start + len);
+  if ((before === '/' || before === '-') && /[A-Za-z0-9]/.test(s.charAt(start - 2))) return true;
+  if ((after === '/' || after === '-') && /[A-Za-z0-9]/.test(s.charAt(start + len + 1))) return true;
+  return false;
+}
 function voExtractDates(text) {
   var s = String(text == null ? '' : text), out = [], seen = {}, m;
   VO_DATE_TOKEN_RE.lastIndex = 0;
   while ((m = VO_DATE_TOKEN_RE.exec(s)) !== null) {
+    if (voDateInsideReference(s, m.index, m[0].length)) continue;
     var after = s.slice(m.index + m[0].length, m.index + m[0].length + 60);
     // A date followed by a clock time among a seal footer's words is the stamp, not a stated date.
     if (VO_CLOCK_AFTER_RE.test(after.slice(0, 14)) && voIsStampContext(s, m.index, m[0].length)) continue;
@@ -10125,7 +10213,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   }
   var templateNote = voExcludeTemplatePages(textBlocks);
   if (templateNote) extractionNote += ' ' + templateNote;
-  var _secondary = voExcludeSecondaryReportPages(textBlocks);
+  var _secondary = voExcludeSecondaryReportPages(textBlocks, opts.selfAuthoredPages);
   if (_secondary && _secondary.note) extractionNote += ' ' + _secondary.note;
   for (var sdi = 0; sdi < _docSegs.length; sdi++) {
     var segmentHead = String(textBlocks[_docSegs[sdi].start - 1] || '');
