@@ -89,7 +89,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 39 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
 | 19 | `crop-normalize` | `crop-normalize.test.mjs` | 185 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
 | 20 | `encrypt-detect` | `encrypt-detect.test.mjs` | 9 | `voPdfIsEncrypted` |
-| 21 | `constitution-lock` | `constitution-lock.test.mjs` | 41 | `constitution.json`, `constitution.html` and the pages that cite a version agree |
+| 21 | `constitution-lock` | `constitution-lock.test.mjs` | 44 | `constitution.json`, `constitution.html` and the pages that cite a version agree |
 | 22 | `ai-assess-batch` | `ai-assess-batch.test.mjs` | 20 | Client batching under the `/api/v1/ai/assess` caps; the review never removes or changes a finding, and a candidate is a duplicate only when it restates one |
 | 23 | `narrate-excerpt` | `narrate-excerpt.test.mjs` | 16 | `voBuildNarrateExcerpt` |
 | 24 | `human-report` | `human-report.test.mjs` | 93 | The court-ready narrative wiring: Worker, `forensic-report.js` and page agree |

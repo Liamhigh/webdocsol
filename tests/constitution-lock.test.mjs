@@ -47,6 +47,44 @@ ok(/Version History/.test(conHtml) && conHtml.includes('VO-4FFEA8A806C1') && con
 ok(/the free tier overrides every revenue provision, always/i.test(conHtml),
   'constitution.html full text carries the free-tier override');
 
+// No live page may call v6.0 "Final". Describing v6.0 as the version filed with
+// the Constitutional Court is required (it is, on constitution.html), but calling
+// it Final contradicts the sealed report's own section 28, which states that v6.1
+// supersedes v6.0 and that v8.0 governs the platform - and an opposing party may
+// screenshot the footer. The seal page, both preview pages and the home page said
+// "Constitution v6.0 Final" until 10 December 2026, and preview-documents.html is
+// the destination of the home page's Documents button.
+{
+  const livePages = ['index.html', 'constitution.html', 'documents-resources.html',
+    'preview-documents.html', 'preview-index.html', 'seal-document.html', 'verify.html', 'dashboard.html'];
+  // Only text a visitor can read: no HTML comments, no scripts (source comments
+  // may name the old wording, they record what was fixed), no tags, and case and
+  // spacing normalised so a reworded claim cannot slip past the matcher.
+  const visible = (html) => stripComments(String(html))
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/.*$/gm, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  const staleFinal = [], unreadable = [];
+  for (const page of livePages) {
+    let live;
+    try { live = readFileSync(page, 'utf8'); } catch { unreadable.push(page); continue; }
+    if (/constitution\s+v6\.0\s+final/.test(visible(live))) staleFinal.push(page);
+  }
+  ok(unreadable.length === 0, 'every page the version lock names is readable (' + unreadable.join(', ') + ')');
+  ok(staleFinal.length === 0, 'no live page calls Constitution v6.0 "Final" (' + staleFinal.join(', ') + ')');
+  // The footer itself, not the whole page: the same phrases elsewhere on the
+  // seal page must not keep this check green while the footer regresses.
+  const sealHtml = readFileSync('seal-document.html', 'utf8');
+  const footerAt = sealHtml.indexOf('class="site-footer"');
+  const footer = footerAt < 0 ? '' : visible(sealHtml.slice(footerAt, sealHtml.indexOf('</div>', footerAt)));
+  ok(/constitution v8\.0 final governs the platform/.test(footer) && /v6\.1 is the engine/.test(footer),
+    'the seal page footer itself names the governing charter and the engine instrument');
+}
+
 // No live page may present a superseded version as the current constitution.
 // "supersedes ... v5.2.7" phrasing is allowed; "Constitution v5.2.7" as a
 // standalone current-version claim is not.
