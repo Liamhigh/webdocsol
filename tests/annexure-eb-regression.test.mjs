@@ -1202,7 +1202,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
   const fnBody = engSrc.slice(engSrc.indexOf('function voDatedAfterReference('), engSrc.indexOf('function voDateSortKey('));
   ok(!/Date\.now\(\)|new Date\(\)|Math\.random\(\)/.test(fnBody) && /async function runForensicEngine\(pdfBytes, pdfDoc, onProgress, opts\)/.test(engSrc), 'the dated-after note reads no clock: the instant is the caller\'s input');
   const pageSrc = fs.readFileSync(path.join(process.cwd(), 'seal-document.html'), 'utf8');
-  ok(/\{ referenceTime: new Date\(\)\.toISOString\(\) \}\);/.test(pageSrc), 'the seal page passes the analysis instant into the engine');
+  ok(/runForensicEngine\(fileBytes, pdfDocForForensics[\s\S]{0,500}?referenceTime: new Date\(\)\.toISOString\(\)/.test(pageSrc), 'the seal page passes the analysis instant into the engine');
 
   // 18f. A submission about other sealed records is an account of them, not the record.
   const sub = [p1, 'This is documented in the sealed Thongasi-AllFuels contract (Seal ID: VO- 210B029F1A0B) and the Timol email.', p13];

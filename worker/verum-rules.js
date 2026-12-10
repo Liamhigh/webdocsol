@@ -2760,10 +2760,15 @@ function humanDigitProjection(t) {
 __name(humanDigitProjection, "humanDigitProjection");
 function humanObservationGrounded(sentence, corpusNorm) {
   const corpus = humanDigitProjection(corpusNorm);
-  const probe = String(sentence || "").match(/\d[\d.,\/]*\d|\d/g) || [];
+  // The draft is projected with the same separator-aware rule the corpus uses,
+  // so a space-grouped amount the record states ("R4 000 000") is not read as
+  // three separate runs and rejected as invented. Single digits are checked
+  // too: "clause 4" over a record that says "clause 3" is an invented
+  // reference, and the boundary marker keeps "3" from matching inside "13".
+  const probe = String(sentence || "").match(/\d[\d.,\/\s]*\d|\d/g) || [];
   for (const raw of probe) {
     const digits = raw.replace(/[^\d]/g, "");
-    if (digits.length < 2) continue;
+    if (!digits) continue;
     if (corpus.indexOf("\u0001" + digits + "\u0001") < 0) return false;
   }
   // A sentence with no figures was never checked at all, so an [AI] observation
@@ -2949,6 +2954,47 @@ function humanFail(section, reason, model) {
   return json(humanFailBody(section, reason, model));
 }
 __name(humanFail, "humanFail");
+// A reply cut off mid-string is still an answer. The 9 December 2026 run
+// (evidence-bundle-3) lost all three narrative parts to "no_json" at 17-21 s:
+// the model wrote the agreed object and reached the token ceiling inside the
+// text field, so no closing brace existed and every part fell back to the
+// fixed template. Salvage the text that did arrive — the evidence gate then
+// drops anything unanchored, so a truncated draft can only lose sentences, it
+// cannot invent them.
+function humanSalvageTruncatedText(text) {
+  const source = String(text || "");
+  const at = source.search(/"text"\s*:\s*"/);
+  if (at < 0) return "";
+  const body = source.slice(at).replace(/^"text"\s*:\s*"/, "");
+  let out = "";
+  for (let i = 0; i < body.length; i++) {
+    const ch = body.charAt(i);
+    if (ch === "\\") {
+      const nx = body.charAt(i + 1);
+      if (nx === "n") { out += "\n"; i++; continue; }
+      if (nx === "t") { out += "\t"; i++; continue; }
+      if (nx === "\"") { out += "\""; i++; continue; }
+      if (nx === "\\") { out += "\\"; i++; continue; }
+      if (nx === "u") {
+        const hex = body.slice(i + 2, i + 6);
+        if (/^[0-9a-f]{4}$/i.test(hex)) { out += String.fromCharCode(parseInt(hex, 16)); i += 5; continue; }
+      }
+      out += nx;
+      i++;
+      continue;
+    }
+    if (ch === "\"") break;
+    out += ch;
+  }
+  out = out.trim();
+  // Only whole sentences: with no boundary in sight the fragment is a sentence
+  // cut mid-thought, and a sealed narrative may not print one. Returning ""
+  // leaves the section to the format retry, which is the honest outcome.
+  const end = Math.max(out.lastIndexOf(". "), out.lastIndexOf(".\n"), out.lastIndexOf("! "), out.lastIndexOf("? "));
+  if (end <= 0) return "";
+  return out.slice(0, end + 1).replace(/[\s,;:\u2014-]+$/, "").trim();
+}
+__name(humanSalvageTruncatedText, "humanSalvageTruncatedText");
 function humanDraftFromModelText(modelText) {
   const parsed = extractJsonObject(modelText);
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -2965,8 +3011,9 @@ function humanDraftFromModelText(modelText) {
       if (String(recovered).trim()) return { raw: asStr(recovered, 24e3).trim(), parsed: null, format: "recovered_text" };
     } catch {
     }
-    return null;
   }
+  const salvaged = humanSalvageTruncatedText(text);
+  if (salvaged.length >= 40) return { raw: asStr(sanitizeHumanText(salvaged, 24e3), 24e3).trim(), parsed: null, format: "salvaged_text" };
   if (/^[[{]/.test(text)) return null;
   return { raw: text, parsed: null, format: "plain_text" };
 }
