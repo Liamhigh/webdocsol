@@ -25,6 +25,7 @@ const suites = [
   'rule-classify.test.mjs',
   'findings-json.test.mjs',
   'constitution-in-seal.test.mjs',
+  'seal-cover.test.mjs',
   'finding-anchors.test.mjs',
   'wrangler-config.test.mjs',
   'crop-normalize.test.mjs',

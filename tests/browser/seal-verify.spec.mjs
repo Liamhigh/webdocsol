@@ -121,7 +121,9 @@ test('synthetic PDF seals with QR and manifest metadata, then verifies at root v
   expect(sealedMetadata.subject).toContain('VO-SEAL2|');
   expect(sealedMetadata.subject).toContain('|ORIG:');
   expect(sealedMetadata.producer.length).toBeGreaterThan(0);
-  expect(sealedMetadata.pages).toBe(1);
+  // Since 2026-12-08 every sealed bundle opens with a front cover page, so a
+  // one-page source seals as two pages: the cover, then the document.
+  expect(sealedMetadata.pages).toBe(2);
 
   await page.goto('/verify.html');
   const shareMetadata = page.locator('#shareMetaOptIn');
