@@ -55,8 +55,10 @@ page count — go to `/api/v1/feedback/patterns`); the Worker serves the site an
 | Dashboard data (`dashboard.html`) | This page only | It fetches `verum-forensic-hub.liamhigh78.workers.dev`, a **separate Worker that is not in this repository**. When it does not answer, the page says so; illustrative figures exist only behind `?demo=1` and are labelled. |
 
 **How a change ships.** Edit → `node tests/run-all.js` (every suite green) and `npm run check`
-→ re-splice inline copies if you touched an inlined file → pull request → merge to `main` **is**
-the deploy. Read the PR checks honestly: the **Workers Builds** check passed through #184
+→ re-splice inline copies if you touched an inlined file → pull request → **the founder merges,
+and that merge to `main` is the deploy.**
+
+Read the PR checks honestly: the **Workers Builds** check passed through #184
 (6 September), failed on every merge commit from #185 to #209 (the deploy's triggers step could
 not bind the declared zone routes and then, from #195, the Custom Domains; the code still
 uploaded), and has passed on every PR head and merge commit since #210 (27 September; GitHub
@@ -72,6 +74,13 @@ by AI sessions cannot reach `verumglobal.foundation`, `*.pages.dev` or `*.worker
 hosts from outside, ask the founder to open a URL, or read the connector. Read the log with
 `get_job_logs` (`job_id`, `return_content: true`); the built-in `gh api` cannot fetch Actions
 logs. The last probe ran on 3 October 2026 11:56 UTC on the #214 merge commit 0561ea5 (run 37121243315).
+
+**An agent proposes; it never merges** (founder ruling, 8 December 2026). No agent merges a pull
+request, marks a draft ready for review, enables auto-merge, approves its own change, or pushes
+to `main` - including by asking another automated reviewer to do any of that on its behalf.
+Because the merge to `main` **is** the deploy of verumglobal.foundation, that click belongs to the
+founder alone. When a change is ready, say so in the pull request and stop there. The rule is
+repeated where GitHub Copilot reads it, in `.github/copilot-instructions.md` §0.
 
 **Other repositories that depend on this one.** `Liamhigh/1verum` (Android;
 `core/Constitution.kt` hard-codes `https://verumglobal.foundation/api/v1/rules/manifest` and
@@ -548,7 +557,7 @@ failure looks like).
 - Forensic engine: `forensic-engine-page.js` (CT01–CT61, 63 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON is 1.12.0 (the `constitution` block carries the governing rules in-band) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 46 numeric prefixes, 45 unsuffixed entries and 18 suffixed entries; 61 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
 - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
 - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
-- Tests: `node tests/run-all.js` — **73 registered suites** (55 audited baseline plus 2 Phase 0 suites, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 verifier-adjudication suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites and 1 Brief R guard suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
+- Tests: `node tests/run-all.js` — **75 registered suites** (55 audited baseline plus 2 Phase 0 suites, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 verifier-adjudication suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite and 1 seal-cover suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
 - Report language is constitutional (PD16): findings stated as fact and anchored — no scores, no confidence bands, no hedging; the verdict on any named person is for the court.
 - Deterministic: no `Date.now()` / `Math.random()` in analysis paths. (`setTimeout` for an OCR deadline is a deadline, not a clock reading — permitted and disclosed.)
 - **No regex lookbehind in new code.** Safari < 16.4 throws at parse time and the whole scan dies silently. See `ENGINE.md` §4.16.
