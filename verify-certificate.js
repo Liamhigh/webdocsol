@@ -74,7 +74,12 @@
     var matched = verdict === 'MATCH';
     var ots = opts.ots || {};
     var anchorState = String(ots.state || 'unknown');
-    var confirmed = anchorState === 'confirmed' && typeof ots.blockHeight === 'number' && isFinite(ots.blockHeight);
+    var hasBlock = typeof ots.blockHeight === 'number' && isFinite(ots.blockHeight);
+    // Confirmed means this page re-checked the block path against two explorers.
+    // Attested means the receipt itself names a block but the chain could not be
+    // reached from this device -- still worth printing, never called confirmed.
+    var confirmed = anchorState === 'confirmed' && hasBlock;
+    var attested = hasBlock && !confirmed;
 
     var rows = [];
     function row(label, value) {
@@ -97,17 +102,23 @@
     }
     row('OTS DIGEST (SHA-256)', ots.digest ? [String(ots.digest)] : null);
     row('BITCOIN ANCHOR', confirmed
-      ? 'CONFIRMED — Bitcoin block #' + ots.blockHeight
-      : anchorState === 'calendar'
-        ? 'calendar attestation received; Bitcoin chain not yet checked'
+      ? 'CONFIRMED — Bitcoin block #' + ots.blockHeight + ', path re-checked against two independent explorers'
+      : attested
+        ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + ots.blockHeight +
+          ', not independently re-checked from this device'
         : anchorState === 'pending'
           ? 'PENDING — submitted to OpenTimestamps; confirmation typically within 1-2 hours'
           : anchorState === 'offline'
             ? 'unknown — the OpenTimestamps calendars could not be reached'
             : 'not established by this check');
+    // The block time comes from the chain, so it is printed only after a
+    // re-check. The block height is printed whenever the receipt states it.
     if (confirmed && ots.blockTime) row('BITCOIN BLOCK TIME (UTC)', ots.blockTime);
-    if (confirmed && ots.blockHeight) {
-      row('PROOF OF EXISTENCE', 'This fingerprint existed no later than the time of Bitcoin block #' + ots.blockHeight + '.');
+    if (hasBlock) {
+      row('PROOF OF EXISTENCE',
+        'This fingerprint is fixed to Bitcoin block #' + ots.blockHeight +
+        '; it existed no later than that block.' +
+        (confirmed ? '' : ' The block was named by the receipt and was not re-checked from this device.'));
     }
 
     var proves = [];
@@ -130,7 +141,11 @@
       'The same bytes always give the same fingerprint, and no practical way is known to make a different document ' +
       'with the same one.']);
     proves.push(['A public timestamp, once Bitcoin confirms it.',
-      confirmed
+      attested
+        ? 'The receipt you supplied names Bitcoin block #' + ots.blockHeight + ' as the attestation for this ' +
+          'fingerprint. That fixes the fingerprint to the block; the block itself was not re-checked from this ' +
+          'device, so no block time is claimed here. It does not prove the truth of what the document says.'
+        : confirmed
         ? 'The fingerprint was submitted to OpenTimestamps and is anchored in Bitcoin block #' + ots.blockHeight +
           '. That block proves the fingerprint existed no later than its block time. It does not prove the truth of ' +
           'what the document says.'
@@ -138,15 +153,15 @@
           ? 'The fingerprint was submitted to OpenTimestamps; the Bitcoin confirmation was pending when this ' +
             'certificate was made. Once confirmed, the Bitcoin block proves the fingerprint existed no later than ' +
             "that block's time. The submission time is the sealing device's clock; the anchor does not prove it."
-          : 'No confirmed Bitcoin attestation was established when this certificate was made, so no block time is ' +
-            'claimed here. The integrity verdict above is unaffected.']);
+          : 'No Bitcoin attestation was established when this certificate was made, so no block is claimed here. ' +
+            'The integrity verdict above is unaffected.']);
     proves.push(['How to check it yourself.',
       'Recompute the SHA-512 with any sha512sum tool and compare it with the value above. Upload the file to ' +
       'verumglobal.foundation/verify.html to repeat this check. To verify the timestamp independently, upload the ' +
       'exact file and its .ots receipt together at opentimestamps.org, or run an OpenTimestamps client against a ' +
       'Bitcoin node.']);
 
-    var title = confirmed ? 'ANCHORED VERIFICATION CERTIFICATE' : 'VERIFICATION CERTIFICATE';
+    var title = hasBlock ? 'ANCHORED VERIFICATION CERTIFICATE' : 'VERIFICATION CERTIFICATE';
     // The page can conclude more than match/mismatch. Say exactly the one thing
     // the check established: a byte-for-byte match, a byte-for-byte difference,
     // or that no fingerprint comparison happened at all.

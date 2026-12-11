@@ -104,9 +104,20 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
   ok(rowLabels(m).indexOf('PROOF OF EXISTENCE') >= 0, 'confirmed without time: existence still stated');
 }
 {
+  // The receipt names a block but this device could not reach the chain. The
+  // block is still worth printing -- the receipt is what attests it -- but it
+  // must never be dressed up as independently confirmed.
   const m = model({ ots: { digest: 'c'.repeat(64), state: 'calendar', blockHeight: 979684 } });
-  ok(m.title === 'VERIFICATION CERTIFICATE', 'calendar-only: not called anchored');
-  ok(rowText(m, 'BITCOIN ANCHOR').indexOf('not yet checked') > 0, 'calendar-only: chain not yet checked');
+  ok(m.title === 'ANCHORED VERIFICATION CERTIFICATE', 'receipt-attested: still an anchored certificate');
+  ok(rowText(m, 'BITCOIN ANCHOR').indexOf('ATTESTED BY THE RECEIPT') === 0,
+    'receipt-attested: the row says the receipt attests it');
+  ok(rowText(m, 'BITCOIN ANCHOR').indexOf('not independently re-checked') > 0,
+    'receipt-attested: the row says the chain was not re-checked');
+  ok(rowLabels(m).indexOf('BITCOIN BLOCK TIME (UTC)') < 0, 'receipt-attested: no block time is claimed');
+  ok(rowText(m, 'PROOF OF EXISTENCE').indexOf('not re-checked from this device') > 0,
+    'receipt-attested: the proof row carries the caveat');
+  ok(m.proves[2][1].indexOf('no block time is claimed') > 0, 'receipt-attested: prose says no time is claimed');
+  ok(m.proves[2][1].indexOf('does not prove the truth') > 0, 'receipt-attested: prose still disclaims truth');
 }
 
 // ---- §3 Fingerprint, seal and document -------------------------------------
