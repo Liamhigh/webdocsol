@@ -84,6 +84,7 @@ const suites = [
   'verify-receipt-label.test.mjs',
   'evidence-bundle-3-regression.test.mjs',
   'narrative-defects-20261210.test.mjs',
+  'transport-furniture.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN

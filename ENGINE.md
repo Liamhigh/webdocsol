@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**77 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite + 1 evidence-bundle-3 suite; recount assertions after any test change).
+**78 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite + 1 evidence-bundle-3 suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -927,6 +927,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `evidence-bundle-7-regression.test.mjs` | 51 | **The evidence-bundle-7-docs run** (§12.16), on a synthetic bundle of the same shape built from the bundle's own strings: the CIPC K-form and a bare "CIPC" cue (CT20), a reference to a document that records the custody (CT39), set-aside pages are not near-empty (CT54), a document ends at its stated last page, header words and possessives are not names, the count-only summary sentence, a Verum Omnis analysis's running title is secondary, the lookalike domain still fires end to end, and the technical report read back: §15.4 sections in order, exact verdict reservation, WF1–WF7 and certification material in their sections, no prohibited language in the fixture, no explainer page, no "verified", severity or score words, the Thesis / Antithesis / Synthesis table, every finding under a brain; and §8, the review round: unnumbered runs keyed per run (D30, D04), a report page does not turn the evidence sealed with it into analysis, narrowed D11/D27 skips with positive controls, a clean report keeps sections 1-7, measured Finding lines, the AI-note table, the on-device summary |
 | `evidence-bundle-3-regression.test.mjs` | 61 | **The evidence-bundle-3-docs run** (§12.34): a licence file number is not a date and the chronology no longer opens on `11/06/0003` widened to 2003; `i admit` never matches inside `i Admitted Attorney` on an oath block; a conditional is not an unsigned agreement; a qualification and a licence-condition noun are not factive commitments; two copies of one form with the same heading and date are not coordinated drafting; and a narrator reply cut off inside its text field is salvaged rather than returning `no_json` — every false case beside a positive control of the same type |
 | `narrative-defects-20261210.test.mjs` | 37 | **The 10 December 2026 run** (§12.35): a dotted host is one token, so `www.jozini.gov.za` no longer splits into four `[AI]` fragments; an observation must be a complete sentence, so a truncated tail and a leaked `plainTerms` key never publish; CT55 cannot be proved by a printed statutory form (the DMRE checklist and the CIPC COR39 field block); the chronology cannot open on a threshold clause or close after the analysis instant; a JSON envelope is unwrapped and the repair disclosed (rule 6); a repeated sentence prints once. |
+| `transport-furniture.test.mjs` | 24 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
 | `doc-fact-index.test.mjs` | 27 | **Document fact index** (§12.21, cross-doc stage A): page classification (ownership-notice/sale/swap/lease/permit/certificate/correspondence/analysis-secondary) and page-anchored fact extraction (vessel, parties + owner direction, date, amount, right, company reg) with a verbatim quote; descriptive only; secondary/analysis pages excluded from the record set |
@@ -3253,6 +3254,47 @@ degenerates to the bundle file name and the engine cannot say which document a f
 And the AI review reported that it "raised 1 further item it could not anchor to a quote in the sealed
 text, which is not recorded", while Brain 9 read 16 windows of 104 pages and issued no anchored
 recommendation: the discovery loop is still producing nothing that reaches the sealed report.
+
+### 12.36 The 11 December 2026 case-file run: our own house style reported as coordination
+
+Source seal `VO-6C263A308CB7` (597 pages, an email archive), report seal `VO-E7F9F71AC6F1`,
+court-ready narrative `VO-9DC9DFB8C756`, forensic narrative `VO-34D773FE7BA6`. Nine findings, of which
+**six were artefacts of the platform's own furniture**, not of the record.
+
+The evidence. Every one of the 598 pages carries the identical seal footer. Pages 140 and 218 are
+word-for-word identical - Jaccard similarity 1.000 - and 95.5% of their vocabulary is that footer. The
+engine reported them as "98% shared vocabulary" under different closing blocks. The remaining clusters
+quoted a Drive-folder signature line, a DKIM `bh=`/`b=` value (p. 149), an Outlook `Received` chain
+(p. 154) and `=?us-ascii?Q?...?=` encoded words (p. 157) as proof that a person drafted documents in
+coordination. CT06 read the adjective in "my forensic file" as an asset claimed both as personal
+property and as an entity's.
+
+Four guards, all in `forensic-engine-page.js`:
+
+1. **Transport is stripped by content as well as by line.** The previous pass blanked the line carrying
+   a header name and left every continuation line behind, so a `Received` chain routed through one mail
+   tenant handed two unrelated messages the same machine names. `voStripEmailTransport` (lifted to
+   module scope so it can be tested) now cuts the whole header block, then the SMTP handshake and
+   authentication lines, IP literals, hostname chains, DKIM parameters, MIME encoded words, Exchange
+   container labels and bare URLs.
+2. **A page must carry drafting before it may be paired.** `voCoordinationDraftingWords` counts distinct
+   words that are neither transport vocabulary nor calendar abbreviations; below
+   `VO_COORDINATION_MIN_DRAFTING_WORDS` the page is not compared at all. This is the guard the earlier
+   mass floor could not provide: stripping the furniture made the six pages *more* alike, collapsing them
+   to one identical residue, and the pair then scored 100%.
+3. **A furniture sequence is never the proof.** `VO_TRANSPORT_FURNITURE_RE` joins `FORM_INSTRUCTION_RE`
+   in refusing a shared eight-word sequence that is itself a footer, a signature or a header.
+4. **A file is not an asset.** CT06's co-reference guard only fired when both sides carried a head noun.
+   `VO_CT06_CONTAINER_HEAD` now suppresses the pair when either head noun names a container or format
+   ("file", "document", "format"), because two documents are not one asset.
+
+What this run also showed, and what is **not** fixed here: the narrator finally ran on the 70B primary
+(`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), but delivered a three-page, six-sentence narrative for a
+597-page bundle because only eighteen dates parse from it; it printed the record's own advocacy as fact
+("USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability") and repeated the
+claim that sealing "guarantees authenticity", which contradicts rule 1; WF6 failed again, so
+`source_segment` cannot say which document a finding came from; and Brain 9 read roughly 35 of 597 pages
+and issued one unanchored recommendation, having spent its windows on the CT55 noise.
 
 ## 13. The court-ready narrative (the "human report")
 
