@@ -54,14 +54,26 @@ var VO_COORDINATION_MIN_MASS = 120;
 var VO_TRANSPORT_WORDS = { com: 1, net: 1, org: 1, gov: 1, edu: 1, outlook: 1, office365: 1, eurprd: 1, prod: 1, mail: 1, smtp: 1, esmtp: 1, tls: 1, ssl: 1, cipher: 1, ecdhe: 1, rsa: 1, aes: 1, gcm: 1, sha: 1, mime: 1, charset: 1, utf: 1, ascii: 1, quoted: 1, printable: 1, multipart: 1, alternative: 1, boundary: 1, version: 1, frontend: 1, transport: 1, receiver: 1, client: 1, sender: 1, header: 1, headers: 1, dkim: 1, dmarc: 1, spf: 1, compauth: 1, reason: 1, helo: 1, ip: 1, dns: 1, editor: 1, jan: 1, feb: 1, mar: 1, apr: 1, may: 1, jun: 1, jul: 1, aug: 1, sep: 1, sept: 1, oct: 1, nov: 1, dec: 1, mon: 1, tue: 1, wed: 1, thu: 1, fri: 1, sat: 1, sun: 1, gmt: 1, utc: 1, pdt: 1, sast: 1, with: 1, for: 1 };
 // A page must carry this many distinct drafting words before CT55 may pair it.
 var VO_COORDINATION_MIN_DRAFTING_WORDS = 25;
+var VO_PROSE_FUNCTION_WORD = /^(?:the|and|of|to|in|that|this|these|those|was|were|is|are|for|with|on|by|from|they|he|she|it|as|not|which|who|whom|whose|a|an|has|have|had|be|been|will|would|shall|should|may|must|or|but|if|when|after|before|under|upon|there|their|its|our|your|his|her|them|we|us|at|into|than|then|so|such)\b/i;
 function voCoordinationDraftingWords(text) {
-  var toks = String(text || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/);
+  // Only prose counts. A DKIM block leaves fragments such as "momeq" and
+  // "llewgf" behind, which are alphabetic and vowel-bearing but are not words a
+  // person drafted. A run counts only if it reads as a sentence: enough words,
+  // and the function words that prose always carries.
+  var runs = String(text || '').split(/[.!?;]|\n+/);
   var seen = {}, count = 0;
-  for (var i = 0; i < toks.length; i++) {
-    var t = toks[i];
-    if (t.length < 3 || seen[t] || VO_TRANSPORT_WORDS[t]) continue;
-    if (!/[aeiouy]/.test(t)) continue;
-    seen[t] = 1; count++;
+  for (var r = 0; r < runs.length; r++) {
+    var words = runs[r].toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 0; });
+    if (words.length < 5) continue;
+    var fn = 0;
+    for (var f = 0; f < words.length; f++) if (VO_PROSE_FUNCTION_WORD.test(words[f])) fn++;
+    if (fn < 2) continue;
+    for (var i = 0; i < words.length; i++) {
+      var t = words[i];
+      if (t.length < 3 || seen[t] || VO_TRANSPORT_WORDS[t]) continue;
+      if (!/[aeiouy]/.test(t)) continue;
+      seen[t] = 1; count++;
+    }
   }
   return count;
 }

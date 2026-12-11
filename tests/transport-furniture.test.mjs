@@ -90,6 +90,19 @@ const sealFooter = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: VO-6C263A308CB7  |  SH
   ok(E.voCoordinationDraftingWords(drafted) >= E.VO_COORDINATION_MIN_DRAFTING_WORDS,
     'genuine drafted prose clears the same floor and stays comparable');
 
+  // A DKIM / Message-ID block leaves alphabetic fragments behind ("momeq",
+  // "llewgf"). They clear a vowel test but they are not words a person wrote,
+  // so they must not lift a page over the drafting floor.
+  const messageIds = [
+    'mOmeQ LLE4w2GF1v aQ0v8WJB 4qYw=X-Forwarded-Encrypted:',
+    '<CAC6NxsHdc1QYJg_qfu_dKg@mail.gmail.com> QIwZbVcKXQCl tqo6FdsuULYJjutu2i',
+    'SuYBQLwKYiRou98 9bcX9ml -Google-Smtp-Source: @ alarabiya.net',
+  ].join('\n');
+  ok(E.voCoordinationDraftingWords(messageIds) === 0,
+    'base64 and Message-ID fragments are not drafting words');
+  ok(E.voCoordinationDraftingWords(pages['149']) < E.VO_COORDINATION_MIN_DRAFTING_WORDS,
+    'the DKIM page (p. 149) carries no drafting to compare');
+
   const pair = [pages['148'], pages['226']];
   ok(of(D.D09A_DETECT_COORDINATION_NEAR_DUP, pair, 'CT55').length === 0,
     'CT55 silent: two email pages sharing only header furniture (pp. 148/226) are not coordinated drafting');

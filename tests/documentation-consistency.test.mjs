@@ -45,7 +45,7 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
  testsGuide.includes('**78 registered production/baseline suites**') &&
  testsGuide.includes('| 76 | `evidence-bundle-3` | `evidence-bundle-3-regression.test.mjs` | 61 |') &&
  testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 37 |') &&
- testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 24 |') &&
+ testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 26 |') &&
  testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 |') &&
    testsGuide.includes('| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 28 |') &&
    testsGuide.includes('| 75 | `seal-cover` | `seal-cover.test.mjs` | 54 |') &&
