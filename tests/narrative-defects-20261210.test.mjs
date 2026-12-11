@@ -74,8 +74,10 @@ vm.runInContext(workerSrc.slice(workerSrc.indexOf('var HUMAN_DOT'), workerSrc.in
 // ---- 3. CT55 is not fooled by a printed statutory form ---------------------
 {
   ok(/var FORM_INSTRUCTION_RE = /.test(engineSrc), 'the form-instruction filter exists');
-  ok(/if \(!sharedShingle && !FORM_INSTRUCTION_RE\.test\(shKey\)\)/.test(engineSrc),
+  ok(/!FORM_INSTRUCTION_RE\.test\(shKey\)/.test(engineSrc),
     'a form instruction cannot serve as the shared sequence that proves coordination');
+  ok(/!VO_TRANSPORT_FURNITURE_RE\.test\(shKey\)/.test(engineSrc),
+    'transport or seal furniture cannot serve as the shared sequence either');
   const lit = engineSrc.match(/var FORM_INSTRUCTION_RE = \/(.*)\/([a-z]*);/);
   const re = new RegExp(lit[1], lit[2]);
   ok(re.test('DOCUMENTS TO BE ATTACHED IF THIS IS AN APPLICATION FOR CONVERSION RETAIL LICENCE'),
