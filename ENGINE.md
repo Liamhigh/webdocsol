@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**78 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite + 1 evidence-bundle-3 suite; recount assertions after any test change).
+**79 registered suites** (55 audited baseline suites + 2 Phase 0 contract suites + 4 Phase 1 evaluation suites + 2 Phase 2 citation suites + 1 Phase 3 redaction-fixture suite + 1 Phase 4 active-graph suite + 1 PR #327 review suite + 1 detection-credibility suite + 1 verifier-adjudication suite + 1 OTS chain-confirmation suite + 3 recipient-UX suites + 1 Brief R guard suite + 1 constitution-in-seal suite + 1 seal-cover suite + 1 evidence-bundle-3 suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -928,6 +928,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `evidence-bundle-3-regression.test.mjs` | 61 | **The evidence-bundle-3-docs run** (§12.34): a licence file number is not a date and the chronology no longer opens on `11/06/0003` widened to 2003; `i admit` never matches inside `i Admitted Attorney` on an oath block; a conditional is not an unsigned agreement; a qualification and a licence-condition noun are not factive commitments; two copies of one form with the same heading and date are not coordinated drafting; and a narrator reply cut off inside its text field is salvaged rather than returning `no_json` — every false case beside a positive control of the same type |
 | `narrative-defects-20261210.test.mjs` | 37 | **The 10 December 2026 run** (§12.35): a dotted host is one token, so `www.jozini.gov.za` no longer splits into four `[AI]` fragments; an observation must be a complete sentence, so a truncated tail and a leaked `plainTerms` key never publish; CT55 cannot be proved by a printed statutory form (the DMRE checklist and the CIPC COR39 field block); the chronology cannot open on a threshold clause or close after the analysis instant; a JSON envelope is unwrapped and the repair disclosed (rule 6); a repeated sentence prints once. |
 | `transport-furniture.test.mjs` | 26 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
+| `narrative-source-claims.test.mjs` | 11 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
 | `doc-fact-index.test.mjs` | 27 | **Document fact index** (§12.21, cross-doc stage A): page classification (ownership-notice/sale/swap/lease/permit/certificate/correspondence/analysis-secondary) and page-anchored fact extraction (vessel, parties + owner direction, date, amount, right, company reg) with a verbatim quote; descriptive only; secondary/analysis pages excluded from the record set |
@@ -3295,6 +3296,38 @@ What this run also showed, and what is **not** fixed here: the narrator finally 
 claim that sealing "guarantees authenticity", which contradicts rule 1; WF6 failed again, so
 `source_segment` cannot say which document a finding came from; and Brain 9 read roughly 35 of 597 pages
 and issued one unanchored recommendation, having spent its windows on the CT55 noise.
+
+### 12.37 The record's own claims are not the engine's (11 December 2026)
+
+The forensic narrative of the case-file run carried six sentences. Three of them adopted the sealed
+file's advocacy as fact, each with a page citation that made them look anchored:
+
+> "the UAE government's silence in the face of certified fraud evidence **accrued liability at USD 45.9
+> billion per day**, as stated on page 15"
+> "this equals **approximately USD 8.35 trillion** in **compounded liability**, as stated on page 15"
+> "sealed with SHA-512 hashes, watermarks, and QR codes, **guaranteeing authenticity and chain of
+> custody**, as stated on page 16"
+
+Each is a different failure, and none of them is cured by the citation. The first is a conclusion of law
+and accounting that belongs to the party making it. The second is a hedge on a figure, which rule 1
+forbids outright - state the record's figure or say INSUFFICIENT. The third contradicts section 30 of the
+same report: the seal verifies the exact state of the document, never its truth, authorship or legal
+effect, so the platform may not describe its own seal as guaranteeing authenticity.
+
+Three patterns join `HUMAN_BANNED_RES` in `worker/verum-rules.js`:
+
+- `accrued|accruing|compounded|compounding|accumulated` + `liability|damages|interest|exposure`
+- `guarantee(s|d|ing)?|ensure(s|ed|ing)` within 60 characters of `authenticity|chain of custody|
+  tamper-proof|immutab*`
+- `approximately|approx.|roughly|circa` before a figure, with or without a currency marker
+
+The guard sits in the language gate, so it runs before the overclaim test and is **not** bypassed by an
+anchor: `humanOverclaim` returns early for any sentence that is anchor-free, which is exactly how these
+three survived a page citation. Verified quotations are masked upstream in `humanGate`, so the record's
+own words still print inside quotation marks - the guard is on adoption, not on the record.
+
+The suite asserts both directions: the three sentences are dropped, and a plain dated event, an unhedged
+figure and a truthful description of what the seal does all still print.
 
 ## 13. The court-ready narrative (the "human report")
 
