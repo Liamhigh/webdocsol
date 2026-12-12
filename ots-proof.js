@@ -605,7 +605,11 @@
               typeof block.merkle_root !== 'string' || !/^[0-9a-f]{64}$/.test(block.merkle_root)) {
             throw new Error('invalid block data');
           }
-          return { hash: hash, root: block.merkle_root };
+          // The block time is what lets a human certificate say "exists no
+          // later than"; it is only reported when both explorers agree on it.
+          var blockTime = (typeof block.timestamp === 'number' && isFinite(block.timestamp) && block.timestamp > 0)
+            ? block.timestamp : null;
+          return { hash: hash, root: block.merkle_root, time: blockTime };
         } finally { clearTimeout(timer); }
       }
       var blocks = await Promise.all([
@@ -614,7 +618,11 @@
       ]);
       if (blocks[0].hash !== blocks[1].hash || blocks[0].root !== blocks[1].root ||
           roots.indexOf(blocks[0].root) < 0) throw new Error('chain data or proof disagrees');
-      return { status: 'confirmed', height: height };
+      // Two independent explorers must agree on the block time too; if they do
+      // not, the height is still confirmed but no time is claimed.
+      var agreedTime = (blocks[0].time && blocks[0].time === blocks[1].time)
+        ? new Date(blocks[0].time * 1000).toISOString() : null;
+      return { status: 'confirmed', height: height, time: agreedTime, hash: blocks[0].hash };
     } catch (e) {
       return { status: 'unavailable' };
     }

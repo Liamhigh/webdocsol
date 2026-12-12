@@ -2184,6 +2184,19 @@ var HUMAN_BANNED_RES = [
   // carried ("The Port Shepstone Magistrate's Court has already recognised
   // this", "a proven, court-accepted technological solution"): tightened,
   // never loosened.
+  // The sealed record's own advocacy is not the engine's finding
+  // (11 December 2026 case-file run, narrative p. 2). The narrator restated the
+  // document's claim as fact - "the UAE government's silence ... accrued
+  // liability at USD 45.9 billion per day", "This equals approximately USD 8.35
+  // trillion in compounded liability" - and adopted the platform's own
+  // guarantee language, "guaranteeing authenticity and chain of custody". A
+  // page citation does not make either of those the engine's to assert: the
+  // seal does not verify truth, authorship or legal effect (section 30).
+  /\b(?:accrued|accruing|compounded|compounding|accumulated)\s+(?:liability|damages|interest|exposure)\b/i,
+  /\b(?:guarantee(?:s|d|ing)?|ensur(?:e|es|ed|ing))\b[^.]{0,60}\b(?:authenticity|chain\s+of\s+custody|tamper[- ]?proof|immutab\w*)\b/i,
+  // "approximately USD 8.35 trillion" is a hedge on a figure, which rule 1
+  // forbids outright: state the record's figure or say INSUFFICIENT.
+  /\b(?:approximately|approx\.?|roughly|circa)\s+(?:USD|US\$|ZAR|GBP|EUR|R|\$|\u00a3|\u20ac)?\s*\d/i,
   /court-(?:accepted|approved|proven|tested|validated|recogni[sz]ed|endorsed)|judicially\s+recogni[sz]ed|\badmitted\s+(?:into|as|in)\s+evidence\b|\b(?:recogni[sz]ed|accepted|validated|endorsed|approved|upheld|admitted)\s+by\s+(?:the\s+|a\s+)?(?:[\w'\u2019-]+\s+){0,5}courts?\b(?!-|\s+(?:file|roll|registry|record|order|appointed)\b)|\b(?:courts?|magistrates?)\b(?:\s+(?:at|in|of)\s+[A-Z][\w'\u2019/.-]*(?:\s+[A-Z][\w'\u2019/.-]*){0,2}|,\s*in\s+[^,.;]{1,24},)?\s*(?:has|have|had|did|is|was)?\s*(?:(?:\w+ly|already|now|also|previously|never|not|since)\s+){0,3}(?:recogni[sz]|accept|validat|endors|adopt|found\b|held\b|ruled|determin|accredit|admitt|approv|uphe|confirm|acknowledg|noted|questioned|considering|considered)|\b(?:seal(?:ed)?|platform|report|bundle|sealed\s+record|verum)\b[^.]{0,40}\badmissible\b|\badmissible\b[^.]{0,20}\bin\s+court\b/i
 ];
 var HUMAN_CANDIDATE_LAW_RE = /\bmay\s+constitute\b|\bcandidate\s+law\b|\bfor\s+counsel\s+to\s+confirm\b/i;
