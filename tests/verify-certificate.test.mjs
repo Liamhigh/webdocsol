@@ -413,6 +413,36 @@ function stubPdfLib() {
     'a 200 with no attestation is reported honestly rather than as anchored');
 }
 
+// ---- §6d The certificate and the .ots upload cannot be hidden by a failure -
+{
+  const page = read('verify.html');
+  const custodyAt = page.indexOf('id="custodyBox"');
+  const actionsAt = page.indexOf('id="humanActionsBox"');
+  const certAt = page.indexOf('id="verifyCertificateBtn"');
+  const otsAt = page.indexOf('id="otsReceiptInput"');
+  ok(custodyAt > 0 && actionsAt > custodyAt,
+    'the human actions have their own container, after the custody block');
+  ok(certAt > actionsAt, 'the certificate button lives in that container, not in the custody block');
+  ok(otsAt > actionsAt, 'the .ots upload lives in that container too');
+  ok(page.indexOf("var actionsBox = document.getElementById('humanActionsBox');") > 0,
+    'the anchor render shows the human actions');
+  ok(/if \(actionsBox\) actionsBox\.style\.display = 'block';/.test(page),
+    'it shows them on every check, not only when the custody anchor succeeds');
+  ok(page.indexOf("var actionsReset = document.getElementById('humanActionsBox');") > 0,
+    'a new file resets them');
+  // The receipt a recipient actually holds is the small pending one. Framing
+  // the upload as "already confirmed on Bitcoin?" told them their file was not
+  // wanted, which is the opposite of what the page can now do.
+  ok(page.indexOf('Already confirmed on Bitcoin?') < 0,
+    'the upload is not framed as an already-confirmed-only path');
+  ok(page.indexOf('>Upload the .ots receipt</button>') > 0,
+    'the button asks for the receipt, not for a specific version of it');
+  ok(page.indexOf('<strong>either</strong> the small one you were given at sealing') > 0,
+    'the caption says the small pending receipt is welcome');
+  ok(page.indexOf('it is upgraded here, not at another website') > 0,
+    'the caption says the upgrade happens on this page');
+}
+
 // ---- §7 The chain check reports a time only when two explorers agree ------
 {
   const ots = read('ots-proof.js');
