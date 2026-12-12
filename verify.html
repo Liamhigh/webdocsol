@@ -445,6 +445,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <div class="custody-row"><span class="custody-label">OpenTimestamps</span><span class="custody-value" id="custodyOts"></span></div>
       <div class="custody-row" id="custodyGpsRow" style="display:none"><span class="custody-label">Verified at</span><span class="custody-value" id="custodyGps"></span></div>
       <p class="custody-caption">This records the verification EVENT, not the document. The seal's own timestamp is the sealing device's clock; once Bitcoin confirms the seal's anchor, that block bounds the latest time the document existed.</p>
+    </div>
+
+    <!-- The human actions: a certificate to file and the .ots path that
+         upgrades it. These must never depend on the custody anchor: they
+         are the two things the person came for, and gating them behind an
+         unrelated network call hid them on a phone with a weak signal. -->
+    <div class="custody-anchor" id="humanActionsBox" style="display:none">
       <h3>Your certificate</h3>
       <p class="custody-caption">The <strong>certificate</strong> is the human copy: one printable page stating that this file is the file that was sealed, with its fingerprint, the seal, the time, and the Bitcoin block once it is confirmed. Print it, sign it, file it. The JSON below is the machine copy.</p>
       <div style="text-align:center;margin-top:14px">
@@ -456,14 +463,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button class="btn btn-outline" id="custodyReceiptBtn" onclick="downloadCustodyReceipt()">Download your verification receipt (JSON)</button>
         <button class="btn" id="requestPwdBtn" style="display:none" onclick="requestPasswordFromSender()">Request password from sender</button>
       </div>
-      <!-- Bitcoin confirmation arrives after sealing (typically 1-2 hours). A
-           person who upgraded the receipt at opentimestamps.org holds the
-           bigger .ots that carries the block attestation; they can bring it
-           back here instead of waiting for this page to find it. -->
+      <!-- Bitcoin confirmation arrives after sealing (typically 1-2 hours). The
+           recipient holds the small .ots they were handed; the upgraded one is
+           what that becomes. Either can be uploaded: the page polls the
+           calendars itself and upgrades a pending receipt in place. -->
       <div id="otsUploadBox" style="display:none;text-align:center;margin-top:16px">
-        <p class="custody-caption">Already confirmed on Bitcoin? Upload the upgraded <strong>.ots</strong> receipt you downloaded and this page will issue the certificate naming the block that fixes the latest time the file existed.</p>
+        <p class="custody-caption">Have the <strong>.ots</strong> receipt? Upload it — <strong>either</strong> the small one you were given at sealing, or the upgraded one. The page asks the OpenTimestamps calendars itself: if Bitcoin has confirmed it, the block is named and the certificate is rebuilt with it. A pending receipt is welcome too — it is upgraded here, not at another website.</p>
         <input type="file" id="otsReceiptInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleOtsReceiptUpload(this)">
-        <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload upgraded .ots receipt</button>
+        <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload the .ots receipt</button>
         <p class="custody-caption" id="otsUploadNote" style="display:none"></p>
       </div>
       <p class="custody-caption" id="requestPwdNote" style="display:none">Turns this timestamped (and, if enabled, location-stamped) verification into a read-receipt you send the sender to request the password — instead of a plain email.</p>
@@ -724,6 +731,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     lastSealTimestamp = null;
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
+    var actionsReset = document.getElementById('humanActionsBox');
+    if (actionsReset) actionsReset.style.display = 'none';
   }
 
   async function handleFile(file) {
@@ -2636,6 +2645,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Offered on every check, including the ones where no digest could be
     // resolved: a person holding a confirmed .ots needs this path most when the
     // seal record is unreadable.
+    // The certificate and the .ots path are the two things the person came for.
+    // They live in their own block, shown here on every check, because the
+    // custody anchor below is a separate network round-trip that can fail -- and
+    // when it did, the certificate button and the receipt upload vanished with it.
+    var actionsBox = document.getElementById('humanActionsBox');
+    if (actionsBox) actionsBox.style.display = 'block';
     var upBox = document.getElementById('otsUploadBox');
     if (upBox) upBox.style.display = 'block';
     var anchorSummaryEl = document.getElementById('anchorSummary');

@@ -47,7 +47,7 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
  testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 37 |') &&
  testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 26 |') &&
  testsGuide.includes('| 79 | `narrative-source-claims` | `narrative-source-claims.test.mjs` | 11 |') &&
- testsGuide.includes('| 80 | `verify-certificate` | `verify-certificate.test.mjs` | 150 |') &&
+ testsGuide.includes('| 80 | `verify-certificate` | `verify-certificate.test.mjs` | 160 |') &&
  testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 |') &&
    testsGuide.includes('| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 28 |') &&
    testsGuide.includes('| 75 | `seal-cover` | `seal-cover.test.mjs` | 54 |') &&
