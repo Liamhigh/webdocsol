@@ -25,19 +25,33 @@ const statusSource = page.slice(statusStart, statusEnd);
 const statusOf = new Function(statusSource + '\nreturn voFindingVerificationStatus;')();
 
 {
-  const internal = reportApi._tripleVerificationOf({ evidence: 'quoted text', location: 'Page 1' }, []);
-  const printed = reportApi._tripleVerificationOf({ evidence: 'quoted text', location: 'Page 1' }, [], true);
+  // A real engine finding carries the passage it captured. The thesis leg now
+  // requires one, so the fixtures carry what the engine produces.
+  const anchored = { evidence: 'quoted text', location: 'Page 1', anchor: { quote: ['quoted text'] } };
+  const internal = reportApi._tripleVerificationOf(anchored, []);
+  const printed = reportApi._tripleVerificationOf(anchored, [], true);
   ok(internal.status === 'ACCEPTED' && internal.independent_verifiers === 1,
     'the findings JSON helper retains its existing schema contract');
   ok(printed.status === 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration' &&
     printed.antithesis.result === 'NOT-RUN' && printed.synthesis.result === 'NOT-RUN',
     'the printed report labels one engine honestly and does not turn an unavailable counter-check into PASS');
   const recordOnly = reportApi._tripleVerificationOf({
-    evidence: 'quoted text', location: 'Page 1', ocrAnchored: true
+    evidence: 'quoted text', location: 'Page 1', ocrAnchored: true, anchor: { quote: ['quoted text'] }
   }, [], true);
   ok(recordOnly.antithesis.result === 'INSUFFICIENT' && /page image/.test(recordOnly.antithesis.reason) &&
     /SINGLE-VERIFIER DETERMINISTIC/.test(recordOnly.status),
     'OCR and secondary-source limitations remain visible under the single-verifier report status');
+  // The Southbridge run (12 December 2026): a Direct Statement Contradiction
+  // cited five pages, quoted nothing, and the thesis leg still read "quoted
+  // text on p. 19, 188, 192, 193, 278" while the record shipped as
+  // ENGINE-VERIFIED. A page number is a location, not evidence.
+  const unanchored = reportApi._tripleVerificationOf({ evidence: 'a finding with no quotation', location: 'Page 19, 188, 192, 193, 278' }, []);
+  ok(unanchored.thesis.result === 'FAIL' && /no verbatim passage/.test(unanchored.thesis.reason),
+    'a finding that cites pages but quotes nothing fails the thesis leg');
+  ok(unanchored.status === 'UNANCHORED — cited without a verbatim passage',
+    'and it is labelled unanchored rather than awaiting corroboration');
+  ok(reportApi._tripleVerificationOf({ evidence: 'x', location: 'Page 7', anchor: { quote: [] } }, []).thesis.result === 'FAIL',
+    'an empty quote array is not an anchor');
   const parties = reportApi._documentParties({ findings: { findings: [{
     anchor: { who: [
       { name: 'Liam Highcock', kind: 'name' },

@@ -60,6 +60,18 @@ for (const [name, s] of Object.entries(adopted)) {
   ok(banned(s) === true, 'dropped: ' + name);
 }
 
+// ---- §3 An examination limit is not evidence of anything ------------------
+{
+  // Southbridge, 12 December 2026: the narrative told a court that "The
+  // unreadable pages [F8] ... further support the pattern of misconduct" --
+  // the engine's own disclosure that it could not read 8 pages, used as
+  // support for the allegation. The technical report says the opposite.
+  const limit = 'The unreadable pages [F8] and lack of chain-of-custody documentation [F9] further support the pattern of misconduct.';
+  ok(banned(limit) === true, 'dropped: an examination limit used as support for misconduct');
+  const disclosed = 'Eight pages of this bundle were not read and must be reviewed by a human before any conclusion about them is drawn.';
+  ok(banned(disclosed) === false, 'kept: the limit disclosed as a limit, drawing no conclusion from it');
+}
+
 // ---- §2 The record's plain statements still print -------------------------
 const kept = {
   'a dated event with its clause reference': 'On 29 January 2016, Des Smith\u2019s termination letter was sent, quoting clause 11 in terms and being silent on clauses 4.4 and 4.5.2 (p. 116).',

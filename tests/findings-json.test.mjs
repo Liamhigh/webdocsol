@@ -127,8 +127,8 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
     '"use strict";' + src + '\nreturn { buildFindingsJson };'
   )(ENGINE.CONTRADICTION_TYPES, ENGINE.VO_ENGINE_VERSION, { VerumReport: R }).buildFindingsJson;
   const j7 = withWin({ findings: [
-    { type: 'CT20', severity: 3, evidence: 'A number labelled as a registration is not a valid SA registration format: "Reg 12AB"', location: 'Page 54', aiReviewNote: 'reference to a portal number' },
-    { type: 'CT39', severity: 3, evidence: 'Chain-of-custody documentation is claimed but only 2 of 5 steps appear', location: 'Page 17' },
+    { type: 'CT20', severity: 3, evidence: 'A number labelled as a registration is not a valid SA registration format: "Reg 12AB"', location: 'Page 54', aiReviewNote: 'reference to a portal number', anchor: { quote: ['Reg 12AB'] } },
+    { type: 'CT39', severity: 3, evidence: 'Chain-of-custody documentation is claimed but only 2 of 5 steps appear', location: 'Page 17', anchor: { quote: ['only 2 of 5 steps appear'] } },
     { type: 'CT28', severity: 3, evidence: 'cropped', location: 'Page 12', source: 'ai' }
   ] }, 'b.pdf', 'a'.repeat(128), 65, {});
   const [a, c, d] = j7.contradictions;
@@ -138,6 +138,21 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
   ok(a.ai_review_note === 'reference to a portal number' && c.ai_review_note === null && a.verification_status === 'ENGINE-VERIFIED', 'the AI\'s note rides beside the unchanged finding (the schema\'s enum value is unchanged)');
   ok(d.severity === 'INSUFFICIENT' && d.confidence === 'INSUFFICIENT' && d.detected_fact.confidence === 'INSUFFICIENT' && !/MODERATE|HIGH/.test(JSON.stringify(d)), 'an AI candidate carries no severity and no confidence band (PD1): the schema\'s INSUFFICIENT');
   ok(j7.engine_verified_count === 2 && j7.g3_candidate_count === 1, 'the candidate is never counted with the engine findings');
+  ok(j7.engine_unanchored_count === 0, 'no unanchored engine record when every engine finding quotes its page');
+
+  // Southbridge, 12 December 2026: a CT01 cited five pages and quoted nothing,
+  // yet shipped as ENGINE-VERIFIED. A finding anchored to nothing is neither
+  // verified nor a candidate, and says which it is.
+  const j8 = withWin({ findings: [
+    { type: 'CT01', severity: 4, evidence: 'The record characterises the same property event in two incompatible ways', location: 'Page 19, 188, 192, 193, 278', anchor: { quote: [] } }
+  ] }, 'c.pdf', 'b'.repeat(128), 300, {});
+  const u = j8.contradictions[0];
+  ok(u.verification_status === 'ENGINE-OBSERVED - NO VERBATIM ANCHOR',
+    'an engine finding with no captured passage is an observation, not ENGINE-VERIFIED');
+  ok(j8.engine_verified_count === 0 && j8.engine_unanchored_count === 1 && j8.g3_candidate_count === 0,
+    'it is counted as neither a verified finding nor an AI candidate');
+  ok(u.triple_verification && u.triple_verification.thesis.result === 'FAIL',
+    'and its thesis leg fails: a page number is a location, not evidence');
   // v1.8.0 (Combine 06 April 2026): the candidate law the report prints travels with each engine record.
   ok(Array.isArray(a.candidate_law) && a.candidate_law.length >= 1 && a.candidate_law[0].jurisdiction === 'ZA' && a.candidate_law[0].provisions.length >= 1 && a.legal_hypothesis === null && Array.isArray(d.candidate_law) && d.candidate_law.length === 0,
     'each engine record carries the report\'s candidate law by jurisdiction (legal_hypothesis stays null: no legal conclusion); a candidate carries none (' + JSON.stringify(a.candidate_law) + ')');

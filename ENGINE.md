@@ -928,7 +928,8 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `evidence-bundle-3-regression.test.mjs` | 61 | **The evidence-bundle-3-docs run** (§12.34): a licence file number is not a date and the chronology no longer opens on `11/06/0003` widened to 2003; `i admit` never matches inside `i Admitted Attorney` on an oath block; a conditional is not an unsigned agreement; a qualification and a licence-condition noun are not factive commitments; two copies of one form with the same heading and date are not coordinated drafting; and a narrator reply cut off inside its text field is salvaged rather than returning `no_json` — every false case beside a positive control of the same type |
 | `narrative-defects-20261210.test.mjs` | 37 | **The 10 December 2026 run** (§12.35): a dotted host is one token, so `www.jozini.gov.za` no longer splits into four `[AI]` fragments; an observation must be a complete sentence, so a truncated tail and a leaked `plainTerms` key never publish; CT55 cannot be proved by a printed statutory form (the DMRE checklist and the CIPC COR39 field block); the chronology cannot open on a threshold clause or close after the analysis instant; a JSON envelope is unwrapped and the repair disclosed (rule 6); a repeated sentence prints once. |
 | `transport-furniture.test.mjs` | 26 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
-| `narrative-source-claims.test.mjs` | 11 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
+| `narrative-source-claims.test.mjs` | 13 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
+| `southbridge-regression.test.mjs` | 22 | **The 12 December 2026 run** (\u00a712.39): nine findings, all ENGINE-VERIFIED with triple verification ACCEPTED, and every quoted passage on the page its finding named (14 of 14) \u2014 the anchoring was sound, the reasoning was not. A CT01 cited five pages, captured no quotation, and passed with the thesis leg reading "quoted text on p. 19, 188, 192, 193, 278". No verbatim passage, no thesis, and no ENGINE-VERIFIED label. Also: an examination limit's anchor is the pages its statement names (a 274-page range printed as "p. 21, 22, 23 \u2026 and 268 more"); an 800-character statement ends on a sentence; the narrative's duplicate guard stops ignoring short repeats (239 \u00d7 "No account on record."). |
 | `verify-certificate.test.mjs` | 150 | **The verify page's human certificate** (§12.38): the JSON receipt is for machines, so the page now issues a printable PDF stating the one thing the check established — a byte-for-byte match, a byte-for-byte difference, or that no comparison was made — with the full SHA-512, the seal, the check time, and the Bitcoin block only when two independent explorers agree on it. An upgraded `.ots` can be uploaded to turn a pending receipt into an anchored certificate; pdf-lib is fetched only when the certificate is asked for. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
@@ -944,12 +945,12 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `digital-forensics.test.mjs` | 19 | PDF structure and digital-forensics measurements |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
-| `findings-json.test.mjs` | 69 | Production Findings JSON v1.12.0 incl. the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
+| `findings-json.test.mjs` | 73 | Production Findings JSON v1.12.0 incl. the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
 | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | `wrangler-config.test.mjs` | 39 | **Deploy config drift**: top-level and `[env.production]` bindings match, including the verifier usage Durable Object and SQLite migration; exactly two zone routes, `verumglobal.foundation/*` and `www.verumglobal.foundation/*`, in both environments, zone named, no `custom_domain` |
 | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
 | `ai-assess-batch.test.mjs` | 20 | Client batching under the worker's body limit; **the AI review never removes or changes a finding** (notes only, original evidence returned, an unreviewed batch adds nothing; §12.16) |
-| `finding-verification.test.mjs` | 460 | DeepSeek/Mistral advisory verdicts, strict bounded packets, status mapping, stream and hourly quotas, connect-only retry, injection confinement, duplicate-lane normalization, narrative isolation, Section 4 placement, report provenance and G3-candidate retention |
+| `finding-verification.test.mjs` | 469 | DeepSeek/Mistral advisory verdicts, strict bounded packets, status mapping, stream and hourly quotas, connect-only retry, injection confinement, duplicate-lane normalization, narrative isolation, Section 4 placement, report provenance and G3-candidate retention |
 | `encrypt-detect.test.mjs` / `rule-classify.test.mjs` | 9 each | Encryption detection · deterministic classify fallback |
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
 | `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
@@ -3426,6 +3427,89 @@ step: the `.ots` receipt that came with the file is already in their folder, and
 uploading it fixes the latest time the file is known to have existed. The step
 appears only when there is genuinely no block; a receipt-attested block needs
 nothing further.
+
+### 12.39 A verified finding has a quotation (12 December 2026)
+
+A 298-page case file was sealed with a 77-page report and a 34-page narrative.
+Nine findings were recorded, every one of them `ENGINE-VERIFIED` with triple
+verification at `ACCEPTED`. I checked all fourteen quoted passages against the
+pages their findings named, with an independent text extraction of all 299
+pages (pdf.js, not the engine's own reader).
+
+**Every quote was on its page.** Fourteen of fourteen. The anchoring was sound.
+The reasoning was not: six of the nine did not survive being read against the
+page they cited.
+
+- **CT01 Direct Statement Contradiction** paired `Camera theft` with
+  `Witness statement ... confirms scam against complainant` — two
+  adjacent cells of a table describing two different events `— and
+  captured **no quotation at all**. The thesis leg still read *"quoted text on
+  p. 19, 188, 192, 193, 278"*.
+- **CT06 Logical Impossibility** took the word `forensic` from *"my forensic AI
+  platform"* as an "asset", and paired two sentences that both say Verum Omnis
+  is a forensic system.
+- **CT57** fired three times: on the complainant's own summary of the dispute
+  (*"acknowledgment ... followed by later contradiction and denial"*), on an
+  email **Subject:** line against a forwarded-message header, and on the same
+  sentence in two drafts of one letter (*"as my ally"* / *"as my attorneys"*).
+- **CT39 Chain of Custody Break** anchored on *"court-ready records are
+  immutable, with a verifiable chain of custody ..."* — a positive claim
+  of custody, in a passage about Verum Omnis itself.
+- **CT48 Gaslighting** quoted the client's own analysis of the evidence as the
+  evidence.
+
+`ENGINE-VERIFIED` was being read as a quality mark. It is a provenance mark.
+That is the whole finding of this run, and it is fixed in two places.
+
+**No verbatim passage, no thesis.** `tripleVerificationOf` now reads
+`f.anchor.quote` and fails the thesis leg when it is empty:
+*"no verbatim passage was captured for p. 19, 188, 192, 193, 278, so the page is
+cited but not evidenced"*, with the status `UNANCHORED — cited without a
+verbatim passage` in both report and JSON mode. A page number is a location, not
+evidence.
+
+**A finding in that state is not `ENGINE-VERIFIED`.** The record now carries
+`ENGINE-OBSERVED - NO VERBATIM ANCHOR`, and `engine_unanchored_count` names how
+many records are in it. It is subtracted from `engine_verified_count` and is not
+counted as a candidate either: `g3_candidate_count` means AI-raised, and is now
+counted from that flag rather than from `verification_status !== 'ENGINE-VERIFIED'`.
+
+**An examination limit's anchor is the pages it names.** The CT54 record carried
+274 anchor pages (21..294) for a three-page problem, printed as
+*"p. 21, 22, 23, 24, 25, 26 and 268 more"*, and because parties are drawn from
+the cited pages it listed ten unrelated names as *"named on the cited page(s)"*.
+`voAnchorEnrich` now takes a CT54's pages from its own statement
+(`voCoveragePagesOf`), and normalises `location` to the same list. Only numbers
+that follow the word Page/Pages count, so *"fewer than 40 legible characters"*
+cannot become page 40.
+
+**An 800-character statement ends on a sentence.** The same record was cut
+mid-word (*"... not a defec"*). `voClampSentence` cuts at the last sentence end
+and marks the elision `[…]`. The actor-attribution comparison uses the raw text,
+so a clamped statement is never mistaken for an unclamped one.
+
+**The narrative says an empty section once.** Section 7 printed
+`— No account on record.` **239 times across seven pages**, because that
+instruction is answered per placeholder row and the duplicate guard only
+considered sentences of 40 characters or more. The normalised key is 20. The
+threshold is now 12: a sentence already made is not made again by saying it
+twice.
+
+**An examination limit is not evidence of anything.** The narrative told the
+court that *"The unreadable pages [F8] ... further support the pattern of
+misconduct"* `— the engine's own disclosure that eight pages could not be
+read, used as support for the allegation. A language rule now drops a sentence
+that sets an unread/OCR/image-only limit beside a support or establish verb. The
+report's own §13 says the opposite in terms, and it is right.
+
+**One count for unread pages.** WF2 reported 5 unread pages while the extraction
+note, §13 and the report cover all said 8. Pages the OCR host rendered with no
+legible text never entered `_nativeThin` (they clear the 50-character floor), so
+the image-only set could not see them. The host's `noTextPages` is now added to
+it directly.
+
+`tests/southbridge-regression.test.mjs` (22 assertions) pins each case above
+with the run's own text. Registered suite count **80 -> 81**.
 
 ## 13. The court-ready narrative (the "human report")
 
