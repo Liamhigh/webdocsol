@@ -1,0 +1,366 @@
+/**
+ * Verum Omnis — human verification certificate.
+ *
+ * The verify page has always been able to hand a machine a JSON receipt. This
+ * module gives the person holding the document the same finding as a one-page
+ * certificate they can print, sign and file: "this file is the file that was
+ * sealed", with the fingerprint, the seal, the time, and — once Bitcoin has
+ * confirmed — the block that fixes the latest time the file existed.
+ *
+ * Two hard rules, inherited from the Constitution and enforced in the tests:
+ *
+ *   1. It never says the document is true, authentic or authored by anyone.
+ *      The seal fixes exact state; it does not adjudicate content. The
+ *      canonical sentence is printed on every certificate.
+ *   2. It never claims a Bitcoin time it does not have. A pending anchor is
+ *      printed as pending, and the block time is printed only when the explorer
+ *      check returned one (two independent explorers agreeing).
+ *
+ * The model is pure so it can be asserted without a browser; the renderer
+ * takes pdf-lib as an argument so it can be driven with a stub.
+ */
+(function (global) {
+  'use strict';
+
+  // Standard fonts are WinAnsi: fold anything outside their repertoire rather
+  // than letting pdf-lib throw mid-render. Same whitelist as the seal side.
+  function safeText(t) {
+    var s = String(t === undefined || t === null ? '' : t), out = '', i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s.charCodeAt(i);
+      out += ((c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) ||
+        c === 0x2013 || c === 0x2014 || c === 0x2018 || c === 0x2019 ||
+        c === 0x201c || c === 0x201d || c === 0x2022 || c === 0x2026) ? s.charAt(i) : '?';
+    }
+    return out;
+  }
+
+  function splitHash(h) {
+    var s = String(h || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+    if (!s) return [];
+    if (s.length <= 64) return [s];
+    return [s.substring(0, 64), s.substring(64)];
+  }
+
+  function humanBytes(n) {
+    var b = Number(n);
+    if (!isFinite(b) || b <= 0) return 'not recorded';
+    if (b < 1024) return b + ' bytes';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  var NOT_PROVES =
+    'The seal verifies the exact document state and makes later alteration detectable; it does not verify truth, ' +
+    'authorship, or legal effect. Findings, if any, are produced by the deterministic engine and anchored to ' +
+    'quoted text and page references; the Court remains the arbiter of what the documents establish.';
+
+  /**
+   * Build the certificate model from what the page actually knows.
+   *
+   * opts = {
+   *   verdict:      'MATCH' | 'MISMATCH' | string,
+   *   fileName, fileSize,
+   *   sha512,                       // the file the person supplied
+   *   sealId, sealedAt,             // from the seal metadata, when present
+   *   checkedAtUtc,                 // when this page ran the check
+   *   location: { lat, lon, accuracyM } | null,
+   *   ots: { digest, state, blockHeight, blockTime, source, receiptName }
+   * }
+   */
+  function buildModel(opts) {
+    opts = opts || {};
+    var verdict = String(opts.verdict || '').toUpperCase();
+    var matched = verdict === 'MATCH';
+    var ots = opts.ots || {};
+    var anchorState = String(ots.state || 'unknown');
+    var hasBlock = typeof ots.blockHeight === 'number' && isFinite(ots.blockHeight);
+    // Confirmed means this page re-checked the block path against two explorers.
+    // Attested means the receipt itself names a block but the chain could not be
+    // reached from this device -- still worth printing, never called confirmed.
+    var confirmed = anchorState === 'confirmed' && hasBlock;
+    var attested = hasBlock && !confirmed;
+
+    var rows = [];
+    function row(label, value) {
+      var lines = Array.isArray(value) ? value : [value];
+      lines = lines.filter(function (l) { return l !== null && l !== undefined && String(l) !== ''; });
+      if (!lines.length) return;
+      rows.push({ label: label, lines: lines.map(String) });
+    }
+
+    row('SEAL ID', opts.sealId && opts.sealId !== 'NONE' ? opts.sealId : 'no seal found in this file');
+    row('DOCUMENT', opts.fileName || 'unnamed file');
+    row('DOCUMENT SIZE', humanBytes(opts.fileSize));
+    row('FILE SHA-512 (THE BYTES YOU SUPPLIED)', splitHash(opts.sha512));
+    row('SEALED', opts.sealedAt || null);
+    row('CHECKED (UTC)', opts.checkedAtUtc || null);
+    if (opts.location && isFinite(opts.location.lat) && isFinite(opts.location.lon)) {
+      row('CHECKED AT (DEVICE-REPORTED LOCATION)',
+        opts.location.lat.toFixed(6) + ', ' + opts.location.lon.toFixed(6) +
+        (isFinite(opts.location.accuracyM) ? '  (+/- ' + Math.round(opts.location.accuracyM) + ' m)' : ''));
+    }
+    row('OTS DIGEST (SHA-256)', ots.digest ? [String(ots.digest)] : null);
+    row('BITCOIN ANCHOR', confirmed
+      ? 'CONFIRMED — Bitcoin block #' + ots.blockHeight + ', path re-checked against two independent explorers'
+      : attested
+        ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + ots.blockHeight +
+          ', not independently re-checked from this device'
+        : anchorState === 'pending'
+          ? 'PENDING — submitted to OpenTimestamps; confirmation typically within 1-2 hours'
+          : anchorState === 'offline'
+            ? 'unknown — the OpenTimestamps calendars could not be reached'
+            : 'not established by this check');
+    // The block time comes from the chain, so it is printed only after a
+    // re-check. The block height is printed whenever the receipt states it.
+    if (confirmed && ots.blockTime) row('BITCOIN BLOCK TIME (UTC)', ots.blockTime);
+    if (hasBlock) {
+      row('PROOF OF EXISTENCE',
+        'This fingerprint is fixed to Bitcoin block #' + ots.blockHeight +
+        '; it existed no later than that block.' +
+        (confirmed ? '' : ' The block was named by the receipt and was not re-checked from this device.'));
+    }
+
+    var proves = [];
+    var firstBullet = verdict === 'MATCH'
+      ? ['The fingerprint matches.',
+         'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. It is ' +
+         'equal to the fingerprint recorded in the seal, so the file you hold is byte-for-byte the file that was sealed.']
+      : verdict === 'TAMPERED'
+        ? ['The fingerprint does not match.',
+           'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. It is ' +
+           'NOT equal to the fingerprint recorded in the seal: this copy is not the sealed file, or it has been changed ' +
+           'since sealing. Do not rely on it as the sealed record.']
+        : ['No byte-for-byte comparison was made.',
+           'This check read the file but did not compare it with a sealed fingerprint, so this certificate does not ' +
+           'say whether the file you hold is the sealed copy. The SHA-512 above is still a usable fingerprint: anyone ' +
+           'holding the sealed file can compute theirs and compare.'];
+    proves.push(firstBullet);
+    proves.push(['What SHA-512 is.',
+      'A one-way hash: it turns the whole document into a fixed 128-character fingerprint that cannot be reversed. ' +
+      'The same bytes always give the same fingerprint, and no practical way is known to make a different document ' +
+      'with the same one.']);
+    proves.push(['A public timestamp, once Bitcoin confirms it.',
+      attested
+        ? 'The receipt you supplied names Bitcoin block #' + ots.blockHeight + ' as the attestation for this ' +
+          'fingerprint. That fixes the fingerprint to the block; the block itself was not re-checked from this ' +
+          'device, so no block time is claimed here. It does not prove the truth of what the document says.'
+        : confirmed
+        ? 'The fingerprint was submitted to OpenTimestamps and is anchored in Bitcoin block #' + ots.blockHeight +
+          '. That block proves the fingerprint existed no later than its block time. It does not prove the truth of ' +
+          'what the document says.'
+        : anchorState === 'pending'
+          ? 'The fingerprint was submitted to OpenTimestamps; the Bitcoin confirmation was pending when this ' +
+            'certificate was made. Once confirmed, the Bitcoin block proves the fingerprint existed no later than ' +
+            "that block's time. The submission time is the sealing device's clock; the anchor does not prove it."
+          : 'No Bitcoin attestation was established when this certificate was made, so no block is claimed here. ' +
+            'The integrity verdict above is unaffected.']);
+    proves.push(['How to check it yourself.',
+      'Recompute the SHA-512 with any sha512sum tool and compare it with the value above. Upload the file to ' +
+      'verumglobal.foundation/verify.html to repeat this check. To verify the timestamp independently, upload the ' +
+      'exact file and its .ots receipt together at opentimestamps.org, or run an OpenTimestamps client against a ' +
+      'Bitcoin node.']);
+
+    var title = hasBlock ? 'ANCHORED VERIFICATION CERTIFICATE' : 'VERIFICATION CERTIFICATE';
+    // The page can conclude more than match/mismatch. Say exactly the one thing
+    // the check established: a byte-for-byte match, a byte-for-byte difference,
+    // or that no fingerprint comparison happened at all.
+    var VERDICTS = {
+      MATCH: ['FINGERPRINT MATCHES', 'The file supplied is the file that was sealed.'],
+      TAMPERED: ['FINGERPRINT DOES NOT MATCH', 'The file supplied is not the file that was sealed, or it changed after sealing.'],
+      SEAL_PRESENT: ['SEALED FILE - FINGERPRINT NOT COMPARED', 'A seal was read, but this check could not compare the file byte-for-byte.'],
+      LEGACY: ['LEGACY SEAL - FINGERPRINT NOT COMPARED', 'This file carries a pre-v1.3 seal, which is not a byte-for-byte comparison.'],
+      CERTIFICATE: ['CERTIFICATE READ', 'This file is a Verum Omnis certificate, not a document fingerprint check.'],
+      ANCHOR_CERTIFICATE: ['ANCHOR CERTIFICATE READ', 'This file is a Verum Omnis anchor certificate, not a document fingerprint check.'],
+      NO_SEAL: ['NO SEAL FOUND', 'No Verum Omnis seal was found in this file, so nothing was compared.']
+    };
+    var v = VERDICTS[verdict] || ['NO VERDICT RECORDED', 'This certificate records no integrity verdict.'];
+    var heading = v[0];
+    var sub = v[1];
+
+    return {
+      title: title,
+      heading: heading,
+      subhead: sub,
+      matched: matched,
+      verdict: verdict,
+      rows: rows,
+      proves: proves,
+      notProves: NOT_PROVES,
+      governance: 'GOVERNED BY CONSTITUTION V8.0 FINAL  |  ENGINE INSTRUMENT V6.1',
+      footerA: 'VERUM OMNIS FOUNDATION  |  PATENT PENDING',
+      footerB: 'Check this certificate and the seal at verumglobal.foundation/verify.html',
+      signature: [
+        'Checked by (name): ______________________________',
+        'Date: ______________________'
+      ],
+      signatureNote: 'The machine check above is reproducible by anyone. The name and date are for the person who relied on it.'
+    };
+  }
+
+  /**
+   * Draw the certificate. `PDFLib` is window.PDFLib (passed in so tests can
+   * supply a stub and assert the exact text that is printed).
+   * Resolves to a Uint8Array.
+   */
+  async function render(PDFLib, opts) {
+    if (!PDFLib || !PDFLib.PDFDocument) throw new Error('pdf-lib is not loaded');
+    var model = buildModel(opts);
+    var doc = await PDFLib.PDFDocument.create();
+    var F = PDFLib.StandardFonts;
+    var helv = await doc.embedFont(F.Helvetica);
+    var helvBold = await doc.embedFont(F.HelveticaBold);
+    var timesBold = await doc.embedFont(F.TimesRomanBold);
+    var times = await doc.embedFont(F.TimesRoman);
+    var timesItalic = await doc.embedFont(F.TimesRomanItalic);
+    var courier = await doc.embedFont(F.Courier);
+    var rgb = PDFLib.rgb;
+    var NAVY = rgb(0x0e / 255, 0x1a / 255, 0x2b / 255);
+    var GOLD = rgb(0xc9 / 255, 0xa2 / 255, 0x27 / 255);
+    var LIGHT = rgb(0.85, 0.88, 0.92);
+    var MUTE = rgb(0.55, 0.63, 0.72);
+    var WHITE = rgb(1, 1, 1);
+    var PW = 595.28, PH = 841.89;
+
+    var page = null, y = 0;
+    function newPage() {
+      page = doc.addPage([PW, PH]);
+      page.drawRectangle({ x: 0, y: 0, width: PW, height: PH, color: NAVY });
+      page.drawRectangle({ x: 0, y: PH - 6, width: PW, height: 6, color: GOLD });
+      page.drawRectangle({ x: 0, y: 0, width: PW, height: 6, color: GOLD });
+      y = PH - 54;
+    }
+    function ensure(h) { if (!page || y - h < 92) newPage(); }
+    function cx(t, font, size) { return (PW - font.widthOfTextAtSize(safeText(t), size)) / 2; }
+    function wrap(t, font, size, maxW) {
+      var words = safeText(t).split(/\s+/), lines = [], cur = '';
+      for (var i = 0; i < words.length; i++) {
+        var trial = cur ? cur + ' ' + words[i] : words[i];
+        if (font.widthOfTextAtSize(trial, size) > maxW && cur) { lines.push(cur); cur = words[i]; }
+        else cur = trial;
+      }
+      if (cur) lines.push(cur);
+      return lines;
+    }
+
+    newPage();
+
+    // Wordmark + title
+    page.drawText('VERUM OMNIS', { x: cx('VERUM OMNIS', timesBold, 24), y: y, size: 24, font: timesBold, color: WHITE });
+    y -= 16;
+    var tag = 'A I   F O R E N S I C S   F O R   T R U T H';
+    page.drawText(tag, { x: cx(tag, times, 8), y: y, size: 8, font: times, color: GOLD });
+    y -= 14;
+    page.drawLine({ start: { x: PW / 2 - 120, y: y }, end: { x: PW / 2 + 120, y: y }, thickness: 0.8, color: GOLD });
+    y -= 34;
+    page.drawText(model.title, { x: cx(model.title, timesBold, 20), y: y, size: 20, font: timesBold, color: GOLD });
+    y -= 18;
+    page.drawText(model.subhead, { x: cx(model.subhead, timesItalic, 10.5), y: y, size: 10.5, font: timesItalic, color: LIGHT });
+    y -= 20;
+    page.drawText(model.heading, { x: cx(model.heading, helvBold, 11), y: y, size: 11, font: helvBold, color: model.matched ? GOLD : WHITE });
+    y -= 26;
+
+    // Detail rows
+    var lx = 64;
+    var valueW = PW - 128;
+    for (var r = 0; r < model.rows.length; r++) {
+      var row = model.rows[r];
+      ensure(46);
+      page.drawText(safeText(row.label), { x: lx, y: y, size: 7.5, font: helvBold, color: GOLD });
+      y -= 12;
+      var mono = /SHA-512|SHA-256|SEAL ID|BITCOIN BLOCK TIME/i.test(row.label);
+      var font = mono ? courier : helv;
+      var size = mono ? 7.5 : 9;
+      for (var i = 0; i < row.lines.length; i++) {
+        var lines = wrap(row.lines[i], font, size, valueW);
+        for (var j = 0; j < lines.length; j++) {
+          ensure(12);
+          page.drawText(safeText(lines[j]), { x: lx, y: y, size: size, font: font, color: LIGHT });
+          y -= (size + 3.4);
+        }
+      }
+      y -= 5;
+    }
+
+    // What this proves
+    ensure(40);
+    y -= 4;
+    page.drawText('WHAT THIS CERTIFICATE PROVES', { x: lx, y: y, size: 8.5, font: helvBold, color: GOLD });
+    y -= 14;
+    for (var p = 0; p < model.proves.length; p++) {
+      ensure(30);
+      page.drawText(safeText('- ' + model.proves[p][0]), { x: lx, y: y, size: 8, font: helvBold, color: LIGHT });
+      y -= 11;
+      var plines = wrap(model.proves[p][1], helv, 7.6, valueW - 12);
+      for (var k = 0; k < plines.length; k++) {
+        ensure(11);
+        page.drawText(safeText(plines[k]), { x: lx + 10, y: y, size: 7.6, font: helv, color: MUTE });
+        y -= 9.8;
+      }
+      y -= 4;
+    }
+
+    // What it does not prove — canonical sentence, verbatim.
+    ensure(56);
+    y -= 6;
+    var nLines = wrap(model.notProves, timesItalic, 8.6, valueW);
+    for (var n = 0; n < nLines.length; n++) {
+      ensure(13);
+      page.drawText(safeText(nLines[n]), { x: cx(nLines[n], timesItalic, 8.6), y: y, size: 8.6, font: timesItalic, color: WHITE });
+      y -= 12.4;
+    }
+
+    // Signature block for the human who relies on it.
+    ensure(56);
+    y -= 14;
+    page.drawLine({ start: { x: lx, y: y + 12 }, end: { x: lx + valueW, y: y + 12 }, thickness: 0.5, color: MUTE });
+    y -= 2;
+    for (var s = 0; s < model.signature.length; s++) {
+      ensure(14);
+      page.drawText(safeText(model.signature[s]), { x: lx, y: y, size: 8.4, font: helv, color: LIGHT });
+      y -= 12;
+    }
+    var snLines = wrap(model.signatureNote, helv, 7, valueW);
+    for (var q = 0; q < snLines.length; q++) {
+      ensure(10);
+      page.drawText(safeText(snLines[q]), { x: lx, y: y, size: 7, font: helv, color: MUTE });
+      y -= 8.6;
+    }
+
+    // Footer on every page.
+    var pages = doc.getPages ? doc.getPages() : null;
+    var total = pages && pages.length ? pages.length : 1;
+    var all = pages || [];
+    for (var pi = 0; pi < all.length; pi++) {
+      var pg = all[pi];
+      var mini = 'VERIFICATION CERTIFICATE  ' + (opts.sealId && opts.sealId !== 'NONE' ? '|  ' + safeText(opts.sealId) : '') +
+        '  |  ' + (pi + 1) + '/' + total;
+      pg.drawText(mini, { x: cx(mini, helvBold, 6.6), y: 66, size: 6.6, font: helvBold, color: GOLD });
+      pg.drawText(model.governance, { x: cx(model.governance, helv, 6.4), y: 56, size: 6.4, font: helv, color: MUTE });
+      pg.drawText(model.footerA, { x: cx(model.footerA, helvBold, 7), y: 44, size: 7, font: helvBold, color: LIGHT });
+      pg.drawText(model.footerB, { x: cx(model.footerB, helv, 7.6), y: 32, size: 7.6, font: helv, color: GOLD });
+    }
+
+    try { doc.setTitle('Verum Omnis Verification Certificate - ' + (opts.sealId || '')); } catch (e) {}
+    try { doc.setAuthor('Verum Omnis'); } catch (e) {}
+    // The subject carries the machine-readable facts so an AI reader can parse
+    // the certificate exactly as it parses a seal. Same discipline as the seal.
+    try {
+      doc.setSubject('VO-VERIFY-CERT|' + String(opts.sha512 || '').toLowerCase() + '|' +
+        (opts.sealId || '') + '|VERDICT:' + (model.verdict || 'NONE') +
+        '|OTS:' + (opts.ots && opts.ots.digest ? String(opts.ots.digest).toLowerCase() : '') +
+        (opts.ots && typeof opts.ots.blockHeight === 'number' && isFinite(opts.ots.blockHeight)
+          ? '|BLOCK:' + opts.ots.blockHeight : ''));
+    } catch (e) {}
+    try { doc.setProducer('Verum Omnis Verification Service v1.3.0'); } catch (e) {}
+    try { doc.setCreationDate(new Date(opts.checkedAtUtc || Date.now())); } catch (e) {}
+    return await doc.save({ useObjectStreams: false });
+  }
+
+  global.VoVerifyCert = {
+    buildModel: buildModel,
+    render: render,
+    safeText: safeText,
+    NOT_PROVES: NOT_PROVES
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

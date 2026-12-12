@@ -307,6 +307,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      page uses. Plain script, no build step; every use below is typeof-guarded
      so a missing module can never break verification. -->
 <script src="/ots-proof.js?v=1.5.0-20261127-chain"></script>
+<!-- Human verification certificate (window.VoVerifyCert): turns the facts this
+     page already established into a printable, signable PDF. The model is pure
+     and the renderer takes pdf-lib as an argument, so pdf-lib itself is loaded
+     only when a person actually asks for the certificate (see voLoadPdfLib) --
+     verification stays exactly as light as it was for everyone else. -->
+<script src="/verify-certificate.js?v=1.0.0-20261211"></script>
 </head>
 <body>
 
@@ -439,11 +445,26 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <div class="custody-row"><span class="custody-label">OpenTimestamps</span><span class="custody-value" id="custodyOts"></span></div>
       <div class="custody-row" id="custodyGpsRow" style="display:none"><span class="custody-label">Verified at</span><span class="custody-value" id="custodyGps"></span></div>
       <p class="custody-caption">This records the verification EVENT, not the document. The seal's own timestamp is the sealing device's clock; once Bitcoin confirms the seal's anchor, that block bounds the latest time the document existed.</p>
+      <h3>Your certificate</h3>
+      <p class="custody-caption">The <strong>certificate</strong> is the human copy: one printable page stating that this file is the file that was sealed, with its fingerprint, the seal, the time, and the Bitcoin block once it is confirmed. Print it, sign it, file it. The JSON below is the machine copy.</p>
+      <div style="text-align:center;margin-top:14px">
+        <button class="btn btn-primary" id="verifyCertificateBtn" onclick="downloadVerifyCertificate()">Download your certificate (PDF)</button>
+      </div>
       <h3>Your verification receipt</h3>
       <p class="custody-caption">Your receipt records the verdict, including whether the fingerprint matches, the verification time (UTC), and the custody chain; a fingerprint of its custody record is submitted to OpenTimestamps for Bitcoin anchoring when available.</p>
-      <div style="text-align:center;margin-top:14px">
+      <div style="text-align:center;margin-top:10px">
         <button class="btn btn-outline" id="custodyReceiptBtn" onclick="downloadCustodyReceipt()">Download your verification receipt (JSON)</button>
         <button class="btn" id="requestPwdBtn" style="display:none" onclick="requestPasswordFromSender()">Request password from sender</button>
+      </div>
+      <!-- Bitcoin confirmation arrives after sealing (typically 1-2 hours). A
+           person who upgraded the receipt at opentimestamps.org holds the
+           bigger .ots that carries the block attestation; they can bring it
+           back here instead of waiting for this page to find it. -->
+      <div id="otsUploadBox" style="display:none;text-align:center;margin-top:16px">
+        <p class="custody-caption">Already confirmed on Bitcoin? Upload the upgraded <strong>.ots</strong> receipt you downloaded and this page will issue the certificate naming the block that fixes the latest time the file existed.</p>
+        <input type="file" id="otsReceiptInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleOtsReceiptUpload(this)">
+        <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload upgraded .ots receipt</button>
+        <p class="custody-caption" id="otsUploadNote" style="display:none"></p>
       </div>
       <p class="custody-caption" id="requestPwdNote" style="display:none">Turns this timestamped (and, if enabled, location-stamped) verification into a read-receipt you send the sender to request the password — instead of a plain email.</p>
     </div>
@@ -697,10 +718,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     lastHashHex = null;
     currentCustodyReceipt = null;
     currentCustodyFilename = null;
+    // The certificate and the upgraded-receipt state belong to one document.
+    voLastAnchorView = null;
+    voUploadedOts = null;
+    lastSealTimestamp = null;
+    var upBoxReset = document.getElementById('otsUploadBox');
+    if (upBoxReset) upBoxReset.style.display = 'none';
   }
 
   async function handleFile(file) {
     resetUI();
+    // Remember what was actually checked: the certificate names the document,
+    // not "the file you uploaded a moment ago".
+    voLastFile = { name: file.name, size: file.size };
+    voUploadedOts = null;
     var lower = file.name.toLowerCase();
     if (lower.endsWith('.voice')) { handleVoiceFile(file); return; }
     if (!lower.endsWith('.pdf')) {
@@ -1283,6 +1314,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     parsedMeta = meta;
     lastSeal = seal || null;
+    // The seal's own recorded time, when the file states one. The certificate
+    // prints it only if it exists -- never the current clock dressed as a seal.
+    lastSealTimestamp = (meta && meta.timestamp) ? String(meta.timestamp) : null;
     lastHashHex = hashHex;
 
     // Parser honesty: if pdf.js was unavailable or failed, say so openly. Raw
@@ -2140,6 +2174,164 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   window.downloadCustodyReceipt = downloadCustodyReceipt;
   window.requestPasswordFromSender = requestPasswordFromSender;
 
+  // ===================== HUMAN VERIFICATION CERTIFICATE =====================
+  // The JSON receipt is for machines. A person needs one page they can print,
+  // sign and file, saying "this file is the file that was sealed" -- with the
+  // fingerprint, the seal, the time, and the Bitcoin block once it is confirmed.
+  // pdf-lib is loaded only when that page is actually asked for, so ordinary
+  // verification stays exactly as light as it was.
+  var voPdfLibPromise = null;
+  var voLastAnchorView = null;      // last renderOtsAnchorBlock view
+  var voUploadedOts = null;         // { digest, blockHeight, blockTime, name, chainChecked }
+  var voLastFile = null;            // { name, size } of the file actually checked
+  var lastSealTimestamp = null;     // the seal's own recorded time, when the file states one
+
+  function voLoadPdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    if (voPdfLibPromise) return voPdfLibPromise;
+    voPdfLibPromise = new Promise(function (resolve, reject) {
+      try {
+        var s = document.createElement('script');
+        s.src = '/vendor/pdf-lib.min.js';
+        s.async = true;
+        s.onload = function () {
+          if (window.PDFLib) resolve(window.PDFLib);
+          else reject(new Error('pdf-lib did not initialise'));
+        };
+        s.onerror = function () { reject(new Error('pdf-lib could not be loaded')); };
+        document.head.appendChild(s);
+      } catch (e) { reject(e); }
+    });
+    return voPdfLibPromise;
+  }
+
+  // Assemble exactly the facts this page established -- no invention. Where a
+  // value is unknown it is left out and the certificate simply omits the row.
+  function voCertificateFacts() {
+    var r = currentCustodyReceipt || {};
+    var view = voLastAnchorView || {};
+    var up = voUploadedOts || null;
+    var digest = up ? up.digest : (view.digestHex || (lastSeal && lastSeal.otsDigest) || '');
+    var state = up ? (up.chainChecked ? 'confirmed' : 'calendar') : (view.state || 'unknown');
+    var blockHeight = up ? up.blockHeight
+      : (typeof view.blockHeight === 'number' && isFinite(view.blockHeight) ? view.blockHeight : null);
+    var blockTime = up ? up.blockTime : (view.blockTime || null);
+    var loc = r.location && r.location.captured
+      ? { lat: r.location.lat, lon: r.location.lon, accuracyM: r.location.accuracyM }
+      : null;
+    return {
+      verdict: r.verdict || '',
+      fileName: voLastFile && voLastFile.name ? voLastFile.name : '',
+      fileSize: voLastFile && voLastFile.size ? voLastFile.size : null,
+      sha512: r.docSha512 || lastHashHex || '',
+      sealId: r.sealId || (lastSeal && lastSeal.sealId) || '',
+      sealedAt: lastSealTimestamp || null,
+      checkedAtUtc: r.verifiedAtUtc || new Date().toISOString(),
+      location: loc,
+      ots: {
+        digest: digest || null,
+        state: state,
+        blockHeight: blockHeight,
+        blockTime: blockTime,
+        source: up ? ('uploaded receipt: ' + (up.name || '.ots')) : view.source
+      }
+    };
+  }
+
+  async function downloadVerifyCertificate() {
+    var btn = document.getElementById('verifyCertificateBtn');
+    try {
+      if (!currentCustodyReceipt && !lastSeal) {
+        alert('Load the sealed document above first \u2014 the certificate states what this page established about that file.');
+        return;
+      }
+      if (!window.VoVerifyCert || typeof window.VoVerifyCert.render !== 'function') {
+        throw new Error('the certificate module is not loaded');
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Building certificate\u2026'; }
+      var PDFLib = await voLoadPdfLib();
+      var facts = voCertificateFacts();
+      var bytes = await window.VoVerifyCert.render(PDFLib, facts);
+      var blob = new Blob([bytes], { type: 'application/pdf' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      var base = (facts.sealId && facts.sealId !== 'NONE') ? facts.sealId : 'unsealed';
+      a.href = url;
+      a.download = base + '-verification-certificate.pdf';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    } catch (e) {
+      console.warn('Certificate download failed:', e);
+      alert('The certificate could not be built: ' + (e && e.message ? e.message : e));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Download your certificate (PDF)'; }
+    }
+  }
+  window.downloadVerifyCertificate = downloadVerifyCertificate;
+
+  // A person can bring back the upgraded (Bitcoin-confirmed) .ots they downloaded
+  // at opentimestamps.org. Accept it only when it is a valid receipt for THIS
+  // file and it actually carries a block attestation; then say which block.
+  async function handleOtsReceiptUpload(input) {
+    var note = document.getElementById('otsUploadNote');
+    function say(msg) { if (note) { note.style.display = 'block'; note.textContent = msg; } }
+    try {
+      var f = input && input.files && input.files[0];
+      if (!f) return;
+      if (!window.VoOts || typeof window.VoOts.parseSummary !== 'function' ||
+          typeof window.VoOts.fetchChainConfirmation !== 'function') {
+        throw new Error('the OpenTimestamps module is not loaded');
+      }
+      var buf = new Uint8Array(await f.arrayBuffer());
+      if (!buf.length) throw new Error('the file is empty');
+      if (buf.length > 1048576) throw new Error('receipt is larger than 1 MB');
+      var sum = window.VoOts.parseSummary(buf);
+      if (!sum || !sum.valid) throw new Error('not a valid OpenTimestamps receipt');
+      var expected = voLastAnchorView && voLastAnchorView.digestHex
+        ? String(voLastAnchorView.digestHex).toLowerCase() : '';
+      if (expected && String(sum.digestHex || '').toLowerCase() !== expected) {
+        throw new Error('this receipt belongs to a different file \u2014 its digest does not match this document');
+      }
+      if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
+        throw new Error('this receipt is still pending \u2014 it carries no Bitcoin attestation yet. Upgrade it at opentimestamps.org after the confirmation, then upload the bigger file.');
+      }
+      var height = sum.bitcoin[0].height;
+      var chain = await window.VoOts.fetchChainConfirmation(buf, sum.digestHex, height);
+      var chainChecked = !!(chain && chain.status === 'confirmed');
+      var blockTime = chainChecked && chain.time ? chain.time : null;
+      voUploadedOts = {
+        digest: String(sum.digestHex || '').toLowerCase(),
+        blockHeight: height,
+        blockTime: blockTime,
+        name: f.name,
+        chainChecked: chainChecked
+      };
+      if (voLastAnchorView) {
+        var merged = {};
+        for (var k in voLastAnchorView) { if (Object.prototype.hasOwnProperty.call(voLastAnchorView, k)) merged[k] = voLastAnchorView[k]; }
+        merged.state = chainChecked ? 'confirmed' : 'calendar';
+        merged.blockHeight = height;
+        merged.otsBytes = buf;
+        merged.filename = f.name;
+        voLastAnchorView = merged;
+        renderOtsAnchorBlock(merged, (lastSeal && lastSeal.sealId) ? lastSeal.sealId : '');
+      }
+      say('Receipt accepted: Bitcoin block #' + height +
+        (blockTime ? ', mined ' + blockTime : '') +
+        (chainChecked ? ' \u2014 the receipt path was recomputed against two independent Bitcoin explorers.'
+                      : ' \u2014 the block path could not be re-checked against the chain from this device, so the certificate will say so.') +
+        ' Download the certificate again to include it.');
+    } catch (e) {
+      say('Not accepted: ' + (e && e.message ? e.message : e));
+    } finally {
+      if (input) { try { input.value = ''; } catch (e) {} }
+    }
+  }
+  window.handleOtsReceiptUpload = handleOtsReceiptUpload;
+
+
   // ===== OTS Blockchain Anchor (upgrade check via /ots-proof.js) =====
   // New Verum Omnis seals submit SHA-256 of the exact delivered file bytes
   // after sealing/encryption. Their QR and PDF Subject carry the explicit
@@ -2372,6 +2564,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // contents; the seal preserves exact state and makes later alteration detectable.
   function renderOtsAnchorBlock(view, sealId) {
     if (!otsAnchorBox) return;
+    // The certificate is built from this exact view, so keep the last one.
+    voLastAnchorView = view;
+    // Offer the upgraded-receipt path only when there is a digest to match it
+    // against; a confirmation without one could not be tied to this file.
+    var upBox = document.getElementById('otsUploadBox');
+    if (upBox) upBox.style.display = view && view.digestHex ? 'block' : 'none';
     var anchorSummaryEl = document.getElementById('anchorSummary');
     if (anchorSummaryEl) {
       var anchorSummaryText = '';
