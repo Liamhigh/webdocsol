@@ -161,6 +161,19 @@
       'exact file and its .ots receipt together at opentimestamps.org, or run an OpenTimestamps client against a ' +
       'Bitcoin node.']);
 
+    // A certificate that only says "no comparison was made" leaves the reader
+    // stuck. Say what this copy is, and what would actually settle it.
+    var nextSteps = [];
+    if (verdict === 'TAMPERED') {
+      nextSteps.push('Verify the original sealed file. A copy whose fingerprint differs cannot be shown to be the sealed record, ' +
+        'and this one differs.');
+    } else if (verdict !== 'MATCH') {
+      nextSteps.push('This copy does not carry the seal record, so nothing could be compared. If you have the original sealed ' +
+        'file, verify that instead: the original is the evidence, this copy is not.');
+      nextSteps.push('A copy like this is usually a re-saved or printed version. To fix the time it existed, upload its .ots ' +
+        'receipt on the verify page \u2014 a confirmed Bitcoin block proves the file existed by that block without needing the seal.');
+    }
+
     var title = hasBlock ? 'ANCHORED VERIFICATION CERTIFICATE' : 'VERIFICATION CERTIFICATE';
     // The page can conclude more than match/mismatch. Say exactly the one thing
     // the check established: a byte-for-byte match, a byte-for-byte difference,
@@ -186,6 +199,7 @@
       verdict: verdict,
       rows: rows,
       proves: proves,
+      nextSteps: nextSteps,
       notProves: NOT_PROVES,
       governance: 'GOVERNED BY CONSTITUTION V8.0 FINAL  |  ENGINE INSTRUMENT V6.1',
       footerA: 'VERUM OMNIS FOUNDATION  |  PATENT PENDING',
@@ -296,6 +310,24 @@
         ensure(11);
         page.drawText(safeText(plines[k]), { x: lx + 10, y: y, size: 7.6, font: helv, color: MUTE });
         y -= 9.8;
+      }
+      y -= 4;
+    }
+
+    // What to do next — only when the check left the reader with a problem.
+    if (model.nextSteps && model.nextSteps.length) {
+      ensure(46);
+      y -= 6;
+      page.drawText('WHAT TO DO NEXT', { x: lx, y: y, size: 8.5, font: helvBold, color: GOLD });
+      y -= 14;
+      for (var ns = 0; ns < model.nextSteps.length; ns++) {
+        var nsLines = wrap(model.nextSteps[ns], helv, 7.8, valueW);
+        for (var nl = 0; nl < nsLines.length; nl++) {
+          ensure(11);
+          page.drawText(safeText(nsLines[nl]), { x: lx, y: y, size: 7.8, font: helv, color: LIGHT });
+          y -= 9.6;
+        }
+        y -= 3;
       }
       y -= 4;
     }

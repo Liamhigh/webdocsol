@@ -146,6 +146,20 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
     'the reported accuracy is printed beside the fix');
 }
 
+// ---- §3b What to do next, only when the reader is left with a problem ------
+{
+  ok(model().nextSteps.length === 0, 'match: no next steps needed');
+  const t = model({ verdict: 'TAMPERED' });
+  ok(t.nextSteps.length === 1 && t.nextSteps[0].indexOf('Verify the original sealed file') === 0,
+    'tampered: tells the reader to verify the original');
+  const sp = model({ verdict: 'SEAL_PRESENT' });
+  ok(sp.nextSteps.length === 2, 'no comparison: two concrete next steps');
+  ok(sp.nextSteps[0].indexOf('does not carry the seal record') > 0,
+    'no comparison: says why nothing could be compared');
+  ok(sp.nextSteps[1].indexOf('.ots') > 0 && sp.nextSteps[1].indexOf('Bitcoin block') > 0,
+    'no comparison: points at the .ots receipt as the way to prove the time');
+}
+
 // ---- §4 The canonical sentence, verbatim and shared ------------------------
 {
   const m = model();
@@ -210,6 +224,7 @@ function stubPdfLib() {
   ok(all.indexOf('does not verify truth') >= 0, 'renderer prints the non-claim');
   ok(all.indexOf('CONSTITUTION V8.0 FINAL') >= 0, 'renderer prints the governing constitution');
   ok(all.indexOf('Checked by (name)') >= 0, 'renderer prints the signature block');
+  ok(all.indexOf('WHAT TO DO NEXT') < 0, 'a clean match prints no next-steps block');
   ok(lib.__meta.saveOpts && lib.__meta.saveOpts.useObjectStreams === false,
     'saved with object streams off so the Info dictionary stays readable');
   ok(String(lib.__meta.subject).indexOf('VO-VERIFY-CERT|' + HASH) === 0, 'Subject carries the machine-readable facts');
@@ -227,6 +242,17 @@ function stubPdfLib() {
   ok(all.indexOf('ANCHORED VERIFICATION CERTIFICATE') >= 0, 'renderer titles a confirmed certificate as anchored');
   ok(all.indexOf('#979684') >= 0, 'renderer prints the Bitcoin block');
   ok(String(lib.__meta.subject).indexOf('BLOCK:979684') > 0, 'Subject carries the block when it exists');
+}
+
+{
+  // Deadline case: the copy carries no seal record, exactly what a re-saved or
+  // printed copy looks like. The certificate must say what to do, not just stop.
+  const lib = stubPdfLib();
+  await VC.render(lib, Object.assign({}, base, { verdict: 'SEAL_PRESENT' }));
+  const all = lib.__drawn.join('\n');
+  ok(all.indexOf('WHAT TO DO NEXT') >= 0, 'no comparison: the certificate prints a next-steps block');
+  ok(all.indexOf('does not carry the seal record') >= 0, 'no comparison: it names the problem');
+  ok(all.indexOf('.ots') >= 0, 'no comparison: it names the way out');
 }
 
 // ---- §6 The page actually offers it ---------------------------------------
@@ -249,6 +275,12 @@ function stubPdfLib() {
     'the .ots handler is exposed to the inline handler');
   ok(page.indexOf('this receipt is still pending') > 0, 'a still-pending receipt is refused with plain words');
   ok(page.indexOf('this receipt belongs to a different file') > 0, 'a receipt for another file is refused');
+  ok(page.indexOf("voLastFile.sha256 = bufToHex(await crypto.subtle.digest('SHA-256', buf));") > 0,
+    'the page fingerprints the exact bytes so a receipt can be bound without the seal');
+  ok(page.indexOf('addDigest(voLastFile && voLastFile.sha256);') > 0,
+    'the receipt is accepted when it matches the file\'s own SHA-256');
+  ok(!/if \(upBox\) upBox\.style\.display = view && view\.digestHex/.test(page),
+    'the .ots upload is no longer hidden when the digest is unknown');
   ok(page.indexOf('voLastAnchorView = view;') > 0, 'the anchor view is captured for the certificate');
   ok(page.indexOf('voLastFile = { name: file.name, size: file.size };') > 0, 'the checked file is captured');
   ok(page.indexOf('lastSealTimestamp') > 0, 'the certificate is fed the seal\'s recorded time');

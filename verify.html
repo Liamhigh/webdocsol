@@ -742,6 +742,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     spinner.classList.add('visible');
     try {
       var buf = await file.arrayBuffer();
+      // Bind any later .ots receipt to these exact bytes. The receipt's digest
+      // is the SHA-256 of the delivered file, so this works even when the seal
+      // record itself cannot be read — which is exactly when a person needs it.
+      try {
+        if (typeof crypto !== 'undefined' && crypto.subtle) {
+          voLastFile.sha256 = bufToHex(await crypto.subtle.digest('SHA-256', buf));
+        }
+      } catch (e) { voLastFile.sha256 = null; }
       currentPdfBlob = new Blob([buf], { type: 'application/pdf' });
       await verifyPdf(buf, file.name);
     } catch (e) {
@@ -2289,10 +2297,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (buf.length > 1048576) throw new Error('receipt is larger than 1 MB');
       var sum = window.VoOts.parseSummary(buf);
       if (!sum || !sum.valid) throw new Error('not a valid OpenTimestamps receipt');
-      var expected = voLastAnchorView && voLastAnchorView.digestHex
-        ? String(voLastAnchorView.digestHex).toLowerCase() : '';
-      if (expected && String(sum.digestHex || '').toLowerCase() !== expected) {
-        throw new Error('this receipt belongs to a different file \u2014 its digest does not match this document');
+      var receiptDigest = String(sum.digestHex || '').toLowerCase();
+      var candidates = [];
+      function addDigest(h) { if (h && /^[0-9a-f]{64}$/i.test(String(h))) candidates.push(String(h).toLowerCase()); }
+      addDigest(voLastAnchorView && voLastAnchorView.digestHex);
+      addDigest(lastSeal && lastSeal.otsDigest);
+      addDigest(voLastFile && voLastFile.sha256);
+      if (!candidates.length) {
+        throw new Error('this page could not work out which fingerprint to expect, so it cannot tie a receipt to this file');
+      }
+      if (candidates.indexOf(receiptDigest) < 0) {
+        throw new Error('this receipt belongs to a different file \u2014 its digest matches neither this file nor the seal');
       }
       if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
         throw new Error('this receipt is still pending \u2014 it carries no Bitcoin attestation yet. Upgrade it at opentimestamps.org after the confirmation, then upload the bigger file.');
@@ -2302,7 +2317,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var chainChecked = !!(chain && chain.status === 'confirmed');
       var blockTime = chainChecked && chain.time ? chain.time : null;
       voUploadedOts = {
-        digest: String(sum.digestHex || '').toLowerCase(),
+        digest: receiptDigest,
         blockHeight: height,
         blockTime: blockTime,
         name: f.name,
@@ -2312,6 +2327,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         var merged = {};
         for (var k in voLastAnchorView) { if (Object.prototype.hasOwnProperty.call(voLastAnchorView, k)) merged[k] = voLastAnchorView[k]; }
         merged.state = chainChecked ? 'confirmed' : 'calendar';
+        merged.digestHex = receiptDigest;
         merged.blockHeight = height;
         merged.otsBytes = buf;
         merged.filename = f.name;
@@ -2568,8 +2584,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voLastAnchorView = view;
     // Offer the upgraded-receipt path only when there is a digest to match it
     // against; a confirmation without one could not be tied to this file.
+    // Offered on every check, including the ones where no digest could be
+    // resolved: a person holding a confirmed .ots needs this path most when the
+    // seal record is unreadable.
     var upBox = document.getElementById('otsUploadBox');
-    if (upBox) upBox.style.display = view && view.digestHex ? 'block' : 'none';
+    if (upBox) upBox.style.display = 'block';
     var anchorSummaryEl = document.getElementById('anchorSummary');
     if (anchorSummaryEl) {
       var anchorSummaryText = '';
