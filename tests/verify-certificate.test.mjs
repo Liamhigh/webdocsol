@@ -388,6 +388,31 @@ function stubPdfLib() {
     'the acceptance time is claimed only when this session uploaded a receipt');
 }
 
+// ---- §6c A pending receipt is upgraded here, not at another website ------
+{
+  const page = read('verify.html');
+  ok(page.indexOf('Upgrade it at opentimestamps.org') < 0,
+    'a pending receipt no longer sends the person to another website');
+  ok(page.indexOf('window.VoOts.fetchUpgraded(receiptDigest, pollUrls)') > 0,
+    'the page polls the calendars itself to upgrade the receipt');
+  ok(page.indexOf('if (sum.calendars && sum.calendars.length) pollUrls = pollUrls.concat(sum.calendars);') > 0,
+    'it asks the calendars the receipt itself names first');
+  ok(page.indexOf('pollUrls = pollUrls.concat(OTS_ANCHOR_CALENDARS);') > 0,
+    'and falls back to the calendars the platform knows');
+  ok(page.indexOf('buf = upgraded.otsBytes;') > 0 && page.indexOf('sum = upgraded.summary;') > 0,
+    'the upgraded proof replaces the pending one, so the download button carries the bigger file');
+  ok(page.indexOf("'Receipt upgraded here and accepted: Bitcoin block #'") > 0,
+    'the confirmation says the upgrade happened here');
+  ok(page.indexOf('press this button again in an hour') > 0,
+    'a genuinely unconfirmed receipt is a next step, not a refusal');
+  ok(page.indexOf('a receipt never expires') > 0,
+    'the person is told the receipt they hold is still good');
+  ok(page.indexOf('the receipt stays valid') > 0,
+    'an unreachable calendar is said to be temporary, and the receipt still good');
+  ok(page.indexOf('the calendars answered but returned no Bitcoin attestation') > 0,
+    'a 200 with no attestation is reported honestly rather than as anchored');
+}
+
 // ---- §7 The chain check reports a time only when two explorers agree ------
 {
   const ots = read('ots-proof.js');

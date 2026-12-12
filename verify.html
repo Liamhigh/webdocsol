@@ -2313,8 +2313,32 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (candidates.indexOf(receiptDigest) < 0) {
         throw new Error('this receipt belongs to a different file \u2014 its digest matches neither this file nor the seal');
       }
+      // A pending receipt is not a dead end. Upgrading it is a plain HTTP poll of
+      // the calendars the receipt itself names, and this page can do that poll:
+      // sending the person to another website to fetch a bigger file is work the
+      // browser should be doing. Only when the calendars say "not yet", or cannot
+      // be reached, does the person have to come back later.
+      var upgradedInPage = false;
       if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
-        throw new Error('this receipt is still pending \u2014 it carries no Bitcoin attestation yet. Upgrade it at opentimestamps.org after the confirmation, then upload the bigger file.');
+        say('This receipt is still pending. Asking the OpenTimestamps calendars whether Bitcoin has confirmed it \u2014 this can take a few seconds.');
+        var pollUrls = [];
+        if (sum.calendars && sum.calendars.length) pollUrls = pollUrls.concat(sum.calendars);
+        pollUrls = pollUrls.concat(OTS_ANCHOR_CALENDARS);
+        var upgraded = (typeof window.VoOts.fetchUpgraded === 'function')
+          ? await window.VoOts.fetchUpgraded(receiptDigest, pollUrls)
+          : null;
+        if (upgraded && upgraded.status === 'confirmed' && upgraded.otsBytes && upgraded.summary) {
+          buf = upgraded.otsBytes;
+          sum = upgraded.summary;
+          upgradedInPage = true;
+        } else if (upgraded && upgraded.status === 'pending') {
+          throw new Error('this receipt is still pending \u2014 Bitcoin has not confirmed it yet. Nothing is wrong with the file: a receipt never expires, so keep it and press this button again in an hour.');
+        } else {
+          throw new Error('this receipt is still pending and the OpenTimestamps calendars could not be reached from this device. Try again when you have a connection \u2014 the receipt stays valid.');
+        }
+      }
+      if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
+        throw new Error('the calendars answered but returned no Bitcoin attestation, so this receipt cannot be shown as anchored yet.');
       }
       var height = sum.bitcoin[0].height;
       var chain = await window.VoOts.fetchChainConfirmation(buf, sum.digestHex, height);
@@ -2344,11 +2368,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         voLastAnchorView = merged;
         renderOtsAnchorBlock(merged, (lastSeal && lastSeal.sealId) ? lastSeal.sealId : '');
       }
-      say('Receipt accepted: Bitcoin block #' + height +
+      say((upgradedInPage ? 'Receipt upgraded here and accepted: Bitcoin block #' : 'Receipt accepted: Bitcoin block #') + height +
         (blockTime ? ', mined ' + blockTime : '') +
         (chainChecked ? ' \u2014 the receipt path was recomputed against two independent Bitcoin explorers.'
                       : ' \u2014 the block path could not be re-checked against the chain from this device, so the certificate will say so.') +
-        ' Download the certificate again to include it.');
+        ' Download the certificate again to include it' +
+        (upgradedInPage ? ', and keep the upgraded receipt with the button below.' : '.'));
     } catch (e) {
       say('Not accepted: ' + (e && e.message ? e.message : e));
     } finally {
