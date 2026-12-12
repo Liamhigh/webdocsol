@@ -109,11 +109,15 @@
         : anchorState === 'pending'
           ? 'PENDING — submitted to OpenTimestamps; confirmation typically within 1-2 hours'
           : anchorState === 'offline'
-            ? 'unknown — the OpenTimestamps calendars could not be reached'
+            ? 'unknown — the calendars could not be reached from this device; upload the .ots receipt if you have it'
             : 'not established by this check');
     // The block time comes from the chain, so it is printed only after a
     // re-check. The block height is printed whenever the receipt states it.
     if (confirmed && ots.blockTime) row('BITCOIN BLOCK TIME (UTC)', ots.blockTime);
+    if (ots.blockHash) row('BITCOIN BLOCK HASH', [String(ots.blockHash)]);
+    // When the anchor evidence was attached, which is not the moment the file
+    // was checked. Only printed when it actually happened in this session.
+    if (ots.acceptedAtUtc) row('ANCHOR RECEIPT ACCEPTED (UTC)', ots.acceptedAtUtc);
     if (hasBlock) {
       row('PROOF OF EXISTENCE',
         'This fingerprint is fixed to Bitcoin block #' + ots.blockHeight +
@@ -172,6 +176,11 @@
         'file, verify that instead: the original is the evidence, this copy is not.');
       nextSteps.push('A copy like this is usually a re-saved or printed version. To fix the time it existed, upload its .ots ' +
         'receipt on the verify page \u2014 a confirmed Bitcoin block proves the file existed by that block without needing the seal.');
+    }
+    if (verdict === 'MATCH' && !hasBlock) {
+      nextSteps.push('The fingerprint matches, but no Bitcoin block is recorded on this certificate. If you have the .ots ' +
+        'receipt that came with this file, upload it on the verify page and download the certificate again: the block ' +
+        'fixes the latest time the file is known to have existed.');
     }
 
     var title = hasBlock ? 'ANCHORED VERIFICATION CERTIFICATE' : 'VERIFICATION CERTIFICATE';
@@ -282,7 +291,7 @@
       ensure(46);
       page.drawText(safeText(row.label), { x: lx, y: y, size: 7.5, font: helvBold, color: GOLD });
       y -= 12;
-      var mono = /SHA-512|SHA-256|SEAL ID|BITCOIN BLOCK TIME/i.test(row.label);
+      var mono = /SHA-512|SHA-256|SEAL ID|BITCOIN BLOCK (?:TIME|HASH)/i.test(row.label);
       var font = mono ? courier : helv;
       var size = mono ? 7.5 : 9;
       for (var i = 0; i < row.lines.length; i++) {

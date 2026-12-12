@@ -2224,6 +2224,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var blockHeight = up ? up.blockHeight
       : (typeof view.blockHeight === 'number' && isFinite(view.blockHeight) ? view.blockHeight : null);
     var blockTime = up ? up.blockTime : (view.blockTime || null);
+    var blockHash = up ? up.blockHash : (view.blockHash || null);
+    var acceptedAtUtc = up ? up.acceptedAtUtc : null;
     var loc = r.location && r.location.captured
       ? { lat: r.location.lat, lon: r.location.lon, accuracyM: r.location.accuracyM }
       : null;
@@ -2241,6 +2243,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         state: state,
         blockHeight: blockHeight,
         blockTime: blockTime,
+        blockHash: blockHash,
+        acceptedAtUtc: acceptedAtUtc,
         source: up ? ('uploaded receipt: ' + (up.name || '.ots')) : view.source
       }
     };
@@ -2320,6 +2324,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         digest: receiptDigest,
         blockHeight: height,
         blockTime: blockTime,
+        blockHash: (chainChecked && chain && chain.hash) ? String(chain.hash).toLowerCase() : null,
+        // When the anchor evidence was added, which is not the same moment as
+        // when the file was checked.
+        acceptedAtUtc: new Date().toISOString(),
         name: f.name,
         chainChecked: chainChecked
       };
@@ -2329,6 +2337,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         merged.state = chainChecked ? 'confirmed' : 'calendar';
         merged.digestHex = receiptDigest;
         merged.blockHeight = height;
+        if (blockTime) merged.blockTime = blockTime;
+        if (chainChecked && chain && chain.hash) merged.blockHash = String(chain.hash).toLowerCase();
         merged.otsBytes = buf;
         merged.filename = f.name;
         voLastAnchorView = merged;
@@ -2522,17 +2532,25 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             try {
               var checked = await window.VoOts.fetchChainConfirmation(bytes, resolved.digestHex, height);
               if (generation !== otsCheckGeneration) return null;
-              if (checked && checked.status === 'confirmed') return height;
+              if (checked && checked.status === 'confirmed') {
+                // The height we asked about is the height that was confirmed,
+                // whether or not the explorer echoed the number back.
+                return {
+                  height: Number.isSafeInteger(checked.height) ? checked.height : height,
+                  time: checked.time || null,
+                  hash: checked.hash || null
+                };
+              }
             } catch (ce) { console.warn('Bitcoin chain check failed:', ce); }
           }
           return null;
         }
-        var confirmedHeight = null;
+        var confirmedInfo = null;
         if (typeof window.VoOts.fetchChainConfirmation === 'function' && view.otsBytes) {
-          confirmedHeight = await confirmProof(view.otsBytes, summary);
+          confirmedInfo = await confirmProof(view.otsBytes, summary);
         }
         if (generation !== otsCheckGeneration) return;
-        if (confirmedHeight === null &&
+        if (confirmedInfo === null &&
             typeof window.VoOts.fetchUpgradedCandidates === 'function' &&
             typeof window.VoOts.fetchChainConfirmation === 'function') {
           var candidates = [];
@@ -2543,17 +2561,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           for (var ci = 0; ci < candidates.length; ci++) {
             var candidate = candidates[ci];
             if (!candidate.otsBytes) continue;
-            confirmedHeight = await confirmProof(candidate.otsBytes, candidate.summary);
+            confirmedInfo = await confirmProof(candidate.otsBytes, candidate.summary);
             if (generation !== otsCheckGeneration) return;
-            if (confirmedHeight !== null) {
+            if (confirmedInfo !== null) {
               view.otsBytes = candidate.otsBytes;
               view.calendar = candidate.calendar;
               break;
             }
           }
         }
-        if (confirmedHeight !== null) view.blockHeight = confirmedHeight;
-        view.state = confirmedHeight !== null ? 'confirmed' : 'chain-unavailable';
+        if (confirmedInfo) {
+          view.blockHeight = confirmedInfo.height;
+          // Only what the explorers actually returned: never a guessed time,
+          // never a hash we did not receive.
+          if (confirmedInfo.time) view.blockTime = confirmedInfo.time;
+          if (confirmedInfo.hash) view.blockHash = confirmedInfo.hash;
+        }
+        view.state = confirmedInfo ? 'confirmed' : 'chain-unavailable';
         renderOtsAnchorBlock(view, sealId);
       }
       reportOtsAnchorOutcome(view.state, pageCount);

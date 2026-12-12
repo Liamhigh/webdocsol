@@ -622,7 +622,7 @@
       // not, the height is still confirmed but no time is claimed.
       var agreedTime = (blocks[0].time && blocks[0].time === blocks[1].time)
         ? new Date(blocks[0].time * 1000).toISOString() : null;
-      return { status: 'confirmed', height: height, time: agreedTime };
+      return { status: 'confirmed', height: height, time: agreedTime, hash: blocks[0].hash };
     } catch (e) {
       return { status: 'unavailable' };
     }

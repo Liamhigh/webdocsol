@@ -104,6 +104,54 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
   ok(rowLabels(m).indexOf('PROOF OF EXISTENCE') >= 0, 'confirmed without time: existence still stated');
 }
 {
+  // The block hash and the moment the anchor evidence was attached are two
+  // distinct facts. The hash comes from the chain check; the acceptance time
+  // comes from this session's upload. Neither may appear as a placeholder.
+  const HASH160 = '00000000000000000002f1c0d3a1b6f9e2a1c4d5b6e7f8091a2b3c4d5e6f7012';
+  const m = model({ ots: {
+    digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684,
+    blockTime: '2026-12-11T13:04:00.000Z',
+    blockHash: HASH160,
+    acceptedAtUtc: '2026-12-11T14:02:11.000Z'
+  } });
+  ok(rowText(m, 'BITCOIN BLOCK HASH') === HASH160,
+    'confirmed: the block hash is printed exactly as the chain returned it');
+  ok(rowText(m, 'ANCHOR RECEIPT ACCEPTED (UTC)') === '2026-12-11T14:02:11.000Z',
+    'confirmed: the moment the receipt was accepted is printed');
+  const labels = rowLabels(m);
+  ok(labels.indexOf('BITCOIN BLOCK TIME (UTC)') < labels.indexOf('BITCOIN BLOCK HASH'),
+    'the hash sits directly under the block time');
+  ok(labels.indexOf('ANCHOR RECEIPT ACCEPTED (UTC)') < labels.indexOf('PROOF OF EXISTENCE'),
+    'the acceptance time sits above the proof-of-existence statement');
+}
+{
+  // No block, no hash, no acceptance time. A blank certificate must not invent
+  // any of the three.
+  const m = model();
+  ok(rowLabels(m).indexOf('BITCOIN BLOCK HASH') < 0, 'pending: no block hash is invented');
+  ok(rowLabels(m).indexOf('ANCHOR RECEIPT ACCEPTED (UTC)') < 0, 'pending: no acceptance time is invented');
+}
+{
+  // A hash can arrive with the receipt while the chain is unreachable. It is
+  // still true that the receipt named it, so it prints -- but no time joins it.
+  const m = model({ ots: { digest: 'c'.repeat(64), state: 'calendar', blockHeight: 979684,
+    blockHash: '00000000000000000000abcdef', acceptedAtUtc: '2026-12-11T14:02:11.000Z' } });
+  ok(rowText(m, 'BITCOIN BLOCK HASH') === '00000000000000000000abcdef',
+    'receipt-attested: the hash the receipt named is still printed');
+  ok(rowLabels(m).indexOf('BITCOIN BLOCK TIME (UTC)') < 0,
+    'receipt-attested: no block time appears beside the hash');
+}
+{
+  // The offline row used to stop at the failure. It now says what failed, on
+  // which device, and what the reader can do about it.
+  const m = model({ ots: { digest: 'c'.repeat(64), state: 'offline' } });
+  const line = rowText(m, 'BITCOIN ANCHOR');
+  ok(line.indexOf('could not be reached from this device') > 0,
+    'offline: says the calendars were unreachable from this device');
+  ok(line.indexOf('upload the .ots receipt if you have it') > 0,
+    'offline: points at the upload rather than stopping');
+}
+{
   // The receipt names a block but this device could not reach the chain. The
   // block is still worth printing -- the receipt is what attests it -- but it
   // must never be dressed up as independently confirmed.
@@ -148,7 +196,20 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
 
 // ---- §3b What to do next, only when the reader is left with a problem ------
 {
-  ok(model().nextSteps.length === 0, 'match: no next steps needed');
+  // A match with no block is not the end of the road: the fingerprint proves
+  // the file is the sealed file, but nothing on the certificate fixes *when*.
+  // The .ots receipt is sitting in the reader's own folder.
+  const m = model();
+  ok(m.nextSteps.length === 1, 'match without a block: exactly one next step');
+  ok(m.nextSteps[0].indexOf('no Bitcoin block is recorded on this certificate') > 0,
+    'match without a block: names the missing block, not a defect');
+  ok(m.nextSteps[0].indexOf('upload it on the verify page') > 0,
+    'match without a block: tells the reader where to upload the receipt');
+  ok(model({ ots: { digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684,
+    blockTime: '2026-12-11T13:04:00.000Z' } }).nextSteps.length === 0,
+    'match with a confirmed block: nothing left to do');
+  ok(model({ ots: { digest: 'c'.repeat(64), state: 'calendar', blockHeight: 979684 } }).nextSteps.length === 0,
+    'match with a receipt-attested block: no next steps -- the block is already named');
   const t = model({ verdict: 'TAMPERED' });
   ok(t.nextSteps.length === 1 && t.nextSteps[0].indexOf('Verify the original sealed file') === 0,
     'tampered: tells the reader to verify the original');
@@ -179,10 +240,11 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
 // ---- §5 The renderer prints exactly that ----------------------------------
 function stubPdfLib() {
   const drawn = [];
+  const fonts = [];
   const pages = [];
   function makePage() {
     return {
-      drawText: (t) => { drawn.push(String(t)); },
+      drawText: (t, o) => { drawn.push(String(t)); fonts.push(o && o.font ? o.font.__name : null); },
       drawRectangle: () => {},
       drawLine: () => {},
       getSize: () => ({ width: 595.28, height: 841.89 })
@@ -191,7 +253,7 @@ function stubPdfLib() {
   const meta = {};
   const doc = {
     addPage: () => { const p = makePage(); pages.push(p); return p; },
-    embedFont: () => ({ widthOfTextAtSize: (t, s) => String(t).length * s * 0.5 }),
+    embedFont: (name) => ({ __name: name, widthOfTextAtSize: (t, s) => String(t).length * s * 0.5 }),
     getPages: () => pages,
     save: async (o) => { meta.saveOpts = o; return new Uint8Array([37, 80, 68, 70]); },
     setTitle: (v) => { meta.title = v; },
@@ -205,6 +267,7 @@ function stubPdfLib() {
     StandardFonts: { Helvetica: 'H', HelveticaBold: 'HB', TimesRoman: 'T', TimesRomanBold: 'TB', TimesRomanItalic: 'TI', Courier: 'C' },
     rgb: (r, g, b) => ({ r, g, b }),
     __drawn: drawn,
+    __fonts: fonts,
     __meta: meta,
     __pages: pages
   };
@@ -224,7 +287,10 @@ function stubPdfLib() {
   ok(all.indexOf('does not verify truth') >= 0, 'renderer prints the non-claim');
   ok(all.indexOf('CONSTITUTION V8.0 FINAL') >= 0, 'renderer prints the governing constitution');
   ok(all.indexOf('Checked by (name)') >= 0, 'renderer prints the signature block');
-  ok(all.indexOf('WHAT TO DO NEXT') < 0, 'a clean match prints no next-steps block');
+  ok(all.indexOf('WHAT TO DO NEXT') >= 0,
+    'a match with no block still prints a way forward -- the reader is not left holding a dead end');
+  ok(all.indexOf('no Bitcoin block is recorded on this certificate') >= 0,
+    'that way forward names the missing block in plain words');
   ok(lib.__meta.saveOpts && lib.__meta.saveOpts.useObjectStreams === false,
     'saved with object streams off so the Info dictionary stays readable');
   ok(String(lib.__meta.subject).indexOf('VO-VERIFY-CERT|' + HASH) === 0, 'Subject carries the machine-readable facts');
@@ -234,14 +300,23 @@ function stubPdfLib() {
   ok(lib.__pages.length >= 1, 'at least one page is drawn');
 }
 {
+  const BLOCKHASH = '00000000000000000002f1c0d3a1b6f9e2a1c4d5b6e7f8091a2b3c4d5e6f7012';
   const lib = stubPdfLib();
   await VC.render(lib, Object.assign({}, base, {
-    ots: { digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684, blockTime: '2026-12-11T13:04:00.000Z' }
+    ots: { digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684,
+      blockTime: '2026-12-11T13:04:00.000Z', blockHash: BLOCKHASH,
+      acceptedAtUtc: '2026-12-11T14:02:11.000Z' }
   }));
   const all = lib.__drawn.join('\n');
   ok(all.indexOf('ANCHORED VERIFICATION CERTIFICATE') >= 0, 'renderer titles a confirmed certificate as anchored');
   ok(all.indexOf('#979684') >= 0, 'renderer prints the Bitcoin block');
   ok(String(lib.__meta.subject).indexOf('BLOCK:979684') > 0, 'Subject carries the block when it exists');
+  ok(all.indexOf(BLOCKHASH) >= 0, 'renderer prints the block hash the chain returned');
+  const hashAt = lib.__drawn.findIndex(t => t === BLOCKHASH);
+  ok(hashAt >= 0 && lib.__fonts[hashAt] === 'C',
+    'the block hash is printed in monospace, like the other fingerprints');
+  ok(all.indexOf('ANCHOR RECEIPT ACCEPTED (UTC)') >= 0, 'renderer prints when the receipt was accepted');
+  ok(all.indexOf('WHAT TO DO NEXT') < 0, 'a confirmed match leaves nothing to do');
 }
 
 {
@@ -287,13 +362,37 @@ function stubPdfLib() {
   ok(page.indexOf('lastSeal.timestampISO') < 0, 'no field is referenced that the page never sets');
 }
 
+// ---- §6b The three polish facts survive the trip to the certificate -----
+{
+  const page = read('verify.html');
+  ok(page.indexOf('height: Number.isSafeInteger(checked.height) ? checked.height : height,') > 0,
+    'the confirmed height is the height that was asked about, even if the explorer omits it');
+  ok(page.indexOf('time: checked.time || null,') > 0 && page.indexOf('hash: checked.hash || null') > 0,
+    'the time and the hash are passed through only when the explorers supplied them');
+  ok(page.indexOf('var confirmedInfo = null;') > 0 && page.indexOf('confirmedHeight') < 0,
+    'the local variable is named for what it holds');
+  ok(page.indexOf('if (confirmedInfo.time) view.blockTime = confirmedInfo.time;') > 0 &&
+     page.indexOf('if (confirmedInfo.hash) view.blockHash = confirmedInfo.hash;') > 0,
+    'the automatic check copies only the time and hash the explorers actually returned');
+  ok(page.indexOf("blockHash: (chainChecked && chain && chain.hash) ? String(chain.hash).toLowerCase() : null,") > 0,
+    'the uploaded receipt records the block hash the chain returned');
+  ok(/acceptedAtUtc: new Date\(\)\.toISOString\(\),/.test(page),
+    'the uploaded receipt records the moment it was accepted');
+  ok(page.indexOf('var blockHash = up ? up.blockHash : (view.blockHash || null);') > 0,
+    'the certificate facts take the hash from an upload or from the automatic check');
+  ok(page.indexOf('var acceptedAtUtc = up ? up.acceptedAtUtc : null;') > 0,
+    'the acceptance time is claimed only when this session uploaded a receipt');
+}
+
 // ---- §7 The chain check reports a time only when two explorers agree ------
 {
   const ots = read('ots-proof.js');
   ok(ots.indexOf('blocks[0].time === blocks[1].time') > 0,
     'the block time is used only when both explorers agree on it');
-  ok(/return \{ status: 'confirmed', height: height, time: agreedTime \}/.test(ots),
-    'the confirmation returns the agreed time');
+  ok(/return \{ status: 'confirmed', height: height, time: agreedTime, hash: blocks\[0\]\.hash \}/.test(ots),
+    'the confirmation returns the agreed time and the block hash');
+  ok(ots.indexOf('time: agreedTime') > 0 && ots.indexOf('hash: blocks[0].hash') > 0,
+    'neither the time nor the hash is invented when the explorers disagree');
 }
 
 console.log('\n[verify-certificate] PASS=' + pass + ' FAIL=' + fail);

@@ -929,7 +929,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `narrative-defects-20261210.test.mjs` | 37 | **The 10 December 2026 run** (§12.35): a dotted host is one token, so `www.jozini.gov.za` no longer splits into four `[AI]` fragments; an observation must be a complete sentence, so a truncated tail and a leaked `plainTerms` key never publish; CT55 cannot be proved by a printed statutory form (the DMRE checklist and the CIPC COR39 field block); the chronology cannot open on a threshold clause or close after the analysis instant; a JSON envelope is unwrapped and the repair disclosed (rule 6); a repeated sentence prints once. |
 | `transport-furniture.test.mjs` | 26 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
 | `narrative-source-claims.test.mjs` | 11 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
-| `verify-certificate.test.mjs` | 111 | **The verify page's human certificate** (§12.38): the JSON receipt is for machines, so the page now issues a printable PDF stating the one thing the check established — a byte-for-byte match, a byte-for-byte difference, or that no comparison was made — with the full SHA-512, the seal, the check time, and the Bitcoin block only when two independent explorers agree on it. An upgraded `.ots` can be uploaded to turn a pending receipt into an anchored certificate; pdf-lib is fetched only when the certificate is asked for. |
+| `verify-certificate.test.mjs` | 139 | **The verify page's human certificate** (§12.38): the JSON receipt is for machines, so the page now issues a printable PDF stating the one thing the check established — a byte-for-byte match, a byte-for-byte difference, or that no comparison was made — with the full SHA-512, the seal, the check time, and the Bitcoin block only when two independent explorers agree on it. An upgraded `.ots` can be uploaded to turn a pending receipt into an anchored certificate; pdf-lib is fetched only when the certificate is asked for. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
 | `doc-fact-index.test.mjs` | 27 | **Document fact index** (§12.21, cross-doc stage A): page classification (ownership-notice/sale/swap/lease/permit/certificate/correspondence/analysis-secondary) and page-anchored fact extraction (vessel, parties + owner direction, date, amount, right, company reg) with a verbatim quote; descriptive only; secondary/analysis pages excluded from the record set |
@@ -3379,6 +3379,35 @@ accepts it: parse, refuse unless it is a valid receipt **for this exact document
 (digest must equal the digest the page resolved), refuse while it is still
 pending, then re-check the block path and re-render the anchor with the block.
 Nothing is taken on trust from the uploaded file.
+
+**Three facts the first certificate left out.** A certificate that names a block
+but not the block itself is only half a proof: anyone can check a block hash
+against a public explorer without trusting this page. So the anchor block now
+prints a **BITCOIN BLOCK HASH** row, in the same monospace as the fingerprints,
+alongside the block height and (when two explorers agree) the block time. The
+hash is whatever the chain check returned; when there is no hash there is no row.
+
+Two runs produce different evidence, and the certificate now says which it was
+looking at. If this device re-checked the chain, the block time and hash are
+printed. If the person attached the upgraded `.ots` themselves, the moment of
+that upload is a separate, checkable fact and is printed as **ANCHOR RECEIPT
+ACCEPTED (UTC)**. That row appears only when a receipt really was attached in
+this session; the automatic re-check never sets it, because a check time is not
+an acceptance time.
+
+**The offline row stopped at the failure.** It read *"unknown — the
+OpenTimestamps calendars could not be reached"*, which tells a person what the
+machine could not do and leaves them there. It now reads *"unknown —
+the calendars could not be reached from this device; upload the .ots receipt if
+you have it"*: which device, and the one action available.
+
+**A match with no block is no longer a dead end.** `MATCH` with no Bitcoin block
+used to print no next-steps block at all, so the reader was told their file was
+the sealed file and then handed nothing to do with that fact. It now prints one
+step: the `.ots` receipt that came with the file is already in their folder, and
+uploading it fixes the latest time the file is known to have existed. The step
+appears only when there is genuinely no block; a receipt-attested block needs
+nothing further.
 
 ## 13. The court-ready narrative (the "human report")
 
