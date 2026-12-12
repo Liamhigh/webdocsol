@@ -253,7 +253,7 @@
       page.drawRectangle({ x: 0, y: 0, width: PW, height: 6, color: GOLD });
       y = PH - 54;
     }
-    function ensure(h) { if (!page || y - h < 92) newPage(); }
+    function ensure(h) { if (!page || y - h < 84) newPage(); }
     function cx(t, font, size) { return (PW - font.widthOfTextAtSize(safeText(t), size)) / 2; }
     function wrap(t, font, size, maxW) {
       var words = safeText(t).split(/\s+/), lines = [], cur = '';
@@ -290,7 +290,7 @@
       var row = model.rows[r];
       ensure(46);
       page.drawText(safeText(row.label), { x: lx, y: y, size: 7.5, font: helvBold, color: GOLD });
-      y -= 12;
+      y -= 10.5;
       var mono = /SHA-512|SHA-256|SEAL ID|BITCOIN BLOCK (?:TIME|HASH)/i.test(row.label);
       var font = mono ? courier : helv;
       var size = mono ? 7.5 : 9;
@@ -302,7 +302,9 @@
           y -= (size + 3.4);
         }
       }
-      y -= 5;
+      // Tight, but a fully anchored check has to stay on one page: the gold
+      // label already separates each row, so the gap carries no information.
+      y -= 3;
     }
 
     // What this proves
@@ -320,7 +322,7 @@
         page.drawText(safeText(plines[k]), { x: lx + 10, y: y, size: 7.6, font: helv, color: MUTE });
         y -= 9.8;
       }
-      y -= 4;
+      y -= 2;
     }
 
     // What to do next — only when the check left the reader with a problem.

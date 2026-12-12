@@ -317,6 +317,10 @@ function stubPdfLib() {
     'the block hash is printed in monospace, like the other fingerprints');
   ok(all.indexOf('ANCHOR RECEIPT ACCEPTED (UTC)') >= 0, 'renderer prints when the receipt was accepted');
   ok(all.indexOf('WHAT TO DO NEXT') < 0, 'a confirmed match leaves nothing to do');
+  // A fully anchored check now carries more rows than the first certificate
+  // did. They must still fit one sheet: a certificate that spills two lines
+  // onto a second page looks like a mistake and prints as one.
+  ok(lib.__pages.length === 1, 'a fully anchored match still prints on one page');
 }
 
 {
