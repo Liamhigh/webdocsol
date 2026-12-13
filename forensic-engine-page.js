@@ -4877,21 +4877,56 @@ var DETECTORS = {
     // chars) so it cannot swallow OCR blobs. The old greedy [A-Za-z\s]+ matched
     // across lines and produced 276 phantom "addresses" on a scanned bundle.
     var addressRe = /\b\d{1,4}\s+[A-Za-z][A-Za-z ]{2,30}?\b(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Way|Boulevard|Blvd)\b/gi;
-    var unique = {};
+    var records = [];
     for (var i = 0; i < textBlocks.length; i++) {
       var match;
-      while ((match = addressRe.exec(textBlocks[i])) !== null) {
-        unique[match[0].toLowerCase().replace(/\s+/g, ' ').trim()] = true;
+      var block = String(textBlocks[i] || '');
+      addressRe.lastIndex = 0;
+      while ((match = addressRe.exec(block)) !== null) {
+        // The signal is ONE PARTY at two addresses -- the worker's own
+        // definition of CT36 is "the same party is given conflicting
+        // addresses". Counting distinct addresses across the document does not
+        // do that: a judgment names the applicant's address and the
+        // respondent's, and the sworn affidavit of 2 July 2026 was flagged as an
+        // address contradiction for carrying "2005 Paul Road" (Kevin Keith
+        // Lapperman, the applicant) beside "19 Wingate Avenue" (Liam Anthony
+        // Highcock, the respondent). Each address is bound to the nearest named
+        // person before the match, and only a person with two addresses counts.
+        var pre = block.slice(Math.max(0, match.index - 220), match.index);
+        var names = pre.match(/\b[A-Z][a-z]{1,}(?:\s+[A-Z][a-z]{1,}){0,3}\b/g) || [];
+        var who = names.length ? names[names.length - 1].toLowerCase().replace(/\s+/g, ' ').trim().split(' ').pop() : '';
+        records.push({ addr: match[0].toLowerCase().replace(/\s+/g, ' ').trim(), who: who, page: i + 1 });
       }
     }
+    var unique = {};
+    for (var r0 = 0; r0 < records.length; r0++) unique[records[r0].addr] = true;
     var addrList = Object.keys(unique);
-    // 2-40 distinct addresses can be a genuine multi-address / service-evasion
-    // signal; an implausibly high count is OCR/regex noise, not evidence, so it
-    // is suppressed rather than reported as "276 different addresses".
-    if (addrList.length >= 2 && addrList.length <= 40) {
+    // An implausibly high count is OCR/regex noise, not evidence, so it is
+    // suppressed rather than reported as "276 different addresses".
+    if (addrList.length < 2 || addrList.length > 40) return findings;
+    var byPerson = {};
+    for (var r1 = 0; r1 < records.length; r1++) {
+      if (!records[r1].who) continue;
+      (byPerson[records[r1].who] = byPerson[records[r1].who] || {})[records[r1].addr] = true;
+    }
+    var conflicts = [], pages = [];
+    for (var person in byPerson) {
+      if (!Object.prototype.hasOwnProperty.call(byPerson, person)) continue;
+      var addrs = Object.keys(byPerson[person]);
+      if (addrs.length < 2) continue;
+      conflicts.push({ person: person, addrs: addrs });
+      for (var r2 = 0; r2 < records.length; r2++) {
+        if (records[r2].who !== person) continue;
+        if (pages.indexOf(records[r2].page) === -1) pages.push(records[r2].page);
+      }
+    }
+    if (conflicts.length) {
+      pages.sort(function (a, b) { return a - b; });
       findings.push({ type: 'CT36', severity: 2,
-        evidence: addrList.length + ' different addresses found',
-        location: 'Multiple pages' });
+        evidence: conflicts.length + ' part' + (conflicts.length === 1 ? 'y is' : 'ies are') + ' given more than one address: ' +
+          conflicts.map(function (c) { return c.person + ' at ' + c.addrs.join(' and '); }).join('; ') +
+          '. Which address is current is for the record, not the engine.',
+        location: 'Page ' + pages.join(', ') });
     }
     return findings;
   },
@@ -7164,6 +7199,17 @@ var VO_SEAL_FURNITURE_RES = [
   /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERIFY\s+SEAL\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,240}?\|\s*Constitution\s*\|\s*\d+/gi,
   /Blockchain\s+timestamping\s+via\s+OpenTimestamps\s+is\s+in\s+progress[^.]*\.(?:\s*[^.]*registration\s+pending\.)?/gi,
   /PRIVATE\s+SEAL\s*[-–—]+\s*FREE\s+TIER(?:\s*\|\s*Chain:\s*\d+\s*prev)?/gi,
+  // The sealer's other footer family -- "✔ Patent Pending – Verum Omnis | SHA-512
+  // (source): …" over "Verum Omnis Sealed Document / Source: <file> Page n of m /
+  // VERUM OMNIS SEAL | seal-…". The existing block pattern expects the line to end
+  // "| Constitution | n", so on a document sealed by the current build not one word
+  // of the footer was stripped: the sworn affidavit of 2 July 2026 went into the
+  // engine carrying its own seal id, page marker and hash as if they were the
+  // record's words. This is the same defect as the §12.4 footer, one generation on.
+  /✔?\s*Patent\s+Pending\s*[-–—]\s*Verum\s+Omnis(?:\s*\|\s*SHA-?512\s*\(source\)\s*:\s*[0-9a-f]{8,}(?:…|\.{2,3})?)?/gi,
+  /SHA-?512\s+Hash\s+of\s+Source\s+Document\s*:\s*[0-9a-f]{64,}(?:\.{2,3})?/gi,
+  /Scan\s+the\s+QR\s+to\s+retrieve\s+the\s+full\s+hash\s+string\.?/gi,
+  /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,300}?\|\s*[0-9a-f]{6,}\s+\d{1,4}\s*\/\s*\d{1,4}(?![\d\/])/gi,
   /verumglobal\.foundation\s*\|\s*OpenTimestamps\s*\|\s*Patent\s+Pending/gi,
   /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+UTC\b/g,
   // the brand line as OCR renders it (E read as 3, I as 1 or l, O as 0), through to the page marker, the tier line or the zone name

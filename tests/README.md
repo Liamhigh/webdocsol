@@ -80,7 +80,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 9 | `seal-guard` | `seal-guard.test.mjs` | 31 | `seal-guard.js`: no unsealed PDF leaves the page; the re-seal guard blocks sealing an already-sealed document |
 | 10 | `franchise-lease` | `franchise-lease.test.mjs` | 15 | D38/D39 (CT44/CT45) |
 | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
-| 12 | `detector-recall` | `detector-recall.test.mjs` | 124 | Detector recall and the §4 false-positive guards |
+| 12 | `detector-recall` | `detector-recall.test.mjs` | 128 | Detector recall and the §4 false-positive guards |
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 16 | `voDigitalForensicsScan` (raw PDF structure) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 44 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |

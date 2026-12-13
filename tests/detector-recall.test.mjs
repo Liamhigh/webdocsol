@@ -8,7 +8,8 @@
  */
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const DET = require('../forensic-engine-page.js').DETECTORS;
+const ENGINE = require('../forensic-engine-page.js');
+const DET = ENGINE.DETECTORS;
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (c) pass++; else { fail++; console.error('  FAIL: ' + n); } };
@@ -766,6 +767,38 @@ const MASS = require('../forensic-engine-page.js').voContentMass;
     'The buyer was conned during a later attempted sale of the camera. The seller disclosed that sale.'
   ]);
   ok(ct01Real.length === 1, 'CT01 still fires when the same property is called theft and a scam');
+}
+
+// ===== The sworn affidavit of 2 July 2026, as the engine actually reads it =====
+// A real 8-page scanned affidavit, sealed by the current build. Two things came
+// out of it: the seal footer of this generation was not stripped at all, so the
+// platform's own seal id and page marker went in as if they were the record's
+// words; and CT36 called the applicant's address and the respondent's two
+// addresses of one party.
+{
+  const E2 = ENGINE;
+  const page = '\u2714 Patent Pending \u2013 Verum Omnis | SHA-512 (source): 247974a445f0647e2e3cb1a6887e05135a59063ad401ec14e4134a23ffbe0f45\u2026\n'
+    + 'Verum Omnis Sealed Document\nSource: Scanned_Affidavit_Sealed(1)(1).PDF Page 1 of 8\n'
+    + 'VERUM OMNIS SEAL | seal-99d362ac9b6ac4697279784b | 99d362ac9b6ac469...30530b36 | 99d362ac 1/8\n'
+    + 'VERIFY SEAL\nAffidavit I, the undersigned: Full Name: Liam Highcock.';
+  const blocks = [page];
+  const changed = E2.voStripSealFurnitureBlocks(blocks);
+  ok(changed === 1 && blocks[0].indexOf('seal-99d362ac') === -1 && blocks[0].indexOf('Page 1 of 8') === -1,
+    'the seal footer of the current build is stripped out of the page before any detector reads it');
+  ok(/Affidavit I, the undersigned/.test(blocks[0]) && /Liam Highcock/.test(blocks[0]),
+    'and the words of the record itself survive the strip');
+
+  const twoParties = DET.D24_DETECT_ADDRESS_CONFLICT([
+    'The applicant in this matter is Kevin Keith Lapperman an adult male residing at 2005 Paul Road Margate,',
+    'The respondent is Liam Anthony Highcock an adult male residing at 19 Wingate Avenue, Margate,'
+  ]);
+  ok(twoParties.length === 0, 'CT36 silent when two parties each give their own address');
+  const oneParty = DET.D24_DETECT_ADDRESS_CONFLICT([
+    'J Smith an adult male residing at 12 Main Road, Margate.',
+    'The said J Smith later gave his address as 45 Oak Street, Durban.'
+  ]);
+  ok(oneParty.length === 1 && /smith/.test(oneParty[0].evidence),
+    'CT36 still fires when one party is given two addresses');
 }
 
 console.log(`\n[detector-recall] PASS=${pass} FAIL=${fail}`);

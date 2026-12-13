@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `forensic-engine.test.js` | 489 | Core engine behaviour, extraction quality and OCR regressions |
 | `legal-analysis.test.js` | 216 | Party extraction, legal subjects, **PD16 language**, the §15.2 narrative gate, sentence splitting, page anchors, executive summary and SEALED FINDINGS integrity, OCR provenance (PD6) |
 | `page-boot.test.mjs` | 102 | The seal page still boots when a library is missing |
-| `detector-recall.test.mjs` | 124 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
+| `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 515 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `human-report.test.mjs` | 93 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
@@ -3511,6 +3511,52 @@ Re-run over the whole 298-page bundle with these guards, the six findings are
 gone: CT01, CT06, CT39 and CT48 silent, CT57 silent, and CT47 down from three
 pages to the two that are genuine. `detector-recall.test.mjs` 110 -> 124
 assertions.
+
+### 12.41 The affidavit that carried its own seal into the record (13 December 2026)
+
+A real 8-page sworn affidavit (deponent Liam Highcock, Port Shepstone, 2 July
+2026), sealed twice, was read by the engine exactly as a user would read it. Two
+defects came out, both against real evidence.
+
+**The current build's seal footer was not stripped at all.** Every page carried:
+
+```
+✔ Patent Pending – Verum Omnis | SHA-512 (source): 247974a4…
+Verum Omnis Sealed Document
+Source: Scanned_Affidavit_Sealed(1)(1).PDF Page 1 of 8
+VERUM OMNIS SEAL | seal-99d362ac9b6ac4697279784b | … | 99d362ac 1/8
+VERIFY SEAL
+```
+
+The block pattern in `VO_SEAL_FURNITURE_RES` expects the line to end
+`| Constitution | n`, so on a document sealed by this build it matched nothing:
+2,190 characters went in and 2,178 came out. The platform's own seal id, hash and
+page marker became "the record's words" — the same defect as the footer fixed
+in §12.4, one generation on. A second generation of the header
+(`✔ Patent Pending – Verum Omnis`, and the
+`SHA-512 Hash of Source Document:` line on the certificate page) was also
+unrecognised. Both are now stripped, and the strip is measured on the real pages:
+306 characters of furniture gone from page 1, 400 from page 8, and the affidavit's
+own text intact on all eight.
+
+**CT36 was counting addresses, not parties.** It collected every distinct street
+address in the document and reported "2 different addresses found". On this
+affidavit those two are `2005 Paul Road` (Kevin Keith Lapperman, the *applicant*)
+and `19 Wingate Avenue` (Liam Anthony Highcock, the *respondent*), both from the
+magistrate's own judgment. The worker's definition of CT36 is *"the same party is
+given conflicting addresses"*; the detector never bound an address to anybody.
+Each address is now bound to the nearest named person before it, and only a person
+with two addresses produces a finding.
+
+Left alone, and reported rather than changed: **CT25 / D16 does not measure
+fonts.** It computes the variance of line lengths on a page and fires when it
+exceeds 500 — so any page of prose with a heading or an indented quotation is
+reported as a "font inconsistency", and it flags pages 1, 2 and 4 of this
+affidavit. It cannot be corrected without the PDF's own font data, which the
+detector is never passed (`pdfDoc` is an unused parameter). Silencing a finding
+type is a decision for the founder, not a side effect of this fix.
+
+`detector-recall.test.mjs` 124 -> 128 assertions.
 
 ## 13. The court-ready narrative (the "human report")
 
