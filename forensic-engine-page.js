@@ -2211,20 +2211,54 @@ var DETECTORS = {
       THEFT_G.lastIndex = 0;
       while ((m = THEFT_G.exec(W)) !== null) {
         if (voNegatedBefore(W, m.index)) continue; // "not stolen" alleges no theft
-        theft.push({ page: b + 1, idx: m.index, quote: (voSentenceAround(W, m[0]) || m[0]).replace(/\s+/g, ' ').trim() });
+        theft.push({ page: b + 1, idx: m.index, win: W.slice(Math.max(0, m.index - 220), m.index + 220).toLowerCase(), quote: (voSentenceAround(W, W.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40)) || m[0]).replace(/\s+/g, ' ').trim() });
       }
       SCAM_G.lastIndex = 0;
       while ((m = SCAM_G.exec(W)) !== null) {
         if (voNegatedBefore(W, m.index)) continue;
-        scam.push({ page: b + 1, idx: m.index, quote: (voSentenceAround(W, m[0]) || m[0]).replace(/\s+/g, ' ').trim() });
+        scam.push({ page: b + 1, idx: m.index, win: W.slice(Math.max(0, m.index - 220), m.index + 220).toLowerCase(), quote: (voSentenceAround(W, W.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40)) || m[0]).replace(/\s+/g, ' ').trim() });
       }
     }
     var tsPair = null;
+    // Two characterisations can only oppose each other if they are about the
+    // SAME property, and that property has to be named on both sides. The
+    // Southbridge run paired "financial theft involving UAE-linked individuals"
+    // (p.188) with a table cell reading "Camera theft | Witness statement
+    // (Belinda Fraser) confirms scam against complainant" (p.19): one is a list
+    // of crimes in a letter to the Ministry of Interior, the other a row in a
+    // comparison table. Nothing in either names a shared asset, and the record
+    // can hold both without any tension.
+    var VO_TS_STOP = { that: 1, this: 1, with: 1, from: 1, have: 1, has: 1, had: 1, been: 1, were: 1, was: 1, are: 1, and: 1, the: 1, for: 1, which: 1, shall: 1, will: 1, would: 1, into: 1, upon: 1, under: 1, over: 1, such: 1, they: 1, their: 1, there: 1, these: 1, those: 1, when: 1, where: 1, what: 1, who: 1, whom: 1, but: 1, not: 1, nor: 1, its: 1, his: 1, her: 1, our: 1, your: 1, out: 1, off: 1, per: 1, via: 1, within: 1, without: 1, between: 1, against: 1, about: 1, above: 1, below: 1, after: 1, before: 1, during: 1, until: 1, since: 1, while: 1, theft: 1, stolen: 1, stealing: 1, scam: 1, scammed: 1, conned: 1, tried: 1, shareholder: 1, shareholders: 1, company: 1, records: 1, record: 1, evidence: 1, allegations: 1, allegation: 1, documents: 1, document: 1, complainant: 1, financial: 1, fraud: 1, criminal: 1, matter: 1, case: 1, file: 1, letter: 1, will: 1, was: 1, were: 1, said: 1, told: 1, page: 1, pages: 1, true: 1, false: 1, then: 1, than: 1, them: 1, also: 1 };
+    function tsTokens(txt) {
+      var ws = String(txt || '').toLowerCase().match(/[a-z]{4,}/g) || [], out = {};
+      for (var wi = 0; wi < ws.length; wi++) if (!VO_TS_STOP[ws[wi]]) out[ws[wi]] = 1;
+      return out;
+    }
+    function tsSharesProperty(a, b) {
+      // The shared word must be in the two STATEMENTS, not in the pages around
+      // them: a 298-page case file repeats "shareholder", "records" and the
+      // company name on every second page, which says nothing about whether the
+      // two passages describe the same property.
+      var ta = tsTokens(a.quote), tb = tsTokens(b.quote);
+      for (var k in ta) if (tb[k]) return true;
+      return false;
+    }
+    // A characterisation must be a SENTENCE on the page. A cue word lifted out
+    // of a table cell ("Camera theft", "confirms scam against complainant") is a
+    // term in a list, not a statement about a property, and the record can carry
+    // any number of those without contradicting itself.
+    function tsIsStatement(r) {
+      var q = String(r.quote || '').trim();
+      return q.length >= 25 && q.split(/\s+/).length >= 5;
+    }
+    theft = theft.filter(tsIsStatement);
+    scam = scam.filter(tsIsStatement);
     for (var ti = 0; ti < theft.length && !tsPair; ti++) {
       for (var si = 0; si < scam.length; si++) {
         // One sentence ("lost in a courier scam, not stolen") is one position,
         // not two opposing statements. Separate events need separate passages.
         if (theft[ti].page !== scam[si].page || Math.abs(theft[ti].idx - scam[si].idx) > 400) {
+          if (!tsSharesProperty(theft[ti], scam[si])) continue;
           tsPair = { theft: theft[ti], scam: scam[si] }; break;
         }
       }
@@ -3067,7 +3101,11 @@ var DETECTORS = {
     }
     var commits = [];
     for (var b = 0; b < blocks.length; b++) {
-      var t = voStripSealFurniture(String(blocks[b] || ''));
+      // Mail transport is not a party speaking. The Southbridge run paired the
+      // Subject line "UAE Law Firm Misconduct and Institutional Silence on
+      // Certified Fraud Evidence" with a "---------- Forwarded message ---------"
+      // header block as a commitment and its denial.
+      var t = voStripEmailTransport(voStripSealFurniture(String(blocks[b] || '')));
       FACT_G.lastIndex = 0;
       var m;
       while ((m = FACT_G.exec(t)) !== null) {
@@ -3098,7 +3136,7 @@ var DETECTORS = {
     if (!commits.length) return findings;
     var seen = {};
     for (var b2 = 0; b2 < blocks.length && findings.length < 3; b2++) {
-      var t2 = voStripSealFurniture(String(blocks[b2] || ''));
+      var t2 = voStripEmailTransport(voStripSealFurniture(String(blocks[b2] || '')));
       // Keep numbered clauses and semicolon-separated propositions apart. A
       // "not limited" clause must not swallow the next affirmative definition.
       var sents = t2.replace(/([.!?]+)\s|;\s*|(?=\b\d+(?:\.\d+)+\s+)/g, '$1\n').split('\n');
@@ -3114,7 +3152,14 @@ var DETECTORS = {
         // A standard clause's incidental prohibition ("will not divulge",
         // "not limited") is not a denial of another proposition. Require an
         // express denial/repudiation or a direct finite-verb negation.
-        var expressDenial = /\b(?:deny|denies|denied|denial|disput\w+|retract\w+|repudiat\w+|withdraw(?:s|n|ing|al|als)?)\b/i.test(sNoAsides);
+        // The NOUN "denial" is not a denial. The Southbridge summary read
+        // "acknowledgment of the Verum Omnis forensic system, followed by later
+        // contradiction and denial" -- the author describing what the other side
+        // did, not denying anything. A denial is a verb, or an express
+        // repudiation.
+        // "Beyond dispute" / "in dispute" affirm; they are not denials.
+        var denialProbe = sNoAsides.replace(/\b(?:beyond|without|in|no|any)\s+disput\w*/ig, ' ');
+        var expressDenial = /\b(?:deny|denies|denied|disput(?:e|es|ed|ing)|retract\w*|repudiat\w*|withdraw(?:s|n|ing|al|als)?)\b/i.test(denialProbe);
         var directNegation = /\b(?:never|did\s+not|does\s+not|do\s+not|was\s+not|were\s+not|is\s+not|are\s+not)\b/i.test(sNoAsides);
         if (!expressDenial && !directNegation) continue;
         // A sentence carrying BOTH a standalone negator and a denial verb
@@ -4832,21 +4877,56 @@ var DETECTORS = {
     // chars) so it cannot swallow OCR blobs. The old greedy [A-Za-z\s]+ matched
     // across lines and produced 276 phantom "addresses" on a scanned bundle.
     var addressRe = /\b\d{1,4}\s+[A-Za-z][A-Za-z ]{2,30}?\b(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Way|Boulevard|Blvd)\b/gi;
-    var unique = {};
+    var records = [];
     for (var i = 0; i < textBlocks.length; i++) {
       var match;
-      while ((match = addressRe.exec(textBlocks[i])) !== null) {
-        unique[match[0].toLowerCase().replace(/\s+/g, ' ').trim()] = true;
+      var block = String(textBlocks[i] || '');
+      addressRe.lastIndex = 0;
+      while ((match = addressRe.exec(block)) !== null) {
+        // The signal is ONE PARTY at two addresses -- the worker's own
+        // definition of CT36 is "the same party is given conflicting
+        // addresses". Counting distinct addresses across the document does not
+        // do that: a judgment names the applicant's address and the
+        // respondent's, and the sworn affidavit of 2 July 2026 was flagged as an
+        // address contradiction for carrying "2005 Paul Road" (Kevin Keith
+        // Lapperman, the applicant) beside "19 Wingate Avenue" (Liam Anthony
+        // Highcock, the respondent). Each address is bound to the nearest named
+        // person before the match, and only a person with two addresses counts.
+        var pre = block.slice(Math.max(0, match.index - 220), match.index);
+        var names = pre.match(/\b[A-Z][a-z]{1,}(?:\s+[A-Z][a-z]{1,}){0,3}\b/g) || [];
+        var who = names.length ? names[names.length - 1].toLowerCase().replace(/\s+/g, ' ').trim().split(' ').pop() : '';
+        records.push({ addr: match[0].toLowerCase().replace(/\s+/g, ' ').trim(), who: who, page: i + 1 });
       }
     }
+    var unique = {};
+    for (var r0 = 0; r0 < records.length; r0++) unique[records[r0].addr] = true;
     var addrList = Object.keys(unique);
-    // 2-40 distinct addresses can be a genuine multi-address / service-evasion
-    // signal; an implausibly high count is OCR/regex noise, not evidence, so it
-    // is suppressed rather than reported as "276 different addresses".
-    if (addrList.length >= 2 && addrList.length <= 40) {
+    // An implausibly high count is OCR/regex noise, not evidence, so it is
+    // suppressed rather than reported as "276 different addresses".
+    if (addrList.length < 2 || addrList.length > 40) return findings;
+    var byPerson = {};
+    for (var r1 = 0; r1 < records.length; r1++) {
+      if (!records[r1].who) continue;
+      (byPerson[records[r1].who] = byPerson[records[r1].who] || {})[records[r1].addr] = true;
+    }
+    var conflicts = [], pages = [];
+    for (var person in byPerson) {
+      if (!Object.prototype.hasOwnProperty.call(byPerson, person)) continue;
+      var addrs = Object.keys(byPerson[person]);
+      if (addrs.length < 2) continue;
+      conflicts.push({ person: person, addrs: addrs });
+      for (var r2 = 0; r2 < records.length; r2++) {
+        if (records[r2].who !== person) continue;
+        if (pages.indexOf(records[r2].page) === -1) pages.push(records[r2].page);
+      }
+    }
+    if (conflicts.length) {
+      pages.sort(function (a, b) { return a - b; });
       findings.push({ type: 'CT36', severity: 2,
-        evidence: addrList.length + ' different addresses found',
-        location: 'Multiple pages' });
+        evidence: conflicts.length + ' part' + (conflicts.length === 1 ? 'y is' : 'ies are') + ' given more than one address: ' +
+          conflicts.map(function (c) { return c.person + ' at ' + c.addrs.join(' and '); }).join('; ') +
+          '. Which address is current is for the record, not the engine.',
+        location: 'Page ' + pages.join(', ') });
     }
     return findings;
   },
@@ -5006,6 +5086,29 @@ var DETECTORS = {
         var pre = t.substring(Math.max(0, m.index - 160), m.index);
         var post = t.substring(m.index + m[0].length, m.index + m[0].length + 40);
         if ((REF_BEFORE.test(pre) && !SELF_NOUN.test(pre) && !SELF_FIRST.test(pre)) || REF_AFTER.test(post)) continue;
+        // A GUARANTEE of custody is not a RECORD of custody. The Southbridge
+        // bundle carries a passage about the platform: "This architecture
+        // ensures that all court-ready records are immutable, with a verifiable
+        // chain of custody that adheres to globally recognized standards" --
+        // counted as a custody gap because a 298-page case file does not list
+        // "received by / handed to / transferred to". A design claim about what
+        // the software does cannot be answered by hand-over steps.
+        var guaranteeProbe = (pre.slice(-80) + ' ' + m[0] + ' ' + post).toLowerCase();
+        if (/\bverifiable\b|\bimmutable\b|\bguarantee[sd]?\b|\btamper-proof\b|\badheres?\s+to\b|\bglobally\s+recogni[sz]ed\s+standards\b|\bconformance\b/.test(guaranteeProbe)) continue;
+        // Only a claim that THIS record logs custody counts. A sentence about
+        // what custody standards require, or what a product conforms to, is not
+        // a custody register and cannot be short of hand-over steps. The
+        // Southbridge bundle's sole custody mention was "Conformance with
+        // international standards for forensic chain of custody and legal
+        // admissibility issues" -- product marketing in a 298-page case file.
+        var claimTail = m[0] + ' ' + post.slice(0, 60);
+        var selfClaim = SELF_NOUN.test(pre) || SELF_FIRST.test(pre) ||
+          /\b(?:register|log|ledger|schedule)\b/i.test(m[0] + ' ' + post.slice(0, 40)) ||
+          // "The chain of custody of the exhibits is recorded below" is this
+          // document pointing at its own record.
+          /\b(?:is|are)\s+(?:recorded|set\s+out|documented|logged|maintained|kept)\b/i.test(claimTail) ||
+          /\b(?:below|herein|in\s+this\s+(?:document|record|statement|affidavit|schedule))\b/i.test(post.slice(0, 60));
+        if (!selfClaim) continue;
         ctxPage = b + 1;
         ctxSnippet = t.substring(Math.max(0, m.index - 60), Math.min(t.length, m.index + m[0].length + 60)).replace(/\s+/g, ' ').trim();
         break;
@@ -5020,7 +5123,7 @@ var DETECTORS = {
     }
     if (found.length < 3) {
       findings.push({ type: 'CT39', severity: 2,
-        evidence: 'Chain-of-custody documentation is claimed ("…' + ctxSnippet + '…", page ' + ctxPage + ') but only ' + found.length + ' of ' + custodyTerms.length + ' expected hand-over steps (received by / handed to / transferred to / logged by / signed for) appear in the document',
+        evidence: 'Chain-of-custody documentation is claimed ("…' + ctxSnippet + '…", page ' + ctxPage + ') but only ' + found.length + ' of ' + custodyTerms.length + ' expected hand-over steps (received by / handed to / transferred to / logged by / signed for) appear where the claim is made',
         location: 'Page ' + ctxPage });
     }
     return findings;
@@ -6100,6 +6203,18 @@ var DETECTORS = {
         var hit = false;
         for (var ci = 0; ci < VO_COERCE_CUES.length; ci++) { if (VO_COERCE_CUES[ci].test(sen)) { hit = true; break; } }
         if (!hit) continue;
+        // "under duress" in a PROTECTION claim is the opposite of coercion.
+        // The Southbridge run counted the platform's own privacy paragraph --
+        // "Each submission is isolated, ensuring that users cannot be profiled
+        // or tracked even under duress" -- as coercive conduct on page 35.
+        if (/\bunder duress\b|\bpressur(?:ed|ised)\b/i.test(sen) &&
+            /\b(?:cannot|can\s+not|can't|protect\w*|safeguard\w*|shield\w*|immune|free\s+from|ensur\w+\s+that)\b/i.test(sen)) {
+          var adviceShaped = false;
+          for (var as2 = 0; as2 < VO_COERCE_ADVICE_SHAPED_CUES.length; as2++) {
+            if (VO_COERCE_ADVICE_SHAPED_CUES[as2].test(sen)) { adviceShaped = true; break; }
+          }
+          if (!adviceShaped) continue;
+        }
         if (VO_COERCE_ADVICE.test(sen) || VO_COERCE_CONTRACT_CONSENT.test(sen)) {
           // Ordinary recourse to lawyers/regulators and administrative consent
           // clauses are not coercion. A concrete threat in the same sentence
@@ -6156,6 +6271,16 @@ var DETECTORS = {
         var hit = false;
         for (var ci = 0; ci < VO_DENIAL_CUES.length; ci++) { if (VO_DENIAL_CUES[ci].test(sen)) { hit = true; break; } }
         if (!hit) continue;
+        // A denial inside quotation marks is a denial the author is REPORTING,
+        // not one they are making. The Southbridge run counted the client's own
+        // analysis -- "A screenshot from our communication records shows Marius
+        // Nortje acknowledging the P2 aquaculture business, which directly
+        // contradicts statements made by his attorney that "no such agreement
+        // existed."" -- as gaslighting by the client.
+        var outsideQuotes = sen.replace(/"[^"]{0,400}"|\u201c[^\u201d]{0,400}\u201d/g, ' ');
+        var stillHit = false;
+        for (var qi2 = 0; qi2 < VO_DENIAL_CUES.length; qi2++) { if (VO_DENIAL_CUES[qi2].test(outsideQuotes)) { stillHit = true; break; } }
+        if (!stillHit) continue;
         var passageKey = voBehaviouralKey(sen);
         if (seenPassages[passageKey]) continue;
         seenPassages[passageKey] = true;
@@ -7074,6 +7199,17 @@ var VO_SEAL_FURNITURE_RES = [
   /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERIFY\s+SEAL\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,240}?\|\s*Constitution\s*\|\s*\d+/gi,
   /Blockchain\s+timestamping\s+via\s+OpenTimestamps\s+is\s+in\s+progress[^.]*\.(?:\s*[^.]*registration\s+pending\.)?/gi,
   /PRIVATE\s+SEAL\s*[-–—]+\s*FREE\s+TIER(?:\s*\|\s*Chain:\s*\d+\s*prev)?/gi,
+  // The sealer's other footer family -- "✔ Patent Pending – Verum Omnis | SHA-512
+  // (source): …" over "Verum Omnis Sealed Document / Source: <file> Page n of m /
+  // VERUM OMNIS SEAL | seal-…". The existing block pattern expects the line to end
+  // "| Constitution | n", so on a document sealed by the current build not one word
+  // of the footer was stripped: the sworn affidavit of 2 July 2026 went into the
+  // engine carrying its own seal id, page marker and hash as if they were the
+  // record's words. This is the same defect as the §12.4 footer, one generation on.
+  /✔?\s*Patent\s+Pending\s*[-–—]\s*Verum\s+Omnis(?:\s*\|\s*SHA-?512\s*\(source\)\s*:\s*[0-9a-f]{8,}(?:…|\.{2,3})?)?/gi,
+  /SHA-?512\s+Hash\s+of\s+Source\s+Document\s*:\s*[0-9a-f]{64,}(?:\.{2,3})?/gi,
+  /Scan\s+the\s+QR\s+to\s+retrieve\s+the\s+full\s+hash\s+string\.?/gi,
+  /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,300}?\|\s*[0-9a-f]{6,}\s+\d{1,4}\s*\/\s*\d{1,4}(?![\d\/])/gi,
   /verumglobal\.foundation\s*\|\s*OpenTimestamps\s*\|\s*Patent\s+Pending/gi,
   /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+UTC\b/g,
   // the brand line as OCR renders it (E read as 3, I as 1 or l, O as 0), through to the page marker, the tier line or the zone name
@@ -7620,10 +7756,20 @@ function voCt06Overlap(personalPhrase, entityPhrase) {
 // The head noun is the word immediately after the asset in the matched quote
 // ("forensic file" -> "file", "forensic format" -> "format"). Absent when the
 // asset is followed by punctuation or the quote ends ("my camera, valued ...").
+// Function words that can follow a noun without being the head of a noun
+// phrase ("my car is ..."). They are not head nouns and never disambiguate.
+var VO_CT06_HEAD_STOP = { is: 1, are: 1, was: 1, were: 1, be: 1, been: 1, being: 1, to: 1, of: 1, and: 1, or: 1, in: 1, on: 1, at: 1, for: 1, with: 1, by: 1, from: 1, that: 1, which: 1, who: 1, as: 1, it: 1, its: 1, this: 1, these: 1, those: 1, has: 1, have: 1, had: 1, not: 1, no: 1, a: 1, an: 1, the: 1, his: 1, her: 1, their: 1, our: 1, my: 1, your: 1, will: 1, shall: 1, may: 1, can: 1, then: 1, than: 1, so: 1, if: 1, when: 1, while: 1, but: 1 };
 function voCt06HeadNoun(quote, asset) {
   if (!asset) return null;
-  var m = new RegExp('\\b' + asset + '\\s+([a-z][a-z-]{2,20})\\b', 'i').exec(String(quote || ''));
-  return m ? m[1].toLowerCase() : null;
+  // Two-character heads count: the Southbridge run paired "my forensic AI
+  // platform" with "the Verum Omnis forensic system" and the co-reference guard
+  // did not fire, because the word after the asset on the personal side is
+  // "AI" and the pattern demanded three characters. The next word is whatever
+  // follows, and a function word is not a head noun.
+  var m = new RegExp('\\b' + asset + '\\s+([A-Za-z][A-Za-z-]{1,20})\\b').exec(String(quote || ''));
+  if (!m) return null;
+  var head = m[1].toLowerCase();
+  return VO_CT06_HEAD_STOP[head] ? null : head;
 }
 function voEnforceAnchorRule(findings) {
   var kept = [], unanchored = [];

@@ -16,7 +16,7 @@
  * across the VO-SEAL2 (self-verifying original), VO-SEAL (legacy) and SEAL-CERT
  * (detached certificate) schemes.
  *
- * Note on encryption: an AES-encrypted sealed PDF is still a sealed document —
+ * Note on encryption: an RC4-encrypted sealed PDF is still a sealed document —
  * its plaintext was sealed before encryption, but the marker is (correctly) no
  * longer readable in the ciphertext. Guard the PLAINTEXT sealed bytes at the
  * point of sealing; never run isSealed() against ciphertext.

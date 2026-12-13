@@ -241,7 +241,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     ok(src.includes(canonical), name + ': homepage carries the full exact-state statement');
     ok(src.includes('Exact GPS is kept in the PRIVATE certificate by default.'),
       name + ': homepage discloses private-by-default GPS handling');
-    ok(!/complies at all four Daubert criteria|voting quorums, ensuring replicable/.test(src),
+    ok(!/complies at all four Daubert criteria|satisfies all four Daubert criteria|satisfies the Daubert criteria|voting quorums, ensuring replicable/.test(src),
       name + ': no automatic Daubert or court-admissibility claim');
   }
   ok(readFileSync('forensic-report.js', 'utf8').includes(canonical),

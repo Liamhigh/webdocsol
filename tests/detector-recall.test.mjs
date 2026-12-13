@@ -8,7 +8,8 @@
  */
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const DET = require('../forensic-engine-page.js').DETECTORS;
+const ENGINE = require('../forensic-engine-page.js');
+const DET = ENGINE.DETECTORS;
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (c) pass++; else { fail++; console.error('  FAIL: ' + n); } };
@@ -674,6 +675,130 @@ const MASS = require('../forensic-engine-page.js').voContentMass;
   const d04 = DET.D04_DETECT_TEMPORAL_IMPOSSIBILITY(pages);
   ok(d03.length === 0 && d04.length === 0,
     'signing before the effective date is ordinary practice — no detector fires');
+}
+
+// ===== 12 December 2026: the Southbridge run's six false positives ===========
+// A 298-page case file produced nine findings, all ENGINE-VERIFIED, six of them
+// wrong when read against the page each one cited. Each case below is that
+// run's own text, followed by a genuine case of the same detector that must
+// still fire — a guard that silences the detector everywhere is not a fix.
+{
+  // CT06 / D06B: "my forensic AI platform" paired with "the Verum Omnis
+  // forensic system" as two owners of one asset. "forensic" is a premodifier:
+  // the head nouns are "AI" and "system", and they differ.
+  const ct06 = DET.D06B_DETECT_OWNERSHIP_ATTRIBUTION_CONFLICT([
+    'Further, this matter has been escalated to the United Nations. Verum Omnis, my forensic AI platform, provides ISO 24027 and Daubert-compliant, blockchain-anchored, tamper-proof evidence.',
+    'The misconduct centers on four core breaches: (1) acknowledgment of the Verum Omnis forensic system, followed by later contradiction and denial; (2) acceptance of a professional mandate.'
+  ]);
+  ok(ct06.length === 0, 'CT06 silent when the "asset" is a premodifier and the head nouns differ');
+  const ct06Real = DET.D06B_DETECT_OWNERSHIP_ATTRIBUTION_CONFLICT([
+    'The trailer was bought with my money. I maintain my trailer at my own cost and it is parked at my premises.',
+    'Crompton Street Motors trailer was sold to a third party and the proceeds were retained.'
+  ]);
+  ok(ct06Real.length === 1, 'CT06 still fires when the same concrete asset is claimed by a person and by an entity');
+
+  // CT57 / D10B: three spurious pairs -- the complainant's own summary of the
+  // dispute, an email Subject line against a forwarding header, and two drafts
+  // of one letter.
+  const ct57a = DET.D10B_DETECT_FACTIVE_COMMITMENT_DENIAL([
+    'Executive Summary. The misconduct centers on four core breaches: (1) acknowledgment of the Verum Omnis forensic system, followed by later contradiction and denial; (2) acceptance of a professional mandate, followed by silence.'
+  ]);
+  ok(ct57a.length === 0, 'CT57 silent on the noun "denial" describing what the other side did');
+  const ct57b = DET.D10B_DETECT_FACTIVE_COMMITMENT_DENIAL([
+    'Subject: UAE Law Firm Misconduct and Institutional Silence on Certified Fraud Evidence To: liam@verumglobal.foundation, operations@southbridgelegal.com',
+    '---------- Forwarded message --------- From: Liam Highcock <liamhigh78@gmail.com> Date: Sat, 06 Sept 2025, 04:12 Subject: Fwd: URGENT'
+  ]);
+  ok(ct57b.length === 0, 'CT57 silent on a Subject line paired with a forwarding header');
+  const ct57c = DET.D10B_DETECT_FACTIVE_COMMITMENT_DENIAL([
+    'By contrast, Southbridge Legal has acknowledged the evidence and is preparing legal action as my attorneys. The public deserves to know why, when fraud has been proven beyond dispute, a law firm contradicted certified evidence.'
+  ]);
+  ok(ct57c.length === 0, 'CT57 silent on "beyond dispute", which affirms rather than denies');
+  const ct57Real = DET.D10B_DETECT_FACTIVE_COMMITMENT_DENIAL([
+    'The seller confirmed that the vehicle was sold with a full service history and a valid finance statement.',
+    'Filler page of unrelated record text so the pages stay separate. '.repeat(3),
+    'The seller denies that the vehicle was sold with a full service history and a valid finance statement.'
+  ]);
+  ok(ct57Real.length === 1, 'CT57 still fires on a real commitment and its express denial');
+
+  // CT39 / D27: a platform conformance sentence counted as a custody gap in a
+  // 298-page bundle, with 0 of 5 hand-over steps drawn from the whole file.
+  const ct39 = DET.D27_DETECT_CUSTODY_GAP([
+    'These technical measures eliminate the persistent challenges of evidence tampering. Conformance with international standards for forensic chain of custody and legal admissibility issues.',
+    'These technical measures eliminate the persistent challenges of evidence tampering, chain-of-custody ambiguity, and jurisdictional manipulation.'
+  ]);
+  ok(ct39.length === 0, 'CT39 silent on a claim about custody STANDARDS, which is not a custody register');
+  const ct39Real = DET.D27_DETECT_CUSTODY_GAP([
+    'The chain of custody of the exhibits is recorded below. Item 1 received by Sgt Mokoena.'
+  ]);
+  ok(ct39Real.length === 1, 'CT39 still fires when the document points at its own custody record');
+
+  // CT47 / D41: the platform's own privacy paragraph counted as coercive
+  // conduct because it contains the words "under duress".
+  const ct47 = DET.D41_DETECT_COERCIVE_CONDUCT([
+    'Each submission is isolated, ensuring that users cannot be profiled or tracked even under duress.'
+  ]);
+  ok(ct47.length === 0, 'CT47 silent on a protection claim that mentions duress');
+  const ct47Real = DET.D41_DETECT_COERCIVE_CONDUCT([
+    'Should you fail to do so, we will proceed without further notice. We will then have no option but to record you as the Beneficial Owner with CIPC.'
+  ]);
+  ok(ct47Real.length === 1, 'CT47 still fires on a letter that threatens a step without notice');
+
+  // CT48 / D42: the client's own analysis, reporting what an attorney said,
+  // counted as the client's gaslighting.
+  const ct48 = DET.D42_DETECT_REALITY_DENIAL([
+    'A screenshot from our communication records shows Marius Nortje acknowledging the P2 aquaculture business, which directly contradicts statements made by his attorney that "no such agreement existed."'
+  ]);
+  ok(ct48.length === 0, 'CT48 silent on a denial the author is reporting in quotation marks');
+  const ct48Real = DET.D42_DETECT_REALITY_DENIAL([
+    'That meeting never happened and I have no record of any such agreement with you.'
+  ]);
+  ok(ct48Real.length === 1, 'CT48 still fires on a first-person denial of the record');
+
+  // CT01 / D01B: a row label in a comparison table paired with a cell in the
+  // next column, as two characterisations of one property.
+  const ct01 = DET.D01B_DETECT_THEFT_VS_SCAM_CHARACTERISATION([
+    'Key Allegations: - Shareholder exclusion and financial diversion from the company - Revenue theft of over $11,000 USD from the first deal - Collusion between my co-shareholder and a third party.',
+    'Filler page of unrelated record text. '.repeat(20),
+    'Abandoned duties / blocked Four emails requesting private shareholder meetings, all ignored. Camera theft Witness statement (Belinda Fraser) confirms scam against complainant. False criminal allegation.'
+  ]);
+  ok(ct01.length === 0, 'CT01 silent on two unrelated mentions drawn from a table and a bullet list');
+  const ct01Real = DET.D01B_DETECT_THEFT_VS_SCAM_CHARACTERISATION([
+    'The camera was stolen from the locked office on Monday. The theft was reported to police.',
+    'The buyer was conned during a later attempted sale of the camera. The seller disclosed that sale.'
+  ]);
+  ok(ct01Real.length === 1, 'CT01 still fires when the same property is called theft and a scam');
+}
+
+// ===== The sworn affidavit of 2 July 2026, as the engine actually reads it =====
+// A real 8-page scanned affidavit, sealed by the current build. Two things came
+// out of it: the seal footer of this generation was not stripped at all, so the
+// platform's own seal id and page marker went in as if they were the record's
+// words; and CT36 called the applicant's address and the respondent's two
+// addresses of one party.
+{
+  const E2 = ENGINE;
+  const page = '\u2714 Patent Pending \u2013 Verum Omnis | SHA-512 (source): 247974a445f0647e2e3cb1a6887e05135a59063ad401ec14e4134a23ffbe0f45\u2026\n'
+    + 'Verum Omnis Sealed Document\nSource: Scanned_Affidavit_Sealed(1)(1).PDF Page 1 of 8\n'
+    + 'VERUM OMNIS SEAL | seal-99d362ac9b6ac4697279784b | 99d362ac9b6ac469...30530b36 | 99d362ac 1/8\n'
+    + 'VERIFY SEAL\nAffidavit I, the undersigned: Full Name: Liam Highcock.';
+  const blocks = [page];
+  const changed = E2.voStripSealFurnitureBlocks(blocks);
+  ok(changed === 1 && blocks[0].indexOf('seal-99d362ac') === -1 && blocks[0].indexOf('Page 1 of 8') === -1,
+    'the seal footer of the current build is stripped out of the page before any detector reads it');
+  ok(/Affidavit I, the undersigned/.test(blocks[0]) && /Liam Highcock/.test(blocks[0]),
+    'and the words of the record itself survive the strip');
+
+  const twoParties = DET.D24_DETECT_ADDRESS_CONFLICT([
+    'The applicant in this matter is Kevin Keith Lapperman an adult male residing at 2005 Paul Road Margate,',
+    'The respondent is Liam Anthony Highcock an adult male residing at 19 Wingate Avenue, Margate,'
+  ]);
+  ok(twoParties.length === 0, 'CT36 silent when two parties each give their own address');
+  const oneParty = DET.D24_DETECT_ADDRESS_CONFLICT([
+    'J Smith an adult male residing at 12 Main Road, Margate.',
+    'The said J Smith later gave his address as 45 Oak Street, Durban.'
+  ]);
+  ok(oneParty.length === 1 && /smith/.test(oneParty[0].evidence),
+    'CT36 still fires when one party is given two addresses');
 }
 
 console.log(`\n[detector-recall] PASS=${pass} FAIL=${fail}`);
