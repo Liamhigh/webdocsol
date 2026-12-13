@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `forensic-engine.test.js` | 489 | Core engine behaviour, extraction quality and OCR regressions |
 | `legal-analysis.test.js` | 216 | Party extraction, legal subjects, **PD16 language**, the §15.2 narrative gate, sentence splitting, page anchors, executive summary and SEALED FINDINGS integrity, OCR provenance (PD6) |
 | `page-boot.test.mjs` | 102 | The seal page still boots when a library is missing |
-| `detector-recall.test.mjs` | 110 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
+| `detector-recall.test.mjs` | 124 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 515 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `human-report.test.mjs` | 93 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
@@ -3443,6 +3443,74 @@ step: the `.ots` receipt that came with the file is already in their folder, and
 uploading it fixes the latest time the file is known to have existed. The step
 appears only when there is genuinely no block; a receipt-attested block needs
 nothing further.
+
+### 12.40 Six detectors that read the page and missed the meaning (12 December 2026)
+
+The Southbridge run (§12.39) recorded nine findings. Six were false positives
+that the label change could not fix, because the detectors themselves had fired.
+Each is now reproduced from that run's own text and silenced, with a genuine case
+of the same detector beside it that must still fire — a guard that silences a
+detector everywhere is not a fix, and `tests/detector-recall.test.mjs` holds both
+halves of every pair.
+
+**CT06 (D06B) — a premodifier is not an asset.** The pair was *"my forensic AI
+platform"* against *"the Verum Omnis forensic system"*, asset `forensic`. The
+co-reference guard existed and was right; it never ran, because it read the word
+after the asset with a pattern that demanded three characters and the word is
+`AI`. Two-character heads now count, and a function word after the asset
+(`is`, `of`, `the`) is no head at all. Heads `ai` against `system` differ, so the
+pair is suppressed.
+
+**CT57 (D10B) — three ways of not being a denial.** The detector fired three
+times in one bundle:
+
+- on the complainant's own summary, *"acknowledgment of the Verum Omnis forensic
+  system, followed by later contradiction and denial"* — the noun `denial`
+  describing what the other side did. A denial is a verb or an express
+  repudiation; the noun is now out of the pattern.
+- on an email **Subject:** line against a `---------- Forwarded message ---------`
+  header. The detector read the page with the seal furniture stripped but not the
+  mail transport; it now strips both, as the report already did.
+- on *"fraud has been proven beyond dispute"* — `disput\w+` matched inside an
+  idiom that affirms. `beyond / without / in / no / any dispute` is masked before
+  the denial test.
+
+**CT39 (D27) — a guarantee of custody is not a record of custody.** The finding
+quoted *"international standards for forensic chain of custody and legal
+admissibility issues"* — product conformance prose — and then counted
+`received by / handed to / transferred to` across all 298 pages. A custody claim
+now has to be this document pointing at its own record (`This affidavit records
+…`, `In this statement I set out …`, `… is recorded below`, or a
+register/log/ledger), and conformance/guarantee wording is skipped outright.
+
+**CT47 (D41) — protection is not coercion.** The platform's own privacy
+paragraph, *"users cannot be profiled or tracked even under duress"*, counted as
+coercive conduct. `under duress` in a sentence that also carries a protective
+verb (`cannot`, `protect`, `safeguard`, `ensure that`) is now skipped, unless the
+same sentence also carries an advice-shaped ultimatum. On the full bundle the
+detector then reported only pages 220 and 270 — the two letters that really do
+threaten a step without notice, which is the finding it should have made.
+
+**CT48 (D42) — a quoted denial is reported, not made.** The passage was the
+client's own analysis: *"… which directly contradicts statements made by his
+attorney that "no such agreement existed."* The cue matched inside the
+quotation marks. A cue that appears only inside quotes is a denial the author is
+reporting; the sentence is tested again with quoted spans masked.
+
+**CT01 (D01B) — a table cell is not a characterisation.** Two mentions were
+drawn from unrelated places: *"Revenue theft of over $11,000 USD"* in a letter to
+the Ministry of Interior and *"Camera theft | Witness statement … confirms scam
+against complainant"* in a comparison table. Two changes: a characterisation must
+be a sentence (the sentence is now recovered from a wider needle, because a
+five-letter cue was below `voSentenceAround`'s twelve-character floor and fell
+back to the bare word), and the two passages must share a concrete token in the
+statements themselves — not merely in the pages around them, where a 298-page
+case file repeats the company name on every second page.
+
+Re-run over the whole 298-page bundle with these guards, the six findings are
+gone: CT01, CT06, CT39 and CT48 silent, CT57 silent, and CT47 down from three
+pages to the two that are genuine. `detector-recall.test.mjs` 110 -> 124
+assertions.
 
 ## 13. The court-ready narrative (the "human report")
 
