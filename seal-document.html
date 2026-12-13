@@ -3582,7 +3582,22 @@ function tripleVerificationOf(f, ocrPages, reportMode) {
   var ev = String((f && f.evidence) || '');
   var secondary = !!(f && (f.secondaryCapped || /\[secondary source on p\./.test(ev)));
   var ocr = !secondary && isReducedWeight(f, ocrPages);
-  var thesis = { result: 'PASS', reason: hasPage ? 'quoted text on ' + loc : 'measured in the file itself (no page to cite)' };
+  // The thesis leg exists to say "this page carries the wording the finding
+  // rests on". Until the Direct Statement Contradiction finding in the
+  // Southbridge run it said that whenever a page was cited, whether or not a
+  // single word had been captured: that finding cited five pages, quoted
+  // nothing, and still passed as ENGINE-VERIFIED with the reason "quoted text
+  // on p. 19, 188, 192, 193, 278". A page number is a location, not evidence.
+  // No verbatim passage, no thesis.
+  var quotes = (f && f.anchor && Array.isArray(f.anchor.quote)) ? f.anchor.quote.filter(function (q) {
+    return typeof q === 'string' && q.trim().length > 0;
+  }) : [];
+  var hasQuote = quotes.length > 0;
+  var thesis = !hasPage
+    ? { result: 'PASS', reason: 'measured in the file itself (no page to cite)' }
+    : (hasQuote
+      ? { result: 'PASS', reason: 'quoted text on ' + loc }
+      : { result: 'FAIL', reason: 'no verbatim passage was captured for ' + loc + ', so the page is cited but not evidenced' });
   var antithesis = secondary
     ? { result: 'INSUFFICIENT', reason: 'rests on a secondary source; check the primary document' }
     : (ocr ? { result: 'INSUFFICIENT', reason: 'OCR-recovered page; check the page image' }
@@ -3599,9 +3614,13 @@ function tripleVerificationOf(f, ocrPages, reportMode) {
   var legs = [thesis.result, antithesis.result, synthesis.result];
   var pass = 0, fail = 0;
   for (var i = 0; i < legs.length; i++) { if (legs[i] === 'PASS') pass++; else if (legs[i] === 'FAIL') fail++; }
-  var status = reportMode
-    ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration'
-    : ((!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED');
+  // A failed thesis is not a matter of corroboration still to come: there is
+  // nothing yet to corroborate. It says so in both modes.
+  var status = thesis.result === 'FAIL'
+    ? 'UNANCHORED — cited without a verbatim passage'
+    : reportMode
+      ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration'
+      : ((!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED');
   return { thesis: thesis, antithesis: antithesis, synthesis: synthesis, status: status, independent_verifiers: 1 };
 }
 function secWellFormedness(ctx, data) {
@@ -4977,7 +4996,13 @@ function narrativeBlocks(narr) {
       var cur = '', n = 0;
       for (var s = 0; s < sentences.length; s++) {
         var sKey = saidKey(sentences[s]);
-        if (sKey.length >= 40) {
+        // 40 characters was chosen for a repeated paragraph, and it let the
+        // shortest repeat of all through: the Southbridge run's counter-
+        // narratives section printed "- No account on record." 239 times over
+        // seven pages, because that instruction is answered per placeholder row
+        // and the normalised key is only 20 characters. A sentence already made
+        // is not made again by saying it twice, whatever its length.
+        if (sKey.length >= 12) {
           if (saidAlready[sKey]) continue;
           saidAlready[sKey] = true;
         }
@@ -17674,6 +17699,19 @@ function voAnchorEnrich(findings, textBlocks, secondaryPages) {
       ? f.anchor.quote.slice() : null;
     var ev = String(f.evidence || '');
     var pages = voFindingPages(f);
+    // CT54 is the one type whose "location" is a page SET. A merge of several
+    // unreadable runs produced a location covering every page between the
+    // first and the last -- 274 pages on the Southbridge bundle, printed as
+    // "p. 21, 22, 23 ... and 268 more" and dragging ten unrelated names in as
+    // "parties named on the cited page(s)". The pages the finding is about are
+    // the ones its own statement names, so take them from there.
+    if (f.type === 'CT54') {
+      var covPages = voCoveragePagesOf(ev);
+      if (covPages.length) {
+        pages = covPages;
+        f.location = (covPages.length === 1 ? 'Page ' : 'Pages ') + covPages.join(', ');
+      }
+    }
     var ctx = ev;
     for (var p = 0; p < pages.length; p++) { var b = blocks[pages[p] - 1]; if (b) ctx += ' ' + b; }
     // Verum's own seal footer repeats on every sealed page ("PRIVATE SEAL",
@@ -18958,6 +18996,17 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
             var ntp = _nativeThin[nt2];
             if (/^\s*\[OCR\]/.test(String(textBlocks[ntp - 1] || '')) || _noTextHost.indexOf(ntp) !== -1) _imageOnlyPages.push(ntp);
           }
+          // The host also renders pages whose native layer carries a little
+          // text -- a capture-written layer, mis-read at a high rate -- and
+          // finds nothing legible on them. Those pages never entered
+          // _nativeThin (they clear the 50-character floor), so the loop above
+          // could not see them and WF2 reported 5 unread pages on the
+          // Southbridge bundle while the extraction note and the report cover
+          // both said 8. The host is the authority on what it rendered.
+          for (var nh = 0; nh < _noTextHost.length; nh++) {
+            var nnp = parseInt(_noTextHost[nh], 10);
+            if (nnp > 0 && _imageOnlyPages.indexOf(nnp) === -1) _imageOnlyPages.push(nnp);
+          }
           if (_ocr.note) extractionNote += ' ' + _ocr.note;
           // OCR provenance travels with the result: which pages (1-based)
           // were machine-recovered and, per page, how sure the recogniser was.
@@ -20084,6 +20133,17 @@ function voSnapWindow(raw, from, to) {
   while (b < s.length && b < to + 20 && /\S/.test(s.charAt(b))) b++;
   return s.substring(a, b).replace(/\s+/g, ' ').trim();
 }
+// Page numbers that a finding's own prose names ("Page 27", "Pages 49-50",
+// "Page 244"). Only numbers that follow the word Page/Pages count, so
+// "fewer than 40 legible characters" cannot masquerade as page 40.
+function voCoveragePagesOf(text) {
+  var out = [], seen = {}, re = /Pages?\s+([0-9]{1,5}(?:[\s,\u2013-]+(?:and\s+)?[0-9]{1,5})*)/g, m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    var got = voRulePagesOf(m[1]);
+    for (var i = 0; i < got.length; i++) if (!seen[got[i]]) { seen[got[i]] = true; out.push(got[i]); }
+  }
+  return out.sort(function (a, b) { return a - b; });
+}
 function voRulePagesOf(location) {
   // "… and 3 more" is a count, "(clause 7)" a qualifier: neither is a page.
   var loc = String(location || '').replace(/\s+and\s+\d+\s+more\b/gi, ' ').replace(/\([^)]*\)/g, ' ');
@@ -20285,7 +20345,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     generateSummary: generateSummary, voEditDistance: voEditDistance, voWellFormedness: voWellFormedness,
     voStripSealFurniture: voStripSealFurniture, voStripSealFurnitureBlocks: voStripSealFurnitureBlocks, voCacheDocSegs: voCacheDocSegs,
-    voSecondaryPages: voSecondaryPages, voSecondarySegments: voSecondarySegments, voIsVerumAnalysisPage: voIsVerumAnalysisPage, voMarkdownAnalysisPages: voMarkdownAnalysisPages, voFindingPages: voFindingPages, voTrimPersonName: voTrimPersonName, voSnapWindow: voSnapWindow, voSecondaryWhere: voSecondaryWhere, voIsSecondaryHead: voIsSecondaryHead, voIsSubmissionOnSealed: voIsSubmissionOnSealed, voSubmissionSpan: voSubmissionSpan, voFragmentCut: voFragmentCut, voDemoteSecondarySource: voDemoteSecondarySource, voImageOnlyCt26ToNotes: voImageOnlyCt26ToNotes, voSentenceAround: voSentenceAround, voDatedAfterReference: voDatedAfterReference, voIsStampContext: voIsStampContext,
+    voSecondaryPages: voSecondaryPages, voSecondarySegments: voSecondarySegments, voIsVerumAnalysisPage: voIsVerumAnalysisPage, voMarkdownAnalysisPages: voMarkdownAnalysisPages, voFindingPages: voFindingPages, voCoveragePagesOf: voCoveragePagesOf, voAnchorEnrich: voAnchorEnrich, voTrimPersonName: voTrimPersonName, voSnapWindow: voSnapWindow, voSecondaryWhere: voSecondaryWhere, voIsSecondaryHead: voIsSecondaryHead, voIsSubmissionOnSealed: voIsSubmissionOnSealed, voSubmissionSpan: voSubmissionSpan, voFragmentCut: voFragmentCut, voDemoteSecondarySource: voDemoteSecondarySource, voImageOnlyCt26ToNotes: voImageOnlyCt26ToNotes, voSentenceAround: voSentenceAround, voDatedAfterReference: voDatedAfterReference, voIsStampContext: voIsStampContext,
     VO_ENGINE_VERSION: VO_ENGINE_VERSION,
     CONTRADICTION_TYPES: CONTRADICTION_TYPES,
     DETECTORS: DETECTORS,
@@ -25799,6 +25859,19 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
     if (VR && VR._detectJurisdictions) cjJur = VR._detectJurisdictions({ findings: result || {}, identity: { jurisdiction: (caseInfo && caseInfo.jurisdiction) || '' },
       gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null });
   } catch (eJ) { cjJur = null; }
+  // A finding's statement is published in the JSON a court or an AI reads.
+  // Cutting it at 800 characters mid-word made the Southbridge examination-limit
+  // record end "... not a defec". Cut at the last sentence end instead, and mark
+  // the elision so a reader is never shown a sentence that merely stops.
+  function voClampSentence(text, max) {
+    var str = String(text === undefined || text === null ? '' : text);
+    if (str.length <= max) return str;
+    var head = str.slice(0, max);
+    var cut = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '));
+    if (cut >= Math.floor(max * 0.4)) return head.slice(0, cut + 1) + ' [\u2026]';
+    var sp = head.lastIndexOf(' ');
+    return (sp > 0 ? head.slice(0, sp) : head) + ' [\u2026]';
+  }
   var candidateLawOf = function (f) {
     // Examination limits and similarity indicators are not fraud findings:
     // attaching candidate law to them invites a court to read the citation as
@@ -25812,10 +25885,17 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       });
     } catch (eL) { return []; }
   };
+  // Counted here rather than derived from verification_status: an engine
+  // finding with no verbatim passage no longer wears ENGINE-VERIFIED, and it
+  // is still not an AI candidate. Two different things must not share a tally.
+  var aiRaised = 0;
+  var engineUnanchored = 0;
   for (var i = 0; i < list.length; i++) {
     var f = list[i];
     var fromAi = f.source === 'ai';
-    var quote = String(f.evidence || f.description || f.rationale || '').slice(0, 800);
+    if (fromAi) aiRaised++;
+    var quoteRaw = String(f.evidence || f.description || f.rationale || '');
+    var quote = voClampSentence(quoteRaw, 800);
     var typeName = f.type === 'SERIAL' ? (f.serialPattern || 'SERIAL_PATTERN') : (f.type || 'UNKNOWN');
     var ocrProvenance = voFindingOcrProvenance(f);
     var method = fromAi
@@ -25855,7 +25935,7 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       // Constitution v8.0 §2: the brain whose instrument produced it.
       brain: fromAi ? null : ((typeof window !== 'undefined' && window.VerumReport && window.VerumReport._brainOf) ? window.VerumReport._brainOf(f) : null),
       proposition_a_text: quote,
-      proposition_a_actor: ancQuotes[0] && quote.replace(/\s+/g, ' ').trim() === String(ancQuotes[0]).replace(/\s+/g, ' ').trim()
+      proposition_a_actor: ancQuotes[0] && quoteRaw.replace(/\s+/g, ' ').trim() === String(ancQuotes[0]).replace(/\s+/g, ' ').trim()
         ? voFindingActorForQuote(anc, ancQuotes[0], result && result.pageTexts, f.type) : 'unattributed',
       // Batch 6: the counter-proposition is the finding's second anchored
       // quote where the detector quoted both sides; empty means no second
@@ -25916,9 +25996,16 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       // reports no longer say "verified" (founder ruling, 5 October 2026: PD13's
       // three independent verifiers are not met); triple_verification below
       // says what was checked and by how many independent verifiers.
+      // ENGINE-VERIFIED means the finding is anchored to a passage the engine
+      // captured from the record. A finding that cites a page but quotes
+      // nothing (the Southbridge CT01: five pages, no quotation) is an
+      // observation, and says so, because the reports print this value and a
+      // reader treats "verified" as a quality mark rather than a provenance one.
       verification_status: fromAi
         ? 'G3-RAISED CANDIDATE - PENDING VERIFICATION'
-        : 'ENGINE-VERIFIED',
+        : (ancQuotes.some(function (q) { return typeof q === 'string' && q.trim().length > 0; })
+          ? 'ENGINE-VERIFIED'
+          : 'ENGINE-OBSERVED - NO VERBATIM ANCHOR'),
       triple_verification: (!fromAi && f.type !== 'SERIAL' && typeof window !== 'undefined' && window.VerumReport && window.VerumReport._tripleVerificationOf)
         ? window.VerumReport._tripleVerificationOf(f, (typeof _voOcrRescuedPages !== 'undefined' && _voOcrRescuedPages) ? _voOcrRescuedPages : []) : null,
       // The advisory AI review's note, when it doubted the finding. The
@@ -25957,8 +26044,9 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
       horns: f.horns || null
     });
   }
-  var candidates = records.filter(function (r) {
-    return r.verification_status !== 'ENGINE-VERIFIED';
+  var candidates = aiRaised;
+  engineUnanchored = records.filter(function (r) {
+    return r.verification_status === 'ENGINE-OBSERVED - NO VERBATIM ANCHOR';
   }).length;
   return {
     engine_version: VO_ENGINE_VERSION,
@@ -26017,8 +26105,11 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
     case_id: caseIdentifiers.length ? caseIdentifiers[0].id : '',
     case_ids: caseIdentifiers.map(function (entry) { return entry.id; }),
     corpus_sha512: String(docSha512 || '').toLowerCase(),
-    engine_verified_count: records.length - candidates,
+    // An unanchored engine observation is neither a verified finding nor a
+    // candidate, so it is subtracted from both and named on its own.
+    engine_verified_count: records.length - candidates - engineUnanchored,
     g3_candidate_count: candidates,
+    engine_unanchored_count: engineUnanchored,
     integrity_findings: ((result && result.extractionNotes) ? [String(result.extractionNotes)] : []).concat(
       caseIdentifiers.map(function (entry) {
         return 'Case identifier ' + entry.id + ' on page ' + entry.page + ', quoted from the extracted text: "' + entry.quote + '"';

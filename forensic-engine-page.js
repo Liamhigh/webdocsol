@@ -8982,6 +8982,19 @@ function voAnchorEnrich(findings, textBlocks, secondaryPages) {
       ? f.anchor.quote.slice() : null;
     var ev = String(f.evidence || '');
     var pages = voFindingPages(f);
+    // CT54 is the one type whose "location" is a page SET. A merge of several
+    // unreadable runs produced a location covering every page between the
+    // first and the last -- 274 pages on the Southbridge bundle, printed as
+    // "p. 21, 22, 23 ... and 268 more" and dragging ten unrelated names in as
+    // "parties named on the cited page(s)". The pages the finding is about are
+    // the ones its own statement names, so take them from there.
+    if (f.type === 'CT54') {
+      var covPages = voCoveragePagesOf(ev);
+      if (covPages.length) {
+        pages = covPages;
+        f.location = (covPages.length === 1 ? 'Page ' : 'Pages ') + covPages.join(', ');
+      }
+    }
     var ctx = ev;
     for (var p = 0; p < pages.length; p++) { var b = blocks[pages[p] - 1]; if (b) ctx += ' ' + b; }
     // Verum's own seal footer repeats on every sealed page ("PRIVATE SEAL",
@@ -10266,6 +10279,17 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
             var ntp = _nativeThin[nt2];
             if (/^\s*\[OCR\]/.test(String(textBlocks[ntp - 1] || '')) || _noTextHost.indexOf(ntp) !== -1) _imageOnlyPages.push(ntp);
           }
+          // The host also renders pages whose native layer carries a little
+          // text -- a capture-written layer, mis-read at a high rate -- and
+          // finds nothing legible on them. Those pages never entered
+          // _nativeThin (they clear the 50-character floor), so the loop above
+          // could not see them and WF2 reported 5 unread pages on the
+          // Southbridge bundle while the extraction note and the report cover
+          // both said 8. The host is the authority on what it rendered.
+          for (var nh = 0; nh < _noTextHost.length; nh++) {
+            var nnp = parseInt(_noTextHost[nh], 10);
+            if (nnp > 0 && _imageOnlyPages.indexOf(nnp) === -1) _imageOnlyPages.push(nnp);
+          }
           if (_ocr.note) extractionNote += ' ' + _ocr.note;
           // OCR provenance travels with the result: which pages (1-based)
           // were machine-recovered and, per page, how sure the recogniser was.
@@ -11392,6 +11416,17 @@ function voSnapWindow(raw, from, to) {
   while (b < s.length && b < to + 20 && /\S/.test(s.charAt(b))) b++;
   return s.substring(a, b).replace(/\s+/g, ' ').trim();
 }
+// Page numbers that a finding's own prose names ("Page 27", "Pages 49-50",
+// "Page 244"). Only numbers that follow the word Page/Pages count, so
+// "fewer than 40 legible characters" cannot masquerade as page 40.
+function voCoveragePagesOf(text) {
+  var out = [], seen = {}, re = /Pages?\s+([0-9]{1,5}(?:[\s,\u2013-]+(?:and\s+)?[0-9]{1,5})*)/g, m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    var got = voRulePagesOf(m[1]);
+    for (var i = 0; i < got.length; i++) if (!seen[got[i]]) { seen[got[i]] = true; out.push(got[i]); }
+  }
+  return out.sort(function (a, b) { return a - b; });
+}
 function voRulePagesOf(location) {
   // "… and 3 more" is a count, "(clause 7)" a qualifier: neither is a page.
   var loc = String(location || '').replace(/\s+and\s+\d+\s+more\b/gi, ' ').replace(/\([^)]*\)/g, ' ');
@@ -11593,7 +11628,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     generateSummary: generateSummary, voEditDistance: voEditDistance, voWellFormedness: voWellFormedness,
     voStripSealFurniture: voStripSealFurniture, voStripSealFurnitureBlocks: voStripSealFurnitureBlocks, voCacheDocSegs: voCacheDocSegs,
-    voSecondaryPages: voSecondaryPages, voSecondarySegments: voSecondarySegments, voIsVerumAnalysisPage: voIsVerumAnalysisPage, voMarkdownAnalysisPages: voMarkdownAnalysisPages, voFindingPages: voFindingPages, voTrimPersonName: voTrimPersonName, voSnapWindow: voSnapWindow, voSecondaryWhere: voSecondaryWhere, voIsSecondaryHead: voIsSecondaryHead, voIsSubmissionOnSealed: voIsSubmissionOnSealed, voSubmissionSpan: voSubmissionSpan, voFragmentCut: voFragmentCut, voDemoteSecondarySource: voDemoteSecondarySource, voImageOnlyCt26ToNotes: voImageOnlyCt26ToNotes, voSentenceAround: voSentenceAround, voDatedAfterReference: voDatedAfterReference, voIsStampContext: voIsStampContext,
+    voSecondaryPages: voSecondaryPages, voSecondarySegments: voSecondarySegments, voIsVerumAnalysisPage: voIsVerumAnalysisPage, voMarkdownAnalysisPages: voMarkdownAnalysisPages, voFindingPages: voFindingPages, voCoveragePagesOf: voCoveragePagesOf, voAnchorEnrich: voAnchorEnrich, voTrimPersonName: voTrimPersonName, voSnapWindow: voSnapWindow, voSecondaryWhere: voSecondaryWhere, voIsSecondaryHead: voIsSecondaryHead, voIsSubmissionOnSealed: voIsSubmissionOnSealed, voSubmissionSpan: voSubmissionSpan, voFragmentCut: voFragmentCut, voDemoteSecondarySource: voDemoteSecondarySource, voImageOnlyCt26ToNotes: voImageOnlyCt26ToNotes, voSentenceAround: voSentenceAround, voDatedAfterReference: voDatedAfterReference, voIsStampContext: voIsStampContext,
     VO_ENGINE_VERSION: VO_ENGINE_VERSION,
     CONTRADICTION_TYPES: CONTRADICTION_TYPES,
     DETECTORS: DETECTORS,

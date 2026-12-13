@@ -2822,7 +2822,22 @@ function tripleVerificationOf(f, ocrPages, reportMode) {
   var ev = String((f && f.evidence) || '');
   var secondary = !!(f && (f.secondaryCapped || /\[secondary source on p\./.test(ev)));
   var ocr = !secondary && isReducedWeight(f, ocrPages);
-  var thesis = { result: 'PASS', reason: hasPage ? 'quoted text on ' + loc : 'measured in the file itself (no page to cite)' };
+  // The thesis leg exists to say "this page carries the wording the finding
+  // rests on". Until the Direct Statement Contradiction finding in the
+  // Southbridge run it said that whenever a page was cited, whether or not a
+  // single word had been captured: that finding cited five pages, quoted
+  // nothing, and still passed as ENGINE-VERIFIED with the reason "quoted text
+  // on p. 19, 188, 192, 193, 278". A page number is a location, not evidence.
+  // No verbatim passage, no thesis.
+  var quotes = (f && f.anchor && Array.isArray(f.anchor.quote)) ? f.anchor.quote.filter(function (q) {
+    return typeof q === 'string' && q.trim().length > 0;
+  }) : [];
+  var hasQuote = quotes.length > 0;
+  var thesis = !hasPage
+    ? { result: 'PASS', reason: 'measured in the file itself (no page to cite)' }
+    : (hasQuote
+      ? { result: 'PASS', reason: 'quoted text on ' + loc }
+      : { result: 'FAIL', reason: 'no verbatim passage was captured for ' + loc + ', so the page is cited but not evidenced' });
   var antithesis = secondary
     ? { result: 'INSUFFICIENT', reason: 'rests on a secondary source; check the primary document' }
     : (ocr ? { result: 'INSUFFICIENT', reason: 'OCR-recovered page; check the page image' }
@@ -2839,9 +2854,13 @@ function tripleVerificationOf(f, ocrPages, reportMode) {
   var legs = [thesis.result, antithesis.result, synthesis.result];
   var pass = 0, fail = 0;
   for (var i = 0; i < legs.length; i++) { if (legs[i] === 'PASS') pass++; else if (legs[i] === 'FAIL') fail++; }
-  var status = reportMode
-    ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration'
-    : ((!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED');
+  // A failed thesis is not a matter of corroboration still to come: there is
+  // nothing yet to corroborate. It says so in both modes.
+  var status = thesis.result === 'FAIL'
+    ? 'UNANCHORED — cited without a verbatim passage'
+    : reportMode
+      ? 'SINGLE-VERIFIER DETERMINISTIC — awaiting Triple Verification corroboration'
+      : ((!fail && (pass === 3 || pass === 2)) ? 'ACCEPTED' : 'REJECTED');
   return { thesis: thesis, antithesis: antithesis, synthesis: synthesis, status: status, independent_verifiers: 1 };
 }
 function secWellFormedness(ctx, data) {
@@ -4217,7 +4236,13 @@ function narrativeBlocks(narr) {
       var cur = '', n = 0;
       for (var s = 0; s < sentences.length; s++) {
         var sKey = saidKey(sentences[s]);
-        if (sKey.length >= 40) {
+        // 40 characters was chosen for a repeated paragraph, and it let the
+        // shortest repeat of all through: the Southbridge run's counter-
+        // narratives section printed "- No account on record." 239 times over
+        // seven pages, because that instruction is answered per placeholder row
+        // and the normalised key is only 20 characters. A sentence already made
+        // is not made again by saying it twice, whatever its length.
+        if (sKey.length >= 12) {
           if (saidAlready[sKey]) continue;
           saidAlready[sKey] = true;
         }
