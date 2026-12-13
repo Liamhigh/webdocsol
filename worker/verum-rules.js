@@ -2197,6 +2197,13 @@ var HUMAN_BANNED_RES = [
   // "approximately USD 8.35 trillion" is a hedge on a figure, which rule 1
   // forbids outright: state the record's figure or say INSUFFICIENT.
   /\b(?:approximately|approx\.?|roughly|circa)\s+(?:USD|US\$|ZAR|GBP|EUR|R|\$|\u00a3|\u20ac)?\s*\d/i,
+  // An examination limit is not evidence of anything. The Southbridge run of
+  // 12 December 2026 told a court that "The unreadable pages [F8] ... further
+  // support the pattern of misconduct", using the engine's own disclosure that
+  // it could not read 8 pages as support for the allegation. The technical
+  // report says the opposite in terms: the absence of a finding on an unread
+  // page means nothing.
+  /\b(?:unread|unreadable|not\s+read|went\s+unchecked|ocr[- ]recovered|image-only)\b[^.]{0,120}\b(?:support|supports|supported|establish|establishes|established|prove[sd]?|demonstrate[sd]?|corroborate[sd]?)\b/i,
   /court-(?:accepted|approved|proven|tested|validated|recogni[sz]ed|endorsed)|judicially\s+recogni[sz]ed|\badmitted\s+(?:into|as|in)\s+evidence\b|\b(?:recogni[sz]ed|accepted|validated|endorsed|approved|upheld|admitted)\s+by\s+(?:the\s+|a\s+)?(?:[\w'\u2019-]+\s+){0,5}courts?\b(?!-|\s+(?:file|roll|registry|record|order|appointed)\b)|\b(?:courts?|magistrates?)\b(?:\s+(?:at|in|of)\s+[A-Z][\w'\u2019/.-]*(?:\s+[A-Z][\w'\u2019/.-]*){0,2}|,\s*in\s+[^,.;]{1,24},)?\s*(?:has|have|had|did|is|was)?\s*(?:(?:\w+ly|already|now|also|previously|never|not|since)\s+){0,3}(?:recogni[sz]|accept|validat|endors|adopt|found\b|held\b|ruled|determin|accredit|admitt|approv|uphe|confirm|acknowledg|noted|questioned|considering|considered)|\b(?:seal(?:ed)?|platform|report|bundle|sealed\s+record|verum)\b[^.]{0,40}\badmissible\b|\badmissible\b[^.]{0,20}\bin\s+court\b/i
 ];
 var HUMAN_CANDIDATE_LAW_RE = /\bmay\s+constitute\b|\bcandidate\s+law\b|\bfor\s+counsel\s+to\s+confirm\b/i;
