@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   81 registered suites — the 55-suite audited baseline of 15 November 2026 plus 26 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite and 1 Southbridge regression suite; many exist solely to stop the regressions in §4 and §12.
+   81 registered suites — the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**81 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 26 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite and 1 Southbridge regression suite; recount assertions after any test change).
+**82 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -930,6 +930,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `transport-furniture.test.mjs` | 26 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
 | `narrative-source-claims.test.mjs` | 13 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
 | `southbridge-regression.test.mjs` | 22 | **The 12 December 2026 run** (§12.39): nine findings, all ENGINE-VERIFIED with triple verification ACCEPTED, and every quoted passage on the page its finding named (14 of 14) — the anchoring was sound, the reasoning was not. A CT01 cited five pages, captured no quotation, and passed with the thesis leg reading "quoted text on p. 19, 188, 192, 193, 278". No verbatim passage, no thesis, and no ENGINE-VERIFIED label. Also: an examination limit's anchor is the pages its statement names (a 274-page range printed as "p. 21, 22, 23 … and 268 more"); an 800-character statement ends on a sentence; the narrative's duplicate guard stops ignoring short repeats (239 × "No account on record."). |
+| `public-claims.test.mjs` | 53 | **The 13 December 2026 review** (§12.42): the homepage claimed a constitutional HMAC (no HMAC exists), PDF/A-3B export (no PDF/A writer exists), a Silence Ledger (no ledger exists) and that the platform satisfies all four Daubert criteria -- contradicted by the card next to it, which already disclaimed Daubert compliance. The tick was called proof of a "genuine" document although a re-sealed copy earns its own tick. The seal page called the PDF password path AES-256; it is RC4-128 revision 3. The verify page had no CSP and a pre-ticked share box. Nine AI endpoints reserved no usage. |
 | `verify-certificate.test.mjs` | 160 | **The verify page's human certificate** (§12.38): the JSON receipt is for machines, so the page now issues a printable PDF stating the one thing the check established — a byte-for-byte match, a byte-for-byte difference, or that no comparison was made — with the full SHA-512, the seal, the check time, and the Bitcoin block only when two independent explorers agree on it. An upgraded `.ots` can be uploaded to turn a pending receipt into an anchored certificate; pdf-lib is fetched only when the certificate is asked for. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
@@ -3847,3 +3848,66 @@ against the same gate. `tests/worker.test.mjs` pins the deferral (`Constitution 
 rulebook`), that the score ban still reaches the model through the injected Constitution, that the
 court-history ban and the `[AI]` observation line are present, and that the prompt no longer announces
 an unanchored sentence as deleted.
+
+### 12.42 The homepage promised four things the code never did (13 December 2026)
+
+The seal maths and the verify page came out of the review clean: no way to fake a Bitcoin
+confirmation, no secrets in the client, no case documents stored on the server. The exposure was
+the public website, which is the part an opposing expert reads first and quotes.
+
+The standards section claimed **"the triple-hash seal (content hash + metadata hash + constitutional
+HMAC)"**. There is no HMAC anywhere in the codebase. The seal is a SHA-512 fingerprint of the file,
+with a seal ID and a page marker, anchored through OpenTimestamps.
+
+It claimed **PDF/A-3B export "with embedded metadata"** for every report. There is no PDF/A writer.
+Reports are ordinary pdf-lib PDFs carrying the seal, a watermark and a QR code, and a PDF/A validator
+will reject them.
+
+It advertised **a "Silence Ledger"** that logs ignored findings and marks them as unacted risk in
+future reports. No ledger, no cross-matter state, and no server-side retention exist.
+
+Worst of the four, it said **"Verum Omnis satisfies all four Daubert criteria"**, listing
+"quantifiable confidence levels (known error rates)" among the reasons. That sentence sat three
+cards away from a card already softened to say the platform *does not claim automatic Daubert
+compliance, judicial acceptance, known error rates, or court-admissible results*. Two cards on one
+page contradicting each other is the shape of claim that discredits everything else on it. The
+"quantifiable confidence levels" phrase also contradicted Prime Directive 16, which bans scores and
+confidence bands outright.
+
+`tests/crop-normalize.test.mjs` had guarded against this class of claim for years — but it matched
+the wording *"complies at all four Daubert criteria"*, and the page had since been reworded to
+*"satisfies"*. The guard was watching for a sentence that no longer existed. It is now extended, and
+the new `tests/public-claims.test.mjs` guards the whole set.
+
+**The tick.** The homepage described the verifier as giving a "green tick if genuine, red tick if
+altered". A tick does not mean a document is genuine. The seal travels inside the file, so anyone who
+alters a file and re-seals it gets a fresh tick over altered content. What a tick proves is that the
+bytes in front of you are the bytes that were sealed — and what fixes *when* is the Bitcoin receipt.
+The page now says exactly that, and says the receipt is where the date comes from.
+
+**The label that named the wrong cipher.** The seal page offered "optional AES-256 password
+protection" for the delivered PDF. That path is `pdf-encrypt.js`, which is RC4-128 revision 3.
+AES-256-GCM is real in this platform, but it is the `.voice` container, not the PDF; the docs
+(`README.md`, `seal-module/android/README.md`) already said so, and only the marketing label and one
+code comment disagreed. RC4 is retained deliberately for reader compatibility, so the label was
+corrected to the cipher rather than the cipher to the label.
+
+**Two structural gaps closed.** The verify page had no Content-Security-Policy at all, and it wrote
+one pdf.js error string into `innerHTML` unescaped (every other path already went through `esc()`).
+It now carries a policy that still allows the Google font, the two Bitcoin explorers and the
+OpenTimestamps calendar pools it genuinely uses, while closing `<object>`/`<embed>` and `<base>`
+injection. Its "share anonymous verification metadata" box was **pre-ticked**, against a homepage
+that says nothing leaves the device; consent is now required rather than assumed.
+
+**Nine AI endpoints had no usage cap.** Only `/api/v1/ai/verify-findings` reserved units before
+calling a provider. `gatekeep`, `classify`, `transcribe`, `assess`, `sweep`, `narrate`,
+`human-report` and `verify-law` could be looped by anyone with a script until the provider bill
+arrived. They now share the same Durable Object counter, one unit per request, namespaced per
+endpoint so a loud endpoint cannot starve a quiet one. The reservation fails open when the limiter
+binding is absent, so local development and unit tests still run; production binds it in
+`wrangler.toml` for both environments, so production always limits.
+
+What the Port Shepstone pages say about H208/25 was also settled down: the homepage now states only
+that a sealed file was before the court and that the final protection order was refused, and adds the
+Constitution's own disclaimer that no court has verified, accepted or endorsed the sealed evidence.
+The Constitution's paragraph remains the authoritative account.

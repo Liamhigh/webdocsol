@@ -12,6 +12,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="vo-verify-build" content="1.5.1-20260721-legacyfix">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://mempool.space https://blockstream.info https://a.pool.opentimestamps.org https://b.pool.opentimestamps.org https://a.pool.eternitywall.com; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Verify Seal — Verum Omnis</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -370,7 +371,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   <div class="share-meta" id="shareMetaBox">
     <label class="share-meta-label" for="shareMetaOptIn">
-      <input type="checkbox" id="shareMetaOptIn" checked>
+      <input type="checkbox" id="shareMetaOptIn">
       <span>Share anonymous verification metadata to improve the forensic engine</span>
     </label>
     <p class="share-meta-note">Only the verification outcome and the document's page/size class are sent &mdash; never document content, hashes, or URLs.</p>
@@ -686,7 +687,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var f = e.dataTransfer.files; if (f.length) handleFile(f[0]);
   });
 
-  // Opt-in preference for anonymous engine-improvement metadata (default: on).
+  // Opt-in preference for anonymous engine-improvement metadata (default: off --
+  // the box must be ticked before anything is sent).
   // Remembered on this device only; unchecking stops all future submissions.
   var SHARE_META_KEY = 'vo-share-verify-meta';
   if (shareMetaOptIn) {
@@ -1667,7 +1669,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     note.innerHTML = '<h4>Parser Note</h4><p>' +
       (unavailable
         ? 'The advanced PDF parser (pdf.js) did not load, so verification ran on raw byte analysis only. VO-SEAL2 integrity checks are unaffected, but a seal stored only inside compressed PDF objects (e.g. a SEAL-CERT certificate or a re-saved file) cannot be detected in this state. If you expected a seal that was not found, reload the page so /vendor/pdf.min.js can load.'
-        : 'The advanced PDF parser (pdf.js) reported an error (' + pdfSeal.error + '). Verification proceeded on raw byte analysis only; a seal stored only inside compressed PDF objects may not be detected.') +
+        : 'The advanced PDF parser (pdf.js) reported an error (' + esc(pdfSeal.error) + '). Verification proceeded on raw byte analysis only; a seal stored only inside compressed PDF objects may not be detected.') +
       '</p>';
     metaSection.appendChild(note);
   }
@@ -1681,7 +1683,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       : 'This PDF does not contain an embedded Verum Omnis seal. The SHA-512 hash of the file is shown below for manual comparison.';
     document.getElementById('timestamp').textContent = '';
 
-    metaSection.innerHTML = '<div class="meta-grid"><div class="meta-card"><h4>File SHA-512</h4><p>' + hashHex + '</p></div></div>';
+    metaSection.innerHTML = '<div class="meta-grid"><div class="meta-card"><h4>File SHA-512</h4><p>' + esc(hashHex) + '</p></div></div>';
   }
 
   function showPreview(blob) {

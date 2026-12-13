@@ -753,6 +753,8 @@ function gatekeepFallback(sig, declaredTier) {
 }
 __name(gatekeepFallback, "gatekeepFallback");
 async function handleAiTranscribe(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "transcribe");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_TRANSCRIBE_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Audio exceeds the transcription size limit (~6 MB). Voice notes are small; split longer recordings.");
   let data;
@@ -797,6 +799,8 @@ async function handleAiTranscribe(request, env2) {
 }
 __name(handleAiTranscribe, "handleAiTranscribe");
 async function handleAiGatekeep(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "gatekeep");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 16 KB limit.");
   let data;
@@ -857,6 +861,8 @@ function classifyFallback() {
 }
 __name(classifyFallback, "classifyFallback");
 async function handleAiClassify(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "classify");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 16 KB limit.");
   let data;
@@ -951,6 +957,8 @@ function sanitizeAdditionalFindings(value) {
 }
 __name(sanitizeAdditionalFindings, "sanitizeAdditionalFindings");
 async function handleAiAssess(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "assess");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 16 KB limit.");
   let data;
@@ -1348,6 +1356,50 @@ async function reserveFindingVerifierUsage(request, env2, items, configs) {
   return { allowed: true, activeProviders: active.length };
 }
 __name(reserveFindingVerifierUsage, "reserveFindingVerifierUsage");
+
+// Every AI endpoint spends the founder's provider credit on a call that any
+// stranger can make. Only /api/v1/ai/verify-findings reserved units before it
+// called a provider, so the other nine could be looped from a script until the
+// bill arrived. They now share the same Durable Object counter: one unit per
+// request, namespaced per endpoint, so a loud endpoint cannot starve a quiet one.
+//
+// Deliberately FAIL OPEN when the limiter is not bound. An unconfigured limiter
+// must not take the AI features offline in local development or in a unit test
+// that mocks the environment. Production has the binding in wrangler.toml for
+// both the default and the production environment, so production always limits.
+async function reserveAiUsage(request, env2, scope) {
+  const binding = env2 && env2.VERIFIER_USAGE;
+  if (!binding || typeof binding.idFromName !== "function" || typeof binding.get !== "function") return null;
+  const ip = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (!ip) {
+    return err(429, "usage_limit_exceeded",
+      "This request carried no caller address, so its usage could not be limited. Retry from a normal browser session.");
+  }
+  const callerHash = await verifierSha256("ai:" + scope + "|" + ip);
+  let response;
+  try {
+    const stub = binding.get(binding.idFromName("global"));
+    response = await stub.fetch("https://verifier-usage.internal/reserve", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ callerHash, units: 1 })
+    });
+  } catch {
+    return null;
+  }
+  let result = null;
+  try { result = await response.json(); } catch { result = null; }
+  if (!result || result.ok !== true) return null;
+  if (result.allowed) return null;
+  return json({
+    ok: false, error: "usage_limit_exceeded",
+    message: result.scope === "global"
+      ? "The AI service has reached its hourly usage cap. Try again later."
+      : "This caller has reached the hourly AI usage limit.",
+    scope: result.scope, retry_after: result.retry_after
+  }, 429, { "Retry-After": String(result.retry_after || 3600) });
+}
+__name(reserveAiUsage, "reserveAiUsage");
 async function handleAiFindingVerification(request, env2) {
   const body = await readBoundedBodyText(request, MAX_FINDING_VERIFICATION_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Verification request exceeds the 48 KB limit.");
@@ -1666,6 +1718,8 @@ function verifySweepItem(item, pages) {
 }
 __name(verifySweepItem, "verifySweepItem");
 async function handleAiSweep(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "sweep");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 16 KB limit.");
   let data;
@@ -1856,6 +1910,8 @@ function logWriterRouteFailure(route, error, e, model, elapsedMs, body, extra) {
 }
 __name(logWriterRouteFailure, "logWriterRouteFailure");
 async function handleAiNarrate(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "narrate");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_NARRATE_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the narrate size limit.");
   let data;
@@ -3067,6 +3123,8 @@ function humanDraftFromModelText(modelText) {
 }
 __name(humanDraftFromModelText, "humanDraftFromModelText");
 async function handleAiHumanReport(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "human-report");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_HUMAN_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the human-report size limit.");
   let data;
@@ -3501,6 +3559,8 @@ function parseLawLaneReply(text, allow) {
 }
 __name(parseLawLaneReply, "parseLawLaneReply");
 async function handleAiVerifyLaw(request, env2) {
+  const gate = await reserveAiUsage(request, env2, "verify-law");
+  if (gate) return gate;
   const body = await readBodyText(request, MAX_AI_BODY);
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 16 KB limit.");
   let data;

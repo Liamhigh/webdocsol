@@ -546,7 +546,7 @@
       <div class="item"><h4>&#9939; Bitcoin Blockchain</h4><p>OpenTimestamps anchors the SHA-256 hash into Bitcoin. Once confirmed (~1-2 hours), the timestamp is permanently and independently verifiable.</p></div>
       <div class="item"><h4>&#128100; Identity Pipeline</h4><p>Optional sender identity (name, ID, address, email) is written into your private Seal Certificate for affidavit pre-fill and chain of custody — never into the public QR code unless you explicitly opt in.</p></div>
       <div class="item"><h4>&#128205; GPS + Device</h4><p>With browser permission, the device-reported GPS coordinates, accuracy and sealing time are recorded in the PRIVATE certificate. They record the location reported when the seal was applied; they do not independently prove where a photograph was taken, who captured it, or that the device was at that location. Exact GPS stays out of the public certificate and QR payload unless explicitly enabled.</p></div>
-      <div class="item"><h4>&#128272; Password Protection</h4><p>Optional AES-256 password protection with delivery receipt cover page. Recipient must email sender for password — that email IS the read receipt.</p></div>
+      <div class="item"><h4>&#128272; Password Protection</h4><p>Optional PDF password protection using the Standard Security Handler (RC4-128, revision 3) so that any reader opens it after the password prompt, with a delivery receipt cover page. Recipient must email sender for the password — that email IS the read receipt. Voice-note files use AES-256-GCM instead.</p></div>
       <div class="item"><h4>&#128737; Tamper Detection</h4><p>The recipient uploads the document to the verification page. A later alteration produces a different fingerprint and fails the matching check. The result does not identify who altered the file or prove fraud.</p></div>
     </div>
   </div>
@@ -607,7 +607,7 @@ if (!window._cdrReady.pdfLib) {
  * across the VO-SEAL2 (self-verifying original), VO-SEAL (legacy) and SEAL-CERT
  * (detached certificate) schemes.
  *
- * Note on encryption: an AES-encrypted sealed PDF is still a sealed document —
+ * Note on encryption: an RC4-encrypted sealed PDF is still a sealed document —
  * its plaintext was sealed before encryption, but the marker is (correctly) no
  * longer readable in the ciphertext. Guard the PLAINTEXT sealed bytes at the
  * point of sealing; never run isSealed() against ciphertext.
