@@ -139,13 +139,10 @@ for (const file of HOME) {
   }
   ok(w.includes('async function reserveAiUsage('),
     'a shared usage reservation helper exists for the AI endpoints');
-  ok(w.includes("verifierSha256(\"ai:\" + scope"),
-    'the reservation is namespaced per endpoint, so one endpoint cannot starve another');
-  ok(w.includes('binding.idFromName'),
-    'the reservation uses the same Durable Object counter as the finding verifier');
-  ok(/async function reserveAiUsage[\s\S]{0,600}Fails? OPEN|FAIL OPEN/.test(w) ||
-     /FAIL OPEN/.test(w.slice(w.indexOf('async function reserveAiUsage') - 900, w.indexOf('async function reserveAiUsage'))),
-    'the helper documents that an unbound limiter fails open, so dev and tests still run');
+  ok(w.includes('binding.idFromName("ai:" + scope)'),
+    'general AI reservations use a separate Durable Object per endpoint');
+  ok(w.includes('ai_usage_limiter_fail_open') && w.includes('usage_limiter_unavailable'),
+    'limiter failures are logged outside production and fail closed in production');
   // The finding verifier keeps its own, provider-count-scaled reservation.
   const fv = w.indexOf('async function handleAiFindingVerification');
   ok(w.slice(fv, fv + 2500).includes('reserveFindingVerifierUsage'),
