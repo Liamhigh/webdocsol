@@ -133,7 +133,7 @@ The website is the centre of gravity: **all document verification happens at the
   (`worker/seed-rules.json`, v1.0.0) has 43 contradiction patterns (CT01–CT43) with detectors
   D01–D37, 12 fraud-keyword groups (FK01–FK12), 10 behavioural markers and 17 serial patterns,
   and v1.1.0 adds two curated co-occurrence groups (FK13, FK14). The package lags the web engine,
-  which defines CT01–CT61 and 63 registered detector entries, and is never merged over the engine's taxonomy.
+  which defines CT01–CT62 and 64 registered detector entries, and is never merged over the engine's taxonomy.
   (2) **The findings JSON.** `FINDINGS_JSON_SCHEMA.json` is kept in `1verum` and `firebase` at
   v1.0.0 (`findings_json_version` fixed at "1.0.0"); this repository has no copy. The website
   builds its file in `seal-document.html` (`buildFindingsJson`) and is at v1.12.0, extended
@@ -214,9 +214,9 @@ The website is the centre of gravity: **all document verification happens at the
   back as the home page HTML (the old Pages origin answered missing files with its home page), and
   a dropped script means a scan that silently never runs. The site now ships as Workers Static
   Assets (#186), and the rule still stands.
-- Contradiction types are **CT01–CT61**. The detector registry has **63 entries**: 46 distinct
-  numeric prefixes, 45 unsuffixed entries and 18 auxiliary/suffixed entries. The main run-list has
-  **61 entries** (`DETECTOR_COUNT = 61`); D37 runs separately as catch-all, and D10A is retained
+- Contradiction types are **CT01–CT62**. The detector registry has **64 entries**: 47 distinct
+  numeric prefixes, 46 unsuffixed entries and 18 auxiliary/suffixed entries. The main run-list has
+  **62 entries** (`DETECTOR_COUNT = 62`); D37 runs separately as catch-all, and D10A is retained
   but inactive. A new type changes these together:
   `CONTRADICTION_TYPES` in `forensic-engine-page.js` (the source of truth); `CT_NAMES`,
   `CT_CATEGORY`, `NARRATIVE_MEANING`, `CT_DETECTOR` and `LEGAL_SUBJECT_OF` in

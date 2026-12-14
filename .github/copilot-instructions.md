@@ -13,7 +13,7 @@ The same rule is stated in `AGENTS.md` under "How a change ships".
 
 ## 1. B9 taxonomy discipline
 
-- Every recommendation must use a type from the fixed CT01-CT61 taxonomy, and the type's definition must match the rationale. If nothing fits, emit CT43 (Document Internal Conflict) or a typed indicator — never an invented hybrid label (no `INCONSISTENT_STATEMENT`, no `CT14_INCONSISTENT_ADDRESS`).
+- Every recommendation must use a type from the fixed CT01-CT62 taxonomy, and the type's definition must match the rationale. If nothing fits, emit CT43 (Document Internal Conflict) or a typed indicator — never an invented hybrid label (no `INCONSISTENT_STATEMENT`, no `CT14_INCONSISTENT_ADDRESS`).
 - Address conflicts are always CT36. Never reuse CT14/CT17/CT18/CT23/CT26 for categories their definitions do not cover (CT14 = Entity Status Contradiction, CT17 = Account Number Invalidity, CT18 = Bank Detail Mismatch, CT23 = Signature Mismatch, CT26 = Format Anomaly).
 - A recommendation whose type definition requires two statements must cite BOTH anchors (Source A and Source B, each with page number), mirroring the B1 output format in Constitution v8 §2.2. A single quote with an implied counterpart is an observation, not a recommendation: mark it `anchored: false, unanchoredObservation: true`.
 - Severity caps for keyword-adjacent matches:
@@ -46,4 +46,4 @@ Administrative chains (application -> exemption -> appeal -> grant; e.g., a DAFF
 
 ## 6. Verification-first behavior
 
-Never state a recommendation rationale as an established fact. Every rationale line must be phrased "candidate X for human review", per the CT47-CT61 indicator style already used in the signed rule package.
+Never state a recommendation rationale as an established fact. Every rationale line must be phrased "candidate X for human review", per the CT47-CT62 indicator style already used in the signed rule package.

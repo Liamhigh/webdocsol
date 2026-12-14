@@ -554,7 +554,7 @@ failure looks like).
 
 ## Quick facts
 - Static site + one Cloudflare Worker (`worker/verum-rules.js`, `static-proxy.js`, `site-assets.js`). No servers, no database, no build step; the site ships as the Worker's static assets. A Pages Function, `functions/[[path]].js`, runs only on the Pages project and has been dormant since 27 September.
-- Forensic engine: `forensic-engine-page.js` (CT01–CT61, 63 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON is 1.12.0 (the `constitution` block carries the governing rules in-band) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 46 numeric prefixes, 45 unsuffixed entries and 18 suffixed entries; 61 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
+- Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON is 1.12.0 (the `constitution` block carries the governing rules in-band) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
 - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
 - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
 - Tests: `node tests/run-all.js` — **82 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 27 added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
@@ -635,8 +635,8 @@ Recorded so no session or external review re-litigates them:
    5 October 2026 (rulings 16–18) no "most serious", "by severity",
    "serious" or "minor" wording prints either: the report says only that the
    findings are in the engine's fixed order (`VO_ORDER_NOTE`).
-3. **Nine-Brain equivalence stands (v8.0 §2).** The 61 contradiction types
-   across the 63-entry detector registry ARE the Nine-Brain architecture — "the spec and the
+3. **Nine-Brain equivalence stands (v8.0 §2).** The 62 contradiction types
+   across the 64-entry detector registry ARE the Nine-Brain architecture — "the spec and the
    code describe the same machine." Reviews claiming the engine "ignores the
    Nine-Brain spec" misread the Constitution.
 4. **No summary judgments, ever.** Reviews repeatedly demand the report state
@@ -962,4 +962,4 @@ removed. Do not let them back.
 
 ## Engine directives for Copilot (added 7 Dec 2026)
 
-B9 recommendation mode and gate fixes now carry binding directives in [`.github/copilot-instructions.md`](.github/copilot-instructions.md): taxonomy discipline (CT01-CT61 only, no invented labels, both anchors required for two-statement types), OCR-garble guard, second-anchor resolution, sequence-aware suppression of administrative chains, and the PR #395 provenance carry-through items. Read that file before touching worker/verum-rules.js, the rule package, or any gate.
+B9 recommendation mode and gate fixes now carry binding directives in [`.github/copilot-instructions.md`](.github/copilot-instructions.md): taxonomy discipline (CT01-CT62 only, no invented labels, both anchors required for two-statement types), OCR-garble guard, second-anchor resolution, sequence-aware suppression of administrative chains, and the PR #395 provenance carry-through items. Read that file before touching worker/verum-rules.js, the rule package, or any gate.

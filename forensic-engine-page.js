@@ -594,6 +594,18 @@ var CONTRADICTION_TYPES = {
     severity: 3, category: 'FRANCHISE_LEASE', scope: ['pair'],
     example: 'Occupies and trades from the premises under the lease (p. 12) while denying any obligation to pay rental under that lease (p. 40)'
   },
+  // CT62 -- common control. A measurement, not an allegation: one natural
+  // person is named in a representative or signing capacity for two different
+  // legal entities that the record presents as separate parties. A group
+  // director signing for two subsidiaries produces the same measurement, so
+  // the finding states what was measured and leaves the inference to the
+  // reader. Never "sham", never "veil", never "fraud": those are verdicts.
+  CT62_COMMON_CONTROL: {
+    id: 'CT62', name: 'Common Control Indicator',
+    desc: 'One natural person is named in a representative or signing capacity for two different legal entities that the record presents as separate parties',
+    severity: 3, category: 'IDENTITY', scope: ['pair'],
+    example: 'Signed for Alpha Trading (Pty) Ltd as director (p. 12) and for Beta Holdings (Pty) Ltd as director (p. 40)'
+  },
   CT61_HORNS_OF_DILEMMA: {
     id: 'CT61', name: 'Horns-of-Dilemma Indicator',
     desc: 'A statutory mechanism operates only while a relationship exists; the record invokes the mechanism while asserting the relationship is dead — if the relationship lives the assertion fails, if it is dead the mechanism has no subject: either horn is adverse to the party advancing both. An indicator for legal review, never a determination',
@@ -6342,6 +6354,111 @@ var DETECTORS = {
         location: 'Page ' + plist, pages: pages.slice() });
     }
     return findings;
+  },
+
+  // CT62 -- common control across entities presented as separate parties.
+  // Conservative by design. It needs (a) a legal entity carrying a company
+  // suffix and (b) a natural person tied to it by a signing block
+  // ("Name: ...") or by a capacity cue (director / on behalf of / signatory),
+  // the person lying within a bounded window of the entity name so a
+  // signature block is read as one passage. A person appearing for two
+  // DIFFERENT entities on DIFFERENT pages is reported, both halves quoted.
+  // A group director signing for two subsidiaries looks identical here, which
+  // is why the text says "measurement of shared control" and stops.
+  D64_DETECT_COMMON_CONTROL: function(textBlocks) {
+    var findings = [];
+    var blocks = textBlocks || [];
+    var SUFFIX = '(?:Pty\\s*\\.?\\s*Ltd\\.?|\\(Pty\\)\\s*Ltd|Ltd\\.?|Limited|LLC|L\\.L\\.C\\.?|Inc\\.?|Incorporated|PLC|NPC|CC|GmbH|FZ-?LLC|FZ-?L\\.L\\.C\\.?)';
+    var ENT_RE = new RegExp('([A-Z][A-Za-z0-9&\'\u2019.\\-]*(?:\\s+(?:[A-Z][A-Za-z0-9&\'\u2019.\\-]*|of|and|the|&)){0,5})\\s+' + SUFFIX + '\\b', 'g');
+    var CAP_RE = /\b(?:director|managing member|member|signatory|sole director|authorised representative|authorized representative|representative|attorney|agent|trustee|on behalf of|for and on behalf of|in my capacity as|duly authorised|duly authorized)\b/i;
+    var NAME_LABEL = /\bName[ \t]*:[ \t]*([A-Z][A-Za-z\u2019'.\-]+(?:[ \t]+[A-Z][A-Za-z\u2019'.\-]+){0,3})/;
+    var ROLE = {
+      director: 1, directors: 1, member: 1, members: 1, signatory: 1, representative: 1,
+      attorney: 1, attorneys: 1, trustee: 1, trustees: 1, agent: 1, company: 1, companies: 1,
+      holding: 1, holdings: 1, investments: 1, investment: 1, trading: 1, enterprises: 1,
+      services: 1, group: 1, limited: 1, ltd: 1, incorporated: 1, inc: 1, managing: 1,
+      authorised: 1, authorized: 1, capacity: 1, name: 1, signature: 1, signed: 1,
+      south: 1, africa: 1, african: 1, republic: 1
+    };
+    var DROP = { pty: 1, ltd: 1, limited: 1, llc: 1, inc: 1, incorporated: 1, plc: 1, npc: 1, cc: 1, gmbh: 1, fz: 1, l: 1, c: 1 };
+    // Sentence-openers and connectives the entity regex can absorb before a
+    // real company name ("Also Alpha Trading", "Signed for Alpha Trading").
+    var LEAD = { also: 1, signed: 1, and: 1, the: 1, hereby: 1, herewith: 1, by: 1, for: 1, between: 1, with: 1, to: 1, from: 1, of: 1 };
+    function normEntity(s) {
+      var toks = String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/);
+      var out = [];
+      for (var i = 0; i < toks.length; i++) if (toks[i] && !DROP[toks[i]]) out.push(toks[i]);
+      while (out.length > 1 && LEAD[out[0]]) out.shift();
+      return out.join(' ').trim();
+    }
+    function cleanPerson(s) {
+      return String(s).replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim();
+    }
+    function plausiblePerson(s) {
+      var toks = String(s).trim().split(/\s+/);
+      if (toks.length < 2 || toks.length > 4) return false;
+      for (var i = 0; i < toks.length; i++) {
+        if (ROLE[toks[i].toLowerCase().replace(/[^a-z]/g, '')]) return false;
+      }
+      return true;
+    }
+    var seen = {};
+    var personPages = {};
+    for (var b = 0; b < blocks.length; b++) {
+      var W = String(blocks[b] || '');
+      ENT_RE.lastIndex = 0;
+      var mm;
+      while ((mm = ENT_RE.exec(W)) !== null) {
+        var entityName = mm[0].replace(/\s+/g, ' ').trim();
+        var entityKey = normEntity(entityName);
+        if (!entityKey || entityKey.length < 4) continue;
+        var ws = Math.max(0, mm.index - 220), we = Math.min(W.length, mm.index + mm[0].length + 260);
+        var win = W.slice(ws, we);
+        var person = null;
+        var nm = win.match(NAME_LABEL);
+        if (nm && plausiblePerson(nm[1])) person = cleanPerson(nm[1]);
+        if (!person) {
+          var winPerson = win.split(entityName).join('   ');
+          var CAND = /\b([A-Z][a-z]{1,20}(?:[ \t]+[A-Z]\.?)?[ \t]+[A-Z][a-z]{1,20})\b/g, c;
+          while ((c = CAND.exec(winPerson)) !== null) {
+            if (!plausiblePerson(c[1])) continue;
+            var near = winPerson.slice(Math.max(0, c.index - 70), c.index + c[0].length + 70);
+            if (CAP_RE.test(near)) { person = cleanPerson(c[1]); break; }
+          }
+        }
+        if (!person) continue;
+        var personKey = person.toLowerCase().replace(/[^a-z ]/g, '').trim();
+        if (!personKey) continue;
+        var k = entityKey + '|' + personKey;
+        if (seen[k]) continue;
+        seen[k] = 1;
+        if (!personPages[personKey]) personPages[personKey] = { person: person, entities: {} };
+        if (!personPages[personKey].entities[entityKey]) {
+          var qAt = Math.max(0, mm.index - ws - 20);
+          personPages[personKey].entities[entityKey] = {
+            entity: entityName, page: b + 1, quote: voSnapWindow(win, qAt, qAt + 240)
+          };
+        }
+      }
+    }
+    for (var pk in personPages) {
+      var rec = personPages[pk];
+      var keys = Object.keys(rec.entities);
+      if (keys.length < 2) continue;
+      var pages = {};
+      for (var i2 = 0; i2 < keys.length; i2++) pages[rec.entities[keys[i2]].page] = 1;
+      if (Object.keys(pages).length < 2) continue;
+      var A = rec.entities[keys[0]], B = rec.entities[keys[1]];
+      findings.push({
+        type: 'CT62', severity: 3,
+        evidence: rec.person + ' is named in a representative or signing capacity for two entities presented as separate parties: "' +
+          A.quote + '" (p. ' + A.page + ') and "' + B.quote + '" (p. ' + B.page + '). This is a measurement of shared control; whether it defeats the separation is for the court.',
+        location: 'Page ' + A.page + ' vs Page ' + B.page,
+        anchor: { quote: [A.quote, B.quote], page: [A.page, B.page] }
+      });
+      break;
+    }
+    return findings;
   }
 };
 
@@ -8830,7 +8947,7 @@ var VO_FINDING_CLASS = {
   CT07: 'TENSION', CT12: 'TENSION', CT23: 'TENSION', CT25: 'TENSION', CT26: 'TENSION',
   CT27: 'TENSION', CT28: 'TENSION', CT30: 'TENSION', CT34: 'TENSION', CT35: 'TENSION',
   CT38: 'TENSION', CT41: 'TENSION', CT43: 'TENSION', CT52: 'TENSION', CT55: 'TENSION',
-  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION',
+  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION', CT62: 'TENSION',
   CT31: 'COMPLETENESS', CT32: 'COMPLETENESS', CT33: 'COMPLETENESS', CT53: 'COMPLETENESS',
   CT54: 'EXAMINATION_LIMIT',
   CT47: 'BEHAVIORAL', CT48: 'BEHAVIORAL', CT49: 'BEHAVIORAL', CT50: 'BEHAVIORAL'
@@ -10719,7 +10836,8 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     DETECTORS.D40_DETECT_ROLE_CAPACITY_CONFLICT,
     DETECTORS.D41_DETECT_COERCIVE_CONDUCT,
     DETECTORS.D42_DETECT_REALITY_DENIAL,
-    DETECTORS.D43_DETECT_BLAME_REVERSAL
+    DETECTORS.D43_DETECT_BLAME_REVERSAL,
+    DETECTORS.D64_DETECT_COMMON_CONTROL
   ];
 
   for (var d = 0; d < detectors.length; d++) {

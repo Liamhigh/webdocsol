@@ -833,7 +833,7 @@ var CONSTITUTION_VERSION = '6.1';
 // The report recomputes from the registry at runtime when the engine is
 // loaded (the seal page inlines both); these constants are the standalone
 // fallback. Keep them in sync when detectors or CT kinds change.
-var DETECTOR_COUNT = 61, CT_COUNT = 61, SP_COUNT = 17;
+var DETECTOR_COUNT = 62, CT_COUNT = 62, SP_COUNT = 17;
 
 // ---------------- Verum Omnis Constitution v6.1 FINAL (canonical reference) ----------------
 // Sealed instrument: "Truth for All". Full text + machine-readable record are public.
@@ -915,7 +915,8 @@ var CT_NAMES = {
   CT54: 'Unreadable Page', CT55: 'Coordinated Drafting Indicator',
   CT56: 'Section 12B Predicate Conflict Indicator', CT57: 'Factive Commitment vs Denial Indicator',
   CT58: 'Same-Statement Polarity Conflict', CT59: 'Conduct vs Pleading Contradiction',
-  CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator'
+  CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator',
+  CT62: 'Common Control Indicator'
 };
 // Concrete next step for a human, by engine category (rendered per finding in
 // the plain-language narrative).
@@ -958,7 +959,8 @@ var CT_CATEGORY = {
   CT42: 'DIGITAL', CT43: 'DIGITAL',
   CT44: 'FRANCHISE_LEASE', CT45: 'FRANCHISE_LEASE', CT46: 'IDENTITY', CT47: 'BEHAVIOUR', CT48: 'BEHAVIOUR', CT49: 'BEHAVIOUR', CT50: 'BEHAVIOUR',
   CT51: 'STATEMENTAL', CT52: 'IDENTITY', CT53: 'INTEGRITY', CT54: 'INTEGRITY', CT55: 'EVIDENCE',
-  CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE'
+  CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE',
+  CT62: 'IDENTITY'
 };
 // detector id responsible for each CT type (derived from forensic-engine.js source)
 var CT_DETECTOR = {
@@ -969,7 +971,7 @@ var CT_DETECTOR = {
   CT38: 'D26', CT39: 'D27', CT40: 'D28', CT23: 'D32', CT28: 'D33', CT16: 'D34', CT30: 'D35',
   CT32: 'D36', CT43: 'D37', CT44: 'D38', CT45: 'D39', CT46: 'D40', CT47: 'D41', CT48: 'D42', CT49: 'D43', CT50: 'PKG',
   CT51: 'D02D', CT52: 'D07A', CT53: 'D07B', CT54: 'D08A', CT55: 'D09A',
-  CT56: 'D10A', CT57: 'D10B', CT58: 'D10C', CT59: 'D61', CT60: 'D62', CT61: 'D63'
+  CT56: 'D10A', CT57: 'D10B', CT58: 'D10C', CT59: 'D61', CT60: 'D62', CT61: 'D63', CT62: 'D64'
 };
 // FRANCHISE_LEASE (CT44/CT45) was missing here, so the findings matrix of the evidence-bundle-4 run summed to 41 of 44.
 var CATEGORY_ORDER = ['STATEMENTAL', 'FRANCHISE_LEASE', 'IDENTITY', 'FINANCIAL', 'INTEGRITY', 'CROSS_REF', 'CONTACT', 'EVIDENCE', 'DIGITAL', 'BEHAVIOUR'];
@@ -1353,7 +1355,7 @@ var VO_FINDING_CLASS_FALLBACK = {
   CT07: 'TENSION', CT12: 'TENSION', CT23: 'TENSION', CT25: 'TENSION', CT26: 'TENSION',
   CT27: 'TENSION', CT28: 'TENSION', CT30: 'TENSION', CT34: 'TENSION', CT35: 'TENSION',
   CT38: 'TENSION', CT41: 'TENSION', CT43: 'TENSION', CT52: 'TENSION', CT55: 'TENSION',
-  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION',
+  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION', CT62: 'TENSION',
   CT31: 'COMPLETENESS', CT32: 'COMPLETENESS', CT33: 'COMPLETENESS', CT53: 'COMPLETENESS',
   CT54: 'EXAMINATION_LIMIT',
   CT47: 'BEHAVIORAL', CT48: 'BEHAVIORAL', CT49: 'BEHAVIORAL', CT50: 'BEHAVIORAL'
@@ -3491,6 +3493,9 @@ var VO_BRAIN_OF_CT = (function () {
   // stays with B1.
   put('B4', ['CT56', 'CT57', 'CT58']);
   put('B4', ['CT60', 'CT61']);
+  // CT62 (common control) is a measurement for human review, not a
+  // conflicting-statement finding: B4, never the contradiction brain.
+  put('B4', ['CT62']);
   return m; // everything else -> B1; SERIAL -> B4
 })();
 // The kinds a brain's §15.4 block header does not describe: printed under
@@ -3500,7 +3505,7 @@ var VO_BRAIN_OF_CT = (function () {
 // CT52 (a gap in the record, not a statement pair), CT53/CT54 (document
 // measurements) and CT55 (an indicator for review) never print under a
 // "CONTRADICTION FOUND" or "TAMPER FOUND" header.
-var VO_NEUTRAL_BLOCK_CT = { CT23: 1, CT39: 1, CT31: 1, CT32: 1, CT37: 1, CT33: 1, CT35: 1, CT07: 1, CT47: 1, CT48: 1, CT49: 1, CT50: 1, CT52: 1, CT53: 1, CT54: 1, CT55: 1, CT56: 1, CT57: 1, CT58: 1, CT60: 1, CT61: 1 };
+var VO_NEUTRAL_BLOCK_CT = { CT23: 1, CT39: 1, CT31: 1, CT32: 1, CT37: 1, CT33: 1, CT35: 1, CT07: 1, CT47: 1, CT48: 1, CT49: 1, CT50: 1, CT52: 1, CT53: 1, CT54: 1, CT55: 1, CT56: 1, CT57: 1, CT58: 1, CT60: 1, CT61: 1, CT62: 1 };
 var VO_BRAIN_META = {
   B1: { name: 'B1 — Contradiction Brain', label: 'CONTRADICTION FOUND' },
   // The block headers are the §15.4 template's own (PD19: no deviation). Each
@@ -4701,6 +4706,7 @@ var NARRATIVE_MEANING = {
   CT58: 'two statements share one frame of words and differ only in polarity — an indicator for legal review, not a determination',
   CT59: 'a pleaded denial that a performance ever happened stands against the record’s own dated conduct ledger of that performance, sealed with this bundle',
   CT60: 'a benefit is taken under an instrument while the burden of the same instrument is denied — approbate and reprobate, named as candidate law only',
+  CT62: 'one natural person is named in a representative or signing capacity for two entities the record presents as separate parties — shared control measured, the effect on the separation left to the court',
   CT61: 'a statutory mechanism is invoked that operates only while a relationship the record also denies exists — either horn is adverse; an indicator for legal review, not a determination'
 };
 
@@ -9310,6 +9316,18 @@ var CONTRADICTION_TYPES = {
     desc: 'A party accepts a benefit under an instrument (occupies the premises, retains the deposit, trades under the licence) while denying the burden of the same instrument (the rental, the agreement’s binding force) — approbate and reprobate, named as candidate law only: an indicator for legal review, never a determination',
     severity: 3, category: 'FRANCHISE_LEASE', scope: ['pair'],
     example: 'Occupies and trades from the premises under the lease (p. 12) while denying any obligation to pay rental under that lease (p. 40)'
+  },
+  // CT62 -- common control. A measurement, not an allegation: one natural
+  // person is named in a representative or signing capacity for two different
+  // legal entities that the record presents as separate parties. A group
+  // director signing for two subsidiaries produces the same measurement, so
+  // the finding states what was measured and leaves the inference to the
+  // reader. Never "sham", never "veil", never "fraud": those are verdicts.
+  CT62_COMMON_CONTROL: {
+    id: 'CT62', name: 'Common Control Indicator',
+    desc: 'One natural person is named in a representative or signing capacity for two different legal entities that the record presents as separate parties',
+    severity: 3, category: 'IDENTITY', scope: ['pair'],
+    example: 'Signed for Alpha Trading (Pty) Ltd as director (p. 12) and for Beta Holdings (Pty) Ltd as director (p. 40)'
   },
   CT61_HORNS_OF_DILEMMA: {
     id: 'CT61', name: 'Horns-of-Dilemma Indicator',
@@ -15059,6 +15077,111 @@ var DETECTORS = {
         location: 'Page ' + plist, pages: pages.slice() });
     }
     return findings;
+  },
+
+  // CT62 -- common control across entities presented as separate parties.
+  // Conservative by design. It needs (a) a legal entity carrying a company
+  // suffix and (b) a natural person tied to it by a signing block
+  // ("Name: ...") or by a capacity cue (director / on behalf of / signatory),
+  // the person lying within a bounded window of the entity name so a
+  // signature block is read as one passage. A person appearing for two
+  // DIFFERENT entities on DIFFERENT pages is reported, both halves quoted.
+  // A group director signing for two subsidiaries looks identical here, which
+  // is why the text says "measurement of shared control" and stops.
+  D64_DETECT_COMMON_CONTROL: function(textBlocks) {
+    var findings = [];
+    var blocks = textBlocks || [];
+    var SUFFIX = '(?:Pty\\s*\\.?\\s*Ltd\\.?|\\(Pty\\)\\s*Ltd|Ltd\\.?|Limited|LLC|L\\.L\\.C\\.?|Inc\\.?|Incorporated|PLC|NPC|CC|GmbH|FZ-?LLC|FZ-?L\\.L\\.C\\.?)';
+    var ENT_RE = new RegExp('([A-Z][A-Za-z0-9&\'\u2019.\\-]*(?:\\s+(?:[A-Z][A-Za-z0-9&\'\u2019.\\-]*|of|and|the|&)){0,5})\\s+' + SUFFIX + '\\b', 'g');
+    var CAP_RE = /\b(?:director|managing member|member|signatory|sole director|authorised representative|authorized representative|representative|attorney|agent|trustee|on behalf of|for and on behalf of|in my capacity as|duly authorised|duly authorized)\b/i;
+    var NAME_LABEL = /\bName[ \t]*:[ \t]*([A-Z][A-Za-z\u2019'.\-]+(?:[ \t]+[A-Z][A-Za-z\u2019'.\-]+){0,3})/;
+    var ROLE = {
+      director: 1, directors: 1, member: 1, members: 1, signatory: 1, representative: 1,
+      attorney: 1, attorneys: 1, trustee: 1, trustees: 1, agent: 1, company: 1, companies: 1,
+      holding: 1, holdings: 1, investments: 1, investment: 1, trading: 1, enterprises: 1,
+      services: 1, group: 1, limited: 1, ltd: 1, incorporated: 1, inc: 1, managing: 1,
+      authorised: 1, authorized: 1, capacity: 1, name: 1, signature: 1, signed: 1,
+      south: 1, africa: 1, african: 1, republic: 1
+    };
+    var DROP = { pty: 1, ltd: 1, limited: 1, llc: 1, inc: 1, incorporated: 1, plc: 1, npc: 1, cc: 1, gmbh: 1, fz: 1, l: 1, c: 1 };
+    // Sentence-openers and connectives the entity regex can absorb before a
+    // real company name ("Also Alpha Trading", "Signed for Alpha Trading").
+    var LEAD = { also: 1, signed: 1, and: 1, the: 1, hereby: 1, herewith: 1, by: 1, for: 1, between: 1, with: 1, to: 1, from: 1, of: 1 };
+    function normEntity(s) {
+      var toks = String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/);
+      var out = [];
+      for (var i = 0; i < toks.length; i++) if (toks[i] && !DROP[toks[i]]) out.push(toks[i]);
+      while (out.length > 1 && LEAD[out[0]]) out.shift();
+      return out.join(' ').trim();
+    }
+    function cleanPerson(s) {
+      return String(s).replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim();
+    }
+    function plausiblePerson(s) {
+      var toks = String(s).trim().split(/\s+/);
+      if (toks.length < 2 || toks.length > 4) return false;
+      for (var i = 0; i < toks.length; i++) {
+        if (ROLE[toks[i].toLowerCase().replace(/[^a-z]/g, '')]) return false;
+      }
+      return true;
+    }
+    var seen = {};
+    var personPages = {};
+    for (var b = 0; b < blocks.length; b++) {
+      var W = String(blocks[b] || '');
+      ENT_RE.lastIndex = 0;
+      var mm;
+      while ((mm = ENT_RE.exec(W)) !== null) {
+        var entityName = mm[0].replace(/\s+/g, ' ').trim();
+        var entityKey = normEntity(entityName);
+        if (!entityKey || entityKey.length < 4) continue;
+        var ws = Math.max(0, mm.index - 220), we = Math.min(W.length, mm.index + mm[0].length + 260);
+        var win = W.slice(ws, we);
+        var person = null;
+        var nm = win.match(NAME_LABEL);
+        if (nm && plausiblePerson(nm[1])) person = cleanPerson(nm[1]);
+        if (!person) {
+          var winPerson = win.split(entityName).join('   ');
+          var CAND = /\b([A-Z][a-z]{1,20}(?:[ \t]+[A-Z]\.?)?[ \t]+[A-Z][a-z]{1,20})\b/g, c;
+          while ((c = CAND.exec(winPerson)) !== null) {
+            if (!plausiblePerson(c[1])) continue;
+            var near = winPerson.slice(Math.max(0, c.index - 70), c.index + c[0].length + 70);
+            if (CAP_RE.test(near)) { person = cleanPerson(c[1]); break; }
+          }
+        }
+        if (!person) continue;
+        var personKey = person.toLowerCase().replace(/[^a-z ]/g, '').trim();
+        if (!personKey) continue;
+        var k = entityKey + '|' + personKey;
+        if (seen[k]) continue;
+        seen[k] = 1;
+        if (!personPages[personKey]) personPages[personKey] = { person: person, entities: {} };
+        if (!personPages[personKey].entities[entityKey]) {
+          var qAt = Math.max(0, mm.index - ws - 20);
+          personPages[personKey].entities[entityKey] = {
+            entity: entityName, page: b + 1, quote: voSnapWindow(win, qAt, qAt + 240)
+          };
+        }
+      }
+    }
+    for (var pk in personPages) {
+      var rec = personPages[pk];
+      var keys = Object.keys(rec.entities);
+      if (keys.length < 2) continue;
+      var pages = {};
+      for (var i2 = 0; i2 < keys.length; i2++) pages[rec.entities[keys[i2]].page] = 1;
+      if (Object.keys(pages).length < 2) continue;
+      var A = rec.entities[keys[0]], B = rec.entities[keys[1]];
+      findings.push({
+        type: 'CT62', severity: 3,
+        evidence: rec.person + ' is named in a representative or signing capacity for two entities presented as separate parties: "' +
+          A.quote + '" (p. ' + A.page + ') and "' + B.quote + '" (p. ' + B.page + '). This is a measurement of shared control; whether it defeats the separation is for the court.',
+        location: 'Page ' + A.page + ' vs Page ' + B.page,
+        anchor: { quote: [A.quote, B.quote], page: [A.page, B.page] }
+      });
+      break;
+    }
+    return findings;
   }
 };
 
@@ -17547,7 +17670,7 @@ var VO_FINDING_CLASS = {
   CT07: 'TENSION', CT12: 'TENSION', CT23: 'TENSION', CT25: 'TENSION', CT26: 'TENSION',
   CT27: 'TENSION', CT28: 'TENSION', CT30: 'TENSION', CT34: 'TENSION', CT35: 'TENSION',
   CT38: 'TENSION', CT41: 'TENSION', CT43: 'TENSION', CT52: 'TENSION', CT55: 'TENSION',
-  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION',
+  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION', CT62: 'TENSION',
   CT31: 'COMPLETENESS', CT32: 'COMPLETENESS', CT33: 'COMPLETENESS', CT53: 'COMPLETENESS',
   CT54: 'EXAMINATION_LIMIT',
   CT47: 'BEHAVIORAL', CT48: 'BEHAVIORAL', CT49: 'BEHAVIORAL', CT50: 'BEHAVIORAL'
@@ -19436,7 +19559,8 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     DETECTORS.D40_DETECT_ROLE_CAPACITY_CONFLICT,
     DETECTORS.D41_DETECT_COERCIVE_CONDUCT,
     DETECTORS.D42_DETECT_REALITY_DENIAL,
-    DETECTORS.D43_DETECT_BLAME_REVERSAL
+    DETECTORS.D43_DETECT_BLAME_REVERSAL,
+    DETECTORS.D64_DETECT_COMMON_CONTROL
   ];
 
   for (var d = 0; d < detectors.length; d++) {
@@ -24528,14 +24652,14 @@ async function voStartSealingRun() {
         await voEnsureForensicScripts(function(msg){ updateStep('Fraud','processing',msg); });
         var pdfDocForForensics = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
         _pipelinePageCount = pdfDocForForensics.getPageCount();
-        updateStep('Fraud', 'processing', 'Scanning ' + _pipelinePageCount + ' page(s) - 61 contradiction detectors running...');
+        updateStep('Fraud', 'processing', 'Scanning ' + _pipelinePageCount + ' page(s) - 62 contradiction detectors running...');
         // The signed rule package (engine-update loop) is decided BEFORE the scan so
         // the report names exactly what applied; bounded wait, never blocks the seal.
         try {
           await Promise.race([voLoadRulePackage(), new Promise(function (r) { setTimeout(r, VO_RULES_FETCH_TIMEOUT_MS + 500); })]);
         } catch (eRP) {}
         forensicResult = await runForensicEngine(fileBytes, pdfDocForForensics, function (done, total) {
-          updateStep('Fraud', 'processing', 'Scanning page ' + done + ' of ' + total + ' - 61 contradiction detectors running...');
+          updateStep('Fraud', 'processing', 'Scanning page ' + done + ' of ' + total + ' - 62 contradiction detectors running...');
         }, {
           referenceTime: new Date().toISOString(), // the analysis instant is an input, never read by the engine (determinism): it dates the "dated after its analysis" note
           // Pages the intake knows are this platform's own output (see
@@ -26342,7 +26466,8 @@ function buildLocalNarrative(findings, score, verdict) {
     CT54: 'Unreadable Page', CT55: 'Coordinated Drafting Indicator',
     CT56: 'Section 12B Predicate Conflict Indicator', CT57: 'Factive Commitment vs Denial Indicator',
     CT58: 'Same-Statement Polarity Conflict', CT59: 'Conduct vs Pleading Contradiction',
-    CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator'
+    CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator',
+    CT62: 'Common Control Indicator'
   };
   var CTCAT = {
     CT01: 'STATEMENTAL', CT02: 'STATEMENTAL', CT03: 'STATEMENTAL', CT04: 'STATEMENTAL', CT05: 'STATEMENTAL',
@@ -26357,7 +26482,8 @@ function buildLocalNarrative(findings, score, verdict) {
     CT42: 'DIGITAL', CT43: 'DIGITAL',
     CT44: 'FRANCHISE_LEASE', CT45: 'FRANCHISE_LEASE', CT46: 'IDENTITY', CT47: 'BEHAVIOUR', CT48: 'BEHAVIOUR', CT49: 'BEHAVIOUR', CT50: 'BEHAVIOUR',
     CT51: 'STATEMENTAL', CT52: 'IDENTITY', CT53: 'INTEGRITY', CT54: 'INTEGRITY', CT55: 'EVIDENCE',
-    CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE'
+    CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE',
+    CT62: 'IDENTITY'
   };
   // The report's measured labels where the report script loaded (CTNAME is
   // the sealed taxonomy and stays equal to CT_NAMES).
@@ -28651,7 +28777,7 @@ function shareAnonymousPatterns(fraudResult) {
     for (var a = 0; a < aiAdded.length && a < aiBudget; a++) {
       var af = aiAdded[a] || {};
       var aType = (typeof af.type === 'string' ? af.type.trim() : '').slice(0, 64);
-      // An AI candidate typed with an engine code (CT01-CT61) is the loop's
+      // An AI candidate typed with an engine code (CT01-CT62) is the loop's
       // most useful signal -- "the engine missed a CT01 here" -- and travels
       // as detectorId AI_IDENTIFIED, distinguishable from an engine finding.
       if (!aType || aType === 'SERIAL') continue;

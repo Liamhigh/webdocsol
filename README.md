@@ -31,7 +31,7 @@
 
 **Repository:** `Liamhigh/webdocsol`  
 **Sealing standard:** VO-DSS-1.2 ([`seal-module/SPEC.md`](./seal-module/SPEC.md)); QR payload `v: "1.2"`; sealed PDFs carry a `VO-SEAL2|…` Subject (Producer `Verum Omnis Document Sealing Service v1.3.0`); site package version 1.2.5 (`package.json`)  
-**Engine:** `VO_ENGINE_VERSION 5.7.4-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT61, 63 registered detector entries; production Findings JSON 1.12.0 (verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
+**Engine:** `VO_ENGINE_VERSION 5.7.4-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.12.0 (verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
 **Constitution:** v8.0 (governance charter, seal `VO-9A4F3C5E825C`); v6.1 (engine operating instrument, seal `VO-9E51D3F507E6`)  
 **Updated:** 2026-11-15 — current-source reconciliation on the audited Phase 0 baseline. Constitution v8.0 was sealed on 2026-08-05.<br>
 **Integrity model:** tamper-evident (SHA-512 + OpenTimestamps) — never "immutable". **Licence:** none in the repository (open with the founder).  
@@ -89,7 +89,7 @@ User chooses a PDF (or voice notes / a WhatsApp chat export .zip)
        |
        +--> "Seal document with forensic report" only: pre-flight of the
        |    forensic service (refuses, nothing sealed, if absent), then the
-       |    deterministic engine on this device (CT01-CT61, 63 registered detector entries, signed rule package),
+       |    deterministic engine on this device (CT01-CT62, 64 registered detector entries, signed rule package),
        |    with the AI classification running beside it
        v
 [Hash] SHA-512 of the original upload (Verum fingerprint); seal ID = VO- + first 12 hex
@@ -227,7 +227,7 @@ Sender contact: [sender email from identity pipeline]
 
 ## Forensic analysis (Seal document with forensic report only)
 
-The default **Seal document** preserves the exact document state and makes later alteration detectable; it does not verify truth, authorship, or legal effect, and the engine does not run. In **Seal document with forensic report**, the deterministic engine (`forensic-engine-page.js`, inlined into the seal page) runs on the device: 61 contradiction types (CT01–CT61) from 63 registered detector entries, 17 serial fraud patterns (SP01–SP17), PDF-metadata checks (D15: an image tool such as Photoshop, GIMP or Canva as producer or creator; a modification date before the creation date), and the signed rule package, applied additively (`ENGINE.md` §12.7). Every finding is anchored to quoted text and a page or dropped (PD2). Findings are ranked by an internal ordinal severity; no score, percentage or confidence band is printed (PD1, §15.2). Before it starts, the page checks that the forensic service answers, and refuses to run if it does not. The AI review runs through the Worker on Cloudflare Workers AI — classification (started beside the engine run), assessment of the findings, the Brain 9 sweep of the sealed text (recommendations only, offered as a separate unsealed file, never sealed findings) and the court-ready narrative behind two gates: the Worker's anchor and language gate (`humanGate`, which includes the four-pillars rule and the court-language ban) and the render-time §15.2 gate in `forensic-report.js` (`ENGINE.md` §13). Detector reference and every false-positive guard: `ENGINE.md` §2–§4.
+The default **Seal document** preserves the exact document state and makes later alteration detectable; it does not verify truth, authorship, or legal effect, and the engine does not run. In **Seal document with forensic report**, the deterministic engine (`forensic-engine-page.js`, inlined into the seal page) runs on the device: 62 contradiction types (CT01–CT62) from 64 registered detector entries, 17 serial fraud patterns (SP01–SP17), PDF-metadata checks (D15: an image tool such as Photoshop, GIMP or Canva as producer or creator; a modification date before the creation date), and the signed rule package, applied additively (`ENGINE.md` §12.7). Every finding is anchored to quoted text and a page or dropped (PD2). Findings are ranked by an internal ordinal severity; no score, percentage or confidence band is printed (PD1, §15.2). Before it starts, the page checks that the forensic service answers, and refuses to run if it does not. The AI review runs through the Worker on Cloudflare Workers AI — classification (started beside the engine run), assessment of the findings, the Brain 9 sweep of the sealed text (recommendations only, offered as a separate unsealed file, never sealed findings) and the court-ready narrative behind two gates: the Worker's anchor and language gate (`humanGate`, which includes the four-pillars rule and the court-language ban) and the render-time §15.2 gate in `forensic-report.js` (`ENGINE.md` §13). Detector reference and every false-positive guard: `ENGINE.md` §2–§4.
 
 If findings are recorded, the document still seals (preserving the exact evidence state and supporting time-of-existence verification). Under the **Pristine Seal Doctrine** the original is sealed **pristine**: the watermark, the seal header and footer bands and the verification QR only -- **no verdict, fraud or analysis overlays are drawn on the original**. Findings are forensic indicators, not determinations of fraud. They appear only in the separate sealed forensic report, the sealed court-ready narrative, the standalone forensic narrative, the findings JSON and the results page — never on the original document, and never as a score. If the AI narrator cannot supply a compliant standalone part, the standalone PDF uses a clearly labelled deterministic chronology built from source-verified page dates and eligible engine findings; it never uses Brain 9 recommendations as findings (`ENGINE.md` §12.26).
 
@@ -288,7 +288,7 @@ webdocsol/
 |-- verify-data.html, dashboard.html, constitution.html, documents-resources.html
 |                                      #   dashboard.html and verify-data.html read a separate Worker not in this repo
 |-- preview-documents.html             # the Documents page the home navigation links (its logo and navigation link preview-index.html, an alternative home page that index.html does not link)
-|-- forensic-engine-page.js            # the deterministic engine (CT01-CT61, 63 registered detector entries)
+|-- forensic-engine-page.js            # the deterministic engine (CT01-CT62, 64 registered detector entries)
 |-- analysis-contracts.js, analysis-config.js  # deterministic contracts and disabled-by-default replay options
 |-- forensic-report.js                 # sealed report generator (build / buildNarrative / buildHumanReport / seal)
 |-- seal-guard.js, ots-proof.js, pdf-encrypt.js
@@ -360,7 +360,7 @@ operating instrument remains v6.1 (seal `VO-9E51D3F507E6`). All implementations 
 - **§1 PD16 — Findings are stated as fact; verdicts belong to the court.** Never softened to
   "might" or "appears to". **PD6:** a failed or partial extraction is stated — what failed, where
   and why — never filled in.
-- **§2 — Nine-Brain architecture.** The 61 contradiction types across the detector registry *are* that
+- **§2 — Nine-Brain architecture.** The 62 contradiction types across the detector registry *are* that
   architecture (AGENTS.md ruling 3).
 - **§15.2 — Prohibited language.** No hedging, no bands, and **no verdict on a named person** —
   that belongs exclusively to the court.

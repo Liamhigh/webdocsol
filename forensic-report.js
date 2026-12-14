@@ -73,7 +73,7 @@ var CONSTITUTION_VERSION = '6.1';
 // The report recomputes from the registry at runtime when the engine is
 // loaded (the seal page inlines both); these constants are the standalone
 // fallback. Keep them in sync when detectors or CT kinds change.
-var DETECTOR_COUNT = 61, CT_COUNT = 61, SP_COUNT = 17;
+var DETECTOR_COUNT = 62, CT_COUNT = 62, SP_COUNT = 17;
 
 // ---------------- Verum Omnis Constitution v6.1 FINAL (canonical reference) ----------------
 // Sealed instrument: "Truth for All". Full text + machine-readable record are public.
@@ -155,7 +155,8 @@ var CT_NAMES = {
   CT54: 'Unreadable Page', CT55: 'Coordinated Drafting Indicator',
   CT56: 'Section 12B Predicate Conflict Indicator', CT57: 'Factive Commitment vs Denial Indicator',
   CT58: 'Same-Statement Polarity Conflict', CT59: 'Conduct vs Pleading Contradiction',
-  CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator'
+  CT60: 'Benefit Taken / Burden Denied Indicator', CT61: 'Horns-of-Dilemma Indicator',
+  CT62: 'Common Control Indicator'
 };
 // Concrete next step for a human, by engine category (rendered per finding in
 // the plain-language narrative).
@@ -198,7 +199,8 @@ var CT_CATEGORY = {
   CT42: 'DIGITAL', CT43: 'DIGITAL',
   CT44: 'FRANCHISE_LEASE', CT45: 'FRANCHISE_LEASE', CT46: 'IDENTITY', CT47: 'BEHAVIOUR', CT48: 'BEHAVIOUR', CT49: 'BEHAVIOUR', CT50: 'BEHAVIOUR',
   CT51: 'STATEMENTAL', CT52: 'IDENTITY', CT53: 'INTEGRITY', CT54: 'INTEGRITY', CT55: 'EVIDENCE',
-  CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE'
+  CT56: 'EVIDENCE', CT57: 'EVIDENCE', CT58: 'EVIDENCE', CT59: 'STATEMENTAL', CT60: 'FRANCHISE_LEASE', CT61: 'EVIDENCE',
+  CT62: 'IDENTITY'
 };
 // detector id responsible for each CT type (derived from forensic-engine.js source)
 var CT_DETECTOR = {
@@ -209,7 +211,7 @@ var CT_DETECTOR = {
   CT38: 'D26', CT39: 'D27', CT40: 'D28', CT23: 'D32', CT28: 'D33', CT16: 'D34', CT30: 'D35',
   CT32: 'D36', CT43: 'D37', CT44: 'D38', CT45: 'D39', CT46: 'D40', CT47: 'D41', CT48: 'D42', CT49: 'D43', CT50: 'PKG',
   CT51: 'D02D', CT52: 'D07A', CT53: 'D07B', CT54: 'D08A', CT55: 'D09A',
-  CT56: 'D10A', CT57: 'D10B', CT58: 'D10C', CT59: 'D61', CT60: 'D62', CT61: 'D63'
+  CT56: 'D10A', CT57: 'D10B', CT58: 'D10C', CT59: 'D61', CT60: 'D62', CT61: 'D63', CT62: 'D64'
 };
 // FRANCHISE_LEASE (CT44/CT45) was missing here, so the findings matrix of the evidence-bundle-4 run summed to 41 of 44.
 var CATEGORY_ORDER = ['STATEMENTAL', 'FRANCHISE_LEASE', 'IDENTITY', 'FINANCIAL', 'INTEGRITY', 'CROSS_REF', 'CONTACT', 'EVIDENCE', 'DIGITAL', 'BEHAVIOUR'];
@@ -593,7 +595,7 @@ var VO_FINDING_CLASS_FALLBACK = {
   CT07: 'TENSION', CT12: 'TENSION', CT23: 'TENSION', CT25: 'TENSION', CT26: 'TENSION',
   CT27: 'TENSION', CT28: 'TENSION', CT30: 'TENSION', CT34: 'TENSION', CT35: 'TENSION',
   CT38: 'TENSION', CT41: 'TENSION', CT43: 'TENSION', CT52: 'TENSION', CT55: 'TENSION',
-  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION',
+  CT56: 'TENSION', CT57: 'TENSION', CT58: 'TENSION', CT60: 'TENSION', CT61: 'TENSION', CT62: 'TENSION',
   CT31: 'COMPLETENESS', CT32: 'COMPLETENESS', CT33: 'COMPLETENESS', CT53: 'COMPLETENESS',
   CT54: 'EXAMINATION_LIMIT',
   CT47: 'BEHAVIORAL', CT48: 'BEHAVIORAL', CT49: 'BEHAVIORAL', CT50: 'BEHAVIORAL'
@@ -2731,6 +2733,9 @@ var VO_BRAIN_OF_CT = (function () {
   // stays with B1.
   put('B4', ['CT56', 'CT57', 'CT58']);
   put('B4', ['CT60', 'CT61']);
+  // CT62 (common control) is a measurement for human review, not a
+  // conflicting-statement finding: B4, never the contradiction brain.
+  put('B4', ['CT62']);
   return m; // everything else -> B1; SERIAL -> B4
 })();
 // The kinds a brain's §15.4 block header does not describe: printed under
@@ -2740,7 +2745,7 @@ var VO_BRAIN_OF_CT = (function () {
 // CT52 (a gap in the record, not a statement pair), CT53/CT54 (document
 // measurements) and CT55 (an indicator for review) never print under a
 // "CONTRADICTION FOUND" or "TAMPER FOUND" header.
-var VO_NEUTRAL_BLOCK_CT = { CT23: 1, CT39: 1, CT31: 1, CT32: 1, CT37: 1, CT33: 1, CT35: 1, CT07: 1, CT47: 1, CT48: 1, CT49: 1, CT50: 1, CT52: 1, CT53: 1, CT54: 1, CT55: 1, CT56: 1, CT57: 1, CT58: 1, CT60: 1, CT61: 1 };
+var VO_NEUTRAL_BLOCK_CT = { CT23: 1, CT39: 1, CT31: 1, CT32: 1, CT37: 1, CT33: 1, CT35: 1, CT07: 1, CT47: 1, CT48: 1, CT49: 1, CT50: 1, CT52: 1, CT53: 1, CT54: 1, CT55: 1, CT56: 1, CT57: 1, CT58: 1, CT60: 1, CT61: 1, CT62: 1 };
 var VO_BRAIN_META = {
   B1: { name: 'B1 — Contradiction Brain', label: 'CONTRADICTION FOUND' },
   // The block headers are the §15.4 template's own (PD19: no deviation). Each
@@ -3941,6 +3946,7 @@ var NARRATIVE_MEANING = {
   CT58: 'two statements share one frame of words and differ only in polarity — an indicator for legal review, not a determination',
   CT59: 'a pleaded denial that a performance ever happened stands against the record’s own dated conduct ledger of that performance, sealed with this bundle',
   CT60: 'a benefit is taken under an instrument while the burden of the same instrument is denied — approbate and reprobate, named as candidate law only',
+  CT62: 'one natural person is named in a representative or signing capacity for two entities the record presents as separate parties — shared control measured, the effect on the separation left to the court',
   CT61: 'a statutory mechanism is invoked that operates only while a relationship the record also denies exists — either horn is adverse; an indicator for legal review, not a determination'
 };
 
