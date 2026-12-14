@@ -196,6 +196,10 @@ ok(read('CLAUDE.md').startsWith('# webdocsol — current status first') &&
   'agent entry and reference guidance reflect current status and the lookbehind guard');
 ok(implementationPlan.includes('At the reviewed commit, all 65 registered suites were green') &&
    implementationPlan.includes('Historical WP-A1 recommendation at the reviewed commit') &&
+   implementationPlan.includes('65 as the 20 November reviewed-commit baseline; the current production registry has 82 suites') &&
+   implementationPlan.includes('Module flags at reviewed commit') &&
+   implementationPlan.includes('Node baseline at reviewed commit') &&
+   implementationPlan.includes('Browser baseline at reviewed commit') &&
    !implementationPlan.includes('All 65 current suites remain green'),
   'implementation-plan acceptance and WP-A1 baseline are explicitly historical');
 ok(engineDoc.includes('| `annexure-eb-regression.test.mjs` | 515 |') &&

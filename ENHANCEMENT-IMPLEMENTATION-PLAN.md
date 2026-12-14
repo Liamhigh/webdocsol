@@ -159,7 +159,7 @@ At the reviewed commit, ENHANCEMENT-PLAN.md was valuable as a rule and blocker r
 | **Drift**                              | **Required correction**                                                                                                             | **Acceptance evidence**                                                                                  |
 |----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
 | Merged slices labelled open            | Mark Phase 0, Phase 1, PR 2.1/2.2, Phase 3 fixtures and PR 4.1 prototype as present in main, while retaining prototype limitations. | Status record matches exact commit and merge history; documentation-consistency suite updated and green. |
-| 55-suite historical baseline           | Keep 55 as the 15 November historical figure; use 65 for the current baseline and increment only when new suites are registered.    | tests/run-all.js, tests/README.md and relevant documentation counts agree.                               |
+| 55-suite historical baseline           | Keep 55 as the 15 November historical figure and 65 as the 20 November reviewed-commit baseline; the current production registry has 82 suites. | tests/run-all.js, tests/README.md and relevant documentation counts agree. |
 | External plan described as uncommitted | Recognise the root PDF as present at this commit and distinguish its older design baseline from current implementation.             | No stale statement remains in the active status record.                                                  |
 | Schema proposal ambiguity              | State that proposal 0.1.0 exists but has not received production approval and assigns no next version.                              | Proposal, test documentation and release matrix use the same wording.                                    |
 | Active-graph acceptance ambiguity      | Call it a bounded feasibility prototype, not full revision analysis or proof of authenticity.                                       | Enabled-path limitations appear in methodology, tests and rollout record.                                |
@@ -300,7 +300,7 @@ flowchart TB
 | Modify        | ENHANCEMENT-PLAN.md and only those version/count references that are demonstrably stale; update documentation tests where their expected current values change. |
 | Do not modify | Detector code, report language, Findings JSON, seal format, historical outputs or live deployment configuration.                                                |
 | Tests         | node tests/run-all.js; npm run check; git diff --check; documentation-consistency and inline-source checks.                                                     |
-| Acceptance    | At the reviewed commit, all 65 registered suites were green; current merged/prototype/blocked/not-started states match that source and history; no product output changes. |
+| Acceptance    | At the reviewed commit, all 65 registered suites were green and the recorded module states matched that source and history; current status is in `STATUS.md`; no product output changes. |
 | Rollback      | Revert documentation-only change; no data migration or seal compatibility impact.                                                                               |
 
 ## 3.2 Gate B — Contracts, schema and dependency governance
@@ -1400,10 +1400,10 @@ CI installs the browser appropriate to each matrix job and runs npx playwright t
 | Commit timestamp             | 19 November 2026, 22:40:54 +00:00                                                                                                                             |
 | Review date                  | 20 November 2026                                                                                                                                              |
 | Engine / Findings JSON       | 5.7.2-web / 1.11.0                                                                                                                                            |
-| Current module flags         | citations, redaction, revisions, temporalAlgebra, imageMetadata, c2pa, spatialOcr, pdfGraph; all default-off                                                  |
+| Module flags at reviewed commit | citations, redaction, revisions, temporalAlgebra, imageMetadata, c2pa, spatialOcr, pdfGraph; all default-off                                               |
 | Implemented optional modules | citations and pdfGraph only; both observations-only and separately attached                                                                                   |
-| Node baseline                | All 65 registered suites GREEN                                                                                                                                |
-| Browser baseline             | 12 tests passed across Chromium, Firefox and WebKit                                                                                                           |
+| Node baseline at reviewed commit | All 65 registered suites GREEN                                                                                                                            |
+| Browser baseline at reviewed commit | 12 tests passed across Chromium, Firefox and WebKit                                                                                                    |
 | Syntax/diff checks           | npm run check passed; git diff --check reported no errors                                                                                                     |
 | Repository changes           | None; review and test execution only                                                                                                                          |
 | Not performed                | No source implementation, push, merge, deployment, dashboard inspection, external native-repository audit, independent legal review or security certification |
