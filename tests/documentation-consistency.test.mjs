@@ -54,7 +54,7 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
    testsGuide.includes('| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 28 |') &&
    testsGuide.includes('| 75 | `seal-cover` | `seal-cover.test.mjs` | 54 |') &&
    testsGuide.includes('| 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 |') &&
- testsGuide.includes('| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 |') &&
+ testsGuide.includes('| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 24 |') &&
  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&
  testsGuide.includes('| 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 |') &&
  testsGuide.includes('| 66 | `pr327-review` | `pr327-review.test.mjs` | 40 |'),
@@ -89,7 +89,7 @@ const engineDoc = read('ENGINE.md');
 ok(engineDoc.includes('## 2. Contradiction types (CT01–CT61)') && engineDoc.includes('## 3. Detector inventory (63 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
 ok(engineDoc.includes('**Findings JSON:** v1.12.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
 ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 37 |'), 'ENGINE test section names the current registry size and lists the newest suites');
-ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 8 |') &&
+ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),
   'ENGINE records the measured recipient-suite assertion counts');
