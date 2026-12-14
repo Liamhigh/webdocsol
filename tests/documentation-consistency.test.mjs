@@ -30,10 +30,10 @@ const suiteCount = [...suiteRegistry.matchAll(/^  '[^']+\.test\.(?:mjs|js)',$/gm
 ok(Engine.VO_ENGINE_VERSION === '5.7.4-web', 'engine version is the audited current source version');
 ok(reportSource.includes("var ENGINE_VERSION = '5.7.4-web';"), 'report engine version agrees with engine source');
 ok(builderVersion && builderVersion[1] === '1.3.1', 'report builder version comes from report source');
-ok(ctKeys.length === 61 && ctKeys.some((key) => key.startsWith('CT61_')), 'taxonomy contains CT01 through CT61');
-ok(detectorKeys.length === 63, 'detector registry contains 63 entries');
-ok(numericPrefixes.size === 46 && unsuffixed.length === 45 && suffixed.length === 18, 'detector terminology distinguishes 46 numeric prefixes, 45 unsuffixed and 18 suffixed entries');
-ok(runStart >= 0 && runEnd > runStart && runList.length === 61 && new Set(runList).size === 61, 'main run-list contains 61 unique registered entries');
+ok(ctKeys.length === 62 && ctKeys.some((key) => key.startsWith('CT62_')), 'taxonomy contains CT01 through CT62');
+ok(detectorKeys.length === 64, 'detector registry contains 64 entries');
+ok(numericPrefixes.size === 47 && unsuffixed.length === 46 && suffixed.length === 18, 'detector terminology distinguishes 47 numeric prefixes, 46 unsuffixed and 18 suffixed entries');
+ok(runStart >= 0 && runEnd > runStart && runList.length === 62 && new Set(runList).size === 62, 'main run-list contains 62 unique registered entries');
 ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL'), 'D37 is registered and runs separately from the main run-list');
 ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
 ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
@@ -43,7 +43,7 @@ const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
  testsGuide.includes('**82 registered production/baseline suites**') &&
- testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 53 |') &&
+ testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 107 |') &&
  testsGuide.includes('| 76 | `evidence-bundle-3` | `evidence-bundle-3-regression.test.mjs` | 61 |') &&
  testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 37 |') &&
  testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 26 |') &&
@@ -61,14 +61,14 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
 'test guidance records the current 80-suite registry and exact recipient-suite assertions');
 
 const readme = read('README.md');
-ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT61') && readme.includes('Findings JSON 1.12.0'), 'README current engine/taxonomy/findings line agrees with source');
+ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.12.0'), 'README current engine/taxonomy/findings line agrees with source');
 ok(readme.includes('report builder v1.3.1'), 'README names the source-derived report builder');
 ok(readme.includes('website + Android `1verum`') && readme.includes('Android reference `cursorfu`') && readme.includes('Guardian firewall `firebase`'), 'README retains the four-system surface model');
 ok(readme.includes('`seal-module/web/` is NOT the live site') && readme.includes('Edit the root files.'), 'README distinguishes root production sources from obsolete snapshots');
 
 const agents = read('AGENTS.md');
 const normalizedAgents = agents.replace(/\s+/g, ' ');
-ok(agents.includes('46 numeric prefixes, 45 unsuffixed entries and 18 suffixed entries') && agents.includes('61 entries in the main run-list'), 'AGENTS Quick facts uses precise detector terminology');
+ok(agents.includes('47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries') && agents.includes('62 entries in the main run-list'), 'AGENTS Quick facts uses precise detector terminology');
 ok(agents.includes('**82 registered suites**'), 'AGENTS Quick facts names the current registered suite count');
 ok(normalizedAgents.includes('Secondary-report exclusion is classification, not authentication:') &&
    normalizedAgents.includes('platform output — report pages, seal footers, and manifest blocks — is never evidence') &&
@@ -79,14 +79,14 @@ ok(normalizedAgents.includes('Secondary-report exclusion is classification, not 
 const architecture = read('ARCHITECTURE.md');
 ok(architecture.includes('is at v1.12.0') && architecture.includes('provenance appears only in the printed report'), 'ARCHITECTURE names the current findings version and report-only verifier provenance');
 ok(architecture.includes('authoritative') || architecture.includes('`FINDINGS_JSON_SCHEMA.json` is kept in `1verum` and `firebase`'), 'ARCHITECTURE retains the external authoritative findings schema boundary');
-ok(architecture.includes('**63 entries**') && architecture.includes('**61 entries**'), 'ARCHITECTURE distinguishes total registry and main run-list');
+ok(architecture.includes('**64 entries**') && architecture.includes('**62 entries**'), 'ARCHITECTURE distinguishes total registry and main run-list');
 
 const reference = read('REFERENCE.md');
 ok(reference.includes('**`analysis-contracts.js`**') && reference.includes('**`analysis-config.js`**'), 'REFERENCE documents both new shared scripts');
 ok(reference.includes('**82 registered suites**') && reference.includes('QPDF-WASM and Playwright are development-only'), 'REFERENCE has current tests and dependency posture');
 
 const engineDoc = read('ENGINE.md');
-ok(engineDoc.includes('## 2. Contradiction types (CT01–CT61)') && engineDoc.includes('## 3. Detector inventory (63 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
+ok(engineDoc.includes('## 2. Contradiction types (CT01–CT62)') && engineDoc.includes('## 3. Detector inventory (64 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
 ok(engineDoc.includes('**Findings JSON:** v1.12.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
 ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 37 |'), 'ENGINE test section names the current registry size and lists the newest suites');
 ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
@@ -102,7 +102,7 @@ ok(engineDoc.includes('| `annexure-eb-regression.test.mjs` | 515 |') &&
 
 ok(!html.includes("of 46 contradiction types triggered") && !html.includes("'/46 triggered"), 'stale 46-type user-facing totals are gone');
 const detectorProgress = html.match(/\b\d+ contradiction detectors running\.\.\./g) || [];
-ok(!html.includes('40 contradiction detectors running...') && detectorProgress.length === 2 && detectorProgress.every((message) => message === runList.length + ' contradiction detectors running...'), 'both forensic progress messages use the source-derived 61-entry main run-list count');
+ok(!html.includes('40 contradiction detectors running...') && detectorProgress.length === 2 && detectorProgress.every((message) => message === runList.length + ' contradiction detectors running...'), 'both forensic progress messages use the source-derived 62-entry main run-list count');
 const dynamicTotals = html.match(/Object\.keys\(CONTRADICTION_TYPES\)\.length/g) || [];
 ok(dynamicTotals.length >= 2 && html.includes("' of ' + Object.keys(CONTRADICTION_TYPES).length + ' contradiction types triggered'"), 'seal-page result totals derive from the live taxonomy');
 ok(html.includes('/* VO-INLINE:analysis-contracts.js:START */') && html.includes('/* VO-INLINE:analysis-config.js:START */'), 'new shared contracts are inlined into the production seal page');

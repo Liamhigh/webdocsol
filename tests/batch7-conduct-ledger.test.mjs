@@ -29,7 +29,7 @@ t.ok([D61, D62, D63, E.DETECTORS.D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT].ev
   'batch-7 detectors registered; D10A retained (exported, directly testable)');
 t.ok(typeof E.voExtractConductLedger === 'function' && typeof E.voParseAmountSa === 'function',
   'the conduct-ledger extractor is exported');
-t.ok(Object.values(E.CONTRADICTION_TYPES).length === 61, 'the sealed taxonomy now carries 61 types');
+t.ok(Object.values(E.CONTRADICTION_TYPES).length === 62, 'the sealed taxonomy now carries 62 types');
 t.ok(E.CONTRADICTION_TYPES.CT59_CONDUCT_VS_PLEADING.id === 'CT59' &&
    E.CONTRADICTION_TYPES.CT60_BENEFIT_BURDEN_ASYMMETRY.id === 'CT60' &&
    E.CONTRADICTION_TYPES.CT61_HORNS_OF_DILEMMA.id === 'CT61' &&
@@ -47,7 +47,7 @@ t.ok(E.VO_FINDING_CLASS.CT59 === 'CONTRADICTION' && E.VO_FINDING_CLASS.CT60 === 
   t.ok(!/D10A_DETECT_S12B/.test(list), 'D10A no longer runs in the pipeline (CT56 merges into CT61 — never both)');
   t.ok(/D61_DETECT_CONDUCT_VS_PLEADING/.test(list) && /D62_DETECT_BENEFIT_BURDEN_ASYMMETRY/.test(list) && /D63_DETECT_HORNS_OF_DILEMMA/.test(list),
     'D61/D62/D63 are in the dispatch run list');
-  t.ok((list.match(/DETECTORS\.D/g) || []).length === 61, 'the dispatch list runs 61 detectors');
+  t.ok((list.match(/DETECTORS\.D/g) || []).length === 62, 'the dispatch list runs 62 detectors');
   // The ledger is extracted once, handed to D61, and carried on the result —
   // sealed via buildFindingsJson (functional pin below).
   t.ok(/var _conductLedger = voExtractConductLedger\(textBlocks\)/.test(src),
@@ -280,6 +280,89 @@ t.ok(L.events.every(e => e.payer === null && e.payee === null),
   ]);
   t.ok(nope.summary.event_count === 0,
     'an unrecognised month token ("Xxxq") is not guessed into a date');
+}
+
+// ---- D64 / CT62: common control across entities presented as separate parties
+// A measurement, never an allegation: one natural person signing for two
+// entities the record presents as separate parties. Both halves are quoted and
+// each is anchored to its own page. The detector stops at "shared control
+// measured" because a group director signing for two subsidiaries looks
+// identical from the text alone.
+{
+  const D64 = E.DETECTORS.D64_DETECT_COMMON_CONTROL;
+  t.ok(typeof D64 === 'function', 'D64 (common control) registered');
+  t.ok(E.CONTRADICTION_TYPES.CT62_COMMON_CONTROL.id === 'CT62' && E.VO_FINDING_CLASS.CT62 === 'TENSION',
+    'CT62 registered as an indicator (TENSION), never a contradiction');
+
+  const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const pages = [
+    'MEMORANDUM OF AGREEMENT\nName: Thabo Mthembu\nSigned on behalf of Kestrel Trading (Pty) Ltd\nThe purchaser accepts the terms recorded above.',
+    'SERVICE AGREEMENT\nName: Thabo Mthembu\nIn my capacity as director of Harbourline Logistics CC the parties record the terms.'
+  ];
+  const out = D64(pages);
+  t.ok(out.length === 1 && out[0].type === 'CT62' && out[0].severity === 3,
+    'D64 fires once as CT62 on one person signing for two entities');
+  t.ok(out[0].anchor && out[0].anchor.quote.length === 2 && out[0].anchor.page[0] === 1 && out[0].anchor.page[1] === 2,
+    'both halves are anchored, each to its own page');
+  t.ok(norm(pages[out[0].anchor.page[0] - 1]).includes(norm(out[0].anchor.quote[0])) &&
+       norm(pages[out[0].anchor.page[1] - 1]).includes(norm(out[0].anchor.quote[1])),
+    'each quotation is verbatim from the page it is anchored to');
+  t.ok(/Kestrel Trading/.test(out[0].evidence) && /Harbourline Logistics/.test(out[0].evidence),
+    'both entity names appear in the finding');
+  t.ok(/measurement of shared control/i.test(out[0].evidence) && /for the court/i.test(out[0].evidence),
+    'worded as a measurement of shared control, never a conclusion about the separation');
+  t.ok(!/\b(?:criminal|fraud(?:ulent)?|theft|guilty|dishonest|lied)\b/i.test(out[0].evidence),
+    'no conduct or offence word in the finding');
+  t.ok(/Page 1 vs Page 2/.test(out[0].location), 'D64 anchors both pages in the location line');
+
+  // Same person, same entity, two pages: nothing new is measured.
+  t.ok(D64([
+    'Kestrel Trading (Pty) Ltd\nName: Thabo Mthembu\nThe purchaser accepts the terms recorded above.',
+    'Kestrel Trading (Pty) Ltd - annexure\nName: Thabo Mthembu\nSigned on behalf of the purchaser.'
+  ]).length === 0, 'silent when the same person acts for the same entity on two pages');
+
+  // One entity: a single capacity proves nothing about separation.
+  t.ok(D64([
+    'SALE OF BUSINESS\nName: Thabo Mthembu\nSigned on behalf of Kestrel Trading (Pty) Ltd\nThe purchaser accepts the terms recorded above.'
+  ]).length === 0, 'silent with only one entity in the record');
+
+  // A role caption in the "Name:" slot is not a natural person.
+  t.ok(D64([
+    'Name: Managing Director\nSigned on behalf of Kestrel Trading (Pty) Ltd\nThe purchaser accepts the terms recorded above.',
+    'Name: Managing Director\nIn my capacity as director of Harbourline Logistics CC the parties record the terms.'
+  ]).length === 0, 'a role caption ("Managing Director") is never read as a natural person');
+
+  // No entity suffix, no entity: trading names alone are not legal persons here.
+  t.ok(D64([
+    'Name: Thabo Mthembu\nSigned on behalf of Kestrel Trading\nThe purchaser accepts the terms recorded above.',
+    'Name: Thabo Mthembu\nIn my capacity as director of Harbourline Logistics the parties record the terms.'
+  ]).length === 0, 'silent without a legal-entity suffix - a trading name is not a person');
+}
+
+  // Regression: `\s` also matches a newline, so a "Name:" label captured with
+  // `\s+` swallows the first capitalised word of the next line
+  // ("Name: Thabo Mthembu\nSigned"), which then fails the role check and
+  // silently kills the finding. The capture must stay on its own line.
+  {
+    const engineSrc = fs.readFileSync(path.join(__dirname, '..', 'forensic-engine-page.js'), 'utf8');
+    t.ok(engineSrc.includes('var NAME_LABEL = /\\bName[ \\t]*:[ \\t]*('),
+      'the "Name:" label is captured with horizontal space only, never across a line break');
+    t.ok(engineSrc.includes('(?:[ \\t]+[A-Z]\\.?)?[ \\t]+[A-Z][a-z]{1,20})') ,
+      'the capacity-cue fallback also keeps a name on one line');
+  }
+
+// ---- CT62 through the report builder: a review indicator, not a finding block
+{
+  const reportSrc = fs.readFileSync(path.join(__dirname, '..', 'forensic-report.js'), 'utf8');
+  t.ok(/put\('B4', \['CT62'\]\)/.test(reportSrc),
+    'CT62 prints under B4 (behavioral pattern), never the contradiction brain');
+  t.ok(/CT61: 1, CT62: 1 \}/.test(reportSrc),
+    'CT62 is in the neutral block list: FINDING RECORDED, never "CONTRADICTION FOUND"');
+  t.ok(/CT_NAMES|CT62: 'Common Control Indicator'/.test(reportSrc) && /CT62: 'IDENTITY'/.test(reportSrc),
+    'report side carries the CT62 name and category (IDENTITY is a declared category)');
+  const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'worker', 'verum-rules.js'), 'utf8');
+  t.ok(/CT62: "Common Control Indicator"/.test(workerSrc) && /CT62: "one natural person signs for two entities/.test(workerSrc),
+    'Brain 9 knows CT62 by name and definition, so its prompt never invents a label');
 }
 
 t.done('batch7-conduct-ledger');

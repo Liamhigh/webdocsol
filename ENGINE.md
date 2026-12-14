@@ -116,16 +116,16 @@ constitutional breach, not a bug.
 
 ---
 
-## 2. Contradiction types (CT01–CT61)
+## 2. Contradiction types (CT01–CT62)
 
-61 types, grouped by engine category. `CONTRADICTION_TYPES` in the engine is the source of
+62 types, grouped by engine category. `CONTRADICTION_TYPES` in the engine is the source of
 truth; `CT_NAMES` / `CT_CATEGORY` / `NARRATIVE_MEANING` in `forensic-report.js` must stay in
 step, and `worker/rule-format.md` documents the wire format.
 
 | Category | Types |
 |---|---|
 | **STATEMENTAL** | CT01 Direct Statement Contradiction · CT02 Numerical Discrepancy · CT03 Date Inconsistency · CT04 Temporal Sequence Break · CT05 Causal Impossibility · CT06 Logical Impossibility · CT07 Scope Creep Indicator · CT08 Term Definition Contradiction · CT51 Billing After Claimed End · CT59 Conduct vs Pleading Contradiction |
-| **IDENTITY** | CT09 Identity Contradiction · CT10 Role Contradiction · CT11 Authority Contradiction · CT12 Name Spelling Variation · CT13 Title Inconsistency · CT14 Entity Status Contradiction · CT46 Role / Capacity Contradiction · CT52 Unevidenced Authority Claim |
+| **IDENTITY** | CT09 Identity Contradiction · CT10 Role Contradiction · CT11 Authority Contradiction · CT12 Name Spelling Variation · CT13 Title Inconsistency · CT14 Entity Status Contradiction · CT46 Role / Capacity Contradiction · CT52 Unevidenced Authority Claim · CT62 Common Control Indicator |
 | **FINANCIAL** | CT15 Amount Discrepancy · CT16 Currency Mismatch · CT17 Account Number Invalidity · CT18 Bank Detail Mismatch · CT19 VAT Number Invalid · CT20 Registration Number Fake · CT21 Quotation Mismatch · CT22 Financial Calculation Error |
 | **INTEGRITY** | CT23 Signature Mismatch · CT24 Metadata Contradiction · CT25 Font Inconsistency · CT26 Format Anomaly · CT27 Layout Manipulation · CT28 Image Integrity Failure · CT29 Timestamp Manipulation · CT30 Version Control Anomaly · CT53 Blank Execution Block · CT54 Unreadable Page |
 | **CROSS_REF** | CT31 Cross-Reference Failure · CT32 Source Attribution Failure · CT33 Legal Reference Invalid · CT34 Precedent Violation · CT35 Procedure Breach |
@@ -144,10 +144,10 @@ for one code in a court-facing document is a credibility attack, so renumbering 
 
 ---
 
-## 3. Detector inventory (63 registered entries)
+## 3. Detector inventory (64 registered entries)
 
-The registry has 46 distinct numeric prefixes (D01–D43 and D61–D63), 45 unsuffixed entries and 18
-auxiliary/suffixed entries. The main run-list contains 61 entries; D37 runs separately as catch-all,
+The registry has 47 distinct numeric prefixes (D01–D43 and D61–D64), 46 unsuffixed entries and 18
+auxiliary/suffixed entries. The main run-list contains 62 entries; D37 runs separately as catch-all,
 and D10A is retained/exported but inactive. Each detector is a pure function returning findings[].
 Most take `textBlocks` (one string per page); D15 and D20 take the pdf-lib document, D16 takes
 `(textBlocks, pdfDoc)`, and D37 takes `(textBlocks, otherFindings)` after the main run-list.
@@ -200,6 +200,7 @@ Most take `textBlocks` (one string per page); D15 and D20 take the pdf-lib docum
 | D61 `DETECT_CONDUCT_VS_PLEADING` | CT59 | Conduct established by the record but denied in pleading |
 | D62 `DETECT_BENEFIT_BURDEN_ASYMMETRY` | CT60 | A benefit taken while its corresponding burden is denied |
 | D63 `DETECT_HORNS_OF_DILEMMA` | CT61 | Two positions that cannot both be maintained |
+| D64 `DETECT_COMMON_CONTROL` | CT62 | One natural person named in a signing or representative capacity for two entities the record presents as separate parties — shared control measured, the effect on the separation left to the court |
 | D02B/D02C/D02D, D03B/D03C, D04B/D04C, D01B/D01C/D01D, D06B, D07A/D07B, D08A, D09A, D10B/D10C | Auxiliary CT02/03/04/01/09/11/53/54/55/57/58/51 checks | Suffixed registry entries retained by their permanent codes; their exact behavior is locked in the detector suites |
 | D10A `DETECT_S12B_LICENCE_PREDICATE_CONFLICT` | CT56 | Retained/exported but not run: CT56 merged into CT61; do not count it as active |
 
@@ -893,7 +894,7 @@ Yesterday's extraction quality is the baseline. To protect it:
    inline blocks (`tests/inline-scripts.test.mjs` pins them). Add it to `OFFENCE_ELEMENTS`,
    `VO_ESTABLISHES` and `VO_TWO_STATEMENT_TYPES` where it fits, mirror any `OFFENCE_ELEMENTS`
    change in the Worker's `HUMAN_PILLAR_TYPES` (`tests/human-report.test.mjs` pins them equal),
-   and widen the "CT01-CT61" ranges in the Worker's prompts. Update `worker/rule-format.md` and
+   and widen the "CT01-CT62" ranges in the Worker's prompts. Update `worker/rule-format.md` and
    the taxonomy lock in `tests/constitution-lock.test.mjs`, bump `CT_COUNT` (`forensic-report.js`,
    beside `DETECTOR_COUNT` and `SP_COUNT`; `DETECTOR_COUNT` too for a new detector), and
    re-splice the inline copies (§9).
@@ -930,7 +931,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `transport-furniture.test.mjs` | 26 | **The 11 December 2026 case-file run** (§12.36): a 597-page email archive produced nine findings of which six were the platform's own house style. Pages 140 and 218 are word-for-word identical (Jaccard 1.000) and 95.5% of their vocabulary is the seal footer that sits on all 598 pages; the other clusters quoted a Drive-folder signature, a DKIM `bh=`/`b=` value, an Outlook `Received` chain and `=?us-ascii?Q?` encoded words as proof of coordination. Mail transport is now stripped by content as well as by line, seal furniture by block, a page must clear a drafting-word floor before it may be paired, and a furniture sequence can never be the shared sequence. CT06 no longer reads a document container (`my forensic file`) as an asset. |
 | `narrative-source-claims.test.mjs` | 13 | **The record's own claims are not the engine's** (§12.37): the 11 December 2026 narrative adopted the sealed file's advocacy as fact — "accrued liability at USD 45.9 billion per day", "approximately USD 8.35 trillion in compounded liability", and "guaranteeing authenticity and chain of custody". A page citation does not make any of them the engine's to assert: the third contradicts §30, the second is a hedge on a figure and the first is a conclusion of law, both forbidden by rule 1. |
 | `southbridge-regression.test.mjs` | 22 | **The 12 December 2026 run** (§12.39): nine findings, all ENGINE-VERIFIED with triple verification ACCEPTED, and every quoted passage on the page its finding named (14 of 14) — the anchoring was sound, the reasoning was not. A CT01 cited five pages, captured no quotation, and passed with the thesis leg reading "quoted text on p. 19, 188, 192, 193, 278". No verbatim passage, no thesis, and no ENGINE-VERIFIED label. Also: an examination limit's anchor is the pages its statement names (a 274-page range printed as "p. 21, 22, 23 … and 268 more"); an 800-character statement ends on a sentence; the narrative's duplicate guard stops ignoring short repeats (239 × "No account on record."). |
-| `public-claims.test.mjs` | 53 | **The 13 December 2026 review** (§12.42): the homepage claimed a constitutional HMAC (no HMAC exists), PDF/A-3B export (no PDF/A writer exists), a Silence Ledger (no ledger exists) and that the platform satisfies all four Daubert criteria -- contradicted by the card next to it, which already disclaimed Daubert compliance. The tick was called proof of a "genuine" document although a re-sealed copy earns its own tick. The seal page called the PDF password path AES-256; it is RC4-128 revision 3. The verify page had no CSP and a pre-ticked share box. Nine AI endpoints reserved no usage. |
+| `public-claims.test.mjs` | 107 | **The 13 December 2026 review** (§12.42): the homepage claimed a constitutional HMAC (no HMAC exists), PDF/A-3B export (no PDF/A writer exists), a Silence Ledger (no ledger exists) and that the platform satisfies all four Daubert criteria -- contradicted by the card next to it, which already disclaimed Daubert compliance. The tick was called proof of a "genuine" document although a re-sealed copy earns its own tick. The seal page called the PDF password path AES-256; it is RC4-128 revision 3. The verify page had no CSP and a pre-ticked share box. Nine AI endpoints reserved no usage. |
 | `verify-certificate.test.mjs` | 160 | **The verify page's human certificate** (§12.38): the JSON receipt is for machines, so the page now issues a printable PDF stating the one thing the check established — a byte-for-byte match, a byte-for-byte difference, or that no comparison was made — with the full SHA-512, the seal, the check time, and the Bitcoin block only when two independent explorers agree on it. An upgraded `.ots` can be uploaded to turn a pending receipt into an anchored certificate; pdf-lib is fetched only when the certificate is asked for. |
 | `cross-doc-conflicts.test.mjs` | 41 | **Cross-document conflict detection** (§12.22, stage B; wording signed off): same previous owner transferring one vessel to two different people — type A (same date, both new owners named inline) and type B (different dates, chain-of-title gap), both sides quoted and paged; a same-party check (R. Louw ≈ Ritzema Louw) that avoids false conflicts; a legitimate A→B→C chain raises nothing; an analysis/secondary page can never raise one; a labelled-channel forbidden-words guard that filters engine prose only, leaving a verbatim quote (even one containing "valid title") intact; plus the shared negation gate and transfer-local date (§12.23) |
 | `scan11-findings-repair.test.mjs` | 24 | **The 368-page scan review** (§12.27): same-matter event pairs, authority versus ownership, genuine goodwill claim/counter-claim pairs, pre-expiry-sale and currency-boundary exclusions, contract-form and annexure context, complaint-summary independence, CT54 extraction limits without candidate offences, and OCR-date quarantine, each beside a positive control |
@@ -966,7 +967,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `batch5-detectors.test.mjs` | 65 | Billing, role, authority, coordination and process-noun detectors with positive controls |
 | `batch5f-gate-trace.test.mjs` | 32 | Well-formedness gate, serial-stage trace and engine version contract |
 | `batch6-finding-classes.test.mjs` | 34 | Finding classes, demotion gates, clause anchors and OCR reconciliation |
-| `batch7-conduct-ledger.test.mjs` | 43 | Conduct-ledger extraction, CT59/60/61 dispatch, thresholds and structured payloads |
+| `batch7-conduct-ledger.test.mjs` | 69 | Conduct-ledger extraction, CT59/60/61/62 dispatch, thresholds and structured payloads |
 | `batch7b-greensky-corrections.test.mjs` | 42 | Greensky output corrections (§4.19): calendar validity, completed-payment/payee semantics, direct-source discipline, tensions, boilerplate, behavioural deduplication, quotation boundaries and per-candidate legal-lane declarations |
 | `batch7c-court-corrections.test.mjs` | 38 | Court-bundle corrections (§4.20): whole-word admissions, date/reference discipline, legal-act nouns, actual billing, factive denial scope, existing burdens, entity status, registry fields, prior-analysis exclusion, behavioural source quality and ownership context |
 | `batch7d-ots-delivered-bytes.test.mjs` | 31 | Delivered-file OpenTimestamps receipts (§12.25): real detached-receipt digest bytes, post-seal/encrypted ordering, QR and Subject scheme markers, direct PDF+receipt compatibility, and legacy QR/metadata/ORIG resolution |
@@ -3116,7 +3117,7 @@ artefacts:
 3. **AI candidates printed invented finding types.** `INCONSISTENT_ID` and `GOODWILL_CONFLICT` were
    sealed as if they were taxonomy types, with `ct_name: null`, no definition, and both advisors
    UNSURE. The assess prompt had invited exactly that ("otherwise a short descriptive UPPER_SNAKE
-   type"). **Guard:** the prompt allows only a CT01-CT61 code; the client asserts it, so an invented
+   type"). **Guard:** the prompt allows only a CT01-CT62 code; the client asserts it, so an invented
    label is recorded as an AI-identified candidate with no engine type; the JSON says
    `ct_name: 'AI-identified candidate'`, `ct_category: 'AI_CANDIDATE'`; the report prints "no engine
    type" instead of the label. Brain 9 already worked this way.
@@ -3911,3 +3912,109 @@ What the Port Shepstone pages say about H208/25 was also settled down: the homep
 that a sealed file was before the court and that the final protection order was refused, and adds the
 Constitution's own disclaimer that no court has verified, accepted or endorsed the sealed evidence.
 The Constitution's paragraph remains the authoritative account.
+
+### 12.43 The Nine-Brain page described nine models that do not exist (13 December 2026)
+
+With the four standards claims corrected, the section above them was still describing a
+different machine.
+
+It read: *"Verum Omnis employs a Nine-Brain Consensus Engine where nine specialized AI modules
+analyze evidence simultaneously. No single model's output is accepted without corroboration.
+This eliminates hallucination and ensures every finding is supported by multiple independent
+analytical perspectives."*
+
+None of that is what runs. The founder ruling in `AGENTS.md` is that **the 64-entry detector
+registry IS the Nine-Brain architecture** — "the spec and the code describe the same machine" —
+and the report says so in as many words: "every detector belongs to exactly one brain"
+(Constitution v8.0 §2). The detectors are deterministic. There are no nine AI models voting, no
+consensus between models, and nothing that could "eliminate hallucination" because no model is
+producing the findings in the first place. AI enters beside the engine as two named advisory
+verifiers and the Brain 9 sweep, and those may raise a candidate but can never create, promote
+or alter a finding.
+
+The section now states the registry it has (64 detectors, 62 contradiction types, one brain per
+detector), states that the AI cannot change a finding, and leaves the verdict to the court.
+
+Three smaller claims in the same pass, each checked against code rather than judged:
+
+- **B8 "Authenticates recordings."** The engine's own prompt says B8 runs *on-device only*, that
+  a measured anomaly (splice, sample-rate change, post-recording metadata edit) is the fact, and
+  that voiceprint and voice-stress results are signals "never established identity or state of
+  mind". No recording is authenticated. The card now says that.
+- **ISO/IEC 27037 "complies at every stage".** There is no certification, no audit and no
+  implementation of the standard beyond handling principles. The Worker's own institutional
+  prompt already instructs the model that these standards are "addressed by a Legal Expert
+  Report … no tribunal has found them met". The card contradicted that instruction.
+- **"Embedded in every Verum-enabled device, part of the Windows enterprise application."** The
+  apps on the same page read "Coming Soon". The firewall is specified, not shipped, and the
+  website does not run it. A sealed record is protected by its seal, not by a firewall that is
+  not deployed.
+
+The heading "Nine Brains. One Truth." became "Nine Brains, One Record.", which is both true and
+consistent with the two other headings corrected in §12.42.
+
+### One contradiction this pass could not resolve
+
+`worker/verum-rules.js` instructs the AI that in H208/25 *"the phrase 'in good faith and in the
+interest of justice' in that judgment records the RESPONDENT'S OWN affidavit, not a finding by
+the Court."* `constitution.html` states the opposite: *"after oral evidence the Court found the
+applicant's dissemination of the file and pursuit of a criminal complaint to be good-faith
+conduct in the interest of justice."* One of those is wrong, and it is a public constitutional
+document. The homepage follows the cautious reading and states only that the final protection
+order was refused and that no court has verified, accepted or endorsed the sealed evidence. The
+Constitution's paragraph has deliberately been left untouched: it is a founder decision which
+account is authoritative, and no court finding should be asserted without the judgment in hand.
+
+### 12.44 CT62 common control, and the name that ran off the line (14 December 2026)
+
+D64 measures one thing: **one natural person named in a signing or representative capacity for two
+entities the record presents as separate parties.** It is the question a court asks about a group of
+companies trading as if they were strangers to each other. It is registered as CT62 — *Common
+Control Indicator* — in the `IDENTITY` category, class `TENSION`, severity 3, mapping to
+brain **B4**, and it prints under *FINDING RECORDED*, never under a "CONTRADICTION FOUND" header.
+
+The wording stops deliberately short:
+
+> *"[person] is named in a representative or signing capacity for two entities presented as
+> separate parties: \"…\" (p. N) and \"…\" (p. M). This is a measurement of shared control; whether
+> it defeats the separation is for the court."*
+
+A group director signing for two subsidiaries, a trustee signing for two trusts and a company
+secretary serving a holding and its subsidiary are **indistinguishable from the text alone**. The
+finding therefore asserts only what was measured, and names no conduct. One finding per document is
+emitted (the first qualifying person); that is a cap for readability, not a claim of completeness.
+
+**Registering a type is ten edits, not one.** CT62 now appears in `CONTRADICTION_TYPES` and
+`VO_FINDING_CLASS` (engine), `CT_NAMES`, `CT_CATEGORY`, `NARRATIVE_MEANING`, `CT_DETECTOR`,
+`VO_BRAIN_OF_CT` and `VO_NEUTRAL_BLOCK_CT` (report), and `SWEEP_CT_NAMES` / `SWEEP_CT_DEFINITIONS`
+(Worker). The counts that move with it are `DETECTOR_COUNT`/`CT_COUNT` (62), the run-list (62
+entries), the registry (64 entries), and the registry's shape (47 numeric prefixes, 46 unsuffixed
+entries, 18 suffixed). Every document that states those numbers was brought back into step:
+`README.md`, `REFERENCE.md`, `ARCHITECTURE.md`, `AGENTS.md`, `NB01-BUILD.md`,
+`worker/rule-format.md` and `.github/copilot-instructions.md`, with
+`tests/documentation-consistency.test.mjs` asserting the new totals rather than restating them.
+The Worker's prompts were also widened from "CT01-CT61" to "CT01-CT62": they already listed CT62
+by name in `SWEEP_CT_NAMES` while telling the model that only CT01–CT61 were allowed, so a valid
+CT62 candidate would have been discarded by the prompt's own rule.
+
+**The defect this exposed.** D64 found nothing at first, and the cause was in the extractor, not
+the idea. A person's name was captured with `\s+`, and `\s` matches a newline — so the ordinary
+signature layout
+
+```
+Name: Thabo Mthembu
+Signed on behalf of Kestrel Trading (Pty) Ltd
+```
+
+captured **`Thabo Mthembu\nSigned`**. The capture then failed `plausiblePerson()` (which rejects a
+token like `Signed` as a role word), and the finding was discarded with no trace. On a page whose
+next line began with a non-role word the same defect produced the opposite failure: a *contaminated*
+person name that would not match the person on any other page, so the pair was never formed. Both
+the `Name:` label and the capacity-cue fallback now capture with horizontal space only (`[ \t]`),
+which is where a name lives. `tests/batch7-conduct-ledger.test.mjs` pins the positive case, the
+four negatives (same entity twice, one entity, a role caption, a trading name with no legal-entity
+suffix), the two-page anchoring, the verbatim-from-source check on **both** quotations, the absence
+of any conduct word, and the horizontal-space capture itself.
+
+This is the improvement loop working as intended: the engine was handed a shape it could not read,
+the failure was traced to a regex, and the regex is now locked against regression.

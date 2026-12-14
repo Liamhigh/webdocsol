@@ -152,6 +152,64 @@ for (const file of HOME) {
     'the finding verifier still reserves units per provider before calling');
 }
 
+// --- 7. Claims about the engine itself, checked against the engine ----------
+// The founder's ruling (AGENTS.md) is that the 63 detectors ARE the Nine-Brain
+// architecture, and the report prints "every detector belongs to exactly one
+// brain". The page described nine AI models in consensus that eliminate
+// hallucination -- a machine that does not exist.
+for (const file of HOME) {
+  const src = read(file);
+  ok(!/Nine-Brain Consensus Engine/i.test(src),
+    file + ': no "Nine-Brain Consensus Engine" -- the brains are detectors, not models');
+  ok(!/nine specialized AI modules/i.test(src),
+    file + ': does not claim nine specialised AI modules analysing simultaneously');
+  ok(!/eliminates hallucination/i.test(src),
+    file + ': makes no absolute "eliminates hallucination" claim');
+  ok(/63 detectors/i.test(src) && /belongs to exactly one brain/i.test(src),
+    file + ': describes the registry it actually has, with the one-brain-per-detector rule');
+  // The nine brains are real and must stay named: the page once said there were
+  // nine AI models, then (over-corrected) read as if there were no nine brains.
+  for (const b of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9']) {
+    ok(new RegExp('<strong>' + b + '</strong>').test(src),
+      file + ': names brain ' + b);
+  }
+  ok(/nine brains/i.test(src), file + ': says plainly that there are nine brains');
+  ok(/B1\u2014B7 run deterministically on this website/i.test(src),
+    file + ': states which brains run on the website');
+  ok(/B8 \(audio analysis\) runs on-device/i.test(src),
+    file + ': states that B8 is on-device');
+  ok(/B9 is the advisory sweep/i.test(src), file + ': states that B9 is advisory');
+  ok(/never create, promote or alter a finding/i.test(src),
+    file + ': states that AI can raise a candidate but cannot change a finding');
+
+  // B8: audio tampering is measured on-device; nothing is authenticated.
+  ok(!/Authenticates recordings/i.test(src),
+    file + ': no claim that audio recordings are authenticated');
+  ok(/No recording is authenticated/i.test(src),
+    file + ': says plainly that no recording is authenticated');
+  ok(/never established identity or state of mind/i.test(src),
+    file + ': voiceprint and voice-stress are signals, not identity');
+
+  // ISO/IEC 27037: no certification exists and no tribunal has found it met.
+  ok(!/complies at every stage/i.test(src),
+    file + ': does not claim ISO/IEC 27037 compliance "at every stage"');
+  ok(/No certification has been issued and no tribunal has found it met/i.test(src),
+    file + ': says no certification exists and no tribunal found the standard met');
+
+  // The firewall cannot be in "every Verum-enabled device" while the apps on
+  // the same page read "Coming Soon".
+  ok(!/Embedded in every Verum-enabled device/i.test(src),
+    file + ': does not place the firewall in every Verum-enabled device');
+  ok(!/part of the Windows enterprise application/i.test(src),
+    file + ': does not describe an unreleased app as already shipping');
+  ok(/which are not released yet; the website does not run it/i.test(src),
+    file + ': says the firewall ships with the apps and the website does not run it');
+
+  // Heading alignment: "One Truth" was fixed in one place and left in another.
+  ok(!/One Truth\./.test(src),
+    file + ': no ornamental "One Truth" heading left behind');
+}
+
 console.log('\n[public-claims] PASS=' + pass + ' FAIL=' + fail);
 if (fail) process.exit(1);
 console.log('[public-claims] ALL GREEN');

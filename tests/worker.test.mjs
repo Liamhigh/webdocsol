@@ -1231,7 +1231,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const nl = await r.json();
   ok(nl.recommendations.length === 1 && nl.recommendations[0].rationale.indexOf('Candidate Authority Contradiction for human review:') === 0,
     'a correctly typed candidate survives while verdict language and a mismatched definition are discarded (' + nl.recommendations.length + ')');
-  ok(/Use ONLY one of the fixed CT01-CT61 taxonomy types/.test(calls[0].opts.messages[0].content) &&
+  ok(/Use ONLY one of the fixed CT01-CT62 taxonomy types/.test(calls[0].opts.messages[0].content) &&
     /fixed definition clause must match the selected type/.test(calls[0].opts.messages[0].content), 'the prompt requires the fixed taxonomy and matching definition');
   const sys = calls[0].opts.messages[0].content;
   ok(/You are Brain 9, the research-and-development brain/.test(sys) && /cannot issue findings, verdicts or conclusions/.test(sys) && /verbatim quote under 120 characters/.test(sys), 'the prompt is Brain 9: no verdicts, verbatim quotes only');

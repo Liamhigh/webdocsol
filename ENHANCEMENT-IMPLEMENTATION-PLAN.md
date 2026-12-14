@@ -126,7 +126,7 @@ The local browser launcher initially lacked the pinned Playwright browser binari
 
 ## 1.2 Current functional inventory
 
-The engine’s existing detector, report, OCR, sealing and verification behaviour is outside the rewrite scope. The current report constants describe 61 main-run detectors across 61 contradiction types and 17 serial-pattern definitions. The registry additionally retains D37 as a separate catch-all and D10A as inactive. New modules must not disturb those semantics incidentally.[^8][^9]
+The engine’s existing detector, report, OCR, sealing and verification behaviour is outside the rewrite scope. The current report constants describe 62 main-run detectors across 62 contradiction types and 17 serial-pattern definitions. The registry additionally retains D37 as a separate catch-all and D10A as inactive. New modules must not disturb those semantics incidentally.[^8][^9]
 
 | **Capability**                  | **Verified current state**                                                                                                               | **Planning consequence**                                                                   |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|

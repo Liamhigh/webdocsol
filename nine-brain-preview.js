@@ -28,7 +28,7 @@
     put('B3', ['CT37']);
     put('B7', ['CT33', 'CT35']);
     put('B1', ['CT36', 'CT38']);
-    put('B4', ['CT47', 'CT48', 'CT49', 'CT50', 'CT55', 'CT56', 'CT57', 'CT58', 'CT60', 'CT61']);
+    put('B4', ['CT47', 'CT48', 'CT49', 'CT50', 'CT55', 'CT56', 'CT57', 'CT58', 'CT60', 'CT61', 'CT62']);
     return C.deepFreeze(map);
   })();
 

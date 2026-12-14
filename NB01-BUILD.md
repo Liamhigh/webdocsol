@@ -56,7 +56,7 @@ Validation reconciles semantics rather than accepting hash-shaped strings alone:
 `nine-brain-preview.js`:
 
 - Accepts an exact input SHA-512, engine version, and existing findings.
-- Reproduces the current report-side CT01–CT61 and `SERIAL` brain mapping.
+- Reproduces the current report-side CT01–CT62 and `SERIAL` brain mapping.
 - Preserves every finding and every unknown field, including duplicates.
 - Gives each source finding a deterministic read-only candidate alias.
 - Emits nine brain provenance envelopes with `execution_mode: PREVIEW` and `engagement_status: NOT_EVALUATED`.
@@ -103,7 +103,7 @@ Local verification on the isolated implementation branch:
 - `git diff --check` — **passed**.
 - Fresh-process replay under `TZ=UTC` and `TZ=Pacific/Honolulu` — **byte-identical canonical preview**.
 
-Verification covers text, structural, OCR-compatible and media anchors; omitted/partial media frames; malformed nested records; source mutation; claim provenance and unresolved semantics; prototype-like IDs; bundle evidence resolution; all nine canonical voting assignments; B9 finding/candidate rejection; run output hashes and engagement provenance; complete brain coverage; P1–P7 fail-closed promotion and failed-rule reconciliation; verified audit anchors; guardian uniqueness/counts; certification demotion; exact canonical brain names; CT01–CT61/report mapping parity; duplicate preservation; preview run identity/output tampering; unknown-field preservation; unchanged original findings and actual engine-input bytes; malformed input hashes; public static-serving denial; and production forensic non-integration.
+Verification covers text, structural, OCR-compatible and media anchors; omitted/partial media frames; malformed nested records; source mutation; claim provenance and unresolved semantics; prototype-like IDs; bundle evidence resolution; all nine canonical voting assignments; B9 finding/candidate rejection; run output hashes and engagement provenance; complete brain coverage; P1–P7 fail-closed promotion and failed-rule reconciliation; verified audit anchors; guardian uniqueness/counts; certification demotion; exact canonical brain names; CT01–CT62/report mapping parity; duplicate preservation; preview run identity/output tampering; unknown-field preservation; unchanged original findings and actual engine-input bytes; malformed input hashes; public static-serving denial; and production forensic non-integration.
 
 The final layout keeps the independently gated development suite in `tests/run-development.js`, outside the unchanged 65-suite production/baseline registry. `npm test` runs both registries. No existing test or inventory assertion was weakened.
 

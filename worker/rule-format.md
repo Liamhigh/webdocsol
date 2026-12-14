@@ -142,7 +142,7 @@ with their co-occurrence threshold. The app applies pairs only and skips `groups
 
 `POST /api/v1/ai/sweep` reads page text and returns recommendations under
 Constitution v8 §2.10. This endpoint does not change the signed rule-package
-schema above. Every returned type is one of CT01–CT61 with its registry name
+schema above. Every returned type is one of CT01–CT62 with its registry name
 and definition; the rationale begins with the matching candidate-for-human-
 review definition clause. Address conflicts use CT36 only.
 
