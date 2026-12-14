@@ -41,8 +41,8 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
-7. **No regex lookbehind in new code** (§4.16). Safari < 16.4 throws at parse time and the
-   whole scan dies silently.
+7. **No regex lookbehind** (§4.16). None remains in production inline sources or the seal page;
+   Safari < 16.4 throws at parse time and the whole scan dies silently.
 8. **Tamper-evident, never immutable.** A SHA-512 fingerprint makes a change detectable; it
    does not prevent one. OpenTimestamps proves a file existed no later than the confirming
    Bitcoin block, never the device clock. No report, certificate or prompt may say a record
@@ -356,15 +356,14 @@ which is worse than not splitting at all. **Guard:** ≥ 2 runs, ≥ 3 pages per
 coverage; below that it returns nothing. See §8.
 **Tests:** `greensky-regression.test.js`.
 
-### 4.16 No regex lookbehind in new code
+### 4.16 No regex lookbehind
 Safari < 16.4 throws on `(?<=…)` / `(?<!…)` at **parse** time, which kills the entire script —
 the user sees a scan that silently never starts, not a failed detector. Do not add lookbehind
-anywhere in `forensic-engine-page.js`, `forensic-report.js` or `seal-document.html`.
-(Three pre-existing lookbehinds survive for name and money detection: `nameRe` in
-`voExtractParties` and `VO_ROSTER_NAME_RE` in `forensic-engine-page.js`, and `VO_MONEY_RE` in
-`forensic-report.js` (each with its inline copy in `seal-document.html`); find them with
-`grep -n '(?<[=!]'`. They are a known, separate debt — do not
-copy the pattern, and do not "fix" them as a drive-by.)
+in any production inline source or `seal-document.html`; the inline-scripts test enforces this.
+None remains there. Name and money matching consume the preceding non-letter boundary (or start
+at the beginning), and capture group 1 holds the candidate without that prefix. Money also
+rejects an underscore as a boundary and resets the global expression before extraction;
+`voExtractParties` retains its right boundary and slash/digit fragment guards.
 
 ### 4.17 D37 clause-numbering discontinuity — heavily guarded, states only the numbering
 Two real MOUs from the same drafter, same year: one numbers VARIATIONS as clause 9 with

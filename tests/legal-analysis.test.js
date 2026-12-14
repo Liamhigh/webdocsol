@@ -133,6 +133,18 @@ ok(R._subjectOf({ type: 'CT18' }) === 'FINANCIAL', 'subjectOf: CT18 -> FINANCIAL
   ok(R._extractMoney('a fee of R 2025 was charged').some((x) => /R 2025/.test(x)), 'extractMoney: still finds a genuine standalone R amount');
   ok(R._extractMoney('at the Bár 2025 gathering').length === 0, 'extractMoney: accented word ending in r does not leak an R amount');
   ok(R._extractMoney('var VAR_R 2025 in the code sample').length === 0, 'extractMoney: underscore identifier does not leak an R amount');
+  ok(JSON.stringify(R._extractMoney('R 250 000;AED 1,200')) === JSON.stringify(['R 250 000', 'AED 1,200']),
+    'extractMoney: start-of-text and punctuation-separated amounts exclude separators');
+  ok(JSON.stringify(R._extractMoney('(USD 500);(USD 500)')) === JSON.stringify(['USD 500']),
+    'extractMoney: consumed prefixes do not affect de-duplication');
+  ok(R._extractMoney('XUSD 500 _USD 500 éUSD 500').length === 0,
+    'extractMoney: letter, underscore and accented-letter prefixes are not boundaries');
+  ok(JSON.stringify(R._extractMoney('dirhams 1200')) === JSON.stringify(['dirhams 1200']) &&
+    JSON.stringify(R._extractMoney('(dirham 250)')) === JSON.stringify(['dirham 250']),
+    'extractMoney: dirham alternatives work at the start and after punctuation');
+  ok(JSON.stringify(R._extractMoney('USD 100')) === JSON.stringify(['USD 100']) &&
+    JSON.stringify(R._extractMoney('USD 100')) === JSON.stringify(['USD 100']),
+    'extractMoney: repeated calls reset the global expression');
 }
 
 // ---- plain-language: EVERY finding type must carry everyday wording ----
