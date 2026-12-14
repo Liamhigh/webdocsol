@@ -23,6 +23,10 @@ nine-brain-preview.js
 # page snapshots are repository material, not site files.
 brand/
 seal-module/
+# Internal planning documents stay in the repository but are never public assets.
+Verum Omnis Enhancement Implementation Plan(1).PDF
+# Patch transport files are repository material, not downloadable site files.
+*.patch
 # Test fixtures live in the repo for the suite, not for serving at the domain.
 # No site page references them (tests/site-serving.test.mjs checks every page).
 greensky-ocr-verify.pdf
