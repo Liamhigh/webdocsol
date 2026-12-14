@@ -941,7 +941,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `rule-package.test.mjs` | 142 | **Signed rule packages on the website** (§12.7): canonical JSON byte-equal to the Worker's, the pinned key equals `worker/public-key.der.b64`, sign/verify with every refusal reason, compilation skips the engine's own vocabulary, additive page-local application with withholding and caps, the engine inert without a package, the page's fetch/cache/await/report wiring, and the hybrid fixes (verdict shape, anchored AI candidates, feedback). |
 | `crop-normalize.test.mjs` | 186 | CropBox normalisation, **seal band geometry** (pages extended, not overlaid), **share ordering**, ZIP validity/determinism, the **seal-certificate privacy boundary** (§12.6), and the **voice-note path** (§12.6a): as-is sealing, manifest parsing, report hard rules, transcription consent (follows the sealing mode since 2026-09-07), ordering and honesty |
 | `inline-scripts.test.mjs` | 51 | Inline copies byte-identical to source |
-| `seal-guard.test.mjs` / `ots-proof.test.js` | 16 each | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
+| `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 19 | PDF structure and digital-forensics measurements |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
@@ -961,15 +961,15 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `forensic-narrative.test.mjs` | 45 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
 | `event-date-conflict.test.mjs` | 16 | Event/date binding and cross-page conflict controls |
 | `term-arithmetic.test.mjs` | 12 | Term arithmetic and date-period reconciliation |
-| `batch3-detectors.test.mjs` | 16 | Invoice identity, payment-proof mismatch and document-predates-content detectors |
+| `batch3-detectors.test.mjs` | 23 | Invoice identity, payment-proof mismatch and document-predates-content detectors |
 | `batch4-detectors.test.mjs` | 24 | Theft/scam, direct denial/admission, meeting-account and ownership-attribution controls |
-| `batch5-detectors.test.mjs` | 65 | Billing, role, authority, coordination and process-noun detectors with positive controls |
-| `batch5f-gate-trace.test.mjs` | 32 | Well-formedness gate, serial-stage trace and engine version contract |
+| `batch5-detectors.test.mjs` | 72 | Billing, role, authority, coordination and process-noun detectors with positive controls |
+| `batch5f-gate-trace.test.mjs` | 44 | Well-formedness gate, serial-stage trace and engine version contract |
 | `batch6-finding-classes.test.mjs` | 34 | Finding classes, demotion gates, clause anchors and OCR reconciliation |
 | `batch7-conduct-ledger.test.mjs` | 69 | Conduct-ledger extraction, CT59/60/61/62 dispatch, thresholds and structured payloads |
 | `batch7b-greensky-corrections.test.mjs` | 42 | Greensky output corrections (§4.19): calendar validity, completed-payment/payee semantics, direct-source discipline, tensions, boilerplate, behavioural deduplication, quotation boundaries and per-candidate legal-lane declarations |
-| `batch7c-court-corrections.test.mjs` | 38 | Court-bundle corrections (§4.20): whole-word admissions, date/reference discipline, legal-act nouns, actual billing, factive denial scope, existing burdens, entity status, registry fields, prior-analysis exclusion, behavioural source quality and ownership context |
-| `batch7d-ots-delivered-bytes.test.mjs` | 31 | Delivered-file OpenTimestamps receipts (§12.25): real detached-receipt digest bytes, post-seal/encrypted ordering, QR and Subject scheme markers, direct PDF+receipt compatibility, and legacy QR/metadata/ORIG resolution |
+| `batch7c-court-corrections.test.mjs` | 41 | Court-bundle corrections (§4.20): whole-word admissions, date/reference discipline, legal-act nouns, actual billing, factive denial scope, existing burdens, entity status, registry fields, prior-analysis exclusion, behavioural source quality and ownership context |
+| `batch7d-ots-delivered-bytes.test.mjs` | 43 | Delivered-file OpenTimestamps receipts (§12.25): real detached-receipt digest bytes, post-seal/encrypted ordering, QR and Subject scheme markers, direct PDF+receipt compatibility, and legacy QR/metadata/ORIG resolution |
 | `engine-perf.test.mjs` | 5 | Per-page extraction does not re-parse the whole PDF |
 | `evaluation-metrics.test.mjs` | 116 | B9 development-only hand-calculated detection/localization metrics, full direct-call validation, bounded identifiers/diagnostics and early resource rejection, minimum-cost and scope-aware matching, distinct evidence locations, one-to-one evidence credit, explicit UTF-16 normalization, incomplete-pair exclusion, pair/evidence/page/scope separation, failures/exclusions, versioned canonical and atomic reports, strict UTF-8 and canonical-directory/symlink-safe CLI handling, and fully normalized encoded-path production isolation |
 | `evaluation-contractnli.test.mjs` | 92 | B9 development-only ContractNLI adapter: pinned release/hash verification, code-point/UTF-16 span conversion, conservative hypothesis mapping, negative-corpus adaptation, provenance and input safety, annotations, collision-free identifiers, bounded shards and generation publication, exclusion visibility, zip integrity and the CLI pipeline on synthetic fixtures |

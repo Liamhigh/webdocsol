@@ -165,7 +165,13 @@ const measuredEngineCounts = [
   ['rule-package.test.mjs', 142],
   ['crop-normalize.test.mjs', 186],
   ['inline-scripts.test.mjs', 51],
-  ['wrangler-config.test.mjs', 40]
+  ['wrangler-config.test.mjs', 40],
+  ['batch3-detectors.test.mjs', 23],
+  ['batch5-detectors.test.mjs', 72],
+  ['batch5f-gate-trace.test.mjs', 44],
+  ['batch7c-court-corrections.test.mjs', 41],
+  ['batch7d-ots-delivered-bytes.test.mjs', 43],
+  ['seal-guard.test.mjs` / `ots-proof.test.js', '31 / 16']
 ];
 ok(measuredEngineCounts.every(([file, count]) =>
   engineDoc.includes('| `' + file + '` | ' + count + ' |')),
@@ -196,6 +202,8 @@ ok(read('CLAUDE.md').startsWith('# webdocsol — current status first') &&
   'agent entry and reference guidance reflect current status and the lookbehind guard');
 ok(implementationPlan.includes('At the reviewed commit, all 65 registered suites were green') &&
    implementationPlan.includes('Historical WP-A1 recommendation at the reviewed commit') &&
+   implementationPlan.includes('| **Capability**                  | **Verified state at the reviewed commit**') &&
+   !implementationPlan.includes('**Verified current state**') &&
    implementationPlan.includes('65 as the 20 November reviewed-commit baseline; the current production registry has 82 suites') &&
    implementationPlan.includes('Module flags at reviewed commit') &&
    implementationPlan.includes('Node baseline at reviewed commit') &&
