@@ -3,6 +3,8 @@
 The Node test suite for WebDocSol uses Node built-ins plus the browser libraries vendored in
 `vendor/` (pdf-lib, pdf.js, Tesseract, qrcode, QPDF-WASM). There are no production dependencies.
 CI pins Node 22 LTS and installs development-only Playwright and QPDF-WASM packages with `npm ci`.
+Current status and source-derived counts: [`STATUS.md`](../STATUS.md). The browser gate has
+33 Playwright tests across Chromium, Firefox and WebKit.
 
 ```bash
 # from the repository root

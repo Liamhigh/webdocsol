@@ -1,16 +1,19 @@
 # Enhancement plan — living status record
 
-This file records **where the forensic-engine enhancement programme stands**. The complete dependency-led design is now in **[`ENHANCEMENT-IMPLEMENTATION-PLAN.md`](./ENHANCEMENT-IMPLEMENTATION-PLAN.md)**. Read both: this file is the current status index; the detailed document supplies architecture, file-level work packages, security controls, tests, rollout, rollback and acceptance gates.
+This file records the forensic-engine enhancement programme. [`STATUS.md`](./STATUS.md) is the authoritative current-state entry point; the complete dependency-led design in **[`ENHANCEMENT-IMPLEMENTATION-PLAN.md`](./ENHANCEMENT-IMPLEMENTATION-PLAN.md)** describes a reviewed historical baseline. Recheck source and approvals before selecting work.
 
 Court-record and public-law wording is governed by **[`LEGAL-VALIDATION.md`](./LEGAL-VALIDATION.md)**. Filing, receipt, non-exclusion and procedural orders are not judicial validation.
 
 Everything follows the non-negotiables in [`AGENTS.md`](./AGENTS.md): new analysis capability is **flagged and default-off**, **observations-only** until separately reviewed, never alters existing findings or Findings JSON without its own reviewed change, stays deterministic (no clock, randomness or regex lookbehind), and keeps `node tests/run-all.js` green and `npm run check` clean. Evaluation harnesses are **development/CI-only** and never imported by the browser sealing path.
 
-Last updated: **2026-11-20**.
+Current-state reconciliation: **2026-12-14**. The phase table and baseline below are historical
+as of **2026-11-20**, unless a later date is stated.
 
 Reviewed `main` baseline: **`48836bc7c2f245b00e181d66b539c199d6fcaf2d`**.
 
-Engine: **`5.7.2-web`**. Production Findings JSON: **`1.11.0`**. Sealing standard: **VO-DSS-1.2**.
+At that reviewed commit: engine **`5.7.2-web`**, production Findings JSON **`1.11.0`** and
+sealing standard **VO-DSS-1.2**. Current source: engine **`5.7.4-web`**, production Findings
+JSON **`1.12.0`**; see [`STATUS.md`](./STATUS.md).
 
 ## At a glance
 
@@ -54,10 +57,11 @@ All eight flags are default-off. `IMPLEMENTED_MODULES` contains only `citations`
 ## Contract and compatibility state
 
 - `tests/contracts/findings-extension-proposal.json` is proposal **`0.1.0`**, marked `PROPOSED_ONLY_NOT_APPROVED_FOR_PRODUCTION`, with `next_production_version: null`.
-- Production `buildFindingsJson` remains **`1.11.0`**. Do **not** assume or pre-announce `1.12.0`.
+- Production `buildFindingsJson` is **`1.12.0`**. The unapproved extension proposal does not
+  authorise another schema change.
 - Observations remain in `result.moduleResults` and approved development/preview surfaces until coordinated website, `1verum`, `firebase` and relevant native/client review approves an additive extension version.
 - Unknown-module and unknown-extension preservation, old-producer/new-reader, new-producer/old-reader, stable ordering and duplicate-retention behaviour require versioned golden fixtures before a cross-client release.
-- The baseline assurance record is **65 registered Node suites**, `npm run check`, `git diff --check`, and **12 Playwright tests** across Chromium, Firefox and WebKit. These establish the reviewed baseline, not proof that unimplemented modules work.
+- The historical 20 November baseline assurance record is **65 registered Node suites**, `npm run check`, `git diff --check`, and **12 Playwright tests** across Chromium, Firefox and WebKit. These establish the reviewed baseline, not proof that unimplemented modules work. Current registries contain 82 production suites, five separately gated development suites and 33 Playwright tests; see [`STATUS.md`](./STATUS.md).
 
 ## Phase detail
 
@@ -91,10 +95,10 @@ The next production slice must follow the detailed plan’s operator-state, rend
 
 ### Phase 4 — PDF graph and revision forensics · Active-graph prototype merged (#316); revision scanner not started
 
-Correction brief 1 (PR #335, open): the recommendation-only B9 sweep excludes engine-quarantined
+Correction brief 1 (PR #335, merged 2026-11-26): the recommendation-only B9 sweep excludes engine-quarantined
 pages by default, rejects bare non-evidentiary anchors, and excludes quarantined and legacy
 ungated B9 feedback from auto-curation support. This does not enable revision forensics or
-change Findings JSON 1.11.0.
+change Findings JSON, which was 1.11.0 at that merge.
 
 The merged `pdfGraph` prototype is explicit and default-off. QPDF 12.2.0 runs in a disposable browser worker with an 8-MiB input cap, a 256-MiB Wasm memory maximum, a 2-MiB JSON-output cap, object/reference/traversal limits and a 15-second deadline. It returns bounded active-graph observations, not findings. Stream data, raw objects and metadata do not leave the worker.
 
@@ -108,7 +112,7 @@ No branch or implementation is recorded at the reviewed baseline for Allen tempo
 
 ## Rules for the next slice
 
-1. Read [`AGENTS.md`](./AGENTS.md), this status record and the detailed implementation plan. Confirm the exact next item against current source and live PR state.
+1. Read [`STATUS.md`](./STATUS.md), [`AGENTS.md`](./AGENTS.md), this status record and the detailed implementation plan. Confirm the exact next item against current source and live PR state.
 2. Complete or explicitly satisfy Gates A–D in the detailed plan. Do not start every option in parallel before shared contracts and compatibility review are ready.
 3. Keep new capability flagged, default-off and observations-only. Do not allocate contradiction types, change production report language or alter Findings JSON without separately reviewed taxonomy/schema work.
 4. Preserve original evidence bytes and every existing anchor, ordering, seal, OTS, QR, manifest and old-seal verification contract. Rollback changes future behaviour only; historical outputs are never rewritten.

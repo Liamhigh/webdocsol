@@ -10,7 +10,7 @@
 > choice sends finding metadata, text excerpts, the sealed page text and voice-note audio to
 > Cloudflare Workers AI, and nothing is stored there.
 
-**Read alongside:** [`AGENTS.md`](./AGENTS.md) (start here: the state of the platform, the
+**Read alongside:** [`STATUS.md`](./STATUS.md) (current state and next investigation) · [`AGENTS.md`](./AGENTS.md) (operational context, the
 stakes, the founder rulings) · [`CLAUDE.md`](./CLAUDE.md) (the non-negotiables) ·
 [`ENGINE.md`](./ENGINE.md) (the forensic engine — the important one) ·
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) (system constraints) ·

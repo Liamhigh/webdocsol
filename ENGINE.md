@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   81 registered suites — the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; many exist solely to stop the regressions in §4 and §12.
+   82 registered suites — the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -71,7 +71,7 @@ PDF bytes + pdf-lib PDFDocument (+ opts.referenceTime from the seal page)
   │                                  (legal-citations.js) runs over the final page texts behind the caller's explicit
   │                                  jurisdiction packs and records a module envelope in result.moduleResults.citations
   │                                  (observations only — the envelope's findings array is always empty; §8)
-  ├─ main detector run-list           61 registered entries, each returns findings[] (§3)
+  ├─ main detector run-list           62 registered entries, each returns findings[] (§3)
   ├─ contextOnly split               CT38 / CT43 breadth notes go to the engine notes, never the findings
   ├─ voDatedAfterReference()         a first-page "Date:" later than opts.referenceTime's day becomes an engine note
   ├─ D37 catch-all                   reads the other detectors' findings

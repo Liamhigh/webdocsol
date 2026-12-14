@@ -2,6 +2,11 @@
 
 **Repository-grounded delivery design — architecture, work packages, security, tests, rollout and acceptance**
 
+> **Historical reviewed baseline:** this design records commit `48836bc7c2f245b00e181d66b539c199d6fcaf2d`
+> on 20 November 2026. Its versions, inventories and assurance results are not current-state
+> claims. For current status and the next investigation see [`STATUS.md`](./STATUS.md); the
+> unapproved extension proposal does not authorise a further Findings JSON change.
+
 > **Purpose**
 >
 > A dependency-led engineering plan for completing the remaining Verum Omnis analysis options without weakening the deterministic finding core, evidence anchors, original-byte preservation, advisory-AI boundary, sealing behaviour or public verification contracts.
@@ -14,9 +19,9 @@ Architecture • Work packages • Security • Tests • Rollout • Acceptance
 | Date                  | 20 November 2026                                                                                |
 | Repository            | liamhigh/webdocsol                                                                              |
 | Reviewed commit       | 48836bc7c2f245b00e181d66b539c199d6fcaf2d                                                        |
-| Current engine        | 5.7.2-web                                                                                       |
-| Current Findings JSON | 1.11.0                                                                                          |
-| Planning basis        | Current source, current tests, the 15 November 2026 enhancement brief and contributor rules     |
+| Engine at reviewed commit | 5.7.2-web                                                                                   |
+| Findings JSON at reviewed commit | 1.11.0                                                                               |
+| Planning basis        | Source and tests at the reviewed commit, the 15 November 2026 enhancement brief and contributor rules |
 | Scheduling basis      | Dependency order only; no invented delivery dates, effort estimates or unsupported capabilities |
 
 
@@ -34,7 +39,7 @@ Architecture • Work packages • Security • Tests • Rollout • Acceptance
 
 **For Copilot, Claude and other coding agents:** read the living status record and sections 1–3 before changing code. Then use the relevant module section, Appendix A and the acceptance matrices. Implement one independently gated slice at a time. Do not infer that a feature is shipped merely because it is designed here.
 
-The reviewed baseline is commit `48836bc7c2f245b00e181d66b539c199d6fcaf2d`: engine `5.7.2-web`, production Findings JSON `1.11.0`, exactly nine analytical brains, and eight default-off enhancement flags. Only `citations` and the bounded `pdfGraph` prototype have shipped implementations at that baseline; the other flags fail closed. Signed authority packs and the ECTA note remain externally blocked. The extension contract remains proposal `0.1.0`; do not assume production Findings JSON `1.12.0`.
+The reviewed baseline is commit `48836bc7c2f245b00e181d66b539c199d6fcaf2d`: engine `5.7.2-web`, production Findings JSON `1.11.0`, exactly nine analytical brains, and eight default-off enhancement flags. Only `citations` and the bounded `pdfGraph` prototype had shipped implementations at that baseline; the other flags failed closed. Signed authority packs and the ECTA note were externally blocked. The extension contract was proposal `0.1.0`; current production Findings JSON is `1.12.0` without that proposed extension.
 
 Preserve original evidence bytes, deterministic finding authority, complete evidence anchors, stable ordering, old-seal verification and the separation of advisory AI from sealed findings. New modules begin as observations only. No neural/top-k prefilter, hidden network dependency, wall-clock input, randomness, locale-dependent canonical result or telemetry belongs in pure analysis. A documentation update does not enable a module, approve a schema, discharge legal review or deploy the website.
 
@@ -67,7 +72,7 @@ Preserve original evidence bytes, deterministic finding authority, complete evid
 >
 > Extend the existing engine through small, independently flag-gated modules. Do not rebuild the engine, add a tenth brain, place AI inside the sealed finding path, or combine every enhancement into one large rewrite.
 
-The current repository already has the deterministic foundation needed for this programme: explicit default-off module flags, fail-closed activation, canonical module envelopes, deterministic identifiers and ordering, text and structural anchors, OCR and pair-finding contracts, and proposed cross-client extension fixtures. Citations and a bounded active-PDF-graph prototype are implemented; the other six flags deliberately reject activation.[^1][^2][^3]
+At the reviewed commit the repository had the deterministic foundation needed for this programme: explicit default-off module flags, fail-closed activation, canonical module envelopes, deterministic identifiers and ordering, text and structural anchors, OCR and pair-finding contracts, and proposed cross-client extension fixtures. Citations and a bounded active-PDF-graph prototype were implemented; the other six flags rejected activation.[^1][^2][^3]
 
 The verified assurance baseline at the reviewed commit is 65 passing registered Node suites, a passing syntax-check command, and 12 passing browser tests across Chromium, Firefox and WebKit. The browser tests cover boot, offline egress controls, deterministic analysis with new flags off, and synthetic seal/verify flow. These results establish a working baseline, not proof that the unimplemented modules work.[^4][^5]
 
@@ -116,17 +121,17 @@ This plan is anchored to liamhigh/webdocsol commit 48836bc7c2f245b00e181d66b539c
 
 | **Assurance check**                    | **Observed result at the reviewed commit** | **Interpretation**                                                                                                         |
 |----------------------------------------|--------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| node tests/run-all.js                  | RESULT: all 65 suites GREEN                | Current registered Node regression baseline passes.                                                                        |
-| npm run check                          | Passed                                     | All currently registered production JavaScript syntax checks pass.                                                         |
+| node tests/run-all.js                  | RESULT: all 65 suites GREEN                | Registered Node regression baseline at the reviewed commit passed.                                                         |
+| npm run check                          | Passed                                     | Registered production JavaScript syntax checks at the reviewed commit passed.                                              |
 | Playwright: Chromium, Firefox, WebKit  | 12 passed                                  | Four tests per browser pass: page boot/layout, offline guard, deterministic flags-off analysis, and synthetic seal/verify. |
 | git diff --check                       | No whitespace errors reported              | Review worktree passed the repository’s requested diff check.                                                              |
 | Repository modifications for this plan | None                                       | Review and test execution only; no source changes, pushes, merges or deployments.                                          |
 
 The local browser launcher initially lacked the pinned Playwright browser binaries. Installing the exact binaries selected by the locked development dependency resolved that environment prerequisite; the subsequent 12-test run passed. The failed launch attempts were not application assertion failures and are not counted as product regressions.
 
-## 1.2 Current functional inventory
+## 1.2 Functional inventory at the reviewed commit
 
-The engine’s existing detector, report, OCR, sealing and verification behaviour is outside the rewrite scope. The current report constants describe 62 main-run detectors across 62 contradiction types and 17 serial-pattern definitions. The registry additionally retains D37 as a separate catch-all and D10A as inactive. New modules must not disturb those semantics incidentally.[^8][^9]
+The engine’s detector, report, OCR, sealing and verification behaviour at the reviewed commit is outside the rewrite scope. Its report constants describe 62 main-run detectors across 62 contradiction types and 17 serial-pattern definitions. The registry additionally retains D37 as a separate catch-all and D10A as inactive. New modules must not disturb those semantics incidentally.[^8][^9]
 
 | **Capability**                  | **Verified current state**                                                                                                               | **Planning consequence**                                                                   |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
@@ -149,7 +154,7 @@ The configuration and current module attachments support this inventory: enablin
 
 ## 1.3 Documentation drift to correct before implementation
 
-ENHANCEMENT-PLAN.md is valuable as a rule and blocker record, but several labels reflect the earlier pull-request stack rather than current main. It labels \#308–#314 and \#316 open even though their code is present in the reviewed main history. The older enhancement brief also begins from a 55-suite baseline; the current registered baseline is 65 suites.[^13][^14][^15]
+At the reviewed commit, ENHANCEMENT-PLAN.md was valuable as a rule and blocker record, but several labels reflected the earlier pull-request stack rather than that main revision. It labelled \#308–#314 and \#316 open even though their code was present in the reviewed main history. The older enhancement brief also began from a 55-suite baseline; the registered baseline at that commit was 65 suites.[^13][^14][^15]
 
 | **Drift**                              | **Required correction**                                                                                                             | **Acceptance evidence**                                                                                  |
 |----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
@@ -300,7 +305,7 @@ flowchart TB
 
 ## 3.2 Gate B — Contracts, schema and dependency governance
 
-A proposed analysis_extensions object already exists as version 0.1.0 with next_production_version set to null. It requires review in 1verum and firebase and relevant Android reference behaviour in cursorfu. Production buildFindingsJson must remain at 1.11.0 until coordinated approval records the actual next version; 1.12.0 must not be assumed.[^23][^24][^25]
+At the reviewed commit, the proposed analysis_extensions object existed as version 0.1.0 with next_production_version set to null. The plan required coordinated review in 1verum, firebase and the relevant Android reference before changing the then-current 1.11.0 output, and did not assume 1.12.0.[^23][^24][^25] Production has since reached 1.12.0 without this extension; the proposal remains unapproved and does not authorise a further schema change.
 
 **1.** Create a release-compatibility matrix covering website, 1verum, firebase, cursorfu reference behaviour, Findings JSON base/extension versions, VO-DSS version, authority-pack format, trust configuration and verification compatibility.
 
@@ -980,7 +985,7 @@ Reports must state measured facts, evidence, method/version and limitations. Met
 
 The proposed additive extension keeps existing fields and semantics intact. Unknown modules/extensions must be preserved or safely ignored according to the reader contract and must not make an older verifier reject the base package. Production activation waits for coordinated approval; VO-DSS itself need not change for analysis modules.[^50][^51]
 
-**1.** Maintain base Findings JSON 1.11.0 until the responsible external reviews are complete. Do not select the next version unilaterally.
+**1.** At the reviewed commit, maintain base Findings JSON 1.11.0 until the responsible external reviews are complete. Current production is 1.12.0; do not select a further extension version unilaterally.
 
 **2.** Add only the agreed namespaced extension, with module versions, configuration, coverage/failure and dependencies needed for replay. Keep page texts and non-deterministic telemetry out.
 

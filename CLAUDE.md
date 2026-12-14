@@ -26,18 +26,19 @@ repositories depend on this one, the dated known state, what must never be done)
   copies (`constitution.json`, `constitution.html`) `tests/constitution-lock.test.mjs` locks.
   Never edit the system prompt here without mirroring the change in `Liamhigh/1verum` and
   `Liamhigh/firebase`: it is meant to be identical in all three repositories (today it is not;
-  the reconciliation is open with the founder, `AGENTS.md` "Open today").
+  see the historical open-item snapshot in `AGENTS.md`).
 
-What is open, and who holds it: the "Open today" list under "Known state right now" in
-`AGENTS.md` (it carries the founder's items from `ENGINE.md` §12.14 "Open, with the founder").
+Current status and the next investigation: [`STATUS.md`](./STATUS.md). The historical open-item
+snapshot in `AGENTS.md` carries the founder's items from `ENGINE.md` §12.14; do not assume
+those items resolved or their status revalidated.
 What changed last: the last entry of that section's "History, oldest first", and the last
 `ENGINE.md` §12 entries (newest last).
 
 Non-negotiables, in one place:
 
-1. `node tests/run-all.js` green and `npm run check` clean before any push. No GitHub
-   workflow runs them (the only one is the manual `live-site-probe`), and the Workers Builds
-   build command is dashboard state, not in this repository: assume nothing runs them for you.
+1. `node tests/run-all.js` green and `npm run check` clean before any push. The GitHub test
+   workflow runs syntax, Node and browser checks; Workers Builds configuration is dashboard state.
+   Run the applicable gates locally as well.
    A test file runs only once it is listed in `tests/run-all.js`. Suite counts: `ENGINE.md` §10.
 2. The five forensic scripts (`forensic-engine-page.js`, `forensic-report.js`, `seal-guard.js`,
    `ots-proof.js`, `pdf-encrypt.js`) are inlined into `seal-document.html` between
@@ -62,8 +63,8 @@ Non-negotiables, in one place:
 5. Determinism: the engine never reads the clock or a random source. No `Date.now()`,
    argument-less `new Date()` or `Math.random()` in an analysis path; the analysis instant is
    passed in (`referenceTime`, recorded as `analysis_reference_utc`). No regex lookbehind in new
-   code: Safari before 16.4 cannot parse it and the scan dies (three older ones are known debt,
-   `ENGINE.md` §4.16).
+   code: Safari before 16.4 cannot parse it and the scan dies. PR #433 removed the three older
+   lookbehinds and added a static guard (`ENGINE.md` §4.16).
 6. `/api/v1/rules/manifest` (with its shape, `worker/rule-format.md`, and the key id
    `vo-master-1`) and `https://verumglobal.foundation/verify.html?h=<first 32 hex of the
    SHA-512>&m=<metadata>` are contracts with the Android app (`Liamhigh/1verum`) and the
@@ -73,8 +74,8 @@ Non-negotiables, in one place:
    merge commit alike, until #209, and has passed on every PR head and merge commit since #210
    (27 September 2026; last checked through the GitHub API on 3 October 2026), so a red check
    is now a real signal. Confirm a deploy with the Workers Builds check on the merge commit and
-   with `/api/v1/site/health`, read from outside by the `live-site-probe` workflow (run by hand;
-   `workflow_dispatch` only): the AI sandbox cannot reach the site. The Cloudflare connector's
+   with `/api/v1/site/health`. Attempt the health check; if the environment cannot connect, use
+   the manually dispatched `live-site-probe` workflow or ask the founder. The Cloudflare connector's
    `webdocsol` `modified_on` is not proof on its own: a branch build moves it too (`AGENTS.md`,
    "How a change ships").
 8. Institutional honesty: the H208/25 record supports submission and reliance on a Verum
