@@ -36,8 +36,26 @@ const mk = (p, method = 'GET') => new Request('https://verumglobal.foundation' +
       ok(sp.SITE_DENY_RE.test(smp) && sp.repoPathFor(smp) === null, '.assetsignore pattern "' + pat + '" is also denied by the Worker: ' + smp);
     }
   }
-  for (const allowed of ['/index.html', '/seal-document.html', '/verify.html', '/development-lab.html', '/development-lab.js', '/images/logo-full.png', '/images/favicon.png', '/vendor/pdf-lib.min.js', '/verum-ui.css', '/robots.txt', '/llms.txt', '/sitemap.xml', '/constitution.json', '/seal-guard.js']) {
+  for (const allowed of ['/index.html', '/seal-document.html', '/verify.html', '/development-lab.html', '/development-lab.js', '/images/logo-full.png', '/images/favicon.png', '/vendor/pdf-lib.min.js', '/verum-ui.css', '/robots.txt', '/llms.txt', '/sitemap.xml', '/constitution.json', '/constitution-v8.pdf', '/Verum-Omnis-Briefing.pdf', '/seal-guard.js']) {
     ok(!sp.SITE_DENY_RE.test(allowed) && sp.repoPathFor(allowed) === allowed && fs.existsSync(path.join(root, allowed)), 'site file allowed and present: ' + allowed);
+  }
+  const internalPdf = 'Verum Omnis Enhancement Implementation Plan(1).PDF';
+  ok(fs.existsSync(path.join(root, internalPdf)), 'the internal planning PDF is preserved byte-for-byte in the repository');
+  ok(sp.repoPathFor('/' + internalPdf) === null, 'the internal planning PDF is excluded from the repository fallback');
+  ok(!fs.readdirSync(root).some(file => /\.patch$/i.test(file)), 'no patch transport files remain in the public root');
+  const deniedAssets = [
+    '/brief-r-hardening.patch',
+    '/narrator-gate-quote-fix.patch',
+    '/reseal-guard.patch',
+    '/UPPER.PATCH',
+    '/%62rief-r-hardening.patch',
+    '/Verum%20Omnis%20Enhancement%20Implementation%20Plan(1).PDF',
+    '/%56erum%20Omnis%20Enhancement%20Implementation%20Plan(1).PDF'
+  ];
+  const assetsMustNotRun = { ASSETS: { fetch: async () => new Response('denied asset reached the asset tier', { status: 200 }) } };
+  for (const denied of deniedAssets) {
+    const response = await sp.serveSite(mk(denied), assetsMustNotRun);
+    ok(response.status === 404 && sp.repoPathFor(denied) === null, 'internal asset is denied before every upstream tier: ' + denied);
   }
   ok(sp.repoPathFor('/') === '/index.html' && sp.repoPathFor('/seal-document') === '/seal-document.html', 'root and extensionless pages map to their files');
   ok(sp.repoPathFor('/development-lab') === '/development-lab.html' && sp.repoPathFor('/development/nine-brain-console/runner.js') === null && sp.repoPathFor('/tests/nine-brain-fixtures.js') === null, 'Test Lab page is public while raw development and test sources stay denied');
