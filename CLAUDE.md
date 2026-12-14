@@ -1,4 +1,4 @@
-# webdocsol — read AGENTS.md first
+# webdocsol — current status first
 
 This repository is the Verum Omnis website, the forensic engine that runs in the visitor's
 browser (the reference implementation for every Verum Omnis surface), and the Cloudflare Worker
@@ -6,9 +6,9 @@ browser (the reference implementation for every Verum Omnis surface), and the Cl
 Worker's static assets are the whole repository (`wrangler.toml` `[assets] directory = "./"`),
 so every file that `.assetsignore` does not exclude is published on the site.
 
-The orientation for any AI agent is **[`AGENTS.md`](./AGENTS.md)** — its "Start here" section is
-the two-minute state of the platform (what runs where, how a change ships, which other
-repositories depend on this one, the dated known state, what must never be done). Then, by area:
+Start with **[`STATUS.md`](./STATUS.md)** for the authoritative current status and next
+investigation. Then read **[`AGENTS.md`](./AGENTS.md)** for contributor rules, operational context,
+founder rulings and dated history. Then, by area:
 
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`

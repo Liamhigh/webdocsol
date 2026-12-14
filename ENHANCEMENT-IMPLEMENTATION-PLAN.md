@@ -300,7 +300,7 @@ flowchart TB
 | Modify        | ENHANCEMENT-PLAN.md and only those version/count references that are demonstrably stale; update documentation tests where their expected current values change. |
 | Do not modify | Detector code, report language, Findings JSON, seal format, historical outputs or live deployment configuration.                                                |
 | Tests         | node tests/run-all.js; npm run check; git diff --check; documentation-consistency and inline-source checks.                                                     |
-| Acceptance    | All 65 current suites remain green; current merged/prototype/blocked/not-started states match source and history; no product output changes.                    |
+| Acceptance    | At the reviewed commit, all 65 registered suites were green; current merged/prototype/blocked/not-started states match that source and history; no product output changes. |
 | Rollback      | Revert documentation-only change; no data migration or seal compatibility impact.                                                                               |
 
 ## 3.2 Gate B — Contracts, schema and dependency governance
@@ -1281,7 +1281,7 @@ The enhancement programme is complete only for a module when its intended releas
 
 ## 15.4 Immediate actionable sequence
 
-**1.** Approve WP-A1 as a documentation-only reconciliation slice and preserve the 65-suite/12-browser-test baseline.
+**1.** Historical WP-A1 recommendation at the reviewed commit: approve a documentation-only reconciliation slice and preserve that baseline of 65 suites and 12 browser tests. This action is superseded by [`STATUS.md`](./STATUS.md).
 
 **2.** Open the coordinated analysis_extensions and release-matrix review using the existing proposal and golden fixtures; do not change the production Findings JSON version.
 

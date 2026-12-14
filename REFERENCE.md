@@ -232,7 +232,8 @@ npm run check              # node --check on the shipped scripts; must be clean
 6. **PD16 language** in everything a reader sees: no scores, no confidence bands, no hedging,
    verdict reserved to the court.
 7. **No regex lookbehind in new code** — Safari < 16.4 throws at parse time and the whole scan
-   dies silently (ENGINE.md §4.16, which also lists the three older ones kept as known debt).
+   dies silently. PR #433 removed the three legacy lookbehinds and added a static guard
+   (ENGINE.md §4.16).
 8. **Read the founder rulings in [`AGENTS.md`](./AGENTS.md) before redesigning anything.** The
    report order, the absence of verdicts, and the auto-derivation of parties and jurisdiction
    are settled decisions, not open questions.
