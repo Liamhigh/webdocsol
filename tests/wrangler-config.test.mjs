@@ -84,6 +84,8 @@ ok(topVars && envVars, 'both vars sections exist');
 for (const key of ['ENVIRONMENT', 'SERVICE_VERSION', 'HUMAN_REPORT_MODEL']) {
   ok(kv(envVars, key) === kv(topVars, key), `${key} identical in both environments`);
 }
+ok(kv(topVars, 'ENVIRONMENT') === 'production' && kv(envVars, 'ENVIRONMENT') === 'production',
+  'both deployments enforce production limiter behavior');
 // PR #233 changed the code default to 70B because Scout lost every section at
 // the anchor/language gate, but these deployment overrides restored Scout.
 // Inherit the code default so configuration cannot reintroduce that failure.

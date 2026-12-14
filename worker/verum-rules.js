@@ -1289,14 +1289,16 @@ class VerifierUsageLimiter {
     let data;
     try { data = await request.json(); } catch { return err(400, "invalid_json", "Limiter reservation is invalid."); }
     if (!data || !/^[0-9a-f]{64}$/.test(String(data.callerHash || "")) ||
-        !Number.isSafeInteger(data.units) || data.units < 1 || data.units > 16) {
+        !Number.isSafeInteger(data.units) || data.units < 1 || data.units > 16 ||
+        (data.callerMax !== void 0 && (!Number.isSafeInteger(data.callerMax) || data.callerMax < 1)) ||
+        (data.globalMax !== void 0 && (!Number.isSafeInteger(data.globalMax) || data.globalMax < 1))) {
       return err(400, "invalid_reservation", "Limiter reservation is invalid.");
     }
-    const operation = this.queue.then(() => this.reserve(data.callerHash, data.units));
+    const operation = this.queue.then(() => this.reserve(data.callerHash, data.units, data.callerMax, data.globalMax));
     this.queue = operation.catch(() => null);
     return operation;
   }
-  async reserve(callerHash, units) {
+  async reserve(callerHash, units, callerMax = FINDING_VERIFIER_CALLER_UNITS_PER_HOUR, globalMax = FINDING_VERIFIER_GLOBAL_UNITS_PER_HOUR) {
     const now = Date.now();
     const windowMs = 60 * 60 * 1000;
     const window = Math.floor(now / windowMs);
@@ -1304,10 +1306,10 @@ class VerifierUsageLimiter {
     const usage = stored && stored.window === window ? stored : { window, globalUnits: 0, callers: {} };
     const callerUnits = Number(usage.callers[callerHash] || 0);
     const retryAfter = Math.max(1, Math.ceil(((window + 1) * windowMs - now) / 1000));
-    if (callerUnits + units > FINDING_VERIFIER_CALLER_UNITS_PER_HOUR) {
+    if (callerUnits + units > callerMax) {
       return json({ ok: true, allowed: false, scope: "caller", retry_after: retryAfter }, 429, { "Retry-After": String(retryAfter) });
     }
-    if (usage.globalUnits + units > FINDING_VERIFIER_GLOBAL_UNITS_PER_HOUR) {
+    if (usage.globalUnits + units > globalMax) {
       return json({ ok: true, allowed: false, scope: "global", retry_after: retryAfter }, 429, { "Retry-After": String(retryAfter) });
     }
     usage.callers[callerHash] = callerUnits + units;
@@ -1357,39 +1359,49 @@ async function reserveFindingVerifierUsage(request, env2, items, configs) {
 }
 __name(reserveFindingVerifierUsage, "reserveFindingVerifierUsage");
 
-// Every AI endpoint spends the founder's provider credit on a call that any
-// stranger can make. Only /api/v1/ai/verify-findings reserved units before it
-// called a provider, so the other nine could be looped from a script until the
-// bill arrived. They now share the same Durable Object counter: one unit per
-// request, namespaced per endpoint, so a loud endpoint cannot starve a quiet one.
-//
-// Deliberately FAIL OPEN when the limiter is not bound. An unconfigured limiter
-// must not take the AI features offline in local development or in a unit test
-// that mocks the environment. Production has the binding in wrangler.toml for
-// both the default and the production environment, so production always limits.
+var AI_USAGE_GLOBAL_MAX = Object.freeze({
+  transcribe: 200, narrate: 200, "human-report": 200,
+  gatekeep: 100, classify: 100, assess: 100, sweep: 100, "verify-law": 100
+});
 async function reserveAiUsage(request, env2, scope) {
+  const unavailable = (reason) => {
+    if (env2 && env2.ENVIRONMENT === "production") {
+      return err(503, "usage_limiter_unavailable", "AI usage limiting failed; no provider request was made.");
+    }
+    console.warn(JSON.stringify({ event: "ai_usage_limiter_fail_open", scope, reason }));
+    return null;
+  };
   const binding = env2 && env2.VERIFIER_USAGE;
-  if (!binding || typeof binding.idFromName !== "function" || typeof binding.get !== "function") return null;
+  if (!binding || typeof binding.idFromName !== "function" || typeof binding.get !== "function") return unavailable("missing_binding");
   const ip = String(request.headers.get("CF-Connecting-IP") || "").trim();
   if (!ip) {
     return err(429, "usage_limit_exceeded",
       "This request carried no caller address, so its usage could not be limited. Retry from a normal browser session.");
   }
-  const callerHash = await verifierSha256("ai:" + scope + "|" + ip);
   let response;
   try {
-    const stub = binding.get(binding.idFromName("global"));
+    const callerHash = await verifierSha256("ai:" + scope + "|" + ip);
+    const stub = binding.get(binding.idFromName("ai:" + scope));
     response = await stub.fetch("https://verifier-usage.internal/reserve", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ callerHash, units: 1 })
+      body: JSON.stringify({ callerHash, units: 1, callerMax: 20, globalMax: AI_USAGE_GLOBAL_MAX[scope] })
     });
   } catch {
-    return null;
+    return unavailable("exception");
   }
+  if (!response || (response.status !== 429 && !response.ok)) return unavailable("non_ok_response");
   let result = null;
-  try { result = await response.json(); } catch { result = null; }
-  if (!result || result.ok !== true) return null;
+  try { result = await response.json(); } catch { return unavailable("malformed_json"); }
+  if (!result || result.ok !== true || typeof result.allowed !== "boolean" ||
+      (result.allowed && (!response.ok || !Number.isSafeInteger(result.caller_units) ||
+        result.caller_units < 1 || result.caller_units > 20 || !Number.isSafeInteger(result.global_units) ||
+        result.global_units < result.caller_units || result.global_units > AI_USAGE_GLOBAL_MAX[scope] ||
+        !Number.isSafeInteger(result.retry_after) || result.retry_after < 1 || result.retry_after > 3600)) ||
+      (!result.allowed && (response.status !== 429 || !["caller", "global"].includes(result.scope) ||
+        !Number.isSafeInteger(result.retry_after) || result.retry_after < 1 || result.retry_after > 3600))) {
+    return unavailable("invalid_response");
+  }
   if (result.allowed) return null;
   return json({
     ok: false, error: "usage_limit_exceeded",

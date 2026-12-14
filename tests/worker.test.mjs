@@ -11,7 +11,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const worker = (await import(path.join(__dirname, '..', 'worker', 'verum-rules.js'))).default;
+const workerModule = await import(path.join(__dirname, '..', 'worker', 'verum-rules.js'));
+const worker = workerModule.default;
+const { VerifierUsageLimiter } = workerModule;
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL: ' + n); } };
@@ -19,6 +21,131 @@ const ok = (c, n) => { if (c) pass++; else { fail++; console.log('  ✗ FAIL: ' 
 const env = { RULES_KV: { get: async () => null, list: async () => ({ keys: [] }) }, AI: {}, ENVIRONMENT: 'test', SERVICE_VERSION: 'test' };
 const mk = (p, method = 'GET', body) =>
   new Request('https://verumglobal.foundation' + p, { method, body, headers: body ? { 'content-type': 'application/json' } : {} });
+
+{
+  const scopes = {
+    transcribe: 200, narrate: 200, 'human-report': 200,
+    gatekeep: 100, classify: 100, assess: 100, sweep: 100, 'verify-law': 100
+  };
+  const calls = [];
+  const objects = new Map();
+  const binding = {
+    idFromName: name => name,
+    get: name => {
+      if (!objects.has(name)) {
+        let value;
+        objects.set(name, new VerifierUsageLimiter({ storage: {
+          get: async () => value,
+          put: async (key, next) => { value = next; }
+        } }));
+      }
+      return { fetch: async (url, init) => {
+        calls.push({ name, data: JSON.parse(init.body) });
+        return objects.get(name).fetch(new Request(url, init));
+      } };
+    }
+  };
+  const request = (scope, ip = '192.0.2.1', body = '{}') => new Request(
+    'https://verumglobal.foundation/api/v1/ai/' + scope,
+    { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip }, body }
+  );
+  const prod = { ...env, ENVIRONMENT: 'production', VERIFIER_USAGE: binding };
+  for (const [scope, cap] of Object.entries(scopes)) {
+    await worker.fetch(request(scope), prod, {});
+    const call = calls.at(-1);
+    ok(call.name === 'ai:' + scope && call.data.units === 1 &&
+      call.data.callerMax === 20 && call.data.globalMax === cap && /^[a-f0-9]{64}$/.test(call.data.callerHash),
+    scope + ': reserves one unit with its own object and caps before validation');
+  }
+  ok(objects.size === 8, 'all general AI scopes have distinct objects');
+
+  // The classify object already contains one reservation; use distinct callers
+  // so its global limit, not the per-caller limit, is exhausted.
+  for (let i = 1; i < 100; i++) {
+    await worker.fetch(request('classify', '192.0.2.' + (2 + Math.floor((i - 1) / 20))), prod, {});
+  }
+  const denied = await worker.fetch(request('classify', '192.0.2.99'), prod, {});
+  const deniedBody = await denied.json();
+  ok(denied.status === 429 && deniedBody.error === 'usage_limit_exceeded' &&
+    deniedBody.scope === 'global' && Number(denied.headers.get('Retry-After')) === deniedBody.retry_after,
+  'an exhausted endpoint returns its global quota denial and Retry-After');
+  const other = await worker.fetch(request('gatekeep'), prod, {});
+  ok(other.status !== 429, 'another endpoint remains available after global exhaustion');
+
+  let stored;
+  const limiter = new VerifierUsageLimiter({ storage: {
+    get: async () => stored,
+    put: async (key, value) => { stored = value; }
+  } });
+  const hash = n => n.toString(16).padStart(64, '0');
+  const reserve = data => limiter.fetch(new Request('https://limiter.invalid/', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data)
+  }));
+  let response = await reserve({ callerHash: hash(1), units: 2, callerMax: 2, globalMax: 3 });
+  ok(response.status === 200, 'real limiter accepts a reservation within supplied caps');
+  response = await reserve({ callerHash: hash(1), units: 1, callerMax: 2, globalMax: 3 });
+  ok(response.status === 429 && (await response.json()).scope === 'caller', 'real limiter enforces supplied caller cap');
+  response = await reserve({ callerHash: hash(2), units: 2, callerMax: 2, globalMax: 3 });
+  ok(response.status === 429 && (await response.json()).scope === 'global', 'real limiter enforces supplied global cap');
+  for (const caps of [{ callerMax: 0 }, { globalMax: null }, { callerMax: 1.5 }, { globalMax: '100' }]) {
+    response = await reserve({ callerHash: hash(1), units: 1, ...caps });
+    ok(response.status === 400, 'invalid optional cap is rejected: ' + JSON.stringify(caps));
+  }
+  stored = { window: Math.floor(Date.now() / 3600000), globalUnits: 99, callers: { [hash(1)]: 99 } };
+  response = await reserve({ callerHash: hash(1), units: 1 });
+  ok(response.status === 200, 'omitted caps allow the 100th caller unit');
+  response = await reserve({ callerHash: hash(1), units: 1 });
+  ok(response.status === 429 && (await response.json()).scope === 'caller', 'omitted caller cap defaults to 100');
+  stored = { window: Math.floor(Date.now() / 3600000), globalUnits: 1999, callers: {} };
+  response = await reserve({ callerHash: hash(2), units: 1 });
+  ok(response.status === 200, 'omitted caps allow the 2000th global unit');
+  response = await reserve({ callerHash: hash(3), units: 1 });
+  ok(response.status === 429 && (await response.json()).scope === 'global', 'omitted global cap defaults to 2000');
+
+  let providerCalls = 0;
+  const ai = { run: async () => { providerCalls++; return { response: '{"documentClass":"other"}' }; } };
+  const testBody = JSON.stringify({ textSample: 'Synthetic document', pageCount: 1 });
+  const broken = [
+    ['missing_binding', undefined],
+    ['missing_binding', {}],
+    ['exception', { idFromName() { throw new Error('test'); }, get() {} }],
+    ['non_ok_response', { idFromName: x => x, get: () => ({ fetch: async () => new Response('{}', { status: 500 }) }) }],
+    ['malformed_json', { idFromName: x => x, get: () => ({ fetch: async () => new Response('not json') }) }],
+    ['invalid_response', { idFromName: x => x, get: () => ({ fetch: async () => Response.json({ ok: true }) }) }],
+    ['invalid_response', { idFromName: x => x, get: () => ({ fetch: async () => Response.json({ ok: true, allowed: true }) }) }],
+    ['invalid_response', { idFromName: x => x, get: () => ({ fetch: async () => Response.json({ ok: true, allowed: false }, { status: 429 }) }) }]
+  ];
+  const originalWarn = console.warn;
+  try {
+    for (const [reason, badBinding] of broken) {
+      providerCalls = 0;
+      const badEnv = { ...env, ENVIRONMENT: 'production', AI: ai, VERIFIER_USAGE: badBinding };
+      response = await worker.fetch(request('classify', '192.0.2.1', testBody), badEnv, {});
+      ok(response.status === 503 && (await response.json()).error === 'usage_limiter_unavailable' && providerCalls === 0,
+        'production fails closed without provider dispatch: ' + reason);
+      const logs = [];
+      console.warn = line => logs.push(line);
+      response = await worker.fetch(request('classify', '192.0.2.1', testBody), { ...badEnv, ENVIRONMENT: 'test' }, {});
+      const log = logs.map(line => { try { return JSON.parse(line); } catch { return {}; } })
+        .find(item => item.event === 'ai_usage_limiter_fail_open');
+      ok(providerCalls === 1 && log && log.scope === 'classify' && log.reason === reason,
+        'non-production fails open and logs scope and reason: ' + reason);
+    }
+  } finally {
+    console.warn = originalWarn;
+  }
+  const digestDescriptor = Object.getOwnPropertyDescriptor(crypto.subtle, 'digest');
+  try {
+    Object.defineProperty(crypto.subtle, 'digest', { configurable: true, value: async () => { throw new Error('test'); } });
+    providerCalls = 0;
+    response = await worker.fetch(request('classify', '192.0.2.1', testBody), { ...prod, AI: ai }, {});
+    ok(response.status === 503 && (await response.json()).error === 'usage_limiter_unavailable' && providerCalls === 0,
+      'production fails closed when caller hashing throws');
+  } finally {
+    if (digestDescriptor) Object.defineProperty(crypto.subtle, 'digest', digestDescriptor);
+    else delete crypto.subtle.digest;
+  }
+}
 
 let r = await worker.fetch(mk('/api/v1/status', 'OPTIONS'), env, {});
 ok(r.status === 204, 'OPTIONS preflight returns 204');

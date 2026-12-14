@@ -361,10 +361,15 @@ lane, including the Workers AI lane; the caller address is SHA-256 hashed
 before storage. The finding request is capped at eight packets and 48 KB; the
 law request is capped at 12 candidates. Both routes fail closed when the
 limiter is unavailable and reject non-HTTPS external verifier endpoints before
-dispatch. The other public AI
-routes (`gatekeep`, `classify`, `transcribe`, `assess`, `narrate`, `human-report`
-and `sweep`) retain their existing request and handler checks but have no
-caller authentication or equivalent per-caller/global usage limiter. Configure
+dispatch. General AI requests reserve one unit before validation in a separate
+`ai:<scope>` Durable Object per route: each caller is limited to 20 requests per
+UTC hour; the global hourly cap is 200 each for `transcribe`, `narrate`, and
+`human-report`, and 100 each for `gatekeep`, `classify`, `assess`, `sweep`,
+and `verify-law`. The latter also has the verifier-item reservation above.
+Production fails closed with HTTP 503 `usage_limiter_unavailable` if the
+limiter is unavailable or returns an invalid response. Outside production,
+limiter failures fail open and log `ai_usage_limiter_fail_open` with scope and
+reason. Genuine quota denials return HTTP 429 with `Retry-After`. Configure
 no real verifier keys until this Durable Object binding and its migration are
 deployed and confirmed.
 
