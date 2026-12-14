@@ -167,6 +167,18 @@ for (const file of HOME) {
     file + ': makes no absolute "eliminates hallucination" claim');
   ok(/63 detectors/i.test(src) && /belongs to exactly one brain/i.test(src),
     file + ': describes the registry it actually has, with the one-brain-per-detector rule');
+  // The nine brains are real and must stay named: the page once said there were
+  // nine AI models, then (over-corrected) read as if there were no nine brains.
+  for (const b of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9']) {
+    ok(new RegExp('<strong>' + b + '</strong>').test(src),
+      file + ': names brain ' + b);
+  }
+  ok(/nine brains/i.test(src), file + ': says plainly that there are nine brains');
+  ok(/B1\u2014B7 run deterministically on this website/i.test(src),
+    file + ': states which brains run on the website');
+  ok(/B8 \(audio analysis\) runs on-device/i.test(src),
+    file + ': states that B8 is on-device');
+  ok(/B9 is the advisory sweep/i.test(src), file + ': states that B9 is advisory');
   ok(/never create, promote or alter a finding/i.test(src),
     file + ': states that AI can raise a candidate but cannot change a finding');
 

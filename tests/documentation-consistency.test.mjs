@@ -43,7 +43,7 @@ const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
  testsGuide.includes('**82 registered production/baseline suites**') &&
- testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 81 |') &&
+ testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 107 |') &&
  testsGuide.includes('| 76 | `evidence-bundle-3` | `evidence-bundle-3-regression.test.mjs` | 61 |') &&
  testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 37 |') &&
  testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 26 |') &&
