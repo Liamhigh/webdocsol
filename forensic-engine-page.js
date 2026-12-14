@@ -1,11 +1,11 @@
 // ============== FORENSIC CONTRADICTION ENGINE v5.7.4-web ================
-// 61 Contradiction Types | 63 Detectors | 17 Serial Patterns
+// 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // ========================================================================
 
 
 // ========================================================================
 // VERUM OMNIS FORENSIC CONTRADICTION ENGINE v5.7.4-web
-// 61 Contradiction Types | 63 Detectors | 17 Serial Patterns
+// 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // + signed rule packages, applied additively (see SIGNED RULE PACKAGES below)
 // ========================================================================
 // This engine analyzes documents for internal contradictions, fraudulent
@@ -157,7 +157,7 @@ function voContentMass(t) {
   return mass;
 }
 
-// ===================== 43 CONTRADICTION TYPES =====================
+// ===================== 62 CONTRADICTION TYPES =====================
 // Organized by forensic category. Each type has a detector function,
 // severity weight, and evidentiary classification.
 

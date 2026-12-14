@@ -34,6 +34,8 @@ ok(ctKeys.length === 62 && ctKeys.some((key) => key.startsWith('CT62_')), 'taxon
 ok(detectorKeys.length === 64, 'detector registry contains 64 entries');
 ok(numericPrefixes.size === 47 && unsuffixed.length === 46 && suffixed.length === 18, 'detector terminology distinguishes 47 numeric prefixes, 46 unsuffixed and 18 suffixed entries');
 ok(runStart >= 0 && runEnd > runStart && runList.length === 62 && new Set(runList).size === 62, 'main run-list contains 62 unique registered entries');
+const engineBanner = '// ' + ctKeys.length + ' Contradiction Types | ' + detectorKeys.length + ' Detectors | 17 Serial Patterns';
+ok(engineSource.includes(engineBanner), 'the engine header banner states the source-derived counts, not a remembered total');
 ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL'), 'D37 is registered and runs separately from the main run-list');
 ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
 ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
