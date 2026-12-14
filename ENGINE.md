@@ -954,7 +954,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-verification.test.mjs` | 469 | DeepSeek/Mistral advisory verdicts, strict bounded packets, status mapping, stream and hourly quotas, connect-only retry, injection confinement, duplicate-lane normalization, narrative isolation, Section 4 placement, report provenance and G3-candidate retention |
 | `encrypt-detect.test.mjs` / `rule-classify.test.mjs` | 9 each | Encryption detection · deterministic classify fallback |
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
-| `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
+| `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | `voice-crypto.test.mjs` | 7 | `.voice` cross-page encryption |

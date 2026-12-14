@@ -389,6 +389,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <button type="button" class="btn btn-outline" id="qrPasteParseBtn" style="margin:0;padding:10px 22px">Parse</button>
       <p class="share-meta-note" style="margin:0">Parsed locally in your browser &mdash; never uploaded, never stored.</p>
     </div>
+    <p class="share-meta-note" id="qrCoverNote" style="margin:10px 0 0 0">The code printed on a sealed cover is a <strong>record, not a link</strong>: a phone camera shows the seal ID, the fingerprint and the sealing time as text. Paste that text above, or simply drop the sealed PDF in the box at the top &mdash; the file on its own is enough to verify it. Nothing needs to be retyped by hand.</p>
     <p class="qr-paste-error" id="qrPasteError" style="display:none"></p>
   </div>
 
@@ -2948,13 +2949,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   // Normalise the link form (?h=...&m=...) — from the page URL or a paste.
-  function normalizeLinkPayload(hr, mr, source) {
+  function normalizeLinkPayload(hr, mr, source, sr) {
     var h = null;
     var meta = null;
     if (hr && /^[0-9a-fA-F]{8,128}$/.test(hr)) h = hr.toLowerCase();
     if (mr) {
       meta = tryDecodeBase64Json(mr);
       if (!meta) console.debug('QR m= payload not decodable.');
+    }
+    // s= is the seal id the sealed cover prints on its link. It lets a tapped
+    // cover code name the seal even though the link carries no m= payload.
+    if (!meta && sr && /^VO-[0-9A-Z]{4,}$/i.test(String(sr).trim())) {
+      meta = { sealId: String(sr).trim().toUpperCase(), fromCoverLink: true };
     }
     if (!h && !meta) {
       return { ok: false, error: 'That link has no readable seal payload (expected an h= hash and/or m= metadata).' };
@@ -2978,18 +2984,42 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         }
         return normalizeLegacyJson(obj, 'paste-legacy');
       }
+      // The cover of a sealed bundle carries a code that is a RECORD, not a
+      // link: "VERUM OMNIS - SEALED BUNDLE / Seal: VO-... / Sealed: ... / Pages: ...
+      // / SHA-512 ... / Verify online: ...". A phone camera shows exactly that
+      // text, and this page then asked its owner to "paste its payload" with
+      // nothing that looks like a payload. Accept the record itself.
+      if (/SEALED\s+BUNDLE/i.test(s) || /(?:^|\n)\s*Seal:\s*VO-/i.test(s)) {
+        var coverSealId = (s.match(/Seal:\s*(VO-[0-9A-Z]{4,})/i) || [])[1] || null;
+        var hex64 = s.match(/[0-9a-fA-F]{64}/g) || [];
+        var coverHash = hex64.length >= 2 ? (hex64[0] + hex64[1]).toLowerCase() : null;
+        var coverSealed = (s.match(/Sealed:\s*([^\n\r]+)/i) || [])[1] || null;
+        if (coverSealId || coverHash) {
+          var coverMeta = {};
+          if (coverSealId) coverMeta.sealId = coverSealId.toUpperCase();
+          if (coverHash) coverMeta.sha512 = coverHash;
+          if (coverSealed) coverMeta.sealedAsPrinted = coverSealed.trim();
+          return {
+            ok: true,
+            payload: {
+              h: coverHash ? coverHash.substring(0, 32) : null,
+              meta: coverMeta, legacy: false, source: 'paste-cover-record'
+            }
+          };
+        }
+      }
       var qIdx = s.indexOf('?');
       if (qIdx !== -1) {
         var qs;
         try { qs = new URLSearchParams(s.substring(qIdx + 1)); }
         catch (qe) { return { ok: false, error: 'Could not read the link parameters.' }; }
-        return normalizeLinkPayload(qs.get('h'), qs.get('m'), 'paste-link');
+        return normalizeLinkPayload(qs.get('h'), qs.get('m'), 'paste-link', qs.get('s'));
       }
       if (/^(h|m)=/i.test(s)) {
         var qs2;
         try { qs2 = new URLSearchParams(s); }
         catch (qe2) { return { ok: false, error: 'Could not read the payload parameters.' }; }
-        return normalizeLinkPayload(qs2.get('h'), qs2.get('m'), 'paste-link');
+        return normalizeLinkPayload(qs2.get('h'), qs2.get('m'), 'paste-link', qs2.get('s'));
       }
       // Bare m= blob (base64/base64url, possibly percent-encoded).
       if (/^[A-Za-z0-9+/=_%.-]{8,}$/.test(s)) {
@@ -3024,12 +3054,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var hashRef = (typeof meta.sha512 === 'string' && meta.sha512) ? meta.sha512 :
                   ((typeof meta.originalHash === 'string' && meta.originalHash) ? meta.originalHash : null);
     if (hashRef) html += row('Original Content SHA-512', hashRef);
-    else if (payload.h) html += row('Original Content SHA-512 (first 32 hex)', payload.h + '…');
+    else if (payload.h) {
+      html += row('Original Content SHA-512 (first 32 hex)', payload.h + '…');
+      html += '<p class="qr-seal-note">This link carries the first 32 characters of the fingerprint, not the whole ' +
+        'payload. Drop the sealed PDF below and the page compares the file against this prefix.</p>';
+    }
     if (meta.otsDigest) html += row('OTS Digest (Bitcoin)', meta.otsDigest);
     var sealed = null;
     if (typeof meta.t === 'number' && isFinite(meta.t)) sealed = formatUtcFromEpoch(meta.t);
     if (!sealed && typeof meta.timestamp === 'string' && meta.timestamp.trim()) sealed = meta.timestamp.trim();
     if (sealed) html += row('Sealed (UTC)', sealed);
+    if (!sealed && typeof meta.sealedAsPrinted === 'string' && meta.sealedAsPrinted.trim()) {
+      html += row('Sealed (as printed on the cover)', meta.sealedAsPrinted.trim());
+    }
     var typePretty = prettifyMode(meta.mode || meta.type);
     if (typePretty) html += row('Type', typePretty);
     if (meta.sourceFileName) html += row('Source file', meta.sourceFileName);
@@ -3127,7 +3164,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var search = typeof window.location.search === 'string' ? window.location.search : '';
       var qs = new URLSearchParams(search);
       if (qs.get('h') || qs.get('m')) {
-        var r = normalizeLinkPayload(qs.get('h'), qs.get('m'), 'link');
+        var r = normalizeLinkPayload(qs.get('h'), qs.get('m'), 'link', qs.get('s'));
         if (r.ok) {
           qrPayloadInputText = search;
           return r.payload;

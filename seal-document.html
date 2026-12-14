@@ -23307,7 +23307,8 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
         identity: sealMeta && sealMeta.id,
         type: sealMeta && sealMeta.type ? (sealMeta.type === 'commercial' ? ('commercial' + (sealMeta.org ? ' - ' + sealMeta.org : '')) : 'private (free tier)') : '',
         bundle: hashLabel.indexOf('ASSEMBLED') !== -1,
-        verifyUrl: 'https://verumglobal.foundation/verify.html?h=' + sha512.substring(0, 32)
+        verifyUrl: 'https://verumglobal.foundation/verify.html?h=' + sha512.substring(0, 32) +
+                   '&s=' + encodeURIComponent(String(sealId || ''))
       });
       var coverQrDataURL = await generateRecordQRDataURL(coverText, 800);
       if (coverQrDataURL) coverQrImg = await embedQrPng(coverQrDataURL);

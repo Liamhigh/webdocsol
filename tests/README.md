@@ -118,7 +118,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 67 | `detection-credibility` | `detection-credibility.test.mjs` | 106 | Synthetic report exclusion, ledger furniture, contradiction, severity, coverage and narrative-privacy regressions |
 | 68 | `finding-verification` | `finding-verification.test.mjs` | 469 | Strict mocked verifier contract, exhaustive status mapping, page-bounded context, quota/retry safeguards, prompt injection, narrative isolation, Section 4 placement, report outcomes and retained G3 candidates |
 | 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, independent explorer agreement, calendar fallback and verification status handling |
-| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 8 | First-time recipient guidance and QR-payload entry points |
+| 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 | Brief R guards: capture-OCR page classification, CT20/CT37 OCR-variant suppression, the B3 punctuation-twin note, the CT06 entity-overlap guard and analysis findings-table exclusion |
