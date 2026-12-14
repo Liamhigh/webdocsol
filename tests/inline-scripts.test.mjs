@@ -18,6 +18,12 @@ console.log('======================================================\n');
 const html = readFileSync('seal-document.html', 'utf8');
 const FILES = ['analysis-contracts.js', 'analysis-config.js', 'legal-packs.js', 'legal-packs/za.js', 'legal-citations.js', 'seal-guard.js', 'forensic-report.js', 'forensic-engine-page.js', 'ots-proof.js', 'pdf-encrypt.js'];
 
+for (const f of [...FILES, 'seal-document.html']) {
+  const source = f === 'seal-document.html' ? html : readFileSync(f, 'utf8');
+  ok(!source.includes('(?<=') && !source.includes('(?<!'),
+    `${f} contains no Safari-incompatible regex lookbehind`);
+}
+
 // No external root-.js <script src> tags may remain in the seal page.
 for (const f of FILES) {
   ok(!new RegExp('<script[^>]*\\bsrc="/' + f.replace('.', '\\.')).test(html),

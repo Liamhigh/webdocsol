@@ -4525,22 +4525,22 @@ function secActions(ctx, data) {
 // Currency amounts appearing in the flagged text, surfaced verbatim with their
 // page. Extraction only - no figure is characterised as a loss or a gain (that
 // is interpretive and left to counsel / the AI layer).
-// The currency token must not sit inside a word: without the lookbehind the
+// The currency token must not sit inside a word: without the boundary the
 // case-insensitive R matched the tail of "Mar 2025" and reported "r 2025" as an
 // amount (seen on the Greensky report). The class covers ALL letters plus
 // underscore (\p{L} with /u), so accented words ("Bár 2025") can't leak either.
-// Lookbehind + unicode property escapes are ES2018 (all targets).
+// The left boundary is consumed; capture group 1 contains only the amount.
 // The magnitude word travels with the figure: "R231.3 Million" must render
 // as stated, not truncated to "R231" (AllFuels headline-figure regression).
-var VO_MONEY_RE = /(?<![\p{L}_])(?:ZAR|USD|AED|EUR|GBP|R|US\$|\$|€|£)\s?\d[\d ,.]*\d(?:\s?(?:million|billion|m|bn|k)\b)?|\bdirhams?\b[^.\n]{0,24}\d[\d ,.]*/giu;
+var VO_MONEY_RE = /(?:^|[^\p{L}_])((?:ZAR|USD|AED|EUR|GBP|R|US\$|\$|€|£)\s?\d[\d ,.]*\d(?:\s?(?:million|billion|m|bn|k)\b)?|\bdirhams?\b[^.\n]{0,24}\d[\d ,.]*)/giu;
 // Currency amounts in a string, de-duplicated, whitespace-normalised. Extraction
 // only — the caller never labels a figure a loss/gain.
 function extractMoney(text) {
-  var m = String(text === null || text === undefined ? '' : text).match(VO_MONEY_RE);
-  if (!m) return [];
-  var out = [], seen = {};
-  for (var i = 0; i < m.length; i++) {
-    var f = m[i].replace(/\s{2,}/g, ' ').trim();
+  var s = String(text === null || text === undefined ? '' : text);
+  var out = [], seen = {}, m;
+  VO_MONEY_RE.lastIndex = 0;
+  while ((m = VO_MONEY_RE.exec(s)) !== null) {
+    var f = m[1].replace(/\s{2,}/g, ' ').trim();
     var k = f.toLowerCase();
     if (!f || seen[k]) continue;
     seen[k] = true;
@@ -16970,13 +16970,13 @@ function voExtractParties(text) {
     }
   }
   // ASCII \b treats accented letters as non-word, so a trailing \b let the
-  // match end before the accent ("Marius Nortj"). Unicode-aware lookarounds.
+  // match end before the accent ("Marius Nortj"). Unicode-aware boundaries.
   // Up to four tokens, so a Title-Case particle name ("Johan Van Der Merwe")
   // is read whole rather than cut to a rejected "Johan Van Der".
   // A name never spans a line break ("Seton Smith & Associates\n\nTel 021"
   // is not "Associates Tel"), and one cut by a slash or a digit ("All Fue/s")
   // is a fragment.
-  var nameRe = new RegExp("(?<![" + VO_NAME_ANY + "])([" + VO_NAME_UC + "][a-zß-ɏ]{1,}(?:[ \\t]+[" + VO_NAME_UC + "][a-zß-ɏ'’.]+){1,3})(?![" + VO_NAME_ANY + "])", "g"), nm;
+  var nameRe = new RegExp("(?:^|[^" + VO_NAME_ANY + "])([" + VO_NAME_UC + "][a-zß-ɏ]{1,}(?:[ \\t]+[" + VO_NAME_UC + "][a-zß-ɏ'’.]+){1,3})(?![" + VO_NAME_ANY + "])", "g"), nm;
   while ((nm = nameRe.exec(s)) !== null) {
     if (/[\/\d]/.test(s.charAt(nm.index + nm[0].length))) continue;
     var cand = voTrimPersonName(nm[1]);
@@ -17064,7 +17064,7 @@ var VO_ROSTER_MAX = 40;        // most-mentioned names kept
 var VO_ROSTER_PER_FINDING = 4; // roster names attachable to any one finding
 // Built once at load rather than per call (the roster runs over every page of a
 // 491-page bundle, so the object churn is pointless).
-var VO_ROSTER_NAME_RE = new RegExp("(?<![" + VO_NAME_ANY + "])([" + VO_NAME_UC + "][" + VO_NAME_ANY + "'’-]{1,}(?:[ \\t]+" + VO_NAME_TOK + "){1,3})", "g");
+var VO_ROSTER_NAME_RE = new RegExp("(?:^|[^" + VO_NAME_ANY + "])([" + VO_NAME_UC + "][" + VO_NAME_ANY + "'’-]{1,}(?:[ \\t]+" + VO_NAME_TOK + "){1,3})", "g");
 function voBuildNameRoster(blocks, minMentions, secondaryPages) {
   var list = blocks || [];
   // A long bundle repeats a real party many times; a short one may name them

@@ -3765,22 +3765,22 @@ function secActions(ctx, data) {
 // Currency amounts appearing in the flagged text, surfaced verbatim with their
 // page. Extraction only - no figure is characterised as a loss or a gain (that
 // is interpretive and left to counsel / the AI layer).
-// The currency token must not sit inside a word: without the lookbehind the
+// The currency token must not sit inside a word: without the boundary the
 // case-insensitive R matched the tail of "Mar 2025" and reported "r 2025" as an
 // amount (seen on the Greensky report). The class covers ALL letters plus
 // underscore (\p{L} with /u), so accented words ("Bár 2025") can't leak either.
-// Lookbehind + unicode property escapes are ES2018 (all targets).
+// The left boundary is consumed; capture group 1 contains only the amount.
 // The magnitude word travels with the figure: "R231.3 Million" must render
 // as stated, not truncated to "R231" (AllFuels headline-figure regression).
-var VO_MONEY_RE = /(?<![\p{L}_])(?:ZAR|USD|AED|EUR|GBP|R|US\$|\$|€|£)\s?\d[\d ,.]*\d(?:\s?(?:million|billion|m|bn|k)\b)?|\bdirhams?\b[^.\n]{0,24}\d[\d ,.]*/giu;
+var VO_MONEY_RE = /(?:^|[^\p{L}_])((?:ZAR|USD|AED|EUR|GBP|R|US\$|\$|€|£)\s?\d[\d ,.]*\d(?:\s?(?:million|billion|m|bn|k)\b)?|\bdirhams?\b[^.\n]{0,24}\d[\d ,.]*)/giu;
 // Currency amounts in a string, de-duplicated, whitespace-normalised. Extraction
 // only — the caller never labels a figure a loss/gain.
 function extractMoney(text) {
-  var m = String(text === null || text === undefined ? '' : text).match(VO_MONEY_RE);
-  if (!m) return [];
-  var out = [], seen = {};
-  for (var i = 0; i < m.length; i++) {
-    var f = m[i].replace(/\s{2,}/g, ' ').trim();
+  var s = String(text === null || text === undefined ? '' : text);
+  var out = [], seen = {}, m;
+  VO_MONEY_RE.lastIndex = 0;
+  while ((m = VO_MONEY_RE.exec(s)) !== null) {
+    var f = m[1].replace(/\s{2,}/g, ' ').trim();
     var k = f.toLowerCase();
     if (!f || seen[k]) continue;
     seen[k] = true;

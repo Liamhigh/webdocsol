@@ -10,6 +10,33 @@ const E = require(path.join(__dirname, '..', 'forensic-engine-page.js'));
 const { DETECTORS, SERIAL_PATTERNS, detectSerialPatterns, runForensicEngine } = E;
 const t = require('./_assert');
 
+// ---- Name boundaries and document roster ----
+{
+  const names = text => E.voExtractParties(text).filter(p => p.kind === 'name').map(p => p.name);
+  const roster = text => E.voBuildNameRoster([text, text], 2).map(p => p.name);
+  const text = '(Marius Nortjé);Kevin Lappeman signed';
+  t.ok(JSON.stringify(names('Marius Nortjé signed')) === JSON.stringify(['Marius Nortjé']),
+    'party names at the start retain accented characters');
+  t.ok(JSON.stringify(names(text)) === JSON.stringify(['Marius Nortjé', 'Kevin Lappeman']),
+    'punctuation-separated party names exclude the consumed prefix');
+  t.ok(roster('Marius Nortjé signed').includes('Marius Nortjé') &&
+    roster(text).includes('Marius Nortjé') && roster(text).includes('Kevin Lappeman'),
+    'roster keeps start-of-text and punctuation-separated accented names');
+  for (const prefix of ['x', 'é']) {
+    t.ok(names(prefix + 'Marius Nortjé signed').length === 0 &&
+      roster(prefix + 'Marius Nortjé signed').length === 0,
+      'letter prefix ' + prefix + ' does not create a partial name');
+  }
+  t.ok(names('_Marius Nortjé signed').includes('Marius Nortjé') &&
+    roster('_Marius Nortjé signed').includes('Marius Nortjé'),
+    'underscore remains a name separator');
+  for (const suffix of ['/other', '5']) {
+    t.ok(names('Marius Nortjé' + suffix).length === 0 &&
+      names('(Marius Nortjé' + suffix).length === 0,
+      'party name cut by ' + suffix + ' is rejected as a fragment');
+  }
+}
+
 // ---- 1. Robustness sweep: no detector may throw on realistic edge inputs ----
 const mockPdfDoc = {
   getProducer: () => '', getCreator: () => '',
