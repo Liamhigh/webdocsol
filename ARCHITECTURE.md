@@ -1,6 +1,6 @@
 # Verum Omnis — System Architecture
 
-> **Orientation comes first: [`AGENTS.md`](./AGENTS.md) "Start here" (see `CLAUDE.md`).** Read
+> **Current status: [`STATUS.md`](./STATUS.md); orientation: [`AGENTS.md`](./AGENTS.md) (see `CLAUDE.md`).** Read
 > this next if you are a code assistant (Claude, Cursor, Codex, …) or an engineer changing how
 > the pieces fit together. This repo is **one surface of a larger system**. Do not treat it as a
 > standalone app, and do not add infrastructure that contradicts the two hard constraints below.
