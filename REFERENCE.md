@@ -10,7 +10,7 @@
 > choice sends finding metadata, text excerpts, the sealed page text and voice-note audio to
 > Cloudflare Workers AI, and nothing is stored there.
 
-**Read alongside:** [`AGENTS.md`](./AGENTS.md) (start here: the state of the platform, the
+**Read alongside:** [`STATUS.md`](./STATUS.md) (current state and next investigation) · [`AGENTS.md`](./AGENTS.md) (operational context, the
 stakes, the founder rulings) · [`CLAUDE.md`](./CLAUDE.md) (the non-negotiables) ·
 [`ENGINE.md`](./ENGINE.md) (the forensic engine — the important one) ·
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) (system constraints) ·
@@ -232,7 +232,8 @@ npm run check              # node --check on the shipped scripts; must be clean
 6. **PD16 language** in everything a reader sees: no scores, no confidence bands, no hedging,
    verdict reserved to the court.
 7. **No regex lookbehind in new code** — Safari < 16.4 throws at parse time and the whole scan
-   dies silently (ENGINE.md §4.16, which also lists the three older ones kept as known debt).
+   dies silently. PR #433 removed the three legacy lookbehinds and added a static guard
+   (ENGINE.md §4.16).
 8. **Read the founder rulings in [`AGENTS.md`](./AGENTS.md) before redesigning anything.** The
    report order, the absence of verdicts, and the auto-derivation of parties and jurisdiction
    are settled decisions, not open questions.

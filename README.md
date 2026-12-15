@@ -1,6 +1,6 @@
 # WebDocSol -- Verum Omnis Document Sealing & Verification Standard
 
-> **AI agents and engineers: read [`AGENTS.md`](./AGENTS.md) "Start here" first** ([`CLAUDE.md`](./CLAUDE.md)
+> **Current state: [`STATUS.md`](./STATUS.md). AI agents and engineers: read [`AGENTS.md`](./AGENTS.md) "Start here"** ([`CLAUDE.md`](./CLAUDE.md)
 > points there), then [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the system context. This repo is the
 > **website hub** of the Verum Omnis system — one of four surfaces (**website + Android `1verum`
 > + Android reference `cursorfu` + Guardian firewall `firebase`**) that share one forensic engine,
@@ -33,7 +33,7 @@
 **Sealing standard:** VO-DSS-1.2 ([`seal-module/SPEC.md`](./seal-module/SPEC.md)); QR payload `v: "1.2"`; sealed PDFs carry a `VO-SEAL2|…` Subject (Producer `Verum Omnis Document Sealing Service v1.3.0`); site package version 1.2.5 (`package.json`)  
 **Engine:** `VO_ENGINE_VERSION 5.7.4-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.12.0 (verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
 **Constitution:** v8.0 (governance charter, seal `VO-9A4F3C5E825C`); v6.1 (engine operating instrument, seal `VO-9E51D3F507E6`)  
-**Updated:** 2026-11-15 — current-source reconciliation on the audited Phase 0 baseline. Constitution v8.0 was sealed on 2026-08-05.<br>
+**Current-state reconciliation:** 2026-12-14; see [`STATUS.md`](./STATUS.md). Constitution v8.0 was sealed on 2026-08-05.<br>
 **Integrity model:** tamper-evident (SHA-512 + OpenTimestamps) — never "immutable". **Licence:** none in the repository (open with the founder).  
 
 > ## DESIGN LOCK IN EFFECT
@@ -395,9 +395,9 @@ npm run check          # node --check on the source scripts and workers
 
 ## Current state and open questions
 
-The two-minute state of the platform, and what is known-broken today: [`AGENTS.md`](./AGENTS.md)
-"Start here" ("Known state right now"). The latest change sets and what stays open with the
-founder: [`ENGINE.md`](./ENGINE.md) §12.14 ("Open, with the founder") and §12.15. History:
+The authoritative current-state entry point and next investigation: [`STATUS.md`](./STATUS.md).
+The dated operational history and founder items remain in [`AGENTS.md`](./AGENTS.md) and
+[`ENGINE.md`](./ENGINE.md) §12.14–§12.15; do not assume their old status has been revalidated. History:
 `git log main` (each recent merge is one squashed pull request, numbered in its title).
 
 ---

@@ -2,7 +2,7 @@
 
 **System context (read first):** [`VERUM_OMNIS_SYSTEM_PROMPT.md`](./VERUM_OMNIS_SYSTEM_PROMPT.md)
 — this repository is one surface of the Verum Omnis system; that document is
-meant to be identical in every Verum Omnis repository (today it is not — see Open today) and
+meant to be identical in every Verum Omnis repository (see the historical open-item snapshot) and
 governs how all surfaces fit together. Repo-specific architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 **UI design (binding):** [`VERUM_UI_TOKENS.md`](./VERUM_UI_TOKENS.md) is the canonical
@@ -33,9 +33,11 @@ a slice moves. Court-file and public-law wording is governed by
 [`LEGAL-VALIDATION.md`](./LEGAL-VALIDATION.md): filing, receipt, non-exclusion and procedural
 history are not judicial validation.
 
-## Start here — the state of the platform (updated 2026-10-05; describes `main` once PR #218 — the Combine 06 April 2026 run — is merged; PR #216 and #217 are live)
+## Start here — current status and dated orientation
 
-Read this section first; it is the two-minute orientation. Everything below it is the detail.
+Read [`STATUS.md`](./STATUS.md) first for the current two-minute status and next investigation.
+The operational orientation below was updated 2026-10-05 and describes `main` once PR #218
+is merged, with PR #216 and #217 live. Preserve it as dated context, not a current-state guarantee.
 
 **What this is.** One public website and one Cloudflare Worker, both in this repository,
 deployed *together* by Cloudflare Workers Builds on every merge to `main`. The visitor's
@@ -49,7 +51,7 @@ page count — go to `/api/v1/feedback/patterns`); the Worker serves the site an
 |---|---|---|
 | Website pages | repo root `*.html`, `verum-ui.css`, `images/`, `vendor/` | Served by the Worker as **Workers Static Assets** (`wrangler.toml [assets]`), through a fixed chain when a request reaches the Worker: bundled assets → the `main` branch on `raw.githubusercontent.com` → the legacy Cloudflare Pages origin. Files the platform serves straight from the bundled assets (the normal case) carry no extra header; an answer the Worker's own code serves names its tier in `X-VO-Site-Source` (`assets`, `repo`, `pages`, `kv`, `embedded`). `GET /api/v1/site/health` shows which tier answers for the home page, the seal page, the logo and the watermark (all `assets` on 27 September 2026). A path that matches no file falls through to the Pages tier, which answers 200 with the home page (probe, 27 September). The two site images also have embedded last-resort copies (`worker/site-assets.js`). Pages carry self-canonical links to the domain. |
 | Forensic engine, PDF reports, sealing, OpenTimestamps, encryption | `analysis-contracts.js`, `analysis-config.js`, `legal-packs.js`, `legal-packs/za.js`, `legal-citations.js`, `forensic-engine-page.js`, `forensic-report.js`, `seal-guard.js`, `ots-proof.js`, `pdf-encrypt.js` — **inlined** into `seal-document.html`; `pdf-graph.js` is the opt-in active-graph adapter and `pdf-graph-worker.js` runs QPDF-WASM off-thread | The visitor's browser. The engine also applies the **signed rule package** the seal page fetches and verifies (`ENGINE.md` §12.7) — the same additive loop the Android app and the fraud-firewall run. Edit inlined source, then re-splice; `tests/inline-scripts.test.mjs` byte-compares the copies. The QPDF worker and Wasm load only when `modules.pdfGraph` is explicitly enabled. |
-| API `/api/v1/*` — AI review (classify, assess, narrate), the Brain 9 sweep of the sealed text (`/api/v1/ai/sweep`: anchored recommendations, never findings), the court-ready narrative (`/api/v1/ai/human-report`, automatic in "Seal document with forensic report" since 7 September), voice-note transcription (voice notes arrive singly or as a WhatsApp chat-export `.zip` unpacked on the device — `ENGINE.md` §12.6a), the licensing gatekeeper (`/api/v1/ai/gatekeep`), anonymous pattern feedback (`/api/v1/feedback/patterns`), signed rule packages (`/api/v1/rules/manifest`) and the trainer's log (`/api/v1/rules/changelog`), `/api/v1/status`, admin publish, admin curate and curate-publish, site health; and the weekly trainer run (cron) | `worker/verum-rules.js` (router and handlers), `worker/static-proxy.js` (site chain), `worker/site-assets.js` (embedded images) | Cloudflare Worker `webdocsol` on the zone routes `verumglobal.foundation/*` and `www.verumglobal.foundation/*` (`zone_name = "verumglobal.foundation"`), declared in `wrangler.toml` since 27 September 2026 (#210) and live since the founder re-pointed them that day; also on its own address `webdocsol.liamhigh78.workers.dev` (`workers_dev = true`), a second door that does not depend on the domain, which the probe checks too. Bindings `RULES_KV`, `AI`, `ASSETS`. Cron `[triggers] crons = ["0 3 * * 1"]`: on Cloudflare 1 is Sunday, so the trainer runs Sunday 03:00 UTC. Secrets set in the dashboard only: `ADMIN_TOKEN`, `RULE_PRIVATE_KEY` (absent on 27 September — see Open today), optional `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL`. `HUMAN_REPORT_MODEL` and `AUTO_CURATE` are plain vars. |
+| API `/api/v1/*` — AI review (classify, assess, narrate), the Brain 9 sweep of the sealed text (`/api/v1/ai/sweep`: anchored recommendations, never findings), the court-ready narrative (`/api/v1/ai/human-report`, automatic in "Seal document with forensic report" since 7 September), voice-note transcription (voice notes arrive singly or as a WhatsApp chat-export `.zip` unpacked on the device — `ENGINE.md` §12.6a), the licensing gatekeeper (`/api/v1/ai/gatekeep`), anonymous pattern feedback (`/api/v1/feedback/patterns`), signed rule packages (`/api/v1/rules/manifest`) and the trainer's log (`/api/v1/rules/changelog`), `/api/v1/status`, admin publish, admin curate and curate-publish, site health; and the weekly trainer run (cron) | `worker/verum-rules.js` (router and handlers), `worker/static-proxy.js` (site chain), `worker/site-assets.js` (embedded images) | Cloudflare Worker `webdocsol` on the zone routes `verumglobal.foundation/*` and `www.verumglobal.foundation/*` (`zone_name = "verumglobal.foundation"`), declared in `wrangler.toml` since 27 September 2026 (#210) and live since the founder re-pointed them that day; also on its own address `webdocsol.liamhigh78.workers.dev` (`workers_dev = true`), a second door that does not depend on the domain, which the probe checks too. Bindings `RULES_KV`, `AI`, `ASSETS`. Cron `[triggers] crons = ["0 3 * * 1"]`: on Cloudflare 1 is Sunday, so the trainer runs Sunday 03:00 UTC. Secrets set in the dashboard only: `ADMIN_TOKEN`, `RULE_PRIVATE_KEY` (absent on 27 September — see historical open-item snapshot), optional `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL`. `HUMAN_REPORT_MODEL` and `AUTO_CURATE` are plain vars. |
 | Pages bridge | `functions/[[path]].js` | Only on the Cloudflare Pages project `verumglobal`, which still builds every push (the `Cloudflare Pages` check on every commit). It hands any request Pages receives to the Worker, loop-guarded by `X-VO-Chain`. Dormant since 27 September: the zone route on `www` runs before Pages. Never shipped as a Worker asset (`.assetsignore`, `SITE_DENY_RE`); `tests/pages-bridge.test.mjs`. |
 | Outside probe | `.github/workflows/live-site-probe.yml` (manual dispatch) | GitHub Actions. It prints DNS answers for the apex and `www`, and for those two and `webdocsol.liamhigh78.workers.dev` the headers, the health and status endpoints, the manifest's shape, the trainer's changelog and an unknown path. Last run: 3 October 2026 11:56 UTC (run 37121243315, on 0561ea5, the #214 merge): all three hosts answered, health `ok: true` with every tier `assets`, manifest v1.1.0 under `vo-master-1`. |
 | Dashboard data (`dashboard.html`) | This page only | It fetches `verum-forensic-hub.liamhigh78.workers.dev`, a **separate Worker that is not in this repository**. When it does not answer, the page says so; illustrative figures exist only behind `?demo=1` and are labelled. |
@@ -68,10 +70,9 @@ dashboard state, not in this repository). Confirm a deploy with the Workers Buil
 merge commit and by reading `/api/v1/site/health` from outside (the probe). The connector's
 `webdocsol.modified_on` is not proof on its own: it also moves when a branch build uploads a
 version: on 3 October 2026 the connector read 00:18:48 UTC, the branch build of 72e391b (its
-Workers Builds check completed 00:18:52), with nothing merged since #213. The sandbox used
-by AI sessions cannot reach `verumglobal.foundation`, `*.pages.dev` or `*.workers.dev`; run the
-**live-site-probe** GitHub Actions workflow (`actions_run_trigger` → `get_job_logs`) to see both
-hosts from outside, ask the founder to open a URL, or read the connector. Read the log with
+Workers Builds check completed 00:18:52), with nothing merged since #213. Attempt the health
+check; if the environment cannot connect, run the **live-site-probe** GitHub Actions workflow
+to see both hosts from outside, or ask the founder. Read the log with
 `get_job_logs` (`job_id`, `return_content: true`); the built-in `gh api` cannot fetch Actions
 logs. The last probe ran on 3 October 2026 11:56 UTC on the #214 merge commit 0561ea5 (run 37121243315).
 
@@ -95,10 +96,11 @@ firebase copies (which match each other) in two passages added here by #189 and 
 is never edited in this repository without mirroring it, so the reconciliation is open with the
 founder.
 
-**Known state right now.** Two parts: what is open today, then the dated history, oldest first
-(the newest entry is last).
+**Dated state and history.** The following open-item snapshot has not been comprehensively
+revalidated; consult [`STATUS.md`](./STATUS.md) for current status. Do not infer that old founder
+or legal items have been resolved. History follows, oldest first (the newest entry is last).
 
-**Open today (as of 5 October 2026; true of `main` once PR #218 is merged).** Each
+**Historical open-item snapshot (as of 5 October 2026; true of `main` once PR #218 is merged).** Each
 item says who holds it. Live Cloudflare state is "last verified" on the date given. Live state was
 last read from outside by the probe of 3 October 2026 11:56 UTC (on 0561ea5, the #214 merge).
 - **Founder — the signing key (decided 5 October 2026: leave it).** `RULE_PRIVATE_KEY` is not on

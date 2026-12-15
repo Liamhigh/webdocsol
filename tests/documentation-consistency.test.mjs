@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const { ok, done } = require('./_assert.js');
@@ -26,6 +27,13 @@ const builderVersion = reportSource.match(/FORENSIC REPORT BUILDER v(\d+\.\d+\.\
 const findingsVersion = html.match(/findings_json_version:\s*'([^']+)'/);
 const suiteRegistry = read('tests/run-all.js');
 const suiteCount = [...suiteRegistry.matchAll(/^  '[^']+\.test\.(?:mjs|js)',$/gm)].length;
+const developmentCount = [...read('tests/run-development.js').matchAll(/^  '[^']+\.test\.(?:mjs|js)'[,]?$/gm)].length;
+const browserListing = JSON.parse(execFileSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test', '--list', '--reporter=json'], { encoding: 'utf8' }));
+const countBrowserTests = (suite) => (suite.specs || []).reduce((n, spec) => n + spec.tests.length, 0) +
+  (suite.suites || []).reduce((n, child) => n + countBrowserTests(child), 0);
+const browserCount = browserListing.suites.reduce((n, suite) => n + countBrowserTests(suite), 0);
+const browserProjects = browserListing.config.projects.map((project) => project.name);
+const serialCount = Object.keys(Engine.SERIAL_PATTERNS).length;
 
 ok(Engine.VO_ENGINE_VERSION === '5.7.4-web', 'engine version is the audited current source version');
 ok(reportSource.includes("var ENGINE_VERSION = '5.7.4-web';"), 'report engine version agrees with engine source');
@@ -40,19 +48,19 @@ ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.in
 ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
 ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
 ok(findingsVersion && findingsVersion[1] === '1.12.0', 'production Findings JSON version is source-derived 1.12.0');
-ok(suiteCount === 82 && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'constitution-in-seal.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'verify-certificate.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'") && suiteRegistry.includes("'seal-cover.test.mjs'") && suiteRegistry.includes("'narrative-source-claims.test.mjs'") && suiteRegistry.includes("'transport-furniture.test.mjs'") && suiteRegistry.includes("'narrative-defects-20261210.test.mjs'") && suiteRegistry.includes("'southbridge-regression.test.mjs'") && suiteRegistry.includes("'public-claims.test.mjs'"), 'all 81 Node suites are explicitly registered');
+ok(suiteCount === 82 && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'constitution-in-seal.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'verify-certificate.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'") && suiteRegistry.includes("'seal-cover.test.mjs'") && suiteRegistry.includes("'narrative-source-claims.test.mjs'") && suiteRegistry.includes("'transport-furniture.test.mjs'") && suiteRegistry.includes("'narrative-defects-20261210.test.mjs'") && suiteRegistry.includes("'southbridge-regression.test.mjs'") && suiteRegistry.includes("'public-claims.test.mjs'"), 'all 82 Node suites are explicitly registered');
 const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
  testsGuide.includes('**82 registered production/baseline suites**') &&
- testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 107 |') &&
+ testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 106 |') &&
  testsGuide.includes('| 76 | `evidence-bundle-3` | `evidence-bundle-3-regression.test.mjs` | 61 |') &&
- testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 37 |') &&
+ testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 38 |') &&
  testsGuide.includes('| 78 | `transport-furniture` | `transport-furniture.test.mjs` | 26 |') &&
  testsGuide.includes('| 79 | `narrative-source-claims` | `narrative-source-claims.test.mjs` | 13 |') &&
  testsGuide.includes('| 80 | `verify-certificate` | `verify-certificate.test.mjs` | 160 |') &&
  testsGuide.includes('| 81 | `southbridge` | `southbridge-regression.test.mjs` | 22 |') &&
- testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 30 |') &&
+ testsGuide.includes('| 73 | `brief-r-guards` | `brief-r-guards.test.mjs` | 35 |') &&
    testsGuide.includes('| 74 | `constitution-in-seal` | `constitution-in-seal.test.mjs` | 28 |') &&
    testsGuide.includes('| 75 | `seal-cover` | `seal-cover.test.mjs` | 54 |') &&
    testsGuide.includes('| 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 |') &&
@@ -60,7 +68,61 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&
  testsGuide.includes('| 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 |') &&
  testsGuide.includes('| 66 | `pr327-review` | `pr327-review.test.mjs` | 40 |'),
-'test guidance records the current 80-suite registry and exact recipient-suite assertions');
+'test guidance records the current 82-suite registry and exact recipient-suite assertions');
+
+const measuredReadmeCounts = [
+  ['forensic-engine', 'forensic-engine.test.js', 504],
+  ['worker', 'worker.test.mjs', 554],
+  ['page-boot', 'page-boot.test.mjs', 102],
+  ['franchise-lease', 'franchise-lease.test.mjs', 17],
+  ['digital-forensics', 'digital-forensics.test.mjs', 19],
+  ['ocr-rescue', 'ocr-rescue.test.mjs', 76],
+  ['wrangler-config', 'wrangler-config.test.mjs', 40],
+  ['crop-normalize', 'crop-normalize.test.mjs', 186],
+  ['human-report', 'human-report.test.mjs', 118],
+  ['site-serving', 'site-serving.test.mjs', 79],
+  ['rule-package', 'rule-package.test.mjs', 142],
+  ['inline-scripts', 'inline-scripts.test.mjs', 51],
+  ['legal-analysis', 'legal-analysis.test.js', 221],
+  ['allfuels-regression', 'allfuels-regression.test.js', 60],
+  ['combine-06-april', 'combine-06-april-regression.test.mjs', 31],
+  ['brief-r-guards', 'brief-r-guards.test.mjs', 35],
+  ['narrative-defects-20261210', 'narrative-defects-20261210.test.mjs', 38],
+  ['public-claims', 'public-claims.test.mjs', 106]
+];
+ok(measuredReadmeCounts.every(([label, file, count]) =>
+  testsGuide.includes('| `' + label + '` | `' + file + '` | ' + count + ' |')),
+'test guidance assertion inventory matches the measured suite counts');
+
+const status = read('STATUS.md');
+const packageVersion = JSON.parse(read('package.json')).version;
+const sealingStandard = read('seal-module/SPEC.md').match(/^# (VO-DSS-[\d.]+) Technical Specification/m);
+ok(status.includes('Site package `' + packageVersion + '`') &&
+   status.includes('engine `' + Engine.VO_ENGINE_VERSION + '`') &&
+   status.includes('report builder `' + builderVersion[1] + '`') &&
+   status.includes('`' + findingsVersion[1] + '`; sealing standard') &&
+   sealingStandard && status.includes('`' + sealingStandard[1] + '`') &&
+   reportSource.includes('Sealed under ' + sealingStandard[1]),
+  'STATUS versions and sealing standard agree with production sources');
+ok(status.includes('CT01–CT' + String(ctKeys.length).padStart(2, '0')) &&
+   status.includes(detectorKeys.length + ' registered detector entries') &&
+   status.includes(numericPrefixes.size + ' numeric prefixes, ' + unsuffixed.length + ' unsuffixed entries') &&
+   status.includes(suffixed.length + ' suffixed entries') &&
+   status.includes('main run-list has ' + runList.length + ' entries') &&
+   status.includes('D37 runs separately and D10A') &&
+   status.includes('Serial patterns: ' + serialCount),
+  'STATUS taxonomy, detector and serial counts agree with the engine registry');
+ok(status.includes(suiteCount + ' production/baseline suites') &&
+   status.includes(developmentCount + ' separately gated development suites') &&
+   status.includes(browserCount + ' Playwright tests') &&
+   browserProjects.join(',') === 'chromium,firefox,webkit' &&
+   status.includes('Chromium, Firefox and WebKit'),
+  'STATUS suite and browser counts agree with their registries');
+ok(status.includes('Next code investigation: **#412**') &&
+   status.includes('reproduce the Seal Certificate byte-check concern before') &&
+   status.includes('Older open issues have not all been') &&
+   status.includes('Only the founder marks a PR ready and merges it'),
+  'STATUS preserves the next investigation, roadmap limits and founder-only merge');
 
 const readme = read('README.md');
 ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.12.0'), 'README current engine/taxonomy/findings line agrees with source');
@@ -89,13 +151,65 @@ ok(reference.includes('**82 registered suites**') && reference.includes('QPDF-WA
 
 const engineDoc = read('ENGINE.md');
 ok(engineDoc.includes('## 2. Contradiction types (CT01–CT62)') && engineDoc.includes('## 3. Detector inventory (64 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
+const measuredEngineCounts = [
+  ['forensic-engine.test.js', 504],
+  ['legal-analysis.test.js', 221],
+  ['worker.test.mjs', 554],
+  ['human-report.test.mjs', 118],
+  ['site-serving.test.mjs', 79],
+  ['pages-bridge.test.mjs', 18],
+  ['ocr-rescue.test.mjs', 76],
+  ['allfuels-regression.test.js', 60],
+  ['narrative-defects-20261210.test.mjs', 38],
+  ['public-claims.test.mjs', 106],
+  ['rule-package.test.mjs', 142],
+  ['crop-normalize.test.mjs', 186],
+  ['inline-scripts.test.mjs', 51],
+  ['wrangler-config.test.mjs', 40],
+  ['batch3-detectors.test.mjs', 23],
+  ['batch5-detectors.test.mjs', 72],
+  ['batch5f-gate-trace.test.mjs', 44],
+  ['batch7c-court-corrections.test.mjs', 41],
+  ['batch7d-ots-delivered-bytes.test.mjs', 43],
+  ['seal-guard.test.mjs` / `ots-proof.test.js', '31 / 16']
+];
+ok(measuredEngineCounts.every(([file, count]) =>
+  engineDoc.includes('| `' + file + '` | ' + count + ' |')),
+  'ENGINE assertion inventory matches the measured suite counts');
+ok(engineDoc.includes(suiteCount + ' registered suites —') &&
+   engineDoc.includes('main detector run-list           ' + runList.length + ' registered entries'),
+  'ENGINE operating rules and pipeline agree with the source registries');
 ok(engineDoc.includes('**Findings JSON:** v1.12.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
-ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 37 |'), 'ENGINE test section names the current registry size and lists the newest suites');
+ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
 ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),
   'ENGINE records the measured recipient-suite assertion counts');
 const testReadme = read('tests/README.md');
+const enhancementPlan = read('ENHANCEMENT-PLAN.md');
+const implementationPlan = read('ENHANCEMENT-IMPLEMENTATION-PLAN.md');
+ok(enhancementPlan.includes('PR #335, merged 2026-11-26') &&
+   enhancementPlan.includes('historical 20 November baseline') &&
+   implementationPlan.includes('Historical reviewed baseline') &&
+   implementationPlan.includes('48836bc7c2f245b00e181d66b539c199d6fcaf2d') &&
+   implementationPlan.includes('RESULT: all 65 suites GREEN'),
+  'enhancement plans distinguish the historical baseline and merged correction');
+ok([readme, agents, enhancementPlan, implementationPlan].every((doc) => doc.includes('./STATUS.md')),
+  'entry and roadmap documents point to current status');
+ok(read('CLAUDE.md').startsWith('# webdocsol — current status first') &&
+   read('REFERENCE.md').includes('PR #433 removed the three legacy lookbehinds and added a static guard') &&
+   !read('REFERENCE.md').includes('three older ones kept as known debt'),
+  'agent entry and reference guidance reflect current status and the lookbehind guard');
+ok(implementationPlan.includes('At the reviewed commit, all 65 registered suites were green') &&
+   implementationPlan.includes('Historical WP-A1 recommendation at the reviewed commit') &&
+   implementationPlan.includes('| **Capability**                  | **Verified state at the reviewed commit**') &&
+   !implementationPlan.includes('**Verified current state**') &&
+   implementationPlan.includes('65 as the 20 November reviewed-commit baseline; the current production registry has 82 suites') &&
+   implementationPlan.includes('Module flags at reviewed commit') &&
+   implementationPlan.includes('Node baseline at reviewed commit') &&
+   implementationPlan.includes('Browser baseline at reviewed commit') &&
+   !implementationPlan.includes('All 65 current suites remain green'),
+  'implementation-plan acceptance and WP-A1 baseline are explicitly historical');
 ok(engineDoc.includes('| `annexure-eb-regression.test.mjs` | 515 |') &&
    testReadme.includes('| 33 | `annexure-eb` | `annexure-eb-regression.test.mjs` | 515 |') &&
    engineDoc.includes('| `redaction-fixtures.test.mjs` | 54 |') &&
