@@ -173,6 +173,60 @@ t.ok(L.events.every(e => e.payer === null && e.payee === null),
   t.ok(D61(thin).length === 0, 'silent on a thin ledger (2 events, 11 months)');
 }
 
+// ---- B9 deterministic handoff: disclosure never becomes automatic promotion ----
+{
+  t.ok(typeof E.voEvaluateB9Candidates === 'function', 'the deterministic B9 candidate evaluator is exported');
+  const greenskyLead = {
+    type: 'CT59', severity: 4, quote: 'I reject your claim', page: 48,
+    sourceA: { quote: 'I reject your claim', page: 48 },
+    sourceB: { quote: 'Thank you for', page: 48 },
+    anchored: true, evidentiaryGatePassed: true, fromQuarantinedPage: false
+  };
+  const greenskyText = [];
+  greenskyText[47] = 'On Fri, 11 Apr 2025, 13:16 Kevin Lappeman, <kklappeman@gmail.com> wrote: Take note: I reject your claim entirely and will not be paying anything. The client replied “Thank you for the invoice.” This is a final reminder regarding the civil compensation claim of R100,000.';
+  const declined = E.voEvaluateB9Candidates([greenskyLead], {
+    findings: [], textBlocks: greenskyText, conductLedger: { events: [] }, pageCount: 332,
+    rulePackage: { version: '1.1.0', sha512: 'a'.repeat(128) }
+  });
+  t.ok(declined.outcomes.length === 1 && declined.outcomes[0].outcome === 'DECLINED' &&
+    declined.outcomes[0].reason_code === 'CONTEXT_SUBJECT_MISMATCH' &&
+    /civil compensation claim/.test(declined.outcomes[0].reason) &&
+    declined.outcomes[0].verification.antithesis.startsWith('FAIL') && declined.promotedFindings.length === 0,
+    'the concrete Greensky CT59 lead is resolved on the record: rejecting a civil claim is not denying invoice or shipment performance');
+  t.ok(declined.outcomes[0].rule_package_candidate.current_package_version === '1.1.0' &&
+    declined.outcomes[0].rule_package_candidate.current_package_sha512 === 'a'.repeat(128) &&
+    declined.outcomes[0].rule_package_candidate.publication_status === 'EXISTING_FEEDBACK_LOOP',
+    'the decline retains the rule-candidate route and current package hash without inventing a version increment');
+
+  const blocks = ['The respondent pleads that no rental was ever paid for the premises.'].concat(LEDGER_PAGES.slice(0, 8));
+  const validLead = {
+    type: 'CT59', quote: 'no rental was ever paid', page: 1,
+    sourceA: { quote: 'no rental was ever paid', page: 1 },
+    sourceB: { quote: 'rental payment received', page: 6 },
+    anchored: true, evidentiaryGatePassed: true, fromQuarantinedPage: false
+  };
+  const promoted = E.voEvaluateB9Candidates([validLead], {
+    findings: [], textBlocks: blocks, conductLedger: E.voExtractConductLedger(blocks), pageCount: blocks.length
+  });
+  t.ok(promoted.outcomes.length === 1 && promoted.outcomes[0].outcome === 'PROMOTED' &&
+    promoted.outcomes[0].reason_code === 'DETERMINISTIC_DETECTOR_CONFIRMED' &&
+    promoted.promotedFindings.length === 1 && promoted.promotedFindings[0].type === 'CT59' &&
+    promoted.promotedFindings[0].source === 'engine' && promoted.promotedFindings[0].b9Promotion.candidate_id === 'B9-001',
+    'a valid sustained-payment CT59 candidate is promoted only by the deterministic detector, as engine output');
+  const alreadyThere = E.voEvaluateB9Candidates([validLead], {
+    findings: promoted.promotedFindings, textBlocks: blocks, conductLedger: E.voExtractConductLedger(blocks), pageCount: blocks.length
+  });
+  t.ok(alreadyThere.outcomes[0].outcome === 'PROMOTED' && alreadyThere.promotedFindings.length === 0,
+    'an already-present deterministic finding is not duplicated during handoff');
+  const excluded = E.voEvaluateB9Candidates([
+    { ...validLead, evidentiaryGatePassed: false },
+    { ...validLead, sourceB: null }
+  ], { findings: [], textBlocks: blocks, pageCount: blocks.length });
+  t.ok(excluded.outcomes.length === 1 && excluded.outcomes[0].outcome === 'SINGLE_INSTANCE' &&
+    excluded.outcomes[0].reason_code === 'COUNTER_STATEMENT_MISSING',
+    'non-gated leads stay outside the schedule and a one-source candidate is recorded as a single instance, never a contradiction');
+}
+
 // ---- D62 / CT60: benefit taken, burden denied ----
 {
   const blocks = [

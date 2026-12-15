@@ -366,13 +366,16 @@ const key = makeKey();
   ok(/var sweep = await aiBrain9Sweep\(fraudResult\.sweepPageTexts, fraudResult\.findings,/.test(html) && html.indexOf('var sweep = await aiBrain9Sweep(') > html.indexOf('_pipelineAiAddedFindings = assessRes.added;') && html.indexOf('var sweep = await aiBrain9Sweep(') < html.indexOf('aiNarrativeText = await aiNarrateReport('), 'the sweep runs after assess and before the narrative');
   ok(/_pipelineB9Recs = sweep\.recommendations;\s*_pipelineB9Info = sweep\.info;/.test(html) && /aiReviewInfo\.sweep = sweep\.info;/.test(html), 'the sweep result is kept apart and its coverage rides with the AI-review info');
   ok(!/mergedFindings = assessRes\.findings\.concat\(assessRes\.added\)\.concat\(_pipelineB9Recs/.test(html) && !/_pipelineB9Recs\)[^\n]*totalFindings/.test(html), 'recommendations are NEVER merged into the report findings');
-  const fj = html.slice(html.indexOf('function buildFindingsJson('), html.indexOf('function buildFindingsJson(') + 9000);
-  ok(fj.indexOf('_pipelineB9Recs') < 0 && fj.indexOf('brain9') < 0, 'the findings JSON carries no Brain 9 output');
-  ok(/function voRenderBrain9Recommendations\(\)/.test(html) && /voRenderBrain9Recommendations\(\);\s*\n\s*\/\/ Opt-in anonymous pattern feedback/.test(html), 'the results panel states the sweep and its recommendations');
-  ok(/-brain9-recommendations\.json'/.test(html) && /Not part of any sealed report/.test(html), 'recommendations are offered as a separate, unsealed JSON');
+  const fj = html.slice(html.indexOf('function buildFindingsJson('), html.indexOf('function buildLocalNarrative', html.indexOf('function buildFindingsJson(')));
+  ok(fj.indexOf('_pipelineB9Recs') < 0 && /advisory_layer_disclosure/.test(fj) && /b9_candidates_evaluated/.test(fj), 'the findings JSON seals disclosure and deterministic outcomes, not the B9 pipeline or raw recommendations');
+  ok(/function voRenderBrain9Recommendations\(b9Pack\)/.test(html) && /voRenderBrain9Recommendations\(runPacks\.brain9Json \|\| null\);/.test(html), 'the results panel renders the same run-scoped, hash-linked B9 payload');
+  ok(/-brain9-recommendations\.json'/.test(html) && /Raw recommendations are unsealed; deterministic candidate-evaluation outcomes are disclosed in the sealed findings and forensic report/.test(html), 'the advisory JSON states its status and points to the sealed evaluation record');
   ok(/patterns\.push\(\{ detectorId: 'B9_EVIDENTIARY_RECOMMENDATION', type: bType, severity: bSev, pageCount: pageCount \}\);/.test(html), 'eligible recommendations feed the loop with four anonymous fields');
   ok(/Brain 9 reads the sealed page text/.test(html) && /every suggestion must quote the text verbatim or it is discarded/.test(html) && /the sealed page text in windows of about 11,000 characters for the Brain 9 sweep/.test(html), 'the consent copy says the sealed page text leaves the device for the sweep and how it is gated');
   ok(/_pipelineB9Recs = \[\];\s*_pipelineB9Info = null;\s*try \{/.test(html), 'sweep state is reset before every AI review');
+  ok(/voEvaluateB9Candidates\(_pipelineB9Recs, \{/.test(html) && html.indexOf('voEvaluateB9Candidates(_pipelineB9Recs') < html.indexOf('aiNarrativeText = await aiNarrateReport('), 'every gate-passing candidate enters deterministic evaluation before any narrative is written');
+  ok(/runPacks\.brain9Json = \{ payload: b9Payload, bytes: b9Bytes, sha512: b9Sha512, name: b9Name \}/.test(html) && /advisoryLayerDisclosure: b9Disclosure/.test(html) && /b9CandidatesEvaluated: b9Evaluation\.outcomes/.test(html), 'one payload supplies the shared JSON, its SHA-512 disclosure and the sealed outcome schedule');
+  ok(/runPacks\.brain9Json && runPacks\.brain9Json\.bytes/.test(html) && /name: runPacks\.brain9Json\.name/.test(html), 'the hash-linked advisory JSON travels with the shared output files');
 
   global.PDFLib = global.PDFLib || { rgb: (r, g, b) => ({ r, g, b }), StandardFonts: {}, PDFDocument: {} };
   const R = require(path.join(root, 'forensic-report.js'));
@@ -380,10 +383,11 @@ const key = makeKey();
   ok(R._brain9SweepLine({}) === 'Brain 9 (R&D) sweep of the sealed text: not run.', 'no sweep info -> not run');
   ok(R._brain9SweepLine({ aiReview: { applied: true, sweep: { ran: false, reason: 'service unavailable' } } }) === 'Brain 9 (R&D) sweep of the sealed text: NOT RUN (service unavailable).', 'a failed sweep names its reason');
   const line = R._brain9SweepLine({ aiReview: { applied: true, sweep: { ran: true, pagesReadText: '1-9, 14-20', pagesTotal: 332, windows: 3, budgetHit: true, recommendations: 2, unverified: 1 } } });
-  ok(line === 'Brain 9 (R&D) sweep of the sealed text: read pages 1-9, 14-20 of 332 (3 windows, time budget reached); 2 anchored recommendations logged and 1 suggestion discarded as not found in the sealed text. Recommendations are not findings and are held outside this sealed report (Constitution v8 §2.10); eligible recommendations train the engine.', 'coverage line: ' + line);
+  ok(line === 'Brain 9 (R&D) sweep of the sealed text: read pages 1-9, 14-20 of 332 (3 windows, time budget reached); 2 anchored recommendations logged and 1 suggestion discarded as not found in the sealed text. Raw recommendations are not findings (Constitution v8 §2.10); their hash-linked disclosure and deterministic evaluation outcomes follow below, and eligible recommendations train the engine.', 'coverage line: ' + line);
   const rsrc = readFileSync(path.join(root, 'forensic-report.js'), 'utf8');
   ok(/ctx\.bullet\(brain9SweepLine\(data\), \{ size: 9\.5 \}\);/.test(rsrc) && /rulePackageLine\(data\),\s*brain9SweepLine\(data\),/.test(rsrc), 'the line prints in Methodology and in the narrative\'s provenance record');
-  ok(!/sweep\.recommendations|\.recommendations\[/.test(rsrc), 'the report never prints a recommendation itself (Constitution v8 §2.10)');
+  ok(!/sweep\.recommendations|\.recommendations\[/.test(rsrc), 'the report never prints the raw recommendation list (Constitution v8 §2.10)');
+  ok(/B9 advisory JSON SHA-512:/.test(rsrc) && /B9 candidate evaluation/.test(rsrc) && /bo\.sourceA\.quote/.test(rsrc) && /bo\.reason_code/.test(rsrc), 'the sealed report discloses the advisory hash and each deterministic outcome with source quotes and reasons');
 }
 
 console.log(`\n[rule-package] PASS=${pass} FAIL=${fail}`);

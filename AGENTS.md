@@ -556,7 +556,7 @@ failure looks like).
 
 ## Quick facts
 - Static site + one Cloudflare Worker (`worker/verum-rules.js`, `static-proxy.js`, `site-assets.js`). No servers, no database, no build step; the site ships as the Worker's static assets. A Pages Function, `functions/[[path]].js`, runs only on the Pages project and has been dormant since 27 September.
-- Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON is 1.12.0 (the `constitution` block carries the governing rules in-band) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
+- Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.4-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.4-web`, report builder v1.3.1); production findings JSON is 1.13.0 (the `constitution` block carries the governing rules in-band; `advisory_layer_disclosure` and `b9_candidates_evaluated` disclose B9 without adopting its raw recommendations) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
 - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
 - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
 - Tests: `node tests/run-all.js` — **82 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 27 added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
@@ -859,6 +859,16 @@ and in `ENGINE.md` §12.12–§12.15.
    statement and the verdict reservation, Article X the limits: do not copy them back. Do not
    re-inflate the prompt without a founder ruling - a longer prompt does not make a stricter record,
    it makes a shorter narrative. `ENGINE.md` §13.7.
+21. **B9 handoff, not silent omission (2026-12-15).** Founder direction: every gate-passing B9
+   candidate goes through deterministic evaluation and reaches the sealed record as PROMOTED,
+   SINGLE_INSTANCE or DECLINED with its source quotes and reason. The exact advisory JSON is
+   SHA-512-disclosed and shared; raw B9 rationale is still not adopted as a finding. A dated,
+   attributed email or WhatsApp communication anchors its own provenance on one page, but that
+   does not prove authorship, truth or a missing counter-statement. CT59's Greensky lead is
+   resolved on that full-record basis: rejecting a R100,000 civil-compensation claim is not a
+   denial of invoice or shipment performance, so it is DECLINED for context-subject mismatch.
+   The existing curated, signed rule-package route remains mandatory; no version increment is
+   fabricated on one example. `ENGINE.md` §12.8.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

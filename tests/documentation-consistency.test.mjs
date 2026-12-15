@@ -47,7 +47,7 @@ ok(engineSource.includes(engineBanner), 'the engine header banner states the sou
 ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL'), 'D37 is registered and runs separately from the main run-list');
 ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
 ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
-ok(findingsVersion && findingsVersion[1] === '1.12.0', 'production Findings JSON version is source-derived 1.12.0');
+ok(findingsVersion && findingsVersion[1] === '1.13.0', 'production Findings JSON version is source-derived 1.13.0');
 ok(suiteCount === 82 && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'constitution-in-seal.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'verify-certificate.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'") && suiteRegistry.includes("'seal-cover.test.mjs'") && suiteRegistry.includes("'narrative-source-claims.test.mjs'") && suiteRegistry.includes("'transport-furniture.test.mjs'") && suiteRegistry.includes("'narrative-defects-20261210.test.mjs'") && suiteRegistry.includes("'southbridge-regression.test.mjs'") && suiteRegistry.includes("'public-claims.test.mjs'"), 'all 82 Node suites are explicitly registered');
 const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
@@ -125,7 +125,7 @@ ok(status.includes('Next code investigation: **#412**') &&
   'STATUS preserves the next investigation, roadmap limits and founder-only merge');
 
 const readme = read('README.md');
-ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.12.0'), 'README current engine/taxonomy/findings line agrees with source');
+ok(readme.includes('VO_ENGINE_VERSION 5.7.4-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.13.0'), 'README current engine/taxonomy/findings line agrees with source');
 ok(readme.includes('report builder v1.3.1'), 'README names the source-derived report builder');
 ok(readme.includes('website + Android `1verum`') && readme.includes('Android reference `cursorfu`') && readme.includes('Guardian firewall `firebase`'), 'README retains the four-system surface model');
 ok(readme.includes('`seal-module/web/` is NOT the live site') && readme.includes('Edit the root files.'), 'README distinguishes root production sources from obsolete snapshots');
@@ -141,7 +141,7 @@ ok(normalizedAgents.includes('Secondary-report exclusion is classification, not 
   'AGENTS preserves the report-exclusion and disclosure invariant');
 
 const architecture = read('ARCHITECTURE.md');
-ok(architecture.includes('is at v1.12.0') && architecture.includes('provenance appears only in the printed report'), 'ARCHITECTURE names the current findings version and report-only verifier provenance');
+ok(architecture.includes('is at v1.13.0') && architecture.includes('provenance appears only in the printed report'), 'ARCHITECTURE names the current findings version and report-only verifier provenance');
 ok(architecture.includes('authoritative') || architecture.includes('`FINDINGS_JSON_SCHEMA.json` is kept in `1verum` and `firebase`'), 'ARCHITECTURE retains the external authoritative findings schema boundary');
 ok(architecture.includes('**64 entries**') && architecture.includes('**62 entries**'), 'ARCHITECTURE distinguishes total registry and main run-list');
 
@@ -179,7 +179,7 @@ ok(measuredEngineCounts.every(([file, count]) =>
 ok(engineDoc.includes(suiteCount + ' registered suites —') &&
    engineDoc.includes('main detector run-list           ' + runList.length + ' registered entries'),
   'ENGINE operating rules and pipeline agree with the source registries');
-ok(engineDoc.includes('**Findings JSON:** v1.12.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
+ok(engineDoc.includes('**Findings JSON:** v1.13.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
 ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
 ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
@@ -225,9 +225,9 @@ ok(html.includes('/* VO-INLINE:analysis-contracts.js:START */') && html.includes
 const configPosition = html.indexOf('/* VO-INLINE:analysis-config.js:START */');
 const enginePosition = html.indexOf('/* VO-INLINE:forensic-engine-page.js:START */');
 ok(configPosition >= 0 && configPosition < enginePosition, 'configuration loads before the engine that consumes it');
-ok(/findings_json_version:\s*'1\.12\.0'/.test(html) &&
+ok(/findings_json_version:\s*'1\.13\.0'/.test(html) &&
    !/verification:\s*f\.verification/.test(html) &&
    !/analysis_extensions\s*:/.test(html.slice(html.indexOf('function buildFindingsJson'), html.indexOf('function buildLocalNarrative'))),
-  'production Findings JSON is 1.12.0 and adds no verifier fields or analysis_extensions');
+  'production Findings JSON is 1.13.0 and adds no verifier fields or analysis_extensions');
 
 done('documentation-consistency');

@@ -1300,19 +1300,21 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const sweepPost = (payload, run) => worker.fetch(mk('/api/v1/ai/sweep', 'POST', JSON.stringify(payload)), { ...env, AI: { run } }, {});
   const ctNames = {
     CT01: 'Direct Statement Contradiction', CT02: 'Numerical Discrepancy', CT03: 'Date Inconsistency',
-    CT11: 'Authority Contradiction', CT12: 'Name Spelling Variation', CT17: 'Account Number Invalidity',
-    CT18: 'Bank Detail Mismatch', CT23: 'Signature Mismatch', CT36: 'Address Contradiction', CT47: 'Coercive Conduct Indicators'
+    CT10: 'Role Contradiction', CT11: 'Authority Contradiction', CT12: 'Name Spelling Variation', CT17: 'Account Number Invalidity',
+    CT18: 'Bank Detail Mismatch', CT23: 'Signature Mismatch', CT36: 'Address Contradiction', CT43: 'Document Internal Conflict', CT47: 'Coercive Conduct Indicators'
   };
   const ctDefinitions = {
     CT01: 'the record states one thing in one place and the opposite in another',
     CT02: 'the same quantity is given two different numbers',
     CT03: 'a date does not add up or the same event is dated differently',
+    CT10: 'the same person is given conflicting roles',
     CT11: 'someone acts with authority the record does not support',
     CT12: 'the same name is spelled differently in different places',
     CT17: 'a bank account number is not in a valid form',
     CT18: 'banking details do not match across the documents',
     CT23: 'a signature does not match a known specimen or appears forged',
     CT36: 'the same party is given conflicting addresses',
+    CT43: 'the document contradicts itself within its own pages',
     CT47: 'passages carry threat, ultimatum or pressure language, an indicator for human review'
   };
   const recommendation = (type, sourceA, sourceB, severity = 4, extra = '') => ({
@@ -1392,6 +1394,27 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(sw.recommendations.length === 1 && sw.recommendations[0].anchored === false &&
     sw.recommendations[0].unanchoredObservation === true && sw.recommendations[0].secondAnchorMissing === true,
     'a required but missing second source is returned only as an unanchored observation');
+
+  const datedEmail = 'On Fri, 11 Apr 2025, 13:16 Kevin Lappeman, <kklappeman@gmail.com> wrote:\nTake note: pricing and logistics are my responsibility.';
+  r = await sweepPost({ pages: [{ page: 48, text: datedEmail }] }, modelSays([
+    recommendation('CT10', { quote: 'pricing and logistics', page: 48 }, null)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].secondAnchorMissing === false &&
+    sw.recommendations[0].provenanceAnchored === true && sw.recommendations[0].communication_provenance.document_type === 'email' &&
+    sw.recommendations[0].counterStatementMissing === true && sw.recommendations[0].anchored === false &&
+    sw.recommendations[0].unanchoredObservation === true,
+    'a dated, attributed email anchors its own provenance on one page but does not invent the missing counter-statement');
+  ok(/not authorship or truth/.test(sw.recommendations[0].communication_provenance.authenticity_scope),
+    'communication provenance does not overclaim what sealing authenticates');
+
+  r = await sweepPost({ pages: [{ page: 86, text: '[08/03/2025, 10:54] Marius Nortje: Because you refused to close the deal, we cancelled.' }] }, modelSays([
+    recommendation('CT43', { quote: 'Because you refused', page: 86 }, null)
+  ]));
+  sw = await r.json();
+  ok(sw.recommendations.length === 1 && sw.recommendations[0].communication_provenance.document_type === 'whatsapp' &&
+    sw.recommendations[0].secondAnchorMissing === false && sw.recommendations[0].counterStatementMissing === true,
+    'dated, attributed WhatsApp provenance receives the same one-page source treatment');
 
   r = await sweepPost({ pages: [{ page: 1, text: 'The signature does not match the known specimen.' }] }, modelSays([
     recommendation('CT23', { quote: 'The signature does not match the known specimen', page: 1 }, null)
