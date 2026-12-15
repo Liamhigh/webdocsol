@@ -2426,12 +2426,11 @@ function rulePackageLine(data) {
   return 'Signed rule package: none applied — built-in rules only' + (why ? ' (' + why + ')' : '') + '.';
 }
 
-// Brain 9 (R&D) sweep of the sealed text — Constitution v8 §2.10: its output
-// is recommendations, anchored, internal, never part of a sealed report. The
-// report therefore states only that the sweep ran, what it read and how many
-// anchored recommendations it logged; the recommendations themselves live in
-// the unsealed Brain 9 file the seal page offers, and feed the engine-
-// improvement loop.
+// Brain 9 (R&D) sweep of the sealed text — Constitution v8 §2.10: raw
+// recommendations stay advisory and are not adopted as findings. The sealed
+// report discloses the exact advisory file by SHA-512 and records the
+// deterministic engine's promotion/decline outcomes so a gate-passing lead
+// cannot disappear between the two layers.
 function brain9SweepLine(data) {
   var sw = data && data.aiReview && data.aiReview.sweep;
   if (!sw) return 'Brain 9 (R&D) sweep of the sealed text: not run.';
@@ -2440,7 +2439,7 @@ function brain9SweepLine(data) {
   return 'Brain 9 (R&D) sweep of the sealed text: read pages ' + (sw.pagesReadText || '—') + ' of ' + (sw.pagesTotal | 0) +
     ' (' + w + ' window' + (w === 1 ? '' : 's') + (sw.budgetHit ? ', time budget reached' : '') + '); ' +
     n + ' anchored recommendation' + (n === 1 ? '' : 's') + ' logged and ' + u + ' suggestion' + (u === 1 ? '' : 's') +
-    ' discarded as not found in the sealed text. Recommendations are not findings and are held outside this sealed report (Constitution v8 §2.10); eligible recommendations train the engine.';
+    ' discarded as not found in the sealed text. Raw recommendations are not findings (Constitution v8 §2.10); their hash-linked disclosure and deterministic evaluation outcomes follow below, and eligible recommendations train the engine.';
 }
 
 // Ordered content of the report's binding-rules section. Same shape as the
@@ -2530,6 +2529,32 @@ function secMethodology(ctx, data) {
   }
   ctx.bullet(rulePackageLine(data), { size: 9.5 });
   ctx.bullet(brain9SweepLine(data), { size: 9.5 });
+  var b9dis = data.findings && data.findings.advisoryLayerDisclosure;
+  if (b9dis && b9dis.disclosure_status === 'FAILED') {
+    ctx.bullet('B9 disclosure FAILED: ' + san(b9dis.reason || 'candidate handoff failed') + '. No candidate outcome is claimed.', { size: 9.5 });
+  } else if (b9dis) {
+    ctx.bullet('B9 advisory file: ' + san(b9dis.file_name || 'not recorded') + '; generated ' + san(b9dis.generated_utc || 'not recorded') + '; ' + (b9dis.recommendation_count | 0) + ' recommendation(s), of which ' + (b9dis.gate_passing_candidate_count | 0) + ' passed the evidentiary gate.', { size: 9.5 });
+    ctx.bullet('B9 advisory JSON SHA-512: ' + san(b9dis.sha512 || 'not recorded') + '. The JSON is advisory and unsealed; these exact bytes accompany the shared output set. A change to that file produces a different fingerprint.', { size: 9.5 });
+    var b9out = data.findings && Array.isArray(data.findings.b9CandidatesEvaluated) ? data.findings.b9CandidatesEvaluated : [];
+    ctx.subHeading('B9 candidate evaluation');
+    if (!b9out.length) ctx.para('No gate-passing B9 candidate required deterministic evaluation.', { size: 9.5, after: 8 });
+    for (var b9i = 0; b9i < b9out.length; b9i++) {
+      var bo = b9out[b9i];
+      ctx.para(san(bo.candidate_id || ('B9-' + (b9i + 1))) + ' — ' + san(bo.type || 'unknown') + ' — ' + san(bo.outcome || 'DECLINED'), { size: 10, font: ctx.f.timesBold, after: 3 });
+      if (bo.sourceA) ctx.bullet('Source A (p. ' + (bo.sourceA.page | 0) + '): “' + san(bo.sourceA.quote || '') + '”', { size: 9 });
+      if (bo.sourceB) ctx.bullet('Source B (p. ' + (bo.sourceB.page | 0) + '): “' + san(bo.sourceB.quote || '') + '”', { size: 9 });
+      ctx.bullet('Outcome: ' + san(bo.reason_code || 'RECORDED') + ' — ' + san(bo.reason || 'No reason recorded.'), { size: 9.5 });
+      if (bo.verification) {
+        ctx.bullet('Thesis: ' + san(bo.verification.thesis || 'not recorded'), { size: 9 });
+        ctx.bullet('Antithesis: ' + san(bo.verification.antithesis || 'not recorded'), { size: 9 });
+        ctx.bullet('Synthesis: ' + san(bo.verification.synthesis || 'not recorded'), { size: 9 });
+      }
+      if (bo.rule_package_candidate) {
+        ctx.bullet('Rule candidate: existing curated feedback loop; package v' + san(bo.rule_package_candidate.current_package_version || 'none') + ', SHA-512 ' + truncHash(bo.rule_package_candidate.current_package_sha512 || '', 16, 8) + '. No package version changes on one example.', { size: 9 });
+      }
+    }
+    ctx.gap(4);
+  }
   ctx.bullet('Text extraction: ' + (data.extractionNotes || 'per-page PDF content-stream decoding with ToUnicode CMaps.'), { size: 9.5 });
   ctx.gap(4);
 

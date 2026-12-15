@@ -140,9 +140,10 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
   Object.assign(context, {
     _pipelineB9Info: included.info, _pipelineB9Recs: included.recommendations,
     document: { getElementById: id => id === 'results' ? root : null, createElement: makeElement },
-    URL: { createObjectURL: () => 'blob:test' }, Blob
+    URL: { createObjectURL: () => 'blob:test' }, Blob, TextEncoder
   });
-  vm.runInContext(slice('function voRenderBrain9Recommendations(', 'function aiAssessBatches(') + '\nthis.render = voRenderBrain9Recommendations;', context);
+  vm.runInContext(slice('function voBuildBrain9Payload(', 'function buildFindingsJson(') +
+    slice('function voRenderBrain9Recommendations(', 'function aiAssessBatches(') + '\nthis.render = voRenderBrain9Recommendations;', context);
   context.render();
   ok(root.children[0].children[2].children.some(li => /from quarantined pages/.test(li.textContent)),
     'the results panel labels quarantined recommendations');

@@ -3186,12 +3186,11 @@ function rulePackageLine(data) {
   return 'Signed rule package: none applied — built-in rules only' + (why ? ' (' + why + ')' : '') + '.';
 }
 
-// Brain 9 (R&D) sweep of the sealed text — Constitution v8 §2.10: its output
-// is recommendations, anchored, internal, never part of a sealed report. The
-// report therefore states only that the sweep ran, what it read and how many
-// anchored recommendations it logged; the recommendations themselves live in
-// the unsealed Brain 9 file the seal page offers, and feed the engine-
-// improvement loop.
+// Brain 9 (R&D) sweep of the sealed text — Constitution v8 §2.10: raw
+// recommendations stay advisory and are not adopted as findings. The sealed
+// report discloses the exact advisory file by SHA-512 and records the
+// deterministic engine's promotion/decline outcomes so a gate-passing lead
+// cannot disappear between the two layers.
 function brain9SweepLine(data) {
   var sw = data && data.aiReview && data.aiReview.sweep;
   if (!sw) return 'Brain 9 (R&D) sweep of the sealed text: not run.';
@@ -3200,7 +3199,7 @@ function brain9SweepLine(data) {
   return 'Brain 9 (R&D) sweep of the sealed text: read pages ' + (sw.pagesReadText || '—') + ' of ' + (sw.pagesTotal | 0) +
     ' (' + w + ' window' + (w === 1 ? '' : 's') + (sw.budgetHit ? ', time budget reached' : '') + '); ' +
     n + ' anchored recommendation' + (n === 1 ? '' : 's') + ' logged and ' + u + ' suggestion' + (u === 1 ? '' : 's') +
-    ' discarded as not found in the sealed text. Recommendations are not findings and are held outside this sealed report (Constitution v8 §2.10); eligible recommendations train the engine.';
+    ' discarded as not found in the sealed text. Raw recommendations are not findings (Constitution v8 §2.10); their hash-linked disclosure and deterministic evaluation outcomes follow below, and eligible recommendations train the engine.';
 }
 
 // Ordered content of the report's binding-rules section. Same shape as the
@@ -3290,6 +3289,32 @@ function secMethodology(ctx, data) {
   }
   ctx.bullet(rulePackageLine(data), { size: 9.5 });
   ctx.bullet(brain9SweepLine(data), { size: 9.5 });
+  var b9dis = data.findings && data.findings.advisoryLayerDisclosure;
+  if (b9dis && b9dis.disclosure_status === 'FAILED') {
+    ctx.bullet('B9 disclosure FAILED: ' + san(b9dis.reason || 'candidate handoff failed') + '. No candidate outcome is claimed.', { size: 9.5 });
+  } else if (b9dis) {
+    ctx.bullet('B9 advisory file: ' + san(b9dis.file_name || 'not recorded') + '; generated ' + san(b9dis.generated_utc || 'not recorded') + '; ' + (b9dis.recommendation_count | 0) + ' recommendation(s), of which ' + (b9dis.gate_passing_candidate_count | 0) + ' passed the evidentiary gate.', { size: 9.5 });
+    ctx.bullet('B9 advisory JSON SHA-512: ' + san(b9dis.sha512 || 'not recorded') + '. The JSON is advisory and unsealed; these exact bytes accompany the shared output set. A change to that file produces a different fingerprint.', { size: 9.5 });
+    var b9out = data.findings && Array.isArray(data.findings.b9CandidatesEvaluated) ? data.findings.b9CandidatesEvaluated : [];
+    ctx.subHeading('B9 candidate evaluation');
+    if (!b9out.length) ctx.para('No gate-passing B9 candidate required deterministic evaluation.', { size: 9.5, after: 8 });
+    for (var b9i = 0; b9i < b9out.length; b9i++) {
+      var bo = b9out[b9i];
+      ctx.para(san(bo.candidate_id || ('B9-' + (b9i + 1))) + ' — ' + san(bo.type || 'unknown') + ' — ' + san(bo.outcome || 'DECLINED'), { size: 10, font: ctx.f.timesBold, after: 3 });
+      if (bo.sourceA) ctx.bullet('Source A (p. ' + (bo.sourceA.page | 0) + '): “' + san(bo.sourceA.quote || '') + '”', { size: 9 });
+      if (bo.sourceB) ctx.bullet('Source B (p. ' + (bo.sourceB.page | 0) + '): “' + san(bo.sourceB.quote || '') + '”', { size: 9 });
+      ctx.bullet('Outcome: ' + san(bo.reason_code || 'RECORDED') + ' — ' + san(bo.reason || 'No reason recorded.'), { size: 9.5 });
+      if (bo.verification) {
+        ctx.bullet('Thesis: ' + san(bo.verification.thesis || 'not recorded'), { size: 9 });
+        ctx.bullet('Antithesis: ' + san(bo.verification.antithesis || 'not recorded'), { size: 9 });
+        ctx.bullet('Synthesis: ' + san(bo.verification.synthesis || 'not recorded'), { size: 9 });
+      }
+      if (bo.rule_package_candidate) {
+        ctx.bullet('Rule candidate: existing curated feedback loop; package v' + san(bo.rule_package_candidate.current_package_version || 'none') + ', SHA-512 ' + truncHash(bo.rule_package_candidate.current_package_sha512 || '', 16, 8) + '. No package version changes on one example.', { size: 9 });
+      }
+    }
+    ctx.gap(4);
+  }
   ctx.bullet('Text extraction: ' + (data.extractionNotes || 'per-page PDF content-stream decoding with ToUnicode CMaps.'), { size: 9.5 });
   ctx.gap(4);
 
@@ -20611,6 +20636,112 @@ function voRunPackageRules(compiled, textBlocks, existing) {
   return out;
 }
 
+// B9 hands gate-passing recommendations back to the deterministic engine.
+// The raw recommendation stays advisory; this function records the engine's
+// own outcome. Source provenance and contradiction sufficiency are separate:
+// a dated, attributed email can anchor what was said without supplying the
+// counter-statement a two-statement contradiction requires.
+function voB9EvaluationSide(side) {
+  if (!side || typeof side !== 'object') return null;
+  return { quote: String(side.quote || ''), page: Math.max(0, parseInt(side.page, 10) || 0) };
+}
+
+function voB9FindingMatchesCandidate(finding, candidate) {
+  if (!finding || !candidate || finding.type !== candidate.type) return false;
+  var a = candidate.sourceA || { page: candidate.page, quote: candidate.quote };
+  var page = Math.max(0, parseInt(a && a.page, 10) || 0);
+  if (!page || voFindingPages(finding).indexOf(page) === -1) return false;
+  var quote = String(a && a.quote || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!quote) return true;
+  var hay = (String(finding.evidence || '') + ' ' + String(finding.quote || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+  return hay.indexOf(quote) !== -1 || quote.indexOf(hay) !== -1 || !!finding.conduct_vs_pleading;
+}
+
+function voEvaluateB9Candidates(recommendations, context) {
+  var recs = Array.isArray(recommendations) ? recommendations : [];
+  var ctx = context || {};
+  var engineFindings = Array.isArray(ctx.findings) ? ctx.findings : [];
+  var blocks = Array.isArray(ctx.textBlocks) ? ctx.textBlocks : [];
+  var outcomes = [], promotedFindings = [];
+  var gatePassed = recs.filter(function (r) {
+    return r && r.anchored === true && r.evidentiaryGatePassed === true && r.fromQuarantinedPage === false;
+  });
+  for (var i = 0; i < gatePassed.length; i++) {
+    var rec = gatePassed[i];
+    var base = {
+      candidate_id: 'B9-' + String(i + 1).padStart(3, '0'),
+      type: String(rec.type || ''),
+      page: Math.max(0, parseInt(rec.page, 10) || 0),
+      sourceA: voB9EvaluationSide(rec.sourceA || { quote: rec.quote, page: rec.page }),
+      sourceB: voB9EvaluationSide(rec.sourceB),
+      rule_package_candidate: {
+        detector_id: 'B9_EVIDENTIARY_RECOMMENDATION', type: String(rec.type || ''),
+        page_count: Math.max(0, parseInt(ctx.pageCount, 10) || 0),
+        current_package_version: ctx.rulePackage && ctx.rulePackage.version ? String(ctx.rulePackage.version) : null,
+        current_package_sha512: ctx.rulePackage && ctx.rulePackage.sha512 ? String(ctx.rulePackage.sha512) : null,
+        publication_status: 'EXISTING_FEEDBACK_LOOP'
+      }
+    };
+    if (!base.sourceB) {
+      outcomes.push(Object.assign(base, {
+        outcome: 'SINGLE_INSTANCE', reason_code: 'COUNTER_STATEMENT_MISSING',
+        reason: 'The communication provenance anchors what was said, but the counter-statement required for this two-statement contradiction is absent.',
+        verification: {
+          thesis: 'PASS — the source statement is anchored.',
+          antithesis: 'INSUFFICIENT — no counter-statement was supplied.',
+          synthesis: 'FAIL — a two-statement contradiction cannot be stated.'
+        }
+      }));
+      continue;
+    }
+    var match = null;
+    for (var e = 0; e < engineFindings.length && !match; e++) {
+      if (voB9FindingMatchesCandidate(engineFindings[e], rec)) match = engineFindings[e];
+    }
+    var detectorMatch = null;
+    if (!match && rec.type === 'CT59' && blocks.length && DETECTORS && DETECTORS.D61_DETECT_CONDUCT_VS_PLEADING) {
+      var ct59 = DETECTORS.D61_DETECT_CONDUCT_VS_PLEADING(blocks, ctx.conductLedger || null) || [];
+      for (var d = 0; d < ct59.length && !detectorMatch; d++) {
+        if (voB9FindingMatchesCandidate(ct59[d], rec)) detectorMatch = ct59[d];
+      }
+    }
+    if (match || detectorMatch) {
+      var promoted = detectorMatch ? Object.assign({}, detectorMatch) : match;
+      if (detectorMatch) {
+        promoted.source = 'engine';
+        promoted.b9Promotion = { candidate_id: base.candidate_id, recommendation_type: rec.type };
+        promotedFindings.push(promoted);
+      }
+      outcomes.push(Object.assign(base, {
+        outcome: 'PROMOTED', reason_code: 'DETERMINISTIC_DETECTOR_CONFIRMED',
+        reason: 'The deterministic ' + rec.type + ' detector confirmed the candidate from the full sealed record. The finding is engine output; B9 supplied the review lead.',
+        verification: {
+          thesis: 'PASS — both source statements are anchored.',
+          antithesis: 'PASS — the full-record context did not resolve the contradiction.',
+          synthesis: 'PASS — the deterministic detector reproduced the finding.'
+        }
+      }));
+      continue;
+    }
+    var claimRejection = rec.type === 'CT59' && /\breject\s+your\s+claim\b|\bwill\s+not\s+be\s+paying\b/i.test(String(rec.quote || ''));
+    outcomes.push(Object.assign(base, {
+      outcome: 'DECLINED',
+      reason_code: claimRejection ? 'CONTEXT_SUBJECT_MISMATCH' : 'DETERMINISTIC_DETECTOR_DID_NOT_CONFIRM',
+      reason: claimRejection
+        ? 'The quoted words reject a civil compensation claim and future payment; they do not deny that an invoice, order or shipment occurred. CT59 requires a negative-existence pleading about past payment performance and sustained completed-payment conduct for the same subject. The quoted conduct does not resolve that different legal claim.'
+        : (rec.type === 'CT59'
+          ? 'The deterministic CT59 detector did not confirm a denial of past payment performance supported by six or more completed-payment events, or a 24-month payment span, for the same subject.'
+          : 'The full deterministic engine run contains no matching ' + rec.type + ' finding. B9 rationale is not substituted for detector evidence and full-record context.'),
+      verification: {
+        thesis: 'PASS — the source statements are anchored.',
+        antithesis: claimRejection ? 'FAIL — the denial and the cited conduct concern different propositions.' : 'INSUFFICIENT — the deterministic detector did not establish the required proposition and context.',
+        synthesis: 'FAIL — the record does not support stating this candidate as an engine finding.'
+      }
+    }));
+  }
+  return { outcomes: outcomes, promotedFindings: promotedFindings };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     generateSummary: generateSummary, voEditDistance: voEditDistance, voWellFormedness: voWellFormedness,
@@ -20664,6 +20795,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voParsePages: voParsePages,
     voDateSortKey: voDateSortKey,
     voExtractConductLedger: voExtractConductLedger,
+    voEvaluateB9Candidates: voEvaluateB9Candidates,
     voParseAmountSa: voParseAmountSa,
     voConductSpanMonths: voConductSpanMonths,
     voStatement: voStatement,
@@ -25456,7 +25588,7 @@ async function aiBrain9Sweep(textBlocks, engineFindings, onProgress, options) {
 
 // The results panel states what Brain 9 read and recommends, and offers the
 // recommendations as a separate, unsealed file. Never fails the panel.
-function voRenderBrain9Recommendations() {
+function voRenderBrain9Recommendations(b9Pack) {
   try {
     var el = document.getElementById('results');
     if (!el || document.getElementById('brain9Recs')) return;
@@ -25475,7 +25607,7 @@ function voRenderBrain9Recommendations() {
       ? ('Read pages ' + (info.pagesReadText || '—') + ' of ' + info.pagesTotal + ' (' + info.windows + ' window' + (info.windows === 1 ? '' : 's') + (info.budgetHit ? ', time budget reached' : '') + '). ' +
          (info.recommendations | 0) + ' anchored recommendation' + ((info.recommendations | 0) === 1 ? '' : 's') + '; ' + (info.unanchoredObservations | 0) + ' unanchored observation' + ((info.unanchoredObservations | 0) === 1 ? '' : 's') +
          ' awaiting a second source; ' + (info.unverified | 0) + ' suggestion' + ((info.unverified | 0) === 1 ? '' : 's') +
-         ' discarded as not found in the sealed text; ' + (info.nonEvidentiary | 0) + ' discarded as non-evidentiary; ' + (info.sequenceSuppressed | 0) + ' progressive statutory step pair(s) suppressed. Recommendations are not findings and are held outside the sealed report (Constitution v8 §2.10); only evidence-gated recommendations train the engine.')
+         ' discarded as not found in the sealed text; ' + (info.nonEvidentiary | 0) + ' discarded as non-evidentiary; ' + (info.sequenceSuppressed | 0) + ' progressive statutory step pair(s) suppressed. Raw recommendations stay advisory; their hash-linked JSON accompanies the outputs, and deterministic evaluation outcomes are sealed in the findings and forensic report.')
       : ('Not run — ' + (info.reason || 'service unavailable') + '.');
     box.appendChild(para);
     if (recs.length) {
@@ -25489,21 +25621,14 @@ function voRenderBrain9Recommendations() {
       }
       box.appendChild(ul);
       var name = (typeof selectedFile !== 'undefined' && selectedFile && selectedFile.name) ? selectedFile.name : 'document';
-      var payload = {
-        brain: 'B9',
-        note: 'Recommendations, not findings (Constitution v8 §2.10). Each quote was verified verbatim against the sealed text on this device. Not part of any sealed report.',
-        document: name,
-        generated_utc: new Date().toISOString(),
-        pagesRead: info.pagesReadText,
-        pagesTotal: info.pagesTotal,
-        recommendations: recs
-      };
+      var payload = b9Pack && b9Pack.payload ? b9Pack.payload : voBuildBrain9Payload(name, new Date().toISOString(), info, recs);
+      var bytes = b9Pack && b9Pack.bytes ? b9Pack.bytes : new TextEncoder().encode(JSON.stringify(payload, null, 2));
       var a = document.createElement('a');
       a.className = 'download-btn';
       a.style.cssText = 'display:inline-block;margin-top:10px;';
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-      a.download = name.replace(/\.pdf$/i, '') + '-brain9-recommendations.json';
-      a.textContent = '⬇ Download Brain 9 recommendations (JSON, unsealed)';
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/json' }));
+      a.download = b9Pack && b9Pack.name ? b9Pack.name : name.replace(/\.pdf$/i, '') + '-brain9-recommendations.json';
+      a.textContent = '⬇ Download Brain 9 recommendations (JSON, advisory; SHA-512 disclosed)';
       box.appendChild(a);
     }
     el.appendChild(box);
@@ -26090,6 +26215,46 @@ function voCaseIdentifiers(pageTexts) {
   }
   return ids;
 }
+function voBuildBrain9Payload(docName, generatedUtc, info, recommendations) {
+  var sweep = info || {};
+  return {
+    brain: 'B9',
+    note: 'Recommendations, not findings (Constitution v8 §2.10). Each quote was verified verbatim against the sealed text on this device. Raw recommendations are unsealed; deterministic candidate-evaluation outcomes are disclosed in the sealed findings and forensic report.',
+    document: docName,
+    generated_utc: generatedUtc,
+    pagesRead: sweep.pagesReadText || '',
+    pagesTotal: Math.max(0, parseInt(sweep.pagesTotal, 10) || 0),
+    recommendations: Array.isArray(recommendations) ? recommendations : []
+  };
+}
+
+function voBuildB9Disclosure(fileName, fileSha512, payload, evaluation, rulePackage) {
+  var recs = payload && Array.isArray(payload.recommendations) ? payload.recommendations : [];
+  var outcomes = evaluation && Array.isArray(evaluation.outcomes) ? evaluation.outcomes : [];
+  var gateCount = recs.filter(function (r) {
+    return r && r.anchored === true && r.evidentiaryGatePassed === true && r.fromQuarantinedPage === false;
+  }).length;
+  return {
+    schema_version: '1.0.0', brain: 'B9',
+    role: 'R&D recommendation layer inside the nine-brain engine',
+    file_name: fileName, sha512: String(fileSha512 || '').toLowerCase(),
+    hash_scope: 'SHA-512 of the exact pretty-printed JSON download bytes',
+    generated_utc: payload.generated_utc,
+    pages_read: payload.pagesRead, pages_total: payload.pagesTotal,
+    recommendation_count: recs.length,
+    gate_passing_candidate_count: gateCount,
+    evaluated_candidate_count: outcomes.length,
+    raw_output_sealed: false,
+    raw_output_status: 'Advisory recommendations, not findings',
+    evaluation_record: 'Gate-passing candidates are evaluated by the deterministic engine. Outcomes and reasons are sealed in b9_candidates_evaluated; raw B9 rationale is not adopted as a finding.',
+    rule_package: {
+      version: rulePackage && rulePackage.version ? String(rulePackage.version) : null,
+      sha512: rulePackage && rulePackage.sha512 ? String(rulePackage.sha512) : null,
+      candidate_route: 'Existing anonymous B9 feedback and curated signed-package loop; no version increment on a single example'
+    }
+  };
+}
+
 function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
   var list = (result && Array.isArray(result.findings)) ? result.findings.filter(Boolean) : [];
   var caseIdentifiers = voCaseIdentifiers(result && result.pageTexts);
@@ -26357,8 +26522,10 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
         binding_rules: rules
       };
     })(),
-    findings_json_version: '1.12.0',
+    findings_json_version: '1.13.0',
     generated_utc: new Date().toISOString(),
+    advisory_layer_disclosure: (result && result.advisoryLayerDisclosure) || null,
+    b9_candidates_evaluated: (result && Array.isArray(result.b9CandidatesEvaluated)) ? result.b9CandidatesEvaluated : [],
     analysis_reference_utc: (result && result.referenceTime) || null,
     source_bundle: docName,
     // The canonical taxonomy, in full, from the engine's sealed
@@ -28859,7 +29026,7 @@ async function runSealingPipeline() {
   // This run's private output slot — see RUN ISOLATION at _pipelineRunSeq.
   window._voPacks = window._voPacks || {};
   var runPacks = window._voPacks[runSeq] = {
-    reportPack: null, findingsJson: null, humanReportPack: null,
+    reportPack: null, findingsJson: null, brain9Json: null, humanReportPack: null,
     humanNarrativeParts: null, humanNarrativeTotal: 0, humanNarrativeFallbacks: 0, humanNarrativeError: null,
     forensicNarrativePack: null, forensicNarrativeStatus: null,
     forensicNarrativeParts: null, forensicNarrativeError: null
@@ -29157,6 +29324,63 @@ async function runSealingPipeline() {
             disputed_candidates: []
           }
         });
+      }
+      // B9 handoff: raw recommendations remain advisory, but every gate-
+      // passing candidate receives a deterministic, sealed outcome.
+      try {
+        var b9Evaluation = voEvaluateB9Candidates(_pipelineB9Recs, {
+          findings: (fraudResult && fraudResult.findings) || [],
+          textBlocks: (fraudResult && fraudResult.pageTexts) || _pipelineTextBlocks || [],
+          conductLedger: fraudResult && fraudResult.conductLedger,
+          pageCount: _pipelinePageCount || 0,
+          rulePackage: (fraudResult && fraudResult.rulePackage) || null
+        });
+        var b9NextFindings = (reportFraudResult && Array.isArray(reportFraudResult.findings))
+          ? reportFraudResult.findings.slice() : [];
+        if (b9Evaluation.promotedFindings.length) {
+          var b9New = b9Evaluation.promotedFindings;
+          voBackfillPageAnchors(b9New, (fraudResult && fraudResult.pageTexts) || _pipelineTextBlocks || []);
+          voAnchorEnrich(b9New, (fraudResult && fraudResult.pageTexts) || _pipelineTextBlocks || [], []);
+          voApplyFindingClasses(b9New, (fraudResult && fraudResult.pageTexts) || _pipelineTextBlocks || []);
+          voCalibrateFindingSeverity(b9New, (fraudResult && fraudResult.pageTexts) || _pipelineTextBlocks || []);
+          var b9Before = { CT01:1, CT02:1, CT03:1, CT07:1, CT09:1, CT51:1, CT52:1, CT53:1, CT54:1, CT55:1, CT56:1, CT57:1, CT58:1 };
+          var b9InsertAt = b9NextFindings.length;
+          for (var b9i = 0; b9i < b9NextFindings.length; b9i++) {
+            var b9f = b9NextFindings[b9i];
+            if (!b9f || b9f.source === 'ai' || !b9Before[b9f.type]) { b9InsertAt = b9i; break; }
+          }
+          b9NextFindings.splice.apply(b9NextFindings, [b9InsertAt, 0].concat(b9New));
+        }
+        var b9Name = String(selectedFile.name || 'document').replace(/\.pdf$/i, '') + '-brain9-recommendations.json';
+        var b9Payload = voBuildBrain9Payload(selectedFile.name, new Date().toISOString(), _pipelineB9Info, _pipelineB9Recs);
+        var b9Bytes = new TextEncoder().encode(JSON.stringify(b9Payload, null, 2));
+        var b9Sha512 = await computeSHA512(b9Bytes);
+        var b9Disclosure = voBuildB9Disclosure(b9Name, b9Sha512, b9Payload, b9Evaluation, (fraudResult && fraudResult.rulePackage) || null);
+        runPacks.brain9Json = { payload: b9Payload, bytes: b9Bytes, sha512: b9Sha512, name: b9Name };
+        reportFraudResult = Object.assign({}, reportFraudResult, {
+          findings: b9NextFindings,
+          totalFindings: b9NextFindings.length,
+          advisoryLayerDisclosure: b9Disclosure,
+          b9CandidatesEvaluated: b9Evaluation.outcomes
+        });
+        if (aiReviewInfo && aiReviewInfo.sweep) {
+          aiReviewInfo.sweep.evaluated = b9Evaluation.outcomes.length;
+          aiReviewInfo.sweep.promoted = b9Evaluation.outcomes.filter(function (o) { return o.outcome === 'PROMOTED'; }).length;
+          aiReviewInfo.sweep.declined = b9Evaluation.outcomes.filter(function (o) { return o.outcome === 'DECLINED'; }).length;
+          aiReviewInfo.sweep.singleInstance = b9Evaluation.outcomes.filter(function (o) { return o.outcome === 'SINGLE_INSTANCE'; }).length;
+          aiReviewInfo.sweep.advisorySha512 = b9Sha512;
+          aiReviewInfo.sweep.advisoryFileName = b9Name;
+        }
+      } catch (b9HandoffError) {
+        console.warn('B9 candidate handoff failed:', b9HandoffError);
+        reportFraudResult = Object.assign({}, reportFraudResult, {
+          advisoryLayerDisclosure: {
+            schema_version: '1.0.0', brain: 'B9', disclosure_status: 'FAILED',
+            reason: String(b9HandoffError && b9HandoffError.message || b9HandoffError)
+          },
+          b9CandidatesEvaluated: []
+        });
+        if (aiReviewInfo && aiReviewInfo.sweep) aiReviewInfo.sweep.handoffError = String(b9HandoffError && b9HandoffError.message || b9HandoffError);
       }
       // Draft the narrative whether or not the assess step ran — it used to be
       // nested inside the assess-success block, so any assess failure (e.g. the
@@ -29741,7 +29965,7 @@ async function runSealingPipeline() {
   showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, password, senderEmail, chain, encryptedBytes, fraudResult, runSeq);
 
   // Brain 9 recommendations on screen and as an unsealed file — never in the sealed report.
-  voRenderBrain9Recommendations();
+  voRenderBrain9Recommendations(runPacks.brain9Json || null);
 
   // Opt-in anonymous pattern feedback — fire-and-forget, never blocks.
   shareAnonymousPatterns(fraudResult);
@@ -30477,6 +30701,13 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
         name: base + '-findings.json', type: 'application/json'
       });
     } catch (e) {}
+  }
+  if (runPacks.brain9Json && runPacks.brain9Json.bytes) {
+    window._voShareFiles.push({
+      bytes: runPacks.brain9Json.bytes,
+      name: runPacks.brain9Json.name,
+      type: 'application/json'
+    });
   }
 
   // Native share (Web Share API) — on a phone this opens the system share

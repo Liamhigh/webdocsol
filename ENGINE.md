@@ -7,8 +7,8 @@
 
 **Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.4-web'`
 **Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.4-web'`, report builder v1.3.1.
-**Findings JSON:** v1.12.0, built by `buildFindingsJson` in `seal-document.html`, not by either
-script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
+**Findings JSON:** v1.13.0, built by `buildFindingsJson` in `seal-document.html`, not by either
+script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
 the well-formedness gate and serial-stage trace; 1.9.0 added `cross_document_observations` with a
 byte-faithful `quote_verbatim`; 1.8.0 added `candidate_law`)
 **Host page:** `seal-document.html` (the engine, the report, two analysis contracts and three helper scripts are
@@ -920,7 +920,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 44 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
-| `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.12.0 carries the same block from the same source |
+| `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
 | `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
 | `allfuels-regression.test.js` | 59 | The AllFuels bundle end to end, D37 clause-numbering (§4.17), oath context (§4.18) |
 | `annexure-eb-regression.test.mjs` | 515 | **The annexure EB run, its re-run, the evidence-bundle-2-docs run, the evidence-bundle-4-docs run and the Public Protector submission run** (§12.10–§12.14): verbatim glyph extraction (R231.3, t/a, (Pty), slashes, `&`), every false CT01/CT09/CT20/CT23/CT33/CT08/CT18 finding silent beside a positive control, the OCR severity cap, footer-only pages, the honest review labels, the pre-flight and the OCR continue prompt; the embedded-report exclusion, CT44 party alignment, CT08 whole quoted terms, CT04 same-instrument link, no score/band in the template, one count, narrator provenance; the page-level closure lock; one-byte CMaps (a Chrome-printed PDF), font names with hyphens, line-end word boundaries, case numbers are not dates, the AI-compiled-summary note; sealed exhibits are never excluded, seal footers as document boundaries and as text (not CJK), CT02/CT18/CT37 precision, OCR-garbage parties, and the technical report and court-ready narrative rendered and read back: no AI candidate counted as a finding, exclusions disclosed, matched-by wording, the OCR block once; seal furniture stripped with boundaries cached, stamps are not dates, CT20 OCR variants and identity fields, CT08 quote pairs, CT44 object/side/document, CT01 pleadings, CT15/CT22 plausibility, secondary sources, finding dates from the quote's sentence, party stops, and the report read back: matrix category, dropped count, tamper-evidence wording, split counts, trimmed candidate law, rebuttals without orphans; and the Public Protector submission (§18, §18i, §18j): a status word inside its own negation (CT14), two government-suffix domains never a lookalike (CT37), a category plural is not one instrument and quotes are whole words (CT23), titles/addresses/headings are not parties, nesting-aware quotes with WHEN and LAW from the quote's own sentence, a party's submission citing other Verum seals read as secondary up to the first page that opens a new record, the dated-after-analysis note, attribution only to declared parties named whole or by initial and surname, the unsigned-agreement contract shape, the template's own Nine-Brain headers with a Finding line, and the technical report, court-ready narrative, Worker template, anchor certificate and verify.html read back, each confirmed defect of the verification pass pinned with the reviewer's reproduction |
@@ -1323,11 +1323,27 @@ sealed reports". The website has no chat: this runs inside the seal pipeline.
   `…-brain9-recommendations.json`; in "Seal document with forensic report" it goes to the loop
   automatically (§12.4) as
   `B9_EVIDENTIARY_RECOMMENDATION` / its type (the four anonymous fields only), so a recurring miss can be
-  curated into a signed rule the deterministic engine then applies (§12.7). It never enters a
-  sealed report's findings, the findings JSON or the court-ready narrative. The sealed reports
-  state only coverage and counts (`brain9SweepLine`: pages read of total, windows, budget,
-  recommendations logged, suggestions discarded) on the technical report's Methodology page
-  and in the narrative's provenance record.
+  curated into a signed rule the deterministic engine then applies (§12.7). Raw B9 rationale is
+  never adopted as an engine finding.
+- **Handoff and sealed disclosure (2026-12-15).** The exact pretty-printed advisory JSON bytes
+  are hashed once with SHA-512, shared with the output set and named in the findings JSON's
+  `advisory_layer_disclosure`, together with generation time, pages read, candidate counts and
+  the current rule-package identity. Every gate-passing candidate then enters
+  `voEvaluateB9Candidates`: `PROMOTED` only where the deterministic engine reproduces the
+  finding, `SINGLE_INSTANCE` where provenance exists but the required counter-statement does
+  not, and `DECLINED` with a reason where the deterministic full-record test does not confirm
+  it. The sealed `b9_candidates_evaluated` schedule and technical report carry the source
+  quotes, outcome, reason and Thesis/Antithesis/Synthesis result. CT59 is re-run through D61;
+  an invoice or shipment does not disprove rejection of a distinct civil-compensation claim.
+  A single example never increments the signed package: the existing validated feedback and
+  signing route governs publication.
+- **Communication provenance.** A dated, attributed email or WhatsApp message in the sealed
+  text anchors what that page says without requiring a second page. This is source provenance,
+  not proof of authorship, truth or a complete contradiction. `secondAnchorMissing` therefore
+  stays clear for that communication, while `counterStatementMissing` and
+  `unanchoredObservation` still prevent a one-sided two-statement candidate from passing the
+  evidentiary gate. The sealed report continues to state coverage and counts through
+  `brain9SweepLine`, now followed by the disclosure and deterministic outcome schedule.
 - **Consent.** Part of "Seal document with forensic report" (no switch since 2026-09-07); the
   disclosure box says the sealed page text is sent in windows and that every suggestion must
   quote the text or is discarded. Privileged matters use "Seal document": nothing leaves the

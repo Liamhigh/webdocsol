@@ -1568,7 +1568,7 @@ function sweepQuoteAnchor(value, fallbackPage, pages) {
   const needle = sweepNorm(quote);
   for (const idx of order) {
     if (pages[idx].norm.indexOf(needle) >= 0) {
-      return { quote, page: pages[idx].page, captureOcr: pages[idx].captureOcr };
+      return { quote, page: pages[idx].page, captureOcr: pages[idx].captureOcr, text: pages[idx].text };
     }
   }
   return null;
@@ -1680,6 +1680,23 @@ function sweepStatutorySequence(a, b) {
   return exemptionGranted && appealPreservesGrant;
 }
 __name(sweepStatutorySequence, "sweepStatutorySequence");
+function sweepCommunicationProvenance(anchor) {
+  const text = String(anchor && anchor.text || "");
+  const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(text) &&
+    /\b(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4},?\s+\d{1,2}:\d{2}\b/i.test(text) &&
+    /\b(?:wrote|from)\s*:/i.test(text);
+  const whatsapp = /^\s*\[?\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]?\s+[^:\n]{1,100}:/im.test(text);
+  const complete = email || whatsapp;
+  return {
+    document_type: email ? "email" : (whatsapp ? "whatsapp" : "unestablished"),
+    attributed: complete, timestamped: complete,
+    recipient_identified: email ? /\bto\s*:/i.test(text) : null,
+    source_path: complete ? "sealed page " + anchor.page : null,
+    complete,
+    authenticity_scope: "Record content only; sealing proves integrity at seal time, not authorship or truth."
+  };
+}
+__name(sweepCommunicationProvenance, "sweepCommunicationProvenance");
 function verifySweepItem(item, pages) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return null;
   let type = asStr(item.type, 64).trim().toUpperCase();
@@ -1712,11 +1729,17 @@ function verifySweepItem(item, pages) {
   if (sweepStandardSignoff(a.quote) || sweepFirstPartyQuestion(a.quote) ||
       b && (sweepStandardSignoff(b.quote) || sweepFirstPartyQuestion(b.quote))) return null;
   const ocrVerified = !a.captureOcr && !(b && b.captureOcr) && !sweepGarbleQuote(a.quote) && !(b && sweepGarbleQuote(b.quote));
+  const communicationProvenance = sweepCommunicationProvenance(a);
   if (SWEEP_TWO_STATEMENT_TYPES[type] && !b) {
     return {
       type, severity, rationale: finalRationale, quote: a.quote, page: a.page,
       sourceA: { quote: a.quote, page: a.page }, sourceB: null, anchored: false,
-      unanchoredObservation: true, secondAnchorMissing: true, ocrVerified,
+      unanchoredObservation: true,
+      secondAnchorMissing: !communicationProvenance.complete,
+      counterStatementMissing: true,
+      provenanceAnchored: communicationProvenance.complete,
+      communication_provenance: communicationProvenance,
+      ocrVerified,
       source: "ai", brain: "B9", verified: true
     };
   }
@@ -1726,7 +1749,11 @@ function verifySweepItem(item, pages) {
   return {
     type, severity, rationale: finalRationale, quote: a.quote, page: a.page,
     sourceA: { quote: a.quote, page: a.page }, sourceB: b ? { quote: b.quote, page: b.page } : null,
-    anchored: true, unanchoredObservation: false, secondAnchorMissing: false, ocrVerified,
+    anchored: true, unanchoredObservation: false, secondAnchorMissing: false,
+    counterStatementMissing: false,
+    provenanceAnchored: communicationProvenance.complete,
+    communication_provenance: communicationProvenance,
+    ocrVerified,
     source: "ai", brain: "B9", verified: true
   };
 }

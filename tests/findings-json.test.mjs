@@ -29,9 +29,9 @@ ok(start !== -1 && end > start, 'findings JSON emitter block located');
 const src = html.slice(start, end);
 if (!globalThis.PDFLib) globalThis.PDFLib = { rgb: (r, g, b) => ({ r, g, b }), StandardFonts: {}, PDFDocument: {} };
 const RPT = require('../forensic-report.js');
-const { buildFindingsJson } = new Function(
+const { buildFindingsJson, voBuildBrain9Payload, voBuildB9Disclosure } = new Function(
   'CONTRADICTION_TYPES', 'VO_ENGINE_VERSION', 'window',
-  '"use strict";' + src + '\nreturn { buildFindingsJson };'
+  '"use strict";' + src + '\nreturn { buildFindingsJson, voBuildBrain9Payload, voBuildB9Disclosure };'
 )(ENGINE.CONTRADICTION_TYPES, ENGINE.VO_ENGINE_VERSION, { VerumReport: RPT });
 
 const result = {
@@ -48,7 +48,9 @@ const json = buildFindingsJson(result, 'bundle.pdf', 'a'.repeat(128), 100, { cas
 
 ok(buildFindingsJson(Object.assign({}, result, { referenceTime: '2026-10-02T20:11:36.233Z' }), 'bundle.pdf', 'a'.repeat(128), 100, {}).analysis_reference_utc === '2026-10-02T20:11:36.233Z' && json.analysis_reference_utc === null,
   'analysis_reference_utc records the instant the engine was given (null when none), so the dated-after note is reproducible');
-ok(json.findings_json_version === '1.12.0', 'production Findings JSON is 1.12.0 (founder ruling, 8 December 2026)');
+ok(json.findings_json_version === '1.13.0', 'production Findings JSON is 1.13.0 with sealed B9 disclosure and evaluation outcomes');
+ok(json.advisory_layer_disclosure === null && Array.isArray(json.b9_candidates_evaluated) && json.b9_candidates_evaluated.length === 0,
+  'a run without B9 handoff data exports null disclosure and an empty evaluation array');
 // v1.12.0: the governing instrument travels in the machine-readable record, from
 // the report module's single source, so a model handed only this file holds the rules.
 ok(json.constitution && json.constitution.version === '6.1 FINAL' && json.constitution.seal_id === 'VO-9E51D3F507E6' && /^[0-9a-f]{128}$/.test(json.constitution.sha512) && json.constitution.anchor === 'Bitcoin via OpenTimestamps',
@@ -67,6 +69,24 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
   delete withSweep.generated_utc;
   delete withoutSweep.generated_utc;
   ok(JSON.stringify(withSweep) === JSON.stringify(withoutSweep), 'sweep quarantine and original page text never change or enter the sealed Findings JSON');
+}
+{
+  const payload = voBuildBrain9Payload('bundle.pdf', '2026-12-15T00:37:40.543Z',
+    { pagesReadText: '1-21, 48', pagesTotal: 332 },
+    [{ type: 'CT59', anchored: true, evidentiaryGatePassed: true, fromQuarantinedPage: false, rationale: 'advisory rationale' }]);
+  const evaluation = { outcomes: [{ candidate_id: 'B9-001', type: 'CT59', outcome: 'DECLINED', reason_code: 'CONTEXT_SUBJECT_MISMATCH' }], promotedFindings: [] };
+  const disclosure = voBuildB9Disclosure('bundle-brain9-recommendations.json', 'c'.repeat(128), payload, evaluation,
+    { version: '1.1.0', sha512: 'd'.repeat(128) });
+  const withB9 = buildFindingsJson(Object.assign({}, result, {
+    advisoryLayerDisclosure: disclosure, b9CandidatesEvaluated: evaluation.outcomes
+  }), 'bundle.pdf', 'a'.repeat(128), 100, {});
+  ok(disclosure.gate_passing_candidate_count === 1 && disclosure.evaluated_candidate_count === 1 &&
+    disclosure.sha512 === 'c'.repeat(128) && disclosure.raw_output_sealed === false &&
+    disclosure.rule_package.version === '1.1.0' && /no version increment/.test(disclosure.rule_package.candidate_route),
+    'disclosure carries the exact file hash, gate count, advisory status and current signed-package identity');
+  ok(withB9.advisory_layer_disclosure === disclosure && withB9.b9_candidates_evaluated === evaluation.outcomes &&
+    !Object.hasOwn(withB9.b9_candidates_evaluated[0], 'rationale') && withB9.contradictions.length === json.contradictions.length,
+    'the sealed JSON carries outcomes without merging raw B9 recommendations into engine findings');
 }
 {
   const refs = buildFindingsJson({ findings: [], pageTexts: [
@@ -88,9 +108,9 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
 }
 {
   const legacy = JSON.parse(JSON.stringify(json));
-  ok(legacy.findings_json_version === '1.12.0' && !Object.hasOwn(legacy, 'verification') &&
+  ok(legacy.findings_json_version === '1.13.0' && !Object.hasOwn(legacy, 'verification') &&
     legacy.contradictions.every((finding) => !Object.hasOwn(finding, 'verification')),
-    'v1.12.0 export retains its legacy top-level and per-finding shape without verifier fields');
+    'v1.13.0 retains the legacy per-finding shape without verifier fields');
 }
 
 // v1.9.0 (Sourcery #5, 10 October 2026): cross-document observations are exported
@@ -183,10 +203,10 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
   const legacyBase = JSON.parse(JSON.stringify(legacyEquivalent));
   delete verifiedBase.generated_utc;
   delete legacyBase.generated_utc;
-  ok(verifiedJson.findings_json_version === '1.12.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
+  ok(verifiedJson.findings_json_version === '1.13.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
     !Object.hasOwn(verifiedJson, 'verification') && !Object.hasOwn(verifiedJson, 'analysis_extensions') &&
     verifiedRecord.triple_verification.independent_verifiers === 1,
-    'production v1.12.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
+    'production v1.13.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
   ok(JSON.stringify(verifiedRecord) === JSON.stringify(legacyRecord),
     'model adjudication leaves every existing finding field byte-identical');
   ok(JSON.stringify(verifiedBase) === JSON.stringify(legacyBase),

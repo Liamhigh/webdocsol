@@ -11888,6 +11888,112 @@ function voRunPackageRules(compiled, textBlocks, existing) {
   return out;
 }
 
+// B9 hands gate-passing recommendations back to the deterministic engine.
+// The raw recommendation stays advisory; this function records the engine's
+// own outcome. Source provenance and contradiction sufficiency are separate:
+// a dated, attributed email can anchor what was said without supplying the
+// counter-statement a two-statement contradiction requires.
+function voB9EvaluationSide(side) {
+  if (!side || typeof side !== 'object') return null;
+  return { quote: String(side.quote || ''), page: Math.max(0, parseInt(side.page, 10) || 0) };
+}
+
+function voB9FindingMatchesCandidate(finding, candidate) {
+  if (!finding || !candidate || finding.type !== candidate.type) return false;
+  var a = candidate.sourceA || { page: candidate.page, quote: candidate.quote };
+  var page = Math.max(0, parseInt(a && a.page, 10) || 0);
+  if (!page || voFindingPages(finding).indexOf(page) === -1) return false;
+  var quote = String(a && a.quote || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!quote) return true;
+  var hay = (String(finding.evidence || '') + ' ' + String(finding.quote || '')).replace(/\s+/g, ' ').trim().toLowerCase();
+  return hay.indexOf(quote) !== -1 || quote.indexOf(hay) !== -1 || !!finding.conduct_vs_pleading;
+}
+
+function voEvaluateB9Candidates(recommendations, context) {
+  var recs = Array.isArray(recommendations) ? recommendations : [];
+  var ctx = context || {};
+  var engineFindings = Array.isArray(ctx.findings) ? ctx.findings : [];
+  var blocks = Array.isArray(ctx.textBlocks) ? ctx.textBlocks : [];
+  var outcomes = [], promotedFindings = [];
+  var gatePassed = recs.filter(function (r) {
+    return r && r.anchored === true && r.evidentiaryGatePassed === true && r.fromQuarantinedPage === false;
+  });
+  for (var i = 0; i < gatePassed.length; i++) {
+    var rec = gatePassed[i];
+    var base = {
+      candidate_id: 'B9-' + String(i + 1).padStart(3, '0'),
+      type: String(rec.type || ''),
+      page: Math.max(0, parseInt(rec.page, 10) || 0),
+      sourceA: voB9EvaluationSide(rec.sourceA || { quote: rec.quote, page: rec.page }),
+      sourceB: voB9EvaluationSide(rec.sourceB),
+      rule_package_candidate: {
+        detector_id: 'B9_EVIDENTIARY_RECOMMENDATION', type: String(rec.type || ''),
+        page_count: Math.max(0, parseInt(ctx.pageCount, 10) || 0),
+        current_package_version: ctx.rulePackage && ctx.rulePackage.version ? String(ctx.rulePackage.version) : null,
+        current_package_sha512: ctx.rulePackage && ctx.rulePackage.sha512 ? String(ctx.rulePackage.sha512) : null,
+        publication_status: 'EXISTING_FEEDBACK_LOOP'
+      }
+    };
+    if (!base.sourceB) {
+      outcomes.push(Object.assign(base, {
+        outcome: 'SINGLE_INSTANCE', reason_code: 'COUNTER_STATEMENT_MISSING',
+        reason: 'The communication provenance anchors what was said, but the counter-statement required for this two-statement contradiction is absent.',
+        verification: {
+          thesis: 'PASS — the source statement is anchored.',
+          antithesis: 'INSUFFICIENT — no counter-statement was supplied.',
+          synthesis: 'FAIL — a two-statement contradiction cannot be stated.'
+        }
+      }));
+      continue;
+    }
+    var match = null;
+    for (var e = 0; e < engineFindings.length && !match; e++) {
+      if (voB9FindingMatchesCandidate(engineFindings[e], rec)) match = engineFindings[e];
+    }
+    var detectorMatch = null;
+    if (!match && rec.type === 'CT59' && blocks.length && DETECTORS && DETECTORS.D61_DETECT_CONDUCT_VS_PLEADING) {
+      var ct59 = DETECTORS.D61_DETECT_CONDUCT_VS_PLEADING(blocks, ctx.conductLedger || null) || [];
+      for (var d = 0; d < ct59.length && !detectorMatch; d++) {
+        if (voB9FindingMatchesCandidate(ct59[d], rec)) detectorMatch = ct59[d];
+      }
+    }
+    if (match || detectorMatch) {
+      var promoted = detectorMatch ? Object.assign({}, detectorMatch) : match;
+      if (detectorMatch) {
+        promoted.source = 'engine';
+        promoted.b9Promotion = { candidate_id: base.candidate_id, recommendation_type: rec.type };
+        promotedFindings.push(promoted);
+      }
+      outcomes.push(Object.assign(base, {
+        outcome: 'PROMOTED', reason_code: 'DETERMINISTIC_DETECTOR_CONFIRMED',
+        reason: 'The deterministic ' + rec.type + ' detector confirmed the candidate from the full sealed record. The finding is engine output; B9 supplied the review lead.',
+        verification: {
+          thesis: 'PASS — both source statements are anchored.',
+          antithesis: 'PASS — the full-record context did not resolve the contradiction.',
+          synthesis: 'PASS — the deterministic detector reproduced the finding.'
+        }
+      }));
+      continue;
+    }
+    var claimRejection = rec.type === 'CT59' && /\breject\s+your\s+claim\b|\bwill\s+not\s+be\s+paying\b/i.test(String(rec.quote || ''));
+    outcomes.push(Object.assign(base, {
+      outcome: 'DECLINED',
+      reason_code: claimRejection ? 'CONTEXT_SUBJECT_MISMATCH' : 'DETERMINISTIC_DETECTOR_DID_NOT_CONFIRM',
+      reason: claimRejection
+        ? 'The quoted words reject a civil compensation claim and future payment; they do not deny that an invoice, order or shipment occurred. CT59 requires a negative-existence pleading about past payment performance and sustained completed-payment conduct for the same subject. The quoted conduct does not resolve that different legal claim.'
+        : (rec.type === 'CT59'
+          ? 'The deterministic CT59 detector did not confirm a denial of past payment performance supported by six or more completed-payment events, or a 24-month payment span, for the same subject.'
+          : 'The full deterministic engine run contains no matching ' + rec.type + ' finding. B9 rationale is not substituted for detector evidence and full-record context.'),
+      verification: {
+        thesis: 'PASS — the source statements are anchored.',
+        antithesis: claimRejection ? 'FAIL — the denial and the cited conduct concern different propositions.' : 'INSUFFICIENT — the deterministic detector did not establish the required proposition and context.',
+        synthesis: 'FAIL — the record does not support stating this candidate as an engine finding.'
+      }
+    }));
+  }
+  return { outcomes: outcomes, promotedFindings: promotedFindings };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     generateSummary: generateSummary, voEditDistance: voEditDistance, voWellFormedness: voWellFormedness,
@@ -11941,6 +12047,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voParsePages: voParsePages,
     voDateSortKey: voDateSortKey,
     voExtractConductLedger: voExtractConductLedger,
+    voEvaluateB9Candidates: voEvaluateB9Candidates,
     voParseAmountSa: voParseAmountSa,
     voConductSpanMonths: voConductSpanMonths,
     voStatement: voStatement,
