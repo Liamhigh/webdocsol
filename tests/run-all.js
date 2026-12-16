@@ -89,6 +89,7 @@ const suites = [
   'narrative-source-claims.test.mjs',
   'southbridge-regression.test.mjs',
   'public-claims.test.mjs',
+  'covered-text.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN

@@ -61,7 +61,7 @@ All eight flags are default-off. `IMPLEMENTED_MODULES` contains only `citations`
   authorise another schema change.
 - Observations remain in `result.moduleResults` and approved development/preview surfaces until coordinated website, `1verum`, `firebase` and relevant native/client review approves an additive extension version.
 - Unknown-module and unknown-extension preservation, old-producer/new-reader, new-producer/old-reader, stable ordering and duplicate-retention behaviour require versioned golden fixtures before a cross-client release.
-- The historical 20 November baseline assurance record is **65 registered Node suites**, `npm run check`, `git diff --check`, and **12 Playwright tests** across Chromium, Firefox and WebKit. These establish the reviewed baseline, not proof that unimplemented modules work. Current registries contain 82 production suites, five separately gated development suites and 33 Playwright tests; see [`STATUS.md`](./STATUS.md).
+- The historical 20 November baseline assurance record is **65 registered Node suites**, `npm run check`, `git diff --check`, and **12 Playwright tests** across Chromium, Firefox and WebKit. These establish the reviewed baseline, not proof that unimplemented modules work. Current registries contain 83 production suites, five separately gated development suites and 33 Playwright tests; see [`STATUS.md`](./STATUS.md).
 
 ## Phase detail
 

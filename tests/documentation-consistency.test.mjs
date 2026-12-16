@@ -48,11 +48,12 @@ ok(!runList.includes('D37_DETECT_INTERNAL_CONFLICT_CATCHALL') && detectorKeys.in
 ok(!runList.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT') && detectorKeys.includes('D10A_DETECT_S12B_LICENCE_PREDICATE_CONFLICT'), 'D10A is retained but inactive');
 ok(reportCounts && +reportCounts[1] === runList.length && +reportCounts[2] === ctKeys.length && +reportCounts[3] === 17, 'report fallback counts match main run-list, taxonomy and serial registry');
 ok(findingsVersion && findingsVersion[1] === '1.14.0', 'production Findings JSON version is source-derived 1.14.0');
-ok(suiteCount === 82 && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'constitution-in-seal.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'verify-certificate.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'") && suiteRegistry.includes("'seal-cover.test.mjs'") && suiteRegistry.includes("'narrative-source-claims.test.mjs'") && suiteRegistry.includes("'transport-furniture.test.mjs'") && suiteRegistry.includes("'narrative-defects-20261210.test.mjs'") && suiteRegistry.includes("'southbridge-regression.test.mjs'") && suiteRegistry.includes("'public-claims.test.mjs'"), 'all 82 Node suites are explicitly registered');
+ok(suiteCount === 83 && suiteRegistry.includes("'covered-text.test.mjs'") && suiteRegistry.includes("'brief-r-guards.test.mjs'") && suiteRegistry.includes("'constitution-in-seal.test.mjs'") && suiteRegistry.includes("'ots-chain-confirmation.test.mjs'") && suiteRegistry.includes("'finding-verification.test.mjs'") && suiteRegistry.includes("'verify-first-timer.test.mjs'") && suiteRegistry.includes("'verify-gps-visibility.test.mjs'") && suiteRegistry.includes("'verify-receipt-label.test.mjs'") && suiteRegistry.includes("'verify-certificate.test.mjs'") && suiteRegistry.includes("'detection-credibility.test.mjs'") && suiteRegistry.includes("'pr327-review.test.mjs'") && suiteRegistry.includes("'analysis-contracts.test.mjs'") && suiteRegistry.includes("'documentation-consistency.test.mjs'") && suiteRegistry.includes("'evaluation-metrics.test.mjs'") && suiteRegistry.includes("'evaluation-contractnli.test.mjs'") && suiteRegistry.includes("'evaluation-contradoc.test.mjs'") && suiteRegistry.includes("'evaluation-eyecite.test.mjs'") && suiteRegistry.includes("'legal-citations.test.mjs'") && suiteRegistry.includes("'legal-citations-za.test.mjs'") && suiteRegistry.includes("'redaction-fixtures.test.mjs'") && suiteRegistry.includes("'pdf-graph.test.mjs'") && suiteRegistry.includes("'seal-cover.test.mjs'") && suiteRegistry.includes("'narrative-source-claims.test.mjs'") && suiteRegistry.includes("'transport-furniture.test.mjs'") && suiteRegistry.includes("'narrative-defects-20261210.test.mjs'") && suiteRegistry.includes("'southbridge-regression.test.mjs'") && suiteRegistry.includes("'public-claims.test.mjs'"), 'all 83 Node suites are explicitly registered');
 const testsGuide = read('tests/README.md');
 ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.mjs` | 116 |') &&
    testsGuide.includes('| 60 | `evaluation-contradoc` | `evaluation-contradoc.test.mjs` | 101 |') &&
- testsGuide.includes('**82 registered production/baseline suites**') &&
+ testsGuide.includes('**83 registered production/baseline suites**') &&
+ testsGuide.includes('| 83 | `covered-text` | `covered-text.test.mjs` | 62 |') &&
  testsGuide.includes('| 82 | `public-claims` | `public-claims.test.mjs` | 106 |') &&
  testsGuide.includes('| 76 | `evidence-bundle-3` | `evidence-bundle-3-regression.test.mjs` | 61 |') &&
  testsGuide.includes('| 77 | `narrative-defects-20261210` | `narrative-defects-20261210.test.mjs` | 38 |') &&
@@ -68,7 +69,7 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
  testsGuide.includes('| 71 | `verify-gps-visibility` | `verify-gps-visibility.test.mjs` | 6 |') &&
  testsGuide.includes('| 72 | `verify-receipt-label` | `verify-receipt-label.test.mjs` | 8 |') &&
  testsGuide.includes('| 66 | `pr327-review` | `pr327-review.test.mjs` | 40 |'),
-'test guidance records the current 82-suite registry and exact recipient-suite assertions');
+'test guidance records the current 83-suite registry and exact recipient-suite assertions');
 
 const measuredReadmeCounts = [
   ['forensic-engine', 'forensic-engine.test.js', 504],
@@ -133,7 +134,7 @@ ok(readme.includes('`seal-module/web/` is NOT the live site') && readme.includes
 const agents = read('AGENTS.md');
 const normalizedAgents = agents.replace(/\s+/g, ' ');
 ok(agents.includes('47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries') && agents.includes('62 entries in the main run-list'), 'AGENTS Quick facts uses precise detector terminology');
-ok(agents.includes('**82 registered suites**'), 'AGENTS Quick facts names the current registered suite count');
+ok(agents.includes('**83 registered suites**'), 'AGENTS Quick facts names the current registered suite count');
 ok(normalizedAgents.includes('Secondary-report exclusion is classification, not authentication:') &&
    normalizedAgents.includes('platform output — report pages, seal footers, and manifest blocks — is never evidence') &&
    normalizedAgents.includes('metadata cues corroborate an independently established report but never establish it') &&
@@ -147,7 +148,7 @@ ok(architecture.includes('**64 entries**') && architecture.includes('**62 entrie
 
 const reference = read('REFERENCE.md');
 ok(reference.includes('**`analysis-contracts.js`**') && reference.includes('**`analysis-config.js`**'), 'REFERENCE documents both new shared scripts');
-ok(reference.includes('**82 registered suites**') && reference.includes('QPDF-WASM and Playwright are development-only'), 'REFERENCE has current tests and dependency posture');
+ok(reference.includes('**83 registered suites**') && reference.includes('QPDF-WASM and Playwright are development-only'), 'REFERENCE has current tests and dependency posture');
 
 const engineDoc = read('ENGINE.md');
 ok(engineDoc.includes('## 2. Contradiction types (CT01–CT62)') && engineDoc.includes('## 3. Detector inventory (64 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
@@ -180,7 +181,7 @@ ok(engineDoc.includes(suiteCount + ' registered suites —') &&
    engineDoc.includes('main detector run-list           ' + runList.length + ' registered entries'),
   'ENGINE operating rules and pipeline agree with the source registries');
 ok(engineDoc.includes('**Findings JSON:** v1.14.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
-ok(engineDoc.includes('**82 registered suites**') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
+ok(engineDoc.includes('**83 registered suites**') && engineDoc.includes('| `covered-text.test.mjs` | 62 |') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
 ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),
@@ -204,7 +205,7 @@ ok(implementationPlan.includes('At the reviewed commit, all 65 registered suites
    implementationPlan.includes('Historical WP-A1 recommendation at the reviewed commit') &&
    implementationPlan.includes('| **Capability**                  | **Verified state at the reviewed commit**') &&
    !implementationPlan.includes('**Verified current state**') &&
-   implementationPlan.includes('65 as the 20 November reviewed-commit baseline; the current production registry has 82 suites') &&
+   implementationPlan.includes('65 as the 20 November reviewed-commit baseline; the current production registry has 83 suites') &&
    implementationPlan.includes('Module flags at reviewed commit') &&
    implementationPlan.includes('Node baseline at reviewed commit') &&
    implementationPlan.includes('Browser baseline at reviewed commit') &&

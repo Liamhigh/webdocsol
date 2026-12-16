@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   82 registered suites — the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; many exist solely to stop the regressions in §4 and §12.
+   83 registered suites — the 55-suite audited baseline of 15 November 2026 plus 28 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite and 1 covered-text suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**82 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 27 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite and 1 public-claims suite; recount assertions after any test change).
+**83 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 28 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite and 1 covered-text suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -944,6 +944,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
+| `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
 | `findings-json.test.mjs` | 97 | Production Findings JSON v1.14.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
@@ -4112,3 +4113,42 @@ either; its rule is otherwise unchanged.
 Not claimed: no producer-specific structure (for example a Microsoft Office export) is recognised
 by name. Such a file is read by the same generic rules above. Deterministic; no lookbehind.
 Tests: `tests/digital-forensics.test.mjs`.
+
+### 12.47 Covered text: text under a dark box is disclosed, never repeated (16 December 2026)
+
+Source: the December 2026 contradiction-extraction audit, Phase 1 ("x-ray" check for redactions
+applied as a black box over live text). Such text is invisible on the rendered page and still in
+the file: anyone who copies the page's text reads it. The engine read it with the rest of the
+page and said nothing, so a finding could rest on words the reader of the page cannot see.
+
+`voCoveredTextScan` (engine) walks each page's content streams, joined in order, with the
+graphics state the check needs: the CTM (`q`/`Q`, `cm`), the fill colour (`g`, `rg`, `k`,
+`cs`/`sc`/`scn`; the initial colour is black), the fill alpha (`gs`, read from the page's
+`ExtGState` `/ca`), the text state (`Tf`, `Tm`, `Td`, `TD`, `T*`, `TL`, `Tc`, `Tw`, `Tz`, `Ts`,
+`Tr`) and filled boxes: `re`, or a closed four-corner axis-aligned path (pdf-lib and many
+producers draw boxes as `m l l l h`), painted with `f`, `F`, `f*`, `B`, `B*`, `b` or `b*`.
+
+- A **dark** fill is grey at most 0.2, RGB with every channel at most 0.2, or CMYK whose RGB
+  equivalent is that dark. A pattern fill, or a one-component colour in a named space (a
+  Separation tint), is not known to be dark and does not count. A fill alpha below 0.95 does not
+  count.
+- A text run's box is estimated from its glyph count (half an em per glyph; no font metrics are
+  read), so the test is deliberately coarse: a run counts as **covered** only when one dark box
+  painted **after** it overlaps at least 80 % of its box. A background painted first, an underline,
+  a strike-through, an outline (`S`), a clip (`W n`) or a box over part of a line does not count.
+  Invisible text (`Tr` 3 or 7, an OCR layer) is not checked. A run of spaces is not text.
+- Boxes inside form XObjects, non-rectangular paths, images and annotations are not examined.
+  A page is stopped after 20 million box-against-line comparisons (or 2 million operators, or
+  8 million characters) and reports what it found up to there.
+
+Each page that carries covered text becomes one `COVERED_TEXT` engine note (`voCoveredTextNotes`;
+at most 50 pages plus one summary line), printed with the other engine notes. The note states how
+many lines and about how many characters are covered, that the engine read them, and that a
+person should compare the rendered page with its extracted text. It names no cause (a redaction
+and a design element drawn over text look the same here), is never a finding and is never
+counted. **The covered text itself is not repeated** in the note or anywhere else in the report:
+if it was meant to be hidden, the seal does not publish it.
+
+Not claimed: the Findings JSON schema is unchanged (1.14.0); the note travels with the engine
+notes, not as an `extraction_gaps` record. Deterministic; no lookbehind.
+Tests: `tests/covered-text.test.mjs`.
