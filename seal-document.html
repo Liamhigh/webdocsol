@@ -19171,6 +19171,346 @@ function _voMergeGlyphRuns(texts) {
 // re-parsed the whole PDF once per page, making extraction quadratic in
 // document size: a 159-page file meant 159 full parses, which locked up the
 // browser for so long the scan looked permanently frozen.
+// Covered text ("x-ray" check). Text drawn on a page and then painted over by
+// an opaque dark rectangle is invisible on the rendered page but still in the
+// file: anyone who copies the page's text reads it. A redaction applied as a
+// black box over live text leaves exactly this; so does a design element drawn
+// over text. The engine reads such text like any other, so a page that carries
+// it is disclosed for a person to compare the rendered page with the extracted
+// text (Directive 6). It is never a finding and never names a cause. The
+// covered text itself is not repeated anywhere: if it was meant to be hidden,
+// the report does not publish it.
+//
+// voCoveredTextScan walks ONE page's content (all its streams joined, in
+// order) with the graphics state the check needs: the CTM (q/Q, cm), the fill
+// colour (g, rg, k, cs/sc/scn), the fill alpha (gs, through opts.gsAlpha), the
+// text state (BT, Tf, Tm, Td, TD, T*, TL, Tc, Tw, Tz, Ts, Tr) and rectangle
+// fills (re, then f, F, f*, B, B*, b, b*). A text run's box is estimated from
+// its glyph count (half an em per glyph: no font metrics are read), so the
+// test is deliberately coarse: a run counts as covered only when a dark
+// rectangle painted AFTER it overlaps at least VO_COVER_MIN_FRACTION of its
+// box. Underlines and strike-through rules never reach that. Invisible text
+// (Tr 3 or 7: an OCR layer) is not drawn and is not checked. Rectangles inside
+// form XObjects, non-rectangular paths, images and annotations are not
+// examined. Deterministic; no regex lookbehind.
+var VO_COVER_SCAN_MAX_CHARS = 8000000;
+var VO_COVER_MAX_OPS = 2000000;
+var VO_COVER_MIN_FRACTION = 0.8;
+var VO_COVER_DARK_MAX = 0.2;
+var VO_COVER_MIN_ALPHA = 0.95;
+// Box-against-line comparisons per page before the check stops (a page of
+// vector artwork can carry tens of thousands of each); a stopped page is
+// marked truncated and reports what it found up to there.
+var VO_COVER_MAX_WORK = 20000000;
+
+function _voMatMul(a, b) {
+  return [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3],
+    a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+    a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+}
+function _voBoxThrough(m, x0, y0, x1, y1) {
+  var xs = [], ys = [];
+  var pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+  for (var i = 0; i < 4; i++) {
+    xs.push(m[0] * pts[i][0] + m[2] * pts[i][1] + m[4]);
+    ys.push(m[1] * pts[i][0] + m[3] * pts[i][1] + m[5]);
+  }
+  return { x0: Math.min.apply(null, xs), y0: Math.min.apply(null, ys), x1: Math.max.apply(null, xs), y1: Math.max.apply(null, ys) };
+}
+function _voDarkFill(space, vals) {
+  var v = [];
+  for (var i = 0; i < vals.length; i++) { if (typeof vals[i] !== 'number') return false; v.push(vals[i]); }
+  var n = v.length;
+  if (space === 'DeviceGray' || space === 'CalGray' || (!space && n === 1)) return n === 1 && v[0] <= VO_COVER_DARK_MAX;
+  if (space === 'DeviceRGB' || space === 'CalRGB' || (!space && n === 3)) return n === 3 && Math.max(v[0], v[1], v[2]) <= VO_COVER_DARK_MAX;
+  if (space === 'DeviceCMYK' || (!space && n === 4)) {
+    if (n !== 4) return false;
+    var r = (1 - v[0]) * (1 - v[3]), g = (1 - v[1]) * (1 - v[3]), b = (1 - v[2]) * (1 - v[3]);
+    return Math.max(r, g, b) <= VO_COVER_DARK_MAX;
+  }
+  return false;
+}
+function _voInitialFill(space) {
+  // A colour space's initial colour: black in the device and CIE-based
+  // spaces; anything else (Pattern, Separation, Indexed, a named resource)
+  // is not known to be dark.
+  return space === 'DeviceGray' || space === 'DeviceRGB' || space === 'DeviceCMYK' || space === 'CalGray' || space === 'CalRGB';
+}
+
+function voCoveredTextScan(src, opts) {
+  opts = opts || {};
+  var out = { coveredRuns: 0, coveredChars: 0, darkRects: 0, textRuns: 0 };
+  var s = String(src || '');
+  if (!s) return out;
+  if (s.length > VO_COVER_SCAN_MAX_CHARS) { s = s.slice(0, VO_COVER_SCAN_MAX_CHARS); out.truncated = true; }
+  var n = s.length;
+  var gs = { ctm: [1, 0, 0, 1, 0, 0], fillSpace: 'DeviceGray', fillDark: true, alpha: 1,
+    font: null, fs: 0, tc: 0, tw: 0, th: 1, tl: 0, rise: 0, tr: 0 };
+  var stack = [];
+  var tm = [1, 0, 0, 1, 0, 0], tlm = [1, 0, 0, 1, 0, 0];
+  var runs = [], rects = [];
+  // The subpath being built from m/l (device space): a closed four-corner
+  // axis-aligned subpath is a rectangle (pdf-lib and many producers draw boxes
+  // this way, not with re); a curve makes it something else.
+  var sub = null;
+  var operands = [], arrStack = [];
+  var ops = 0, i = 0, work = 0;
+  function isWs(c) { return c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0'; }
+  function isDelim(c) { return c === '(' || c === ')' || c === '<' || c === '>' || c === '[' || c === ']' || c === '{' || c === '}' || c === '/' || c === '%'; }
+  function push(tok) { if (arrStack.length) arrStack[arrStack.length - 1].push(tok); else operands.push(tok); }
+  function num(k) { var t = operands[operands.length - k]; return (t && t.t === 'num') ? t.v : null; }
+  function cloneGs(g) { var c = {}; for (var key in g) if (Object.prototype.hasOwnProperty.call(g, key)) c[key] = g[key]; return c; }
+  function glyphText(tok) {
+    var kind = tok.t === 'hex' ? 'hex' : 'lit';
+    if (typeof opts.decode === 'function') {
+      try { var d = opts.decode(kind, tok.v, gs.font); if (typeof d === 'string') return d; } catch (e) {}
+    }
+    if (kind === 'hex') {
+      var h = tok.v.replace(/\s+/g, '');
+      var per = (typeof opts.simple === 'function' && gs.font && opts.simple(gs.font) === false) ? 4 : 2;
+      return new Array(Math.floor(h.length / per) + 1).join('x');
+    }
+    return _voDecodeParenString(tok.v);
+  }
+  function show(items) {
+    // items: strings and kerning numbers, as in a TJ array. The run's box runs
+    // from where it starts to where its last glyph advances to, in text space.
+    var start = tm, chars = 0, glyphs = 0, w = 0;
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (it.t === 'num') { w += -it.v / 1000 * gs.fs * gs.th; continue; }
+      if (it.t !== 'str' && it.t !== 'hex') continue;
+      var txt = glyphText(it);
+      var g = txt.length;
+      var sp = (txt.match(/ /g) || []).length;
+      glyphs += g;
+      chars += txt.replace(/\s+/g, '').length;
+      w += (g * 0.5 * gs.fs + g * gs.tc + sp * gs.tw) * gs.th;
+    }
+    tm = _voMatMul([1, 0, 0, 1, w, 0], tm);
+    if (!glyphs || !chars || gs.tr === 3 || gs.tr === 7 || !(gs.fs > 0)) return;
+    var box = _voBoxThrough(_voMatMul(start, gs.ctm), Math.min(0, w), gs.rise - 0.2 * gs.fs, Math.max(0, w), gs.rise + 0.8 * gs.fs);
+    if (!(box.x1 > box.x0 && box.y1 > box.y0)) return;
+    runs.push({ box: box, chars: chars, covered: false });
+    out.textRuns++;
+  }
+  function devPt(x, y) { var m = gs.ctm; return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; }
+  function closeSub() {
+    if (sub && !sub.curved) {
+      var pts = sub.pts.slice();
+      var eq = function (a, b) { return Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01; };
+      if (pts.length === 5 && eq(pts[0], pts[4])) pts.pop();
+      if (pts.length === 4) {
+        var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+        var bx = { x0: Math.min.apply(null, xs), y0: Math.min.apply(null, ys), x1: Math.max.apply(null, xs), y1: Math.max.apply(null, ys) };
+        var corners = [[bx.x0, bx.y0], [bx.x1, bx.y0], [bx.x1, bx.y1], [bx.x0, bx.y1]];
+        // Each side runs along an edge of the box: consecutive points share
+        // an x or a y, and the four points are the four corners.
+        var axis = true;
+        for (var a2 = 0; a2 < 4; a2++) {
+          var p1 = pts[a2], p2 = pts[(a2 + 1) % 4];
+          if (!(Math.abs(p1[0] - p2[0]) < 0.01 || Math.abs(p1[1] - p2[1]) < 0.01)) axis = false;
+        }
+        var all = corners.every(function (cc) { return pts.some(function (p) { return eq(p, cc); }); });
+        if (axis && all && bx.x1 > bx.x0 && bx.y1 > bx.y0) rects.push(bx);
+      }
+    }
+    sub = null;
+  }
+  function paintFill() {
+    closeSub();
+    if (gs.fillDark && gs.alpha >= VO_COVER_MIN_ALPHA) {
+      for (var r = 0; r < rects.length; r++) {
+        var R = rects[r];
+        out.darkRects++;
+        if (work > VO_COVER_MAX_WORK) { out.truncated = true; break; }
+        work += runs.length;
+        for (var k = 0; k < runs.length; k++) {
+          var T = runs[k].box;
+          if (runs[k].covered) continue;
+          var ix = Math.min(T.x1, R.x1) - Math.max(T.x0, R.x0);
+          var iy = Math.min(T.y1, R.y1) - Math.max(T.y0, R.y0);
+          if (ix <= 0 || iy <= 0) continue;
+          if ((ix * iy) / ((T.x1 - T.x0) * (T.y1 - T.y0)) >= VO_COVER_MIN_FRACTION) {
+            runs[k].covered = true; out.coveredRuns++; out.coveredChars += runs[k].chars;
+          }
+        }
+      }
+    }
+    rects = [];
+  }
+  function doOp(op) {
+    var px, py;
+    var a;
+    switch (op) {
+      case 'q': stack.push(cloneGs(gs)); break;
+      case 'Q': if (stack.length) gs = stack.pop(); break;
+      case 'cm':
+        if (operands.length >= 6) {
+          a = []; for (var k = 6; k >= 1; k--) a.push(num(k));
+          if (a.every(function (x) { return x !== null; })) gs.ctm = _voMatMul(a, gs.ctm);
+        }
+        break;
+      case 'g': gs.fillSpace = 'DeviceGray'; gs.fillDark = _voDarkFill('DeviceGray', [num(1)]); break;
+      case 'rg': gs.fillSpace = 'DeviceRGB'; gs.fillDark = _voDarkFill('DeviceRGB', [num(3), num(2), num(1)]); break;
+      case 'k': gs.fillSpace = 'DeviceCMYK'; gs.fillDark = _voDarkFill('DeviceCMYK', [num(4), num(3), num(2), num(1)]); break;
+      case 'cs': {
+        var nm = operands[operands.length - 1];
+        var sp = (nm && nm.t === 'name') ? nm.v : '';
+        gs.fillSpace = /^(?:DeviceGray|DeviceRGB|DeviceCMYK|CalGray|CalRGB)$/.test(sp) ? sp : '';
+        gs.fillDark = _voInitialFill(gs.fillSpace);
+        break;
+      }
+      case 'sc': case 'scn': {
+        var vals = [];
+        for (var v = 0; v < operands.length; v++) vals.push(operands[v].t === 'num' ? operands[v].v : null);
+        gs.fillDark = vals.length > 0 && _voDarkFill(gs.fillSpace, vals);
+        break;
+      }
+      case 'gs': {
+        var gn = operands[operands.length - 1];
+        if (gn && gn.t === 'name' && typeof opts.gsAlpha === 'function') {
+          var al = null;
+          try { al = opts.gsAlpha(gn.v); } catch (e) {}
+          if (typeof al === 'number' && isFinite(al)) gs.alpha = al;
+        }
+        break;
+      }
+      case 're': {
+        closeSub();
+        var x = num(4), y = num(3), w = num(2), h = num(1);
+        if (x !== null && y !== null && w !== null && h !== null && w !== 0 && h !== 0) {
+          rects.push(_voBoxThrough(gs.ctm, Math.min(x, x + w), Math.min(y, y + h), Math.max(x, x + w), Math.max(y, y + h)));
+        }
+        break;
+      }
+      case 'm':
+        closeSub();
+        px = num(2); py = num(1);
+        if (px !== null && py !== null) sub = { pts: [devPt(px, py)], curved: false };
+        break;
+      case 'l':
+        px = num(2); py = num(1);
+        if (sub && px !== null && py !== null) sub.pts.push(devPt(px, py));
+        break;
+      case 'c': case 'v': case 'y': if (sub) sub.curved = true; break;
+      case 'h': closeSub(); break;
+      case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': paintFill(); break;
+      case 'S': case 's': case 'n': sub = null; rects = []; break;
+      case 'BT': tm = [1, 0, 0, 1, 0, 0]; tlm = [1, 0, 0, 1, 0, 0]; break;
+      case 'Tf': { var fnm = operands[operands.length - 2]; gs.font = (fnm && fnm.t === 'name') ? fnm.v : gs.font; var fsz = num(1); if (fsz !== null) gs.fs = Math.abs(fsz); break; }
+      case 'Tc': if (num(1) !== null) gs.tc = num(1); break;
+      case 'Tw': if (num(1) !== null) gs.tw = num(1); break;
+      case 'Tz': if (num(1) !== null) gs.th = num(1) / 100; break;
+      case 'TL': if (num(1) !== null) gs.tl = num(1); break;
+      case 'Ts': if (num(1) !== null) gs.rise = num(1); break;
+      case 'Tr': if (num(1) !== null) gs.tr = num(1); break;
+      case 'Tm': {
+        a = []; for (var t = 6; t >= 1; t--) a.push(num(t));
+        if (a.every(function (x) { return x !== null; })) { tm = a; tlm = a.slice(); }
+        break;
+      }
+      case 'Td': case 'TD': {
+        var tx = num(2), ty = num(1);
+        if (tx !== null && ty !== null) { if (op === 'TD') gs.tl = -ty; tlm = _voMatMul([1, 0, 0, 1, tx, ty], tlm); tm = tlm.slice(); }
+        break;
+      }
+      case 'T*': tlm = _voMatMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm.slice(); break;
+      case 'Tj': { var sj = operands[operands.length - 1]; if (sj) show([sj]); break; }
+      case "'": { tlm = _voMatMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm.slice(); var sq = operands[operands.length - 1]; if (sq) show([sq]); break; }
+      case '"': {
+        if (num(3) !== null) gs.tw = num(3);
+        if (num(2) !== null) gs.tc = num(2);
+        tlm = _voMatMul([1, 0, 0, 1, 0, -gs.tl], tlm); tm = tlm.slice();
+        var sd = operands[operands.length - 1]; if (sd) show([sd]); break;
+      }
+      case 'TJ': { var arr = operands[operands.length - 1]; if (arr && arr.t === 'arr') show(arr.v); break; }
+      default: break;
+    }
+  }
+  while (i < n) {
+    var c = s[i];
+    if (isWs(c)) { i++; continue; }
+    if (c === '%') { while (i < n && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
+    if (c === '(') {
+      var depth = 1, j = i + 1;
+      while (j < n && depth > 0) {
+        var cj = s[j];
+        if (cj === '\\') { j += 2; continue; }
+        if (cj === '(') depth++;
+        else if (cj === ')') { depth--; if (!depth) break; }
+        j++;
+      }
+      push({ t: 'str', v: s.slice(i + 1, Math.min(j, n)) });
+      i = j + 1; continue;
+    }
+    if (c === '<') {
+      if (s[i + 1] === '<') {
+        // A dictionary operand (BDC properties, inline-image keys): skipped whole.
+        var dd = 0, p = i;
+        while (p < n) {
+          if (s[p] === '<' && s[p + 1] === '<') { dd++; p += 2; continue; }
+          if (s[p] === '>' && s[p + 1] === '>') { dd--; p += 2; if (!dd) break; continue; }
+          if (s[p] === '(') { var pd = 1; p++; while (p < n && pd > 0) { if (s[p] === '\\') { p += 2; continue; } if (s[p] === '(') pd++; else if (s[p] === ')') pd--; p++; } continue; }
+          p++;
+        }
+        push({ t: 'dict' }); i = p; continue;
+      }
+      var e = s.indexOf('>', i + 1);
+      if (e === -1) e = n;
+      push({ t: 'hex', v: s.slice(i + 1, e) });
+      i = e + 1; continue;
+    }
+    if (c === '[') { arrStack.push([]); i++; continue; }
+    if (c === ']') { var done = arrStack.pop() || []; push({ t: 'arr', v: done }); i++; continue; }
+    if (c === '{' || c === '}' || c === '>' || c === ')') { i++; continue; }
+    var j2 = i + 1;
+    while (j2 < n && !isWs(s[j2]) && !isDelim(s[j2])) j2++;
+    if (c === '/') { push({ t: 'name', v: s.slice(i + 1, j2) }); i = j2; continue; }
+    var word = s.slice(i, j2);
+    i = j2;
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(word)) { push({ t: 'num', v: parseFloat(word) }); continue; }
+    if (word === 'true' || word === 'false' || word === 'null') { push({ t: 'kw', v: word }); continue; }
+    if (word === 'BI') {
+      // Inline image: its data is binary. Skip to the EI that ends it.
+      var idAt = s.indexOf('ID', i);
+      var q2 = idAt === -1 ? n : idAt + 3;
+      while (q2 < n) {
+        var ei = s.indexOf('EI', q2);
+        if (ei === -1) { q2 = n; break; }
+        if (isWs(s[ei - 1]) && (ei + 2 >= n || isWs(s[ei + 2]))) { q2 = ei + 2; break; }
+        q2 = ei + 2;
+      }
+      i = q2; operands = []; arrStack = []; continue;
+    }
+    if (arrStack.length) { arrStack = []; }
+    if (++ops > VO_COVER_MAX_OPS) { out.truncated = true; break; }
+    doOp(word);
+    operands = [];
+  }
+  return out;
+}
+
+// One context note per page that carries covered text. No figure about the
+// covered text is printed beyond its size, and never the text itself.
+var VO_COVER_NOTE_MAX = 50;
+function voCoveredTextNotes(pages) {
+  var out = [];
+  var list = Array.isArray(pages) ? pages.slice() : [];
+  list.sort(function (a, b) { return a.page - b.page; });
+  for (var i = 0; i < list.length && i < VO_COVER_NOTE_MAX; i++) {
+    var p = list[i];
+    if (!p || !(p.runs > 0)) continue;
+    out.push({ type: 'COVERED_TEXT', location: 'Page ' + p.page,
+      text: 'Covered text: ' + p.runs + ' line' + (p.runs === 1 ? '' : 's') + ' of text (about ' + p.chars + ' character' + (p.chars === 1 ? '' : 's') + ') on this page lie under a dark filled box drawn over them. The text is still in the file and the engine read it with the rest of the page, but it does not show on the rendered page. A redaction applied as a black box over live text leaves text like this; so can a design element drawn over text. Compare the rendered page with its extracted text before relying on, or passing on, anything read from this page. Not a finding.' });
+  }
+  if (list.length > VO_COVER_NOTE_MAX) {
+    out.push({ type: 'COVERED_TEXT', location: 'Page ' + list[VO_COVER_NOTE_MAX].page,
+      text: 'Covered text: ' + (list.length - VO_COVER_NOTE_MAX) + ' further page' + (list.length - VO_COVER_NOTE_MAX === 1 ? '' : 's') + ' from this page on carry text under a dark filled box, as above. Not a finding.' });
+  }
+  return out;
+}
+
 async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
   var texts = [];
   try {
@@ -19228,6 +19568,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
 
     var curFont = null;
     var pushText = function (t) { _voGlyphTokens(t, texts); };
+    var _voPageContent = [];
 
     for (var s = 0; s < streams.length; s++) {
       var st = streams[s];
@@ -19235,6 +19576,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       var u8;
       try { u8 = PDFLib.decodePDFRawStream(st).decode(); } catch (e3) { continue; }
       var str = new TextDecoder('utf-8', { fatal: false }).decode(u8);
+      _voPageContent.push(str);
 
       // Walk the stream in order: font selects, literal strings, hex strings,
       // TJ arrays — and LINE MOVES. A text matrix (Tm) whose vertical position
@@ -19283,6 +19625,31 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     }
     // Merge glyph-level runs into words (see _voMergeGlyphRuns).
     texts = _voMergeGlyphRuns(texts);
+
+    // Covered text (voCoveredTextScan): the page's streams are one content
+    // sequence, scanned in order. The result rides on the returned array; the
+    // caller discloses a page that carries covered text.
+    try {
+      var _gsAlpha = function (name) {
+        var egs = res && res.get(PDFLib.PDFName.of('ExtGState'));
+        var egsDict = egs && doc.context.lookup(egs);
+        var one = egsDict && egsDict.get && doc.context.lookup(egsDict.get(PDFLib.PDFName.of(name)));
+        var ca = one && one.get && one.get(PDFLib.PDFName.of('ca'));
+        ca = ca && doc.context.lookup(ca);
+        if (ca && typeof ca.asNumber === 'function') return ca.asNumber();
+        if (ca && typeof ca.numberValue === 'number') return ca.numberValue;
+        return null;
+      };
+      var _cov = voCoveredTextScan(_voPageContent.join('\n'), {
+        gsAlpha: _gsAlpha,
+        simple: function (f) { return Object.prototype.hasOwnProperty.call(fontSimple, f) ? !!fontSimple[f] : null; },
+        decode: function (kind, raw, f) {
+          var cm2 = f ? fontMaps[f] : null;
+          return kind === 'hex' ? _voDecodeHexString(raw, cm2, !!(f && fontSimple[f])) : _voMapLiteral(_voDecodeParenString(raw), cm2);
+        }
+      });
+      if (_cov && _cov.coveredRuns > 0) texts.voCovered = _cov;
+    } catch (eCov) {}
   } catch (e) {}
   return texts;
 }
@@ -19496,10 +19863,13 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _wholeDocumentFallback = false;
   // Phase 1 extraction gaps: what the host could not read, and whether OCR failed.
   var _hostUnreadPages = null, _ocrFailed = false, _ocrFailedReason = null, _ocrFailedPages = [];
+  // Pages whose text layer carries text painted over by a dark rectangle.
+  var _voCoveredPages = [];
   try {
     var pages = pdfDoc.getPages();
     for (var i = 0; i < pages.length; i++) {
       var texts = await extractPageText(pdfBytes, i, pdfDoc);
+      if (texts.voCovered) _voCoveredPages.push({ page: i + 1, runs: texts.voCovered.coveredRuns, chars: texts.voCovered.coveredChars });
       textBlocks.push(texts.join(' '));
       // Hand the main thread back periodically. `await` on an already-resolved
       // value only drains microtasks, so without this the browser never
@@ -19886,6 +20256,8 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   for (var dsx = 0; dsx < (_docSegs || []).length; dsx++) if (_docSegs[dsx] && _voFirstPages.indexOf(_docSegs[dsx].start) === -1) _voFirstPages.push(_docSegs[dsx].start);
   var _voDatedAfter = voDatedAfterReference(textBlocks, opts && opts.referenceTime, _voFirstPages);
   for (var dan = 0; dan < _voDatedAfter.length; dan++) _voContextNotes.push(_voDatedAfter[dan]);
+  var _voCoveredNotes = voCoveredTextNotes(_voCoveredPages);
+  for (var cvn = 0; cvn < _voCoveredNotes.length; cvn++) _voContextNotes.push(_voCoveredNotes[cvn]);
 
   // Run catch-all detector (needs other findings)
   try {
@@ -21065,6 +21437,8 @@ if (typeof module !== 'undefined' && module.exports) {
     voExtractConductLedger: voExtractConductLedger,
     voEvaluateB9Candidates: voEvaluateB9Candidates,
     voPdfRevisions: voPdfRevisions,
+    voCoveredTextScan: voCoveredTextScan,
+    voCoveredTextNotes: voCoveredTextNotes,
     voBuildExtractionGaps: voBuildExtractionGaps,
     voAmbiguousDateGaps: voAmbiguousDateGaps,
     VO_EXTRACTION_GAP_KINDS: VO_EXTRACTION_GAP_KINDS,
