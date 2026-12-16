@@ -5264,6 +5264,35 @@ function secEngineNotes(ctx, data, ownHeading) {
   ctx.gap(2);
 }
 
+// Phase 1 (Directive 6): the run's extraction gaps, printed for human review.
+// Each gap names where a person must look and why; none is a finding, none is
+// counted with the findings, and no OCR confidence number is printed (PD1).
+var VO_GAP_HEADINGS = {
+  RAW_TEXT_FALLBACK: 'Whole-document raw-text fallback',
+  OCR_FAILED: 'On-device OCR failed',
+  UNREAD_PAGE: 'Pages not read',
+  LOW_CONFIDENCE_OCR: 'Pages read by OCR below the engine threshold',
+  OCR_CANDIDATE_WITHHELD: 'Observations withheld for OCR quality',
+  UNRESOLVED_ANCHOR: 'Observations with no page anchor',
+  AMBIGUOUS_DATE: 'Numeric dates the record does not fix'
+};
+var VO_GAP_ORDER = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'LOW_CONFIDENCE_OCR', 'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
+function secExtractionGaps(ctx, data) {
+  var gaps = (data && data.findings && Array.isArray(data.findings.extractionGaps)) ? data.findings.extractionGaps : [];
+  if (!gaps.length) return;
+  ctx.newBodyPage();
+  ctx.heading('EXTRACTION GAPS \u2014 HUMAN REVIEW REQUIRED');
+  ctx.para('The engine records ' + gaps.length + ' extraction gap' + (gaps.length === 1 ? '' : 's') + ' in this run: places it could not read, could not read reliably, or could not anchor. None is a finding and none is counted with the findings; each names where a person must read the original before anything there is relied on. The same list is in the findings JSON as extraction_gaps.', { size: 10.5, after: 6 });
+  for (var k = 0; k < VO_GAP_ORDER.length; k++) {
+    var kind = VO_GAP_ORDER[k];
+    var list = gaps.filter(function (g) { return g && g.kind === kind; });
+    if (!list.length) continue;
+    ctx.para(VO_GAP_HEADINGS[kind] + ' (' + list.length + ')', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 3 });
+    for (var i = 0; i < list.length; i++) ctx.bullet(san((list[i].gap_id ? list[i].gap_id + ': ' : '') + String(list[i].description || '')), { size: 10, after: 3 });
+    ctx.gap(2);
+  }
+}
+
 function secUnreadPages(ctx, data) {
   var up = data.unreadPages || {};
   var groups = [];
@@ -5548,6 +5577,7 @@ async function build(opts) {
   secShortVersion(ctx, data);
   secNarrative(ctx, data, { title: 'THE STORY IN PLAIN LANGUAGE' });
   secUnreadPages(ctx, data);
+  secExtractionGaps(ctx, data);  // Phase 1: extraction gaps for human review (never findings)
   secExecSummary(ctx, data, { noLead: true });
   secAiReview(ctx, data);        // optional AI narrative/review (no-op when off)
   secPartyAnalysis(ctx, data);   // scorecard + actionable output

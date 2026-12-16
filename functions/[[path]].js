@@ -31,9 +31,29 @@ function isMarkdownRequest(request) {
   return /(?:^|\/)[^/]*\.md$/i.test(pathname);
 }
 
-function fetchStaticAsset(request, assets) {
+// A path with a file extension other than .html names an asset (a script, a
+// Wasm module, an image, a font, JSON, a .gz). Pages answers a missing path
+// with the home page under 200, so a missing engine script or Wasm binary
+// reached the browser as HTML and failed later as a syntax or magic-header
+// error. An asset path whose answer is HTML is a missing asset: say 404.
+export function isAssetPath(request) {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url).pathname);
+  } catch {
+    return false;
+  }
+  return /\.[a-z0-9]+$/i.test(pathname) && !/\.html?$/i.test(pathname);
+}
+
+async function fetchStaticAsset(request, assets) {
   if (isMarkdownRequest(request)) return new Response('not found', { status: 404 });
-  return assets.fetch(request);
+  const res = await assets.fetch(request);
+  if (isAssetPath(request) && res && res.status >= 200 && res.status < 300 &&
+      /text\/html/i.test(res.headers.get('content-type') || '')) {
+    return new Response('not found', { status: 404, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+  }
+  return res;
 }
 
 /** The same path and query on the Worker. */

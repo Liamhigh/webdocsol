@@ -83,7 +83,7 @@ path and query, method, headers and body) and returns the Worker's answer unchan
 and the forensic service were therefore the Worker's, while the DNS was untouched. Loop guard: the Worker's own Pages tier
 (`serveStatic`) marks its requests `X-VO-Chain: worker`, and the bridge answers a marked
 request from the static files, never by proxying back. An unreachable Worker falls back to the
-static files with `x-vo-bridge: worker-unreachable`. The bridge never ships as a Worker asset
+static files with `x-vo-bridge: worker-unreachable`. On either static path, a missing asset (a path with a non-HTML extension) that the static host answers with its home page is returned as 404, never HTML under 200 (`ENGINE.md` §12.45). The bridge never ships as a Worker asset
 (`.assetsignore`, `SITE_DENY_RE`). It did nothing for the apex, which was then believed to be
 held by `verum-omnis-forensic-web`; it was the zone route on `verum-omnis-verify-production`
 (see "Resolved"). Since the `www.verumglobal.foundation/*` route was added on 2026-09-27, that

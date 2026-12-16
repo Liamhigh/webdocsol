@@ -381,9 +381,9 @@ for (const file of ['nine-brain-contracts.js', 'nine-brain-source-register.js', 
   ok(!/\(\?<[=!]/.test(source), file + ' contains no regex lookbehind');
 }
 const sealHtml = readFileSync(path.join(root, 'seal-document.html'), 'utf8');
-ok(/findings_json_version:\s*'1\.13\.0'/.test(sealHtml) && !sealHtml.includes('VONineBrainPreview') &&
+ok(/findings_json_version:\s*'1\.14\.0'/.test(sealHtml) && !sealHtml.includes('VONineBrainPreview') &&
   /advisory_layer_disclosure/.test(sealHtml) && /b9_candidates_evaluated/.test(sealHtml),
-  'development preview stays outside production sealing; only the hash-linked B9 disclosure and deterministic outcomes enter Findings JSON 1.13.0');
+  'development preview stays outside production sealing; only the hash-linked B9 disclosure and deterministic outcomes enter Findings JSON 1.14.0');
 const config = require('../analysis-config.js');
 ok(!config.MODULE_NAMES.includes('nineBrainPreview') && !config.MODULE_NAMES.includes('behavioural'), 'no unapproved production module flag was added');
 
