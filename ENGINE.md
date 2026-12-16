@@ -943,7 +943,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `inline-scripts.test.mjs` | 51 | Inline copies byte-identical to source |
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
-| `digital-forensics.test.mjs` | 19 | PDF structure and digital-forensics measurements |
+| `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
 | `findings-json.test.mjs` | 97 | Production Findings JSON v1.14.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
@@ -4075,3 +4075,40 @@ identical, verified by decoding both copies. 1,275,454 → 893,900 and 2,340,917
 The embedded fallback copy in `worker/site-assets.js` is a separate downsized image of the same
 artwork and is unchanged. Tests: `tests/findings-json.test.mjs` (Phase 1 block), `tests/pages-bridge.test.mjs` §5a,
 and the Findings JSON version assertions.
+
+### 12.46 Revision history is read from the file's structure, not a %%EOF count (16 December 2026)
+
+Source: the December 2026 contradiction-extraction audit, Phase 1 ("naive %%EOF counting
+triggers false tampering alerts"). The CT30 "embedded revision snapshots" check counted the
+string `%%EOF` anywhere in the file and reported three or more. That count misreads ordinary
+files: a linearized ("fast web view") file closes its first-page section with its own
+`startxref`/`%%EOF`, so one later edit already makes three; a save that appends only an xref
+section, an Info dictionary or an XMP stream changes nothing a reader sees; and `%%EOF` can be
+text inside a stream.
+
+`voPdfRevisions` (engine) now reads the structure:
+
+- A **file ending** is a `%%EOF` preceded by `startxref <offset>`. A `%%EOF` with no `startxref`
+  before it is text, not an ending (a file in which no ending carries `startxref` keeps the
+  plain count, so a damaged file is never read as one clean save).
+- The first ending closes the original save; for a **linearized** file (`/Linearized` in the
+  first 1,024 bytes) the second does.
+- Each later ending closes one **incremental update**, classified by the objects it adds. An
+  update that adds no objects, or only an xref stream, an XMP `/Metadata` stream or an Info-style
+  dictionary, is **benign**. Any other object makes it a **content update**, named by what it
+  touches: pages, content streams, fonts, annotations, form fields, images or form objects, a
+  signature, the catalog, compressed objects (an object stream is not inflated, so it counts as a
+  content update), other objects. An update larger than 4 MB is not parsed and counts as a content
+  update.
+
+CT30 fires on **two or more content updates**, the threshold the former rule applied to a
+non-linearized file, so the change only removes findings; it never raises one the former rule
+would not. The evidence names what the updates touched and what was not counted. When the former
+rule would have fired and this one does not, the reason is disclosed as an engine note
+(`voRevisionNote`, printed with the other engine notes, never a finding). The post-signature
+check (CT41) uses the same file endings, so a `%%EOF` inside a stream no longer counts there
+either; its rule is otherwise unchanged.
+
+Not claimed: no producer-specific structure (for example a Microsoft Office export) is recognised
+by name. Such a file is read by the same generic rules above. Deterministic; no lookbehind.
+Tests: `tests/digital-forensics.test.mjs`.

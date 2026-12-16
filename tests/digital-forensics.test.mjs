@@ -37,12 +37,61 @@ const fakeDoc = (over = {}) => ({
   ok(!f.some(x => x.type === 'CT30'), 'two EOFs (linearized) does not flag revision history');
 }
 
-// 3+ EOFs = embedded revision snapshots (CT30, low severity).
+// Phase 1 (ENGINE.md §12.46): revision history is read from the file's structure.
+// A file ending is "startxref <n> %%EOF"; each later ending closes one update,
+// classified by the objects it adds.
+const end = (n) => '\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 9 >>\nstartxref\n' + n + '\n%%EOF\n';
+const pageUpdate = (n) => n + ' 0 obj\n<< /Length 20 >>\nstream\nBT (changed) Tj ET\nendstream\nendobj\n' + (n + 1) + ' 0 obj\n<< /Type /Page /Contents ' + n + ' 0 R >>\nendobj\n';
+const fontUpdate = '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n';
+const infoUpdate = '8 0 obj\n<< /Producer (Microsoft Word) /ModDate (D:20260101) >>\nendobj\n';
+const xmpUpdate = '9 0 obj\n<< /Type /Metadata /Subtype /XML /Length 10 >>\nstream\n<x:xmpmeta/>\nendstream\nendobj\n';
+const xrefStmUpdate = '10 0 obj\n<< /Type /XRef /Size 11 /W [1 2 1] /Length 4 >>\nstream\nabcd\nendstream\nendobj\n';
+const original = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n' + pad + end(9);
+
+// Two content updates after the original save = embedded revision snapshots (CT30, low severity).
 {
-  const f = SCAN(bytes('%PDF-1.7\n%%EOF\n' + pad + '%%EOF\n' + pad + '%%EOF\n'), fakeDoc());
+  const f = SCAN(bytes(original + pageUpdate(3) + end(100) + fontUpdate + end(200)), fakeDoc());
   const hit = f.find(x => x.type === 'CT30');
-  ok(!!hit && hit.severity <= 2 && /revision snapshots/.test(hit.evidence),
-    'three EOFs flags embedded revision snapshots at low severity');
+  ok(!!hit && hit.severity <= 2 && /2 embedded revision snapshots/.test(hit.evidence) && /pages/.test(hit.evidence) && /fonts/.test(hit.evidence),
+    'two content updates flag embedded revision snapshots at low severity, naming what they touched (' + (hit && hit.evidence) + ')');
+}
+// One content update stays below the threshold, as under the former rule.
+{
+  const f = SCAN(bytes(original + pageUpdate(3) + end(100)), fakeDoc());
+  ok(!f.some(x => x.type === 'CT30') && !f.voRevisionNote, 'a single content update (two endings) does not flag revision history and needs no note');
+}
+// Linearized file, then one real edit: three endings, one content update. Not a revision history.
+{
+  const lin = '%PDF-1.7\n1 0 obj\n<< /Linearized 1 /L 5000 /N 1 >>\nendobj\n' + end(0) + '2 0 obj\n<< /Type /Catalog >>\nendobj\n' + pad + end(400);
+  const f = SCAN(bytes(lin + pageUpdate(3) + end(900)), fakeDoc());
+  ok(!f.some(x => x.type === 'CT30'), 'a linearized file with one later edit (three %%EOF) does not flag revision history');
+  ok(/linearized/.test(f.voRevisionNote || '') && /1 incremental update that adds/.test(f.voRevisionNote || ''),
+    'the suppression is disclosed as an engine note (' + f.voRevisionNote + ')');
+  const R = ENGINE.voPdfRevisions(bytes(lin + pageUpdate(3) + end(900)));
+  ok(R.linearized === true && R.updates.length === 1 && R.contentUpdates.length === 1, 'voPdfRevisions reads the linearized first-page section as part of the original save');
+}
+// Updates that add only metadata (Info dictionary, XMP stream) or only an xref are not edits.
+{
+  const f = SCAN(bytes(original + infoUpdate + end(100) + xmpUpdate + xrefStmUpdate + end(200) + end(300)), fakeDoc());
+  ok(!f.some(x => x.type === 'CT30'), 'updates adding only metadata, an xref stream or nothing do not flag revision history');
+  ok(/3 update\(s\) add only metadata or no objects/.test(f.voRevisionNote || ''), 'the metadata-only updates are named in the note (' + f.voRevisionNote + ')');
+}
+// "%%EOF" inside a stream is text, not a file ending.
+{
+  const f = SCAN(bytes(original.replace(pad, '4 0 obj\n<< /Length 30 >>\nstream\nsee %%EOF and %%EOF here\nendstream\nendobj\n')), fakeDoc());
+  ok(!f.some(x => x.type === 'CT30') && /not file endings/.test(f.voRevisionNote || ''), 'a %%EOF string inside a stream is not counted as a file ending, and that is disclosed');
+}
+// Two content updates plus benign ones: only the content updates are counted, and the rest are named.
+{
+  const f = SCAN(bytes(original + infoUpdate + end(100) + pageUpdate(3) + end(200) + pageUpdate(5) + end(300)), fakeDoc());
+  const hit = f.find(x => x.type === 'CT30');
+  ok(!!hit && /2 embedded revision snapshots/.test(hit.evidence) && /1 update\(s\) adding only metadata or no objects/.test(hit.evidence),
+    'only content updates are counted, and the benign ones are named in the finding');
+}
+// Determinism: the same bytes give the same reading.
+{
+  const b = bytes(original + pageUpdate(3) + end(100) + fontUpdate + end(200));
+  ok(JSON.stringify(ENGINE.voPdfRevisions(b)) === JSON.stringify(ENGINE.voPdfRevisions(b)), 'voPdfRevisions is deterministic');
 }
 
 // Saves after a digital signature (CT41): /ByteRange then 2 EOFs after it.

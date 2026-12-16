@@ -83,7 +83,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 10 | `franchise-lease` | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
 | 12 | `detector-recall` | `detector-recall.test.mjs` | 128 | Detector recall and the §4 false-positive guards |
-| 13 | `digital-forensics` | `digital-forensics.test.mjs` | 19 | `voDigitalForensicsScan` (raw PDF structure) |
+| 13 | `digital-forensics` | `digital-forensics.test.mjs` | 28 | `voDigitalForensicsScan` (raw PDF structure); revision history read from structure, not a %%EOF count (§12.46) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 76 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
 | 16 | `findings-json` | `findings-json.test.mjs` | 97 | `buildFindingsJson`, Findings JSON v1.14.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |

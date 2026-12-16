@@ -15536,6 +15536,78 @@ function voXmpValue(xmp, tag) {
   return m ? m[1].trim() : null;
 }
 
+// Revision structure of a PDF (Phase 1 of the December 2026 extraction audit).
+// A bare count of "%%EOF" strings misreads ordinary files as edited:
+//   * a linearized ("fast web view") file writes a first-page section that ends
+//     with its own startxref/%%EOF before the main body - not an edit;
+//   * a save that appends only an xref section, or only metadata (an Info
+//     dictionary or an XMP /Metadata stream), changes nothing a reader sees;
+//   * "%%EOF" can occur as text inside a stream - not a file ending.
+// A file ending is a %%EOF preceded by "startxref <offset>". The first ending
+// closes the original save (the second, for a linearized file); each later
+// ending closes one incremental update, classified by the objects it adds.
+// Deterministic; no lookbehind; large updates are not parsed and count as
+// content updates (the conservative reading).
+var VO_REVISION_PARSE_MAX = 4 * 1024 * 1024;
+function voIsStructuralEof(u8, at) {
+  var from = Math.max(0, at - 48);
+  var tail = voBytesToLatin1(u8, from, at);
+  return /startxref\s+\d+\s*$/.test(tail);
+}
+function voClassifyRevisionSegment(u8, start, end) {
+  if (end - start > VO_REVISION_PARSE_MAX) return { benign: false, kinds: ['a large update (' + (end - start) + ' bytes, not parsed)'] };
+  var text = voBytesToLatin1(u8, start, end);
+  var re = /(\d+)\s+(\d+)\s+obj\b/g, m, heads = [];
+  while ((m = re.exec(text)) !== null) heads.push(m.index);
+  if (!heads.length) return { benign: true, reason: 'no_objects', kinds: [] };
+  var kinds = [], other = 0;
+  var tag = function (k) { if (kinds.indexOf(k) === -1) kinds.push(k); };
+  for (var i = 0; i < heads.length; i++) {
+    var stop = i + 1 < heads.length ? heads[i + 1] : text.length;
+    var body = text.slice(heads[i], stop);
+    var st = body.indexOf('stream');
+    var dict = (st === -1 ? body : body.slice(0, st)).slice(0, 4000);
+    if (/\/Type\s*\/XRef\b/.test(dict)) continue;
+    if (/\/Type\s*\/Metadata\b/.test(dict)) continue;
+    if (!/\/Type\s*\//.test(dict) && /\/(?:Producer|ModDate|CreationDate|Creator|Author|Title)\b/.test(dict) &&
+        !/\/(?:Contents|Font|Annots|Kids|Resources|Fields|ByteRange)\b/.test(dict)) continue;
+    other++;
+    if (/\/Type\s*\/ObjStm\b/.test(dict)) tag('compressed objects');
+    else if (/\/(?:ByteRange|Type\s*\/Sig)\b/.test(dict)) tag('a signature');
+    else if (/\/Type\s*\/Annot\b|\/Subtype\s*\/(?:Text|FreeText|Link|Widget|Stamp|Ink|Highlight)\b/.test(dict)) tag('annotations');
+    else if (/\/Type\s*\/Font\b|\/FontFile\d?\b|\/Type\s*\/FontDescriptor\b/.test(dict)) tag('fonts');
+    else if (/\/Type\s*\/Pages?\b/.test(dict)) tag('pages');
+    else if (/\/Subtype\s*\/Image\b|\/Type\s*\/XObject\b|\/Subtype\s*\/Form\b/.test(dict)) tag('images or form objects');
+    else if (/\/AcroForm\b|\/Fields\b|\/FT\s*\//.test(dict)) tag('form fields');
+    else if (/\/Type\s*\/Catalog\b/.test(dict)) tag('the document catalog');
+    else if (st !== -1) tag('content streams');
+    else tag('other objects');
+  }
+  if (!other) return { benign: true, reason: 'metadata_only', kinds: [] };
+  return { benign: false, kinds: kinds };
+}
+function voPdfRevisions(u8) {
+  var raw = voByteOffsets(u8, '%%EOF', 200), eofs = [];
+  for (var i = 0; i < raw.length; i++) if (voIsStructuralEof(u8, raw[i])) eofs.push(raw[i]);
+  // A file whose endings carry no startxref (damaged, or a bare test shape)
+  // keeps the plain count rather than reading as a single clean save.
+  if (!eofs.length) eofs = raw.slice();
+  var head = voBytesToLatin1(u8, 0, Math.min(u8.length, 1024));
+  var linearized = /\/Linearized\b/.test(head) && eofs.length >= 2;
+  var baseIdx = linearized ? 1 : 0;
+  var updates = [];
+  for (var j = baseIdx + 1; j < eofs.length; j++) {
+    var c = voClassifyRevisionSegment(u8, eofs[j - 1] + 5, eofs[j]);
+    updates.push({ end: eofs[j], benign: c.benign, reason: c.reason || null, kinds: c.kinds });
+  }
+  return {
+    rawEofCount: raw.length, structuralEofs: eofs, linearized: linearized,
+    updates: updates,
+    contentUpdates: updates.filter(function (u) { return !u.benign; }),
+    benignUpdates: updates.filter(function (u) { return u.benign; })
+  };
+}
+
 function voDigitalForensicsScan(pdfBytes, pdfDoc, opts) {
   var findings = [];
   var u8;
@@ -15543,14 +15615,30 @@ function voDigitalForensicsScan(pdfBytes, pdfDoc, opts) {
   if (!u8 || u8.length < 100) return findings;
 
   // 1. Embedded revision snapshots. Every incremental save appends a new xref +
-  // %%EOF, leaving the previous version recoverable inside the file. One EOF is
-  // a clean single save; two is common for linearized ("fast web view") files;
-  // three or more means the file carries real revision history.
-  var eofs = voByteOffsets(u8, '%%EOF', 200);
-  if (eofs.length >= 3) {
+  // %%EOF, leaving the previous version recoverable inside the file. Read from
+  // the file's structure (voPdfRevisions): a linearized file's first-page
+  // section and updates that add only metadata or no objects are not edits.
+  // Two or more content updates after the original save mean the file carries
+  // real revision history (the threshold of the former "three %%EOF" rule on a
+  // non-linearized file; it never fires where that rule did not).
+  var rev = voPdfRevisions(u8);
+  var eofs = rev.structuralEofs;
+  var cu = rev.contentUpdates;
+  if (cu.length >= 2) {
+    var touched = [];
+    for (var ck = 0; ck < cu.length; ck++) for (var kk = 0; kk < cu[ck].kinds.length; kk++) if (touched.indexOf(cu[ck].kinds[kk]) === -1) touched.push(cu[ck].kinds[kk]);
     findings.push({ type: 'CT30', severity: 2,
-      evidence: 'The file contains ' + eofs.length + ' embedded revision snapshots (incremental saves) — earlier versions of the document are embedded within this file and can be examined with a PDF forensic tool. Common in normal editing workflows; on a document presented as a final/original, examine the embedded revisions.',
+      evidence: 'The file contains ' + cu.length + ' embedded revision snapshots (incremental saves after the original save) that add or change ' + (touched.length ? touched.join(', ') : 'objects') +
+        ' — earlier versions of the document are embedded within this file and can be examined with a PDF forensic tool. Common in normal editing workflows; on a document presented as a final/original, examine the embedded revisions.' +
+        (rev.linearized || rev.benignUpdates.length ? ' Not counted: ' + [rev.linearized ? 'the linearized ("fast web view") first-page section' : '', rev.benignUpdates.length ? rev.benignUpdates.length + ' update(s) adding only metadata or no objects' : ''].filter(Boolean).join('; ') + '.' : ''),
       location: 'PDF structure' });
+  } else if (rev.rawEofCount >= 3) {
+    // The former rule would have reported this file. Say why it does not.
+    findings.voRevisionNote = 'Revision structure: the file has ' + rev.rawEofCount + ' "%%EOF" markers but ' + cu.length + ' incremental update' + (cu.length === 1 ? '' : 's') + ' that add' + (cu.length === 1 ? 's' : '') + ' or change content after the original save' +
+      (rev.linearized ? '; one marker closes the linearized ("fast web view") first-page section' : '') +
+      (rev.benignUpdates.length ? '; ' + rev.benignUpdates.length + ' update(s) add only metadata or no objects' : '') +
+      (rev.rawEofCount > eofs.length ? '; ' + (rev.rawEofCount - eofs.length) + ' marker(s) are not file endings (no startxref before them)' : '') +
+      '. No revision-history finding is reported; a person can still examine the file with a PDF forensic tool.';
   }
 
   // 2. Content saved AFTER a digital signature. A signature's own revision ends
@@ -19931,6 +20019,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     var _dfFindings = voDigitalForensicsScan(pdfBytes, pdfDoc, { sealedByThisPlatform: _voSelfSealed });
     // Disclose any self-seal metadata suppression (Prime Directive 6).
     if (_dfFindings && _dfFindings.voSelfSealNote) _voContextNotes.push({ type: 'SEAL', location: 'PDF metadata', text: String(_dfFindings.voSelfSealNote) });
+    if (_dfFindings && _dfFindings.voRevisionNote) _voContextNotes.push({ type: 'CT30', location: 'PDF structure', text: String(_dfFindings.voRevisionNote) });
     allFindings = allFindings.concat(_dfFindings);
   } catch(e) {}
 
@@ -20975,6 +21064,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voDateSortKey: voDateSortKey,
     voExtractConductLedger: voExtractConductLedger,
     voEvaluateB9Candidates: voEvaluateB9Candidates,
+    voPdfRevisions: voPdfRevisions,
     voBuildExtractionGaps: voBuildExtractionGaps,
     voAmbiguousDateGaps: voAmbiguousDateGaps,
     VO_EXTRACTION_GAP_KINDS: VO_EXTRACTION_GAP_KINDS,
