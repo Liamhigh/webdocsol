@@ -75,7 +75,7 @@ const measuredReadmeCounts = [
   ['worker', 'worker.test.mjs', 554],
   ['page-boot', 'page-boot.test.mjs', 102],
   ['franchise-lease', 'franchise-lease.test.mjs', 17],
-  ['digital-forensics', 'digital-forensics.test.mjs', 19],
+  ['digital-forensics', 'digital-forensics.test.mjs', 28],
   ['ocr-rescue', 'ocr-rescue.test.mjs', 76],
   ['wrangler-config', 'wrangler-config.test.mjs', 40],
   ['crop-normalize', 'crop-normalize.test.mjs', 186],
