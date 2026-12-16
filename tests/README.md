@@ -86,7 +86,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 19 | `voDigitalForensicsScan` (raw PDF structure) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 76 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
-| 16 | `findings-json` | `findings-json.test.mjs` | 73 | `buildFindingsJson`, Findings JSON v1.12.0 (incl. the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
+| 16 | `findings-json` | `findings-json.test.mjs` | 97 | `buildFindingsJson`, Findings JSON v1.14.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 87 | WHO / WHERE / WHAT / WHEN anchoring per finding |
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 40 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
 | 19 | `crop-normalize` | `crop-normalize.test.mjs` | 186 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
@@ -96,7 +96,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 23 | `narrate-excerpt` | `narrate-excerpt.test.mjs` | 16 | `voBuildNarrateExcerpt` |
 | 24 | `human-report` | `human-report.test.mjs` | 118 | The court-ready narrative wiring: Worker, `forensic-report.js` and page agree |
 | 25 | `site-serving` | `site-serving.test.mjs` | 79 | `worker/static-proxy.js` serving tiers, `.assetsignore`/deny-list parity including root and `development/nine-brain/` development modules, and `/api/v1/site/health` |
-| 26 | `pages-bridge` | `pages-bridge.test.mjs` | 18 | `functions/[[path]].js`, the www bridge; static fallback denies Markdown |
+| 26 | `pages-bridge` | `pages-bridge.test.mjs` | 34 | `functions/[[path]].js`, the www bridge; static fallback denies Markdown; a missing asset answered with HTML is a 404 |
 | 27 | `zip-intake` | `zip-intake.test.mjs` | 25 | The page's ZIP reader for WhatsApp chat exports |
 | 28 | `rule-package` | `rule-package.test.mjs` | 142 | Signed rule packages on the website |
 | 29 | `inline-scripts` | `inline-scripts.test.mjs` | 51 | The ten inline copies in `seal-document.html` are byte-identical to their sources |

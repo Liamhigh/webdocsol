@@ -7,8 +7,8 @@
 
 **Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.4-web'`
 **Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.4-web'`, report builder v1.3.1.
-**Findings JSON:** v1.13.0, built by `buildFindingsJson` in `seal-document.html`, not by either
-script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
+**Findings JSON:** v1.14.0, built by `buildFindingsJson` in `seal-document.html`, not by either
+script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.14.0 adds `extraction_gaps` and `extraction_gap_count`, the run's extraction limits for human review, never findings (§12.45); 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
 the well-formedness gate and serial-stage trace; 1.9.0 added `cross_document_observations` with a
 byte-faithful `quote_verbatim`; 1.8.0 added `candidate_law`)
 **Host page:** `seal-document.html` (the engine, the report, two analysis contracts and three helper scripts are
@@ -89,7 +89,7 @@ PDF bytes + pdf-lib PDFDocument (+ opts.referenceTime from the seal page)
   ├─ false-clean guard               zero findings at < 200 characters a page over >= 3 pages is UNREADABLE, never clean
   └─ generateSummary()               the count and a read-against-the-page instruction, or the clean sentence (never the score, §12.16)
         ↓
-   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.13.0; verifier provenance is report-only)
+   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.14.0; verifier provenance is report-only)
           → forensic-report.js build() → seal()
 ```
 
@@ -914,7 +914,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `human-report.test.mjs` | 118 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 79 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
-| `pages-bridge.test.mjs` | 18 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; `functions/` never ships as a Worker asset |
+| `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
 | `zip-intake.test.mjs` | 25 | **WhatsApp chat exports unpacked on-device** (§12.6a): the page's ZIP reader against real archives (stored, deflated, data-descriptor, folder, macOS cruft, encrypted, garbage), expansion into typed Files, only evidence types admitted, documents inside a voice-note export named for a separate seal, the panel note, the .zip picker entry, the 25-note batch, the home-page copy and locally served photos |
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
@@ -946,7 +946,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `digital-forensics.test.mjs` | 19 | PDF structure and digital-forensics measurements |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
-| `findings-json.test.mjs` | 73 | Production Findings JSON v1.12.0 incl. the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
+| `findings-json.test.mjs` | 97 | Production Findings JSON v1.14.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
 | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | `wrangler-config.test.mjs` | 40 | **Deploy config drift**: top-level and `[env.production]` bindings match, including the verifier usage Durable Object and SQLite migration; exactly two zone routes, `verumglobal.foundation/*` and `www.verumglobal.foundation/*`, in both environments, zone named, no `custom_domain` |
 | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
@@ -4033,3 +4033,45 @@ of any conduct word, and the horizontal-space capture itself.
 
 This is the improvement loop working as intended: the engine was handed a shape it could not read,
 the failure was traced to a regex, and the regex is now locked against regression.
+
+### 12.45 Phase 1: no silent extraction drops (16 December 2026)
+
+Source: the outside contradiction-extraction audit of December 2026, bottleneck 1 ("silent
+false-negative traps"). Constitution Directive 6 requires failure modes to be disclosed; several
+extraction limits reached the reader only as free text in the extraction notes, and an OCR-read
+invoice figure below the confidence floor was removed from the findings with only a context note.
+
+`voBuildExtractionGaps` (engine) now records every extraction limit of a run as a structured,
+page-anchored diagnostic, in a fixed kind order:
+
+| Kind | Source |
+|---|---|
+| `RAW_TEXT_FALLBACK` | per-page extraction failed; the whole document was scanned as one raw stream |
+| `OCR_FAILED` | the OCR rescue threw; the thin pages it would have read are named |
+| `UNREAD_PAGE` | the host's unread groups (OCR cap, time limit, render failure, no legible text) and footer-only pages; each page once, first reason wins |
+| `LOW_CONFIDENCE_OCR` | OCR pages below `VO_OCR_FIGURE_MIN_CONFIDENCE` that are not already unread |
+| `OCR_CANDIDATE_WITHHELD` | a CT15/CT22 figure check removed from the findings for OCR confidence |
+| `UNRESOLVED_ANCHOR` | an observation the anchor rule could not pin to a page |
+| `AMBIGUOUS_DATE` | numeric dates such as 06/04/2026 whose day/month order the bundle does not fix (no other numeric date in the bundle is unambiguously day-first or month-first, or both conventions appear); secondary and template pages are skipped; at most five tokens per page are named |
+
+Each gap carries `gap_id` (`EG1`…), `kind`, `reason_code`, `pages`, a plain `description`,
+`finding: false` and `human_review_required: true`. **A gap is never a finding**: it changes no
+finding, no count, no severity and no reading of any date; the engine chooses no date convention.
+The result carries `extractionGaps`; Findings JSON **1.14.0** exports `extraction_gaps` and
+`extraction_gap_count`; the technical report prints EXTRACTION GAPS — HUMAN REVIEW REQUIRED after
+the unread-pages annex, grouped by kind, with no OCR confidence number (PD1). The seal page's OCR
+host now returns its unread groups (`unreadPages`) to the engine so the engine's list and the
+report's unread-pages annex name the same pages. Deterministic: built from the run's own inputs,
+sorted pages, stable order; no clock, no randomness, no lookbehind.
+
+Also in Phase 1: the Pages bridge (`functions/[[path]].js`) answers 404 when a path with a
+non-HTML extension (script, Wasm, image, JSON, `.gz`) comes back from the static host as HTML,
+instead of the home page under 200. The Worker's own Pages tier already refused that answer
+(`serveStatic`, 503). The two large logos, `images/logo-full.png` (served) and
+`brand/company-logo-2.png` (repository only), were re-encoded losslessly: only the compressed
+image data changed (re-filtered, zlib level 9); size, colour type, decoded pixels, every other
+chunk (`sRGB`, `gAMA`, `pHYs`, `eXIf`, `sBIT`) and the brand file's bytes after `IEND` are
+identical, verified by decoding both copies. 1,275,454 → 893,900 and 2,340,917 → 2,198,764 bytes.
+The embedded fallback copy in `worker/site-assets.js` is a separate downsized image of the same
+artwork and is unchanged. Tests: `tests/findings-json.test.mjs` (Phase 1 block), `tests/pages-bridge.test.mjs` §5a,
+and the Findings JSON version assertions.

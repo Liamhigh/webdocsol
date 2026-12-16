@@ -27,7 +27,9 @@ ok(B.bridgeTarget('https://www.verumglobal.foundation/api/v1/site/health?x=1') =
 ok(B.bridgeTarget('https://www.verumglobal.foundation/seal-document.html', 'https://other.example/') === 'https://other.example/seal-document.html', 'VO_WORKER_ORIGIN overrides the Worker address');
 
 const assetsCalls = [];
-const env = { ASSETS: { fetch: async (req) => { assetsCalls.push(new URL(req.url).pathname); return new Response('static ' + new URL(req.url).pathname, { status: 200, headers: { 'content-type': 'text/html' } }); } } };
+// The fake static host types a file by its extension, as Pages does for a file it carries.
+const FAKE_TYPES = { png: 'image/png', js: 'application/javascript', wasm: 'application/wasm' };
+const env = { ASSETS: { fetch: async (req) => { const p = new URL(req.url).pathname; assetsCalls.push(p); const ext = (/\.([a-z0-9]+)$/i.exec(p) || [])[1]; return new Response('static ' + p, { status: 200, headers: { 'content-type': FAKE_TYPES[ext] || 'text/html' } }); } } };
 
 // 1. An ordinary request is handed to the Worker with method, headers and body.
 {
@@ -75,6 +77,26 @@ const env = { ASSETS: { fetch: async (req) => { assetsCalls.push(new URL(req.url
   const fake = async () => { throw new Error('connect failed'); };
   const res = await B.bridge(new Request('https://www.verumglobal.foundation/'), env, fake);
   ok(res.status === 200 && res.headers.get('x-vo-bridge') === 'worker-unreachable' && (await res.text()) === 'static /', 'the static home page answers when the Worker cannot be reached, and says so');
+}
+
+// 5a. Phase 1: Pages answers a missing path with the home page under 200. An asset path
+// (script, Wasm, image, JSON, .gz) whose answer is HTML is a missing asset and says 404,
+// on the Worker's chained request and on the unreachable-Worker fallback alike.
+{
+  const missing = { ASSETS: { fetch: async () => new Response('<!DOCTYPE html><title>home</title>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }) } };
+  for (const p of ['/vendor/qpdf-wasm/qpdf.wasm', '/forensic-engine-page.js', '/vendor/eng.traineddata.gz', '/images/missing.png', '/data.json', '/x.mjs']) {
+    const chained = await B.bridge(new Request('https://verumglobal.pages.dev' + p, { headers: { 'x-vo-chain': 'worker' } }), missing, async () => new Response('unexpected'));
+    ok(chained.status === 404 && (await chained.text()) === 'not found', 'a missing asset ' + p + ' answered with HTML is a 404, not the home page under 200');
+    const fallback = await B.bridge(new Request('https://www.verumglobal.foundation' + p), missing, async () => { throw new Error('connect failed'); });
+    ok(fallback.status === 404 && fallback.headers.get('x-vo-bridge') === 'worker-unreachable', 'with the Worker unreachable, a missing asset ' + p + ' is still a 404');
+  }
+  const page = await B.bridge(new Request('https://verumglobal.pages.dev/seal-document.html', { headers: { 'x-vo-chain': 'worker' } }), missing, async () => new Response('unexpected'));
+  ok(page.status === 200, 'an HTML page path keeps its HTML answer');
+  const route = await B.bridge(new Request('https://verumglobal.pages.dev/seal-document', { headers: { 'x-vo-chain': 'worker' } }), missing, async () => new Response('unexpected'));
+  ok(route.status === 200, 'an extension-less route keeps its HTML answer');
+  const js = await B.bridge(new Request('https://verumglobal.pages.dev/vendor/pdf.min.js', { headers: { 'x-vo-chain': 'worker' } }), env, async () => new Response('unexpected'));
+  ok(js.status === 200 && js.headers.get('content-type') === 'application/javascript', 'a present script is served unchanged');
+  ok(B.isAssetPath(new Request('https://x/a.wasm')) && !B.isAssetPath(new Request('https://x/a.html')) && !B.isAssetPath(new Request('https://x/seal-document')), 'isAssetPath names extension paths other than HTML');
 }
 
 // 6. The Worker marks its own Pages-tier requests, and never ships the bridge as an asset.

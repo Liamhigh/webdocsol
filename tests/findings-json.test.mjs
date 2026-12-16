@@ -48,7 +48,7 @@ const json = buildFindingsJson(result, 'bundle.pdf', 'a'.repeat(128), 100, { cas
 
 ok(buildFindingsJson(Object.assign({}, result, { referenceTime: '2026-10-02T20:11:36.233Z' }), 'bundle.pdf', 'a'.repeat(128), 100, {}).analysis_reference_utc === '2026-10-02T20:11:36.233Z' && json.analysis_reference_utc === null,
   'analysis_reference_utc records the instant the engine was given (null when none), so the dated-after note is reproducible');
-ok(json.findings_json_version === '1.13.0', 'production Findings JSON is 1.13.0 with sealed B9 disclosure and evaluation outcomes');
+ok(json.findings_json_version === '1.14.0', 'production Findings JSON is 1.14.0 with sealed B9 disclosure and evaluation outcomes');
 ok(json.advisory_layer_disclosure === null && Array.isArray(json.b9_candidates_evaluated) && json.b9_candidates_evaluated.length === 0,
   'a run without B9 handoff data exports null disclosure and an empty evaluation array');
 // v1.12.0: the governing instrument travels in the machine-readable record, from
@@ -108,9 +108,9 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
 }
 {
   const legacy = JSON.parse(JSON.stringify(json));
-  ok(legacy.findings_json_version === '1.13.0' && !Object.hasOwn(legacy, 'verification') &&
+  ok(legacy.findings_json_version === '1.14.0' && !Object.hasOwn(legacy, 'verification') &&
     legacy.contradictions.every((finding) => !Object.hasOwn(finding, 'verification')),
-    'v1.13.0 retains the legacy per-finding shape without verifier fields');
+    'v1.14.0 retains the legacy per-finding shape without verifier fields');
 }
 
 // v1.9.0 (Sourcery #5, 10 October 2026): cross-document observations are exported
@@ -203,10 +203,10 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
   const legacyBase = JSON.parse(JSON.stringify(legacyEquivalent));
   delete verifiedBase.generated_utc;
   delete legacyBase.generated_utc;
-  ok(verifiedJson.findings_json_version === '1.13.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
+  ok(verifiedJson.findings_json_version === '1.14.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
     !Object.hasOwn(verifiedJson, 'verification') && !Object.hasOwn(verifiedJson, 'analysis_extensions') &&
     verifiedRecord.triple_verification.independent_verifiers === 1,
-    'production v1.13.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
+    'production v1.14.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
   ok(JSON.stringify(verifiedRecord) === JSON.stringify(legacyRecord),
     'model adjudication leaves every existing finding field byte-identical');
   ok(JSON.stringify(verifiedBase) === JSON.stringify(legacyBase),
@@ -421,6 +421,88 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
   const aiRec = aiJson.contradictions[0];
   ok(aiRec.type === 'AI_CANDIDATE' && aiRec.ct_name === 'AI-identified candidate' && aiRec.ct_category === 'AI_CANDIDATE' && aiRec.ct_definition === null,
     'an AI candidate carries no invented taxonomy name, and says so (' + JSON.stringify([aiRec.type, aiRec.ct_name, aiRec.ct_category]) + ')');
+}
+
+// ---------------------------------------------------------------------------
+// Phase 1 (Directive 6, ENGINE.md §12.45): extraction gaps. Every extraction
+// limit is a structured diagnostic for human review; none is a finding.
+{
+  const G = ENGINE.voBuildExtractionGaps;
+  const gaps = G({
+    unreadPages: { capped: [9, 8], timedOut: [4], renderFailed: [], noText: [4, 6] },
+    footerOnlyPages: [6, 11],
+    ocrConfidence: { 2: 41, 4: 10, 5: 88, 12: 59.9 },
+    withheldOcrCandidates: [{ type: 'CT15', location: 'Page 12', pages: [12] }],
+    unanchored: [{ type: 'CT35', evidence: 'no  procedure   stated' }],
+    textBlocks: ['Signed on 06/04/2026 and again 06/04/2026.', 'Due 03.05.2027.', 'Seal 05/05/2026 and code 15.20.9094.']
+  });
+  ok(gaps.map(g => g.kind + ':' + (g.reason_code || '') + ':' + g.pages.join(',')).join(' | ') ===
+    'UNREAD_PAGE:ocr_timeout:4 | UNREAD_PAGE:no_legible_text:6 | UNREAD_PAGE:ocr_cap:8,9 | UNREAD_PAGE:footer_only:11 | LOW_CONFIDENCE_OCR:below_engine_threshold:2,12 | OCR_CANDIDATE_WITHHELD:low_confidence_figures:12 | UNRESOLVED_ANCHOR:no_page_anchor: | AMBIGUOUS_DATE:no_locale_cue:1 | AMBIGUOUS_DATE:no_locale_cue:2',
+    'gaps follow the fixed kind order, then page order; each unread page is listed once under its first reason; an unread page is not also low-confidence (' + gaps.map(g => g.kind + ':' + g.pages).join(' | ') + ')');
+  ok(gaps.every((g, i) => g.gap_id === 'EG' + (i + 1) && g.finding === false && g.human_review_required === true && typeof g.description === 'string' && g.description.length > 20),
+    'every gap is numbered EG1..n, marked finding:false and human_review_required:true, and described');
+  ok(gaps[7].tokens.join(',') === '06/04/2026' && gaps[8].tokens.join(',') === '03.05.2027' && !gaps.some(g => /05\/05\/2026|15\.20\.9094/.test(g.description)),
+    'an ambiguous date is named once per page; a same-day date and a commodity code are not ambiguous dates');
+  ok(!gaps.some(g => /\b(41|59\.9|10)\b/.test(g.description)), 'no OCR confidence number is printed in a gap description (PD1)');
+  ok(JSON.stringify(G({ textBlocks: ['06/04/2026'], unreadPages: { capped: [3] } })) === JSON.stringify(G({ textBlocks: ['06/04/2026'], unreadPages: { capped: [3] } })),
+    'the same inputs give byte-identical gaps (deterministic)');
+
+  const A = ENGINE.voAmbiguousDateGaps;
+  ok(A(['On 06/04/2026.', 'Invoice 25/12/2025.']).length === 0, 'one unambiguous day-first date in the bundle fixes the convention: no gap');
+  ok(A(['On 06/04/2026.', 'Invoice 12/25/2025.']).length === 0, 'one unambiguous month-first date fixes the convention: no gap');
+  const mixed = A(['On 06/04/2026.', 'Invoice 25/12/2025.', 'Order 12/25/2025.']);
+  ok(mixed.length === 1 && mixed[0].reason_code === 'mixed_conventions' && mixed[0].pages[0] === 1, 'a bundle using both conventions keeps the ambiguous date as a gap');
+  ok(A(['On 06/04/2026.'], [1]).length === 0, 'a skipped (secondary or template) page raises no date gap');
+  ok(A(['On 06/04/2026.', 'Analysis dated 25/12/2025.'], [2]).length === 1, 'a skipped page does not fix the record\'s date convention either');
+  const many = A(['01/02/2020 01/03/2020 01/04/2020 01/05/2020 01/06/2020 01/07/2020 01/08/2020']);
+  ok(many.length === 1 && many[0].tokens.length === 5 && many[0].token_count === 7 && /and 2 more/.test(many[0].description), 'at most five tokens are named per page, with the remainder counted');
+  const fb = G({ wholeDocumentFallback: true, textBlocks: ['06/04/2026'] });
+  ok(fb.length === 1 && fb[0].kind === 'RAW_TEXT_FALLBACK', 'the raw-text fallback is a gap, and date gaps are not computed on an unpaged stream');
+  const failed = G({ ocrFailed: true, ocrFailedReason: 'worker died', ocrFailedPages: [3, 1] });
+  ok(failed.length === 1 && failed[0].kind === 'OCR_FAILED' && failed[0].pages.join(',') === '1,3' && /worker died/.test(failed[0].description), 'a failed OCR pass is a gap naming the pages it would have read');
+  ok(G({}).length === 0 && G(null).length === 0, 'a run with no extraction limits has no gaps');
+
+  // The Findings JSON carries the list and its count, and nothing else changes.
+  const gj = buildFindingsJson(Object.assign({}, result, { extractionGaps: gaps }), 'bundle.pdf', 'a'.repeat(128), 100, {});
+  ok(gj.findings_json_version === '1.14.0' && gj.extraction_gap_count === gaps.length && gj.extraction_gaps === gaps &&
+     gj.contradictions.length === json.contradictions.length && gj.engine_verified_count === json.engine_verified_count,
+    'Findings JSON 1.14.0 exports extraction_gaps and extraction_gap_count without touching the findings or their counts');
+  ok(Array.isArray(json.extraction_gaps) && json.extraction_gaps.length === 0 && json.extraction_gap_count === 0, 'a run without gaps exports an empty list and a zero count');
+
+  // End to end: the engine receives the host's unread groups and OCR confidence,
+  // and the gaps never become findings.
+  const realPdfLib = require('pdf-lib');
+  const { PDFDocument, StandardFonts } = realPdfLib;
+  const stubPdfLib = globalThis.PDFLib;
+  globalThis.PDFLib = realPdfLib;
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = ['The lease was signed on 06/04/2026 by the lessee.', 'Payment terms are thirty days from invoice.', 'Schedule of premises and equipment.'];
+  for (const line of pages) doc.addPage([612, 792]).drawText(line, { x: 30, y: 750, size: 10, font });
+  const bytes = await doc.save({ useObjectStreams: false });
+  globalThis.voOcrRescuePages = async (_b, tb) => ({ textBlocks: tb.slice(), note: '', ocrPages: [2], ocrConfidence: { 2: 35 }, noTextPages: [], unreadPages: { capped: [3], noText: [], renderFailed: [], timedOut: [] } });
+  let run;
+  try { run = await ENGINE.runForensicEngine(bytes, await PDFDocument.load(bytes), null, { referenceTime: '2026-12-16T00:00:00.000Z' }); }
+  finally { delete globalThis.voOcrRescuePages; }
+  const kinds = (run.extractionGaps || []).map(g => g.kind + ':' + g.pages.join(','));
+  ok(kinds.includes('UNREAD_PAGE:3') && kinds.includes('LOW_CONFIDENCE_OCR:2') && kinds.includes('AMBIGUOUS_DATE:1'),
+    'the engine records the host\'s unread page, the low-confidence OCR page and the ambiguous date (' + kinds.join(' | ') + ')');
+  ok(!run.findings.some(f => /extraction gap|EG\d/.test(String(f.evidence || ''))) && run.extractionGaps.every(g => g.finding === false),
+    'no extraction gap enters the findings');
+
+  // The technical report prints the gaps for human review, and nothing when there are none.
+  // The report module captured the stub PDFLib above; load a fresh copy bound to the real one.
+  delete require.cache[require.resolve('../forensic-report.js')];
+  const RPTpdf = require('../forensic-report.js');
+  const read = async (b) => { const d = await PDFDocument.load(b); const out = []; for (let p = 0; p < d.getPageCount(); p++) out.push((await ENGINE.extractPageText(b, p, d)).join(' ')); return out.join(' '); };
+  const base = { documents: [{ name: 'synthetic.pdf', pageCount: 3, sha512: 'ab'.repeat(64), sealId: 'VO-1234567890' }], generatedAt: '2026-12-16T00:00:00.000Z' };
+  const withGaps = await read(await RPTpdf.build(Object.assign({}, base, { findings: { clean: true, findings: [], totalFindings: 0, extractionGaps: run.extractionGaps } })));
+  ok(/EXTRACTION GAPS/.test(withGaps) && /HUMAN REVIEW REQUIRED/.test(withGaps) && /Pages not read/.test(withGaps) && /06\/04\/2026/.test(withGaps) && /None is a finding/.test(withGaps),
+    'the technical report prints the extraction gaps as a human-review disclosure');
+  ok(!/\b35\b/.test(withGaps.slice(withGaps.indexOf('EXTRACTION GAPS'))), 'the printed disclosure carries no OCR confidence number');
+  const noGaps = await read(await RPTpdf.build(Object.assign({}, base, { findings: { clean: true, findings: [], totalFindings: 0, extractionGaps: [] } })));
+  ok(!/EXTRACTION GAPS/.test(noGaps), 'a run with no gaps prints no gap section');
+  globalThis.PDFLib = stubPdfLib;
 }
 
 console.log(`\n[findings-json] PASS=${pass} FAIL=${fail}`);
