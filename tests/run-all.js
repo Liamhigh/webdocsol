@@ -90,6 +90,7 @@ const suites = [
   'southbridge-regression.test.mjs',
   'public-claims.test.mjs',
   'covered-text.test.mjs',
+  'font-subsets.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN
