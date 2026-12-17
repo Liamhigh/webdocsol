@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="canonical" href="https://verumglobal.foundation/cryptographic-sealing.html">
+<link rel="icon" type="image/png" sizes="96x96" href="/images/favicon.png">
+<title>Cryptographic Sealing — Verum Omnis</title>
+<meta name="description" content="How Verum Omnis cryptographic sealing works: SHA-512 and SHA-256 fingerprints, watermarking, the front-cover QR code, optional personal details, the certificate bundle, password-protected delivery, and how anyone can verify a sealed file.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #040D1B;
+    color: #D5D8DD;
+    min-height: 100vh;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; }
+  a { color: #4A7EC7; }
+  a:hover { color: #F8F9FA; }
+  .container { max-width: 900px; margin: 0 auto; padding: 40px 20px 20px; }
+
+  .topnav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(4, 13, 27, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  .topnav-inner {
+    max-width: 1200px; margin: 0 auto;
+    min-height: 64px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 10px clamp(1rem, 4vw, 2.5rem);
+  }
+  .topnav-logo { display: flex; align-items: center; text-decoration: none; flex-shrink: 0; }
+  .topnav-logo img { height: 40px; width: auto; }
+  .topnav-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; }
+  .topnav-links a {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: #4A7EC7; text-decoration: none;
+  }
+  .topnav-links a:hover { color: #F8F9FA; }
+  .topnav-links a.active { color: #D4A843; }
+
+  .header { text-align: center; margin: 108px 0 36px; }
+  .header .logo-main { margin: 0 auto 20px; max-width: min(280px, 68vw); height: auto; }
+  .header .label {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.15em;
+    color: #D4A843; margin-bottom: 14px;
+  }
+  .header h1 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(2.4rem, 7vw, 3.6rem);
+    font-weight: 300; color: #F8F9FA;
+    letter-spacing: -0.03em; line-height: 1.05;
+  }
+  .header .sub {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-style: italic; font-size: clamp(1.15rem, 3vw, 1.45rem);
+    color: #D4A843; margin-top: 12px;
+  }
+  .header .intro {
+    font-size: 1.05rem; color: #D5D8DD; margin: 18px auto 0;
+    max-width: 720px; line-height: 1.7;
+  }
+
+  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 28px 0 8px; }
+  .pillar {
+    background: rgba(15, 52, 96, 0.12);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    border-radius: 12px; padding: 18px 16px; text-align: center;
+  }
+  .pillar .n {
+    width: 36px; height: 36px; margin: 0 auto 10px;
+    border: 1px solid #D4A843; border-radius: 50%;
+    color: #D4A843; font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.15rem; line-height: 34px;
+  }
+  .pillar h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500; color: #D4A843; margin-bottom: 8px;
+  }
+  .pillar p { font-size: 0.88rem; color: #D5D8DD; line-height: 1.55; margin: 0; }
+
+  .toc {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
+    margin: 22px 0 8px; padding-top: 16px;
+    border-top: 1px solid rgba(212, 168, 67, 0.35);
+  }
+  .toc a {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-decoration: none; color: #D5D8DD; letter-spacing: 0.02em;
+  }
+  .toc a span { color: #D4A843; margin-right: 6px; }
+  .toc a:hover { color: #F8F9FA; }
+
+  section.block { margin-top: 56px; scroll-margin-top: 96px; }
+  section.block h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(1.7rem, 4vw, 2.15rem); font-weight: 400;
+    color: #F8F9FA; line-height: 1.15;
+  }
+  section.block h2 .secno {
+    display: block; font-family: 'Courier New', monospace;
+    font-size: 0.85rem; letter-spacing: 0.12em; color: #D4A843; margin-bottom: 6px;
+  }
+  .gold-rule { height: 1px; background: linear-gradient(90deg, #D4A843 0%, rgba(212,168,67,0.1) 100%); border: none; margin: 12px 0 18px; }
+  .lead { font-size: 1.05rem; color: #F8F9FA; margin-bottom: 16px; }
+  section.block p { font-size: 1rem; line-height: 1.7; margin-bottom: 12px; }
+  section.block h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.35rem; font-weight: 500; color: #F8F9FA; margin: 22px 0 8px;
+  }
+  .mono { font-family: 'Courier New', monospace; font-size: 0.86em; color: #E4C97A; word-break: break-word; }
+  .url { color: #D4A843; font-weight: 600; text-decoration: none; }
+  .url:hover { color: #E8C567; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card {
+    background: rgba(15, 52, 96, 0.08);
+    border: 1px solid rgba(26, 46, 82, 0.5);
+    border-left: 3px solid #D4A843;
+    border-radius: 12px; padding: 18px 18px 16px;
+  }
+  .card.full { grid-column: 1 / -1; }
+  .card h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500; color: #D4A843;
+    margin: 0 0 8px;
+  }
+  .card p { font-size: 0.95rem; color: #D5D8DD; margin: 0; line-height: 1.65; }
+
+  .callout {
+    background: #0A1628; color: #E6EAF1;
+    border-left: 3px solid #D4A843; border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .callout .lbl, .note .lbl {
+    font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600;
+    color: #D4A843; margin-bottom: 8px;
+  }
+  .callout p { margin: 0; font-size: 0.98rem; line-height: 1.65; color: #E6EAF1; }
+  .note {
+    background: rgba(212, 168, 67, 0.06);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    border-left: 3px solid #D4A843;
+    border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .note p { margin: 0 0 10px; font-size: 0.98rem; }
+  .note p:last-child { margin-bottom: 0; }
+  .note ul { margin: 8px 0 10px 1.2rem; }
+  .note li { margin-bottom: 6px; }
+
+  .shots { display: flex; gap: 18px; align-items: flex-start; justify-content: center; margin-top: 8px; }
+  .fig { flex: 1; min-width: 0; max-width: 360px; text-align: center; }
+  .fig img {
+    display: block; width: 100%; margin: 0 auto;
+    border: 1px solid rgba(212, 168, 67, 0.55); border-radius: 10px;
+    background: #0A1628;
+  }
+  .fig .cap { font-size: 0.86rem; color: #94a3b8; margin-top: 8px; line-height: 1.45; text-align: left; }
+  .fig .cap b { color: #F8F9FA; font-weight: 600; }
+  .arrow {
+    align-self: center; color: #D4A843;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 2rem; line-height: 1; padding-bottom: 48px; flex-shrink: 0;
+  }
+
+  .split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 22px; align-items: start; }
+  .ots-fig { max-width: 280px; margin: 0 auto; }
+  ol.vsteps { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: v; }
+  ol.vsteps li {
+    position: relative; padding: 0 0 12px 36px; counter-increment: v; font-size: 0.98rem;
+  }
+  ol.vsteps li::before {
+    content: counter(v); position: absolute; left: 0; top: 0;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
+    text-align: center; line-height: 22px;
+    font-family: 'Courier New', monospace; font-size: 12px;
+  }
+
+  .certs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 18px; }
+  .certs .fig { max-width: none; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th {
+    background: #0A1628; color: #D4A843; text-align: left; font-weight: 600;
+    padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  td {
+    padding: 10px 12px; vertical-align: top; line-height: 1.55;
+    border: 1px solid rgba(26, 46, 82, 0.5); color: #D5D8DD;
+  }
+  tr:nth-child(even) td { background: rgba(15, 52, 96, 0.12); }
+  td.file { color: #F8F9FA; font-weight: 600; width: 28%; }
+  td.who { white-space: nowrap; }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 8px 0 16px; }
+  .step {
+    background: rgba(15, 52, 96, 0.08);
+    border: 1px solid rgba(26, 46, 82, 0.5);
+    border-top: 3px solid #D4A843;
+    border-radius: 12px; padding: 14px 12px; text-align: center;
+  }
+  .step .k {
+    display: inline-block; width: 28px; height: 28px; border-radius: 50%;
+    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
+    font-family: 'Courier New', monospace; font-size: 13px; line-height: 26px;
+    margin-bottom: 8px;
+  }
+  .step h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.15rem; color: #F8F9FA; font-weight: 500; margin: 0 0 6px;
+  }
+  .step p { font-size: 0.86rem; margin: 0; color: #D5D8DD; line-height: 1.5; }
+
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .way { border: 1px solid rgba(26, 46, 82, 0.5); border-radius: 12px; overflow: hidden; background: rgba(15, 52, 96, 0.08); }
+  .way .hd { background: #0A1628; color: #D4A843; padding: 12px 14px; }
+  .way .hd small {
+    display: block; font-family: 'Courier New', monospace; color: #94a3b8;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px;
+  }
+  .way .hd strong {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500;
+  }
+  .way .bd { padding: 14px; }
+  .way .bd p { font-size: 0.92rem; margin-bottom: 10px; }
+  .way .bd p:last-child { margin-bottom: 0; }
+
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
+  .btn-gold {
+    display: inline-block; padding: 14px 22px; border-radius: 10px; text-decoration: none;
+    background: linear-gradient(135deg, #D4A843 0%, #b8942a 100%);
+    color: #040D1B; font-family: 'Courier New', monospace; font-size: 12px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-gold:hover { background: #E8C567; color: #040D1B; box-shadow: 0 0 20px rgba(212,168,67,0.3); }
+  .btn-outline {
+    display: inline-block; padding: 13px 22px; border-radius: 10px; text-decoration: none;
+    border: 1px solid #4A7EC7; color: #4A7EC7;
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-outline:hover { border-color: #D4A843; color: #D4A843; }
+
+  .site-footer {
+    margin-top: 64px; padding: 28px 20px 48px;
+    border-top: 1px solid rgba(26, 46, 82, 0.5);
+    text-align: center; font-size: 12px; color: #4A7EC7;
+    font-family: 'Courier New', monospace; text-transform: uppercase;
+    letter-spacing: 0.08em; line-height: 2;
+  }
+  .small { text-align: center; color: #94a3b8; font-size: 0.9rem; margin-top: 16px; }
+
+  @media (max-width: 800px) {
+    .pillars, .ways, .certs { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .ots-fig { max-width: 320px; }
+    .shots { flex-direction: column; align-items: center; }
+    .arrow { padding: 0; transform: rotate(90deg); }
+    .fig { max-width: 420px; width: 100%; }
+    section.block { scroll-margin-top: 132px; }
+    .tablewrap { overflow: visible; }
+    table thead { display: none; }
+    table, tbody, tr, td { display: block; width: auto; }
+    table tr {
+      margin-bottom: 12px;
+      border: 1px solid rgba(26, 46, 82, 0.5);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table td { border: none; border-bottom: 1px solid rgba(26, 46, 82, 0.35); }
+    table tr td:last-child { border-bottom: none; }
+    td.file, td.who { width: auto; white-space: normal; }
+  }
+  @media (max-width: 560px) {
+    .grid2, .steps { grid-template-columns: 1fr; }
+    .header { margin-top: 128px; }
+    .topnav-links { gap: 8px 14px; }
+    .topnav-links a { font-size: 11px; }
+    .container { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<nav class="topnav" aria-label="Primary">
+  <div class="topnav-inner">
+    <a href="/" class="topnav-logo"><img src="/images/logo-full.png" alt="Verum Omnis"></a>
+    <div class="topnav-links">
+      <a href="/">Home</a>
+      <a href="/seal-document.html">Seal</a>
+      <a href="/cryptographic-sealing.html" class="active" aria-current="page">Sealing</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/documents-resources.html">Documents</a>
+      <a href="/constitution.html">Constitution</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+
+  <header class="header">
+    <img src="/images/logo-full.png" alt="Verum Omnis" class="logo-main">
+    <div class="label">Instructional guide &amp; verification overview</div>
+    <h1>Cryptographic Sealing</h1>
+    <p class="sub">How Verum Omnis sealed documents work &mdash; and why they are so powerful</p>
+    <p class="intro">A Verum Omnis seal records a document exactly as it existed at the moment of sealing, and makes any later change detectable. It combines tamper-evident SHA-512 and SHA-256 fingerprints, visible watermarking, a QR code anyone can scan with a phone, device-reported GPS details for chain of custody when you allow them, and an independent timestamp submitted to the Bitcoin blockchain through OpenTimestamps. A recipient can check the file for themselves, including years later.</p>
+  </header>
+
+  <div class="pillars">
+    <div class="pillar">
+      <div class="n">1</div>
+      <h2>Tamper-evident</h2>
+      <p>SHA-512 and SHA-256 fingerprints of the exact file bytes. Change a single character or pixel and the fingerprint changes completely.</p>
+    </div>
+    <div class="pillar">
+      <div class="n">2</div>
+      <h2>Independently timed</h2>
+      <p>The sealed file&rsquo;s SHA-256 digest is submitted to OpenTimestamps. Once Bitcoin confirms, that block proves the fingerprint existed no later than the block&rsquo;s time.</p>
+    </div>
+    <div class="pillar">
+      <div class="n">3</div>
+      <h2>Openly verifiable</h2>
+      <p>Scan the cover QR code, upload the file at the verify page, or check the proof on opentimestamps.org. Anyone can repeat the check.</p>
+    </div>
+  </div>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#layers"><span>01</span>Every layer of a sealed file</a>
+    <a href="#details"><span>02</span>Personal details in the QR</a>
+    <a href="#bitcoin"><span>03</span>Bitcoin blockchain proof</a>
+    <a href="#bundle"><span>04</span>Certificate &amp; file bundle</a>
+    <a href="#password"><span>05</span>Password-protected seals</a>
+    <a href="#verify"><span>06</span>How a recipient verifies</a>
+  </nav>
+
+  <section class="block" id="layers">
+    <h2><span class="secno">01</span>Every layer of security built into a sealed file</h2>
+    <hr class="gold-rule">
+    <p class="lead">Sealing adds a new cover page and several protective layers around your original document. The original content is preserved. The layers make any later change detectable, and they let anyone confirm what was sealed, and when.</p>
+    <div class="grid2">
+      <article class="card">
+        <h3>SHA-512 &amp; SHA-256 fingerprints</h3>
+        <p>A cryptographic hash turns the whole file into a fixed fingerprint. The same bytes always give the same fingerprint, and no practical way is known to make a different file with the same one. Changing even a single character or pixel produces a completely different fingerprint, so any alteration is detectable. The seal records the SHA-512 of the file as uploaded. The SHA-256 digest of the delivered sealed file is what is submitted to OpenTimestamps for the Bitcoin anchor.</p>
+      </article>
+      <article class="card">
+        <h3>Visual watermarking</h3>
+        <p>Every sealed file is watermarked. A full-page Verum Omnis watermark sits behind the content, and each page carries a footer stamp with the seal reference, a shortened SHA-512, the sealing time and the page number, so a sealed original is recognisable at a glance.</p>
+      </article>
+      <article class="card">
+        <h3>Front-cover QR code</h3>
+        <p>The sealed cover carries a QR code with the seal record inside it, as plain text. Scanning it with any smartphone camera shows the seal reference, the sealing time, the page count, the SHA-512 fingerprint, the seal type and the online verification link, <a class="url" href="https://verumglobal.foundation/verify.html">verumglobal.foundation/verify.html</a>. The phone shows that record on screen. It does not have to open a page first.</p>
+      </article>
+      <article class="card">
+        <h3>GPS coordinates &amp; chain of custody</h3>
+        <p>With your permission, the browser records the GPS coordinates the device reports at the moment of sealing, together with the reported accuracy, the device details and the sealing time. These are chain-of-custody details of the sealing event. They are kept in your Private Certificate. They are not printed on the shareable cover or certificates unless you choose to include them in the QR code. They are what the device reported. They are not a separate measurement of where a photograph was taken.</p>
+      </article>
+      <article class="card full">
+        <h3>Independent Bitcoin blockchain proof (OpenTimestamps)</h3>
+        <p>The sealed file&rsquo;s SHA-256 digest is submitted to OpenTimestamps and, once Bitcoin confirms, is anchored in a Bitcoin block. The record lives on a public blockchain. Anyone can confirm it independently &mdash; including years from now &mdash; by checking the sealed PDF together with its <span class="mono">.ots</span> proof file on <a class="url" href="https://opentimestamps.org">opentimestamps.org</a>, with no Verum Omnis account.</p>
+      </article>
+    </div>
+
+    <div class="shots">
+      <figure class="fig">
+        <img src="/images/sealing-qr-cover.jpg" alt="Front cover of a sealed PDF, cropped to the QR code, with the instruction to scan it with any phone camera and the link to verumglobal.foundation/verify.html" width="1080" height="958">
+        <figcaption class="cap"><b>Figure 1.</b> The QR code on the front cover of a sealed PDF. Point any phone camera at it.</figcaption>
+      </figure>
+      <div class="arrow" aria-hidden="true">&rarr;</div>
+      <figure class="fig">
+        <img src="/images/sealing-qr-scan.jpg" alt="Phone screen after scanning a sealed-document QR code, showing the seal reference, sealing time, page count, SHA-512 fingerprint, seal type and the verification link" width="1080" height="1180">
+        <figcaption class="cap"><b>Figure 2.</b> What the scan displays: seal reference, sealing date and time, page count, SHA-512 fingerprint, seal type and the online verification link.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="details">
+    <h2><span class="secno">02</span>Optional personal details in the QR code</h2>
+    <hr class="gold-rule">
+    <p class="lead">You can optionally embed your personal details &mdash; your <strong>name</strong>, your <strong>address</strong>, and your <strong>ID number</strong> &mdash; directly in the QR code, for a stronger chain of custody and attribution. Your name and ID number are written into the front-cover code a phone displays. Your address travels in the public QR payload created by the same choice.</p>
+    <div class="note">
+      <div class="lbl">How to include them</div>
+      <p>On the seal page, open <strong>Add Sender Identity</strong>. Enter your full name, your physical address, and your ID or passport number. An email is optional. Then tick <strong>Include identity + GPS in the public QR code</strong>. The box is off unless you tick it. The seal page warns you before you do: anyone holding the sealed document can read the QR.</p>
+      <p>With that box ticked, the front-cover QR code carries the identity you chose to publish:</p>
+      <ul>
+        <li>Your <strong>name</strong> and your <strong>ID number</strong> are written into the front-cover QR as plain text, so a phone camera shows them with the seal record. Your email is included there too, if you entered one.</li>
+        <li>Your <strong>address</strong> is part of the same identity record. The public QR payload created by that tick &mdash; the verify link encoded on the document &mdash; carries the identity you entered, including the address, together with the device-reported GPS coordinates and device details.</li>
+      </ul>
+      <p>Leave the box unticked and none of those details go into the QR. Your name, address and ID number stay only in the Private Certificate, which is for your own records. The shareable cover then says that identity was recorded privately, and it does not print the details.</p>
+    </div>
+    <p>Use the option when you want the sealed file itself to name who applied the seal. Skip it when the document will be forwarded and those details should not travel with every copy.</p>
+  </section>
+
+  <section class="block" id="bitcoin">
+    <h2><span class="secno">03</span>Independent Bitcoin blockchain proof</h2>
+    <hr class="gold-rule">
+    <div class="split">
+      <div>
+        <p>OpenTimestamps is an open standard for proving that a digital fingerprint existed no later than a certain time. When you seal a document, its SHA-256 digest is sent to the OpenTimestamps calendar servers, which combine it with many others and commit the result into a Bitcoin transaction. Once that transaction is confirmed in a Bitcoin block, the proof names that block. The block proves the fingerprint existed no later than the block&rsquo;s time.</p>
+        <h3>Pending, then confirmed</h3>
+        <p><strong>Pending.</strong> Right after sealing, the <span class="mono">.ots</span> file is a small receipt showing the digest was accepted by the calendar. Bitcoin confirmation is still on its way, typically within 1&ndash;2 hours. That timing is set by the Bitcoin network, not by this site. Until then the anchor is submitted, not yet confirmed.</p>
+        <p><strong>Confirmed.</strong> Once Bitcoin confirms, the receipt can be upgraded into the complete proof, which names the exact Bitcoin block.</p>
+        <h3>Check it yourself</h3>
+        <ol class="vsteps">
+          <li>Open <a class="url" href="https://opentimestamps.org">opentimestamps.org</a> on a phone or computer.</li>
+          <li>Drop the <span class="mono">.ots</span> proof file into the first box and the sealed PDF into the second.</li>
+          <li>Read the result. A <strong>SUCCESS!</strong> message names the Bitcoin block that attests when the file existed, as in Figure 3.</li>
+        </ol>
+        <div class="note">
+          <div class="lbl">Why this is powerful</div>
+          <p>The timestamp does not depend on any single company, server or clock. The Bitcoin blockchain is maintained by independent computers worldwide, so the proof can be checked by anyone, anywhere, long after the sealing. An offline check can recompute the fingerprint with <span class="mono">sha512sum</span> and compare it with the certificate, or run <span class="mono">ots verify</span> against a Bitcoin node.</p>
+        </div>
+      </div>
+      <figure class="fig ots-fig">
+        <img src="/images/sealing-ots-success.jpg" alt="OpenTimestamps stamp and verify screen showing SUCCESS. Bitcoin block 980521 attests existence as of 17 December 2026 SAST. The proof file and the sealed PDF show the same SHA-256 hash." width="1080" height="1680">
+        <figcaption class="cap"><b>Figure 3.</b> An example check on opentimestamps.org. The <span class="mono">.ots</span> proof and the sealed PDF carry the same SHA-256 hash, and Bitcoin block 980521 attests existence as of 17 December 2026 (SAST).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="bundle">
+    <h2><span class="secno">04</span>The complete certificate &amp; file bundle</h2>
+    <hr class="gold-rule">
+    <p class="lead">Each time you seal a document, Verum Omnis produces a bundle of files. Here is what each one is for, and who should receive it. The pictures are examples of the shareable pages.</p>
+
+    <div class="certs">
+      <figure class="fig">
+        <img src="/images/sealing-sealed-document.png" alt="Preview of a sealed document cover: Verum Omnis sealed bundle, QR code, seal ID, sealing time, SHA-512 and page count" width="935" height="1285" loading="lazy">
+        <figcaption class="cap"><b>Sealed document</b> &mdash; cover page with the QR code, the seal details and the footer stamp.</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="/images/sealing-seal-certificate.png" alt="Preview of a Verum Omnis Seal Certificate listing the document, SHA-512, seal ID, sealing time, page count and OpenTimestamps status, with a scan-to-verify QR code" width="910" height="1287" loading="lazy">
+        <figcaption class="cap"><b>Seal Certificate</b> &mdash; shareable summary. Sender identity is recorded privately and is not shown.</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="/images/sealing-anchor-certificate.png" alt="Preview of a Verum Omnis Blockchain Anchor Certificate showing anchor status, seal ID, SHA-512 fingerprints, the OpenTimestamps digest and how to check it" width="910" height="1287" loading="lazy">
+        <figcaption class="cap"><b>Blockchain Anchor Certificate</b> &mdash; OpenTimestamps status and the file&rsquo;s digests.</figcaption>
+      </figure>
+    </div>
+
+    <h3>What each file in the bundle contains</h3>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>File</th><th>What it contains</th><th>Who it is for</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="file">Sealed document<br><span class="mono">&hellip;-sealed.pdf</span></td>
+            <td>Your original document with a new sealed cover page: QR code, seal ID, sealing time, SHA-512 of the file as uploaded, page count and seal type. Every page carries the watermark and the footer stamp, and the seal record is also embedded in the PDF&rsquo;s metadata. A password-protected copy uses the same seal on the exact delivered bytes.</td>
+            <td class="who">Send to recipients</td>
+          </tr>
+          <tr>
+            <td class="file">Seal Certificate<br><span class="mono">&hellip;-seal-certificate.pdf</span></td>
+            <td>A shareable tamper-evidence certificate listing the document name, document SHA-512, seal ID, sealing time (ISO-8601), page count and OpenTimestamps status, with its own &ldquo;Scan to Verify&rdquo; QR code. Further pages reproduce the Verum Omnis constitutional rules that governed the seal. Sender identity is recorded privately and is not shown.</td>
+            <td class="who">Send to recipients</td>
+          </tr>
+          <tr>
+            <td class="file">Blockchain Anchor Certificate<br><span class="mono">&hellip;-anchor-certificate.pdf</span></td>
+            <td>The anchor status (pending or confirmed), seal ID, the SHA-512 of the original upload and of the delivered sealed file, the OTS digest (SHA-256 of the exact delivered file), the calendar used and the submission time, plus instructions for checking it.</td>
+            <td class="who">Send to recipients</td>
+          </tr>
+          <tr>
+            <td class="file">OpenTimestamps proof<br><span class="mono">&hellip;.ots</span></td>
+            <td>The small machine-readable receipt that ties the sealed file&rsquo;s SHA-256 digest to Bitcoin. Keep it together with the sealed PDF: both are needed to verify on opentimestamps.org.</td>
+            <td class="who">Send with the sealed PDF</td>
+          </tr>
+          <tr>
+            <td class="file">Private Certificate<br><span class="mono">&hellip;-PRIVATE-do-not-share.pdf</span></td>
+            <td>Your personal custody record, created when identity, GPS or device details were captured. It has the same seal details as the Seal Certificate, and adds a <strong>Sender Identity (Private)</strong> block: the device-reported GPS coordinates and accuracy, the device and time zone, and your identity details if you entered them &mdash; name, address, ID or passport number, and email.</td>
+            <td class="who"><strong>Keep for your own records only</strong></td>
+          </tr>
+          <tr>
+            <td class="file">Anchored Verification Certificate<br><span class="mono">issued by the verify page</span></td>
+            <td>Produced when a sealed file is checked on the verification page and the anchor can be read. It states that the fingerprint matches, the SHA-512 of the file supplied, when it was checked, the OTS digest, and the Bitcoin anchor status with block number, block time and block hash &mdash; with lines for the checker to sign and date. Before Bitcoin confirms, the page can still issue a verification certificate that says the anchor is pending.</td>
+            <td class="who">Keep as a record of the check</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>The Private Certificate &mdash; for your personal records</h3>
+    <div class="grid2">
+      <div>
+        <p>Alongside the shareable Seal Certificate, Verum Omnis creates a separate Private Certificate when identity, GPS or device details were captured. The shareable certificate states that the sender identity was recorded privately by the sealer. The Private Certificate is where that record is actually kept.</p>
+        <p>It preserves the extra custody details: the device-reported GPS coordinates and accuracy at the moment of sealing, the device and its time zone, and your name, address and ID number if you chose to record them. Together with the seal ID, SHA-512 and sealing time, this is your chain-of-custody record of the sealing event.</p>
+      </div>
+      <div>
+        <div class="callout">
+          <div class="lbl">Keep it private</div>
+          <p>Keep the Private Certificate for your own records. Do not place it in a shared folder or send it with the sealed file. Its file name ends in <span class="mono">PRIVATE-do-not-share</span> as a reminder. If you ever need to show where and by whom a document was sealed, you can produce it deliberately.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="password">
+    <h2><span class="secno">05</span>Password-protected sealed files &mdash; proof of service</h2>
+    <hr class="gold-rule">
+    <p class="lead">A sealed file can also be password protected. This turns delivery into a practical proof of service and human receipt: you can send the file over any channel, and the recipient has to contact you for the password before they can read it.</p>
+    <div class="steps">
+      <div class="step"><span class="k">1</span><h3>Seal &amp; protect</h3><p>Seal your document and switch on password protection (&ldquo;delivery receipt mode&rdquo;). Choose a password of at least 8 characters.</p></div>
+      <div class="step"><span class="k">2</span><h3>Send anywhere</h3><p>Send the sealed, password-protected file by any channel: email, WhatsApp or other messaging apps, a portal upload, or a file-sharing link.</p></div>
+      <div class="step"><span class="k">3</span><h3>Recipient asks</h3><p>The file cannot be opened without the password, so the recipient must contact you &mdash; normally by email &mdash; to request it.</p></div>
+      <div class="step"><span class="k">4</span><h3>Record created</h3><p>That request is a clear, timestamped record that a real person received the file and actively sought to read it.</p></div>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <h3>Why it works as proof of service</h3>
+        <p>The password is released when the recipient asks for it. The request shows that a person received the file and took a step to open it. It comes back to you in writing, with the sender&rsquo;s address and the date and time, whichever channel you used to deliver the file. Keep that message together with your Private Certificate and the sealed bundle.</p>
+      </article>
+      <article class="card">
+        <h3>Still fully sealed</h3>
+        <p>Password protection controls who can open the file. The seal still covers the exact delivered bytes. The SHA-512 fingerprint and the Bitcoin timestamp verify in the ordinary way once the file is opened with its password. On a PDF this protection is the Standard Security Handler (RC4-128, revision 3). Voice-note files use AES-256-GCM instead. Share the password only with the intended recipient, and send it separately from the file.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="verify">
+    <h2><span class="secno">06</span>Step-by-step verification for recipients</h2>
+    <hr class="gold-rule">
+    <p class="lead">Anyone who receives a sealed document can check it in three ways. No Verum Omnis account is needed. The check runs in the browser: the file is not uploaded to a Verum Omnis server.</p>
+    <div class="ways">
+      <article class="way">
+        <div class="hd"><small>Way 1 &middot; On a phone</small><strong>Scan the QR code</strong></div>
+        <div class="bd">
+          <p>Open the sealed PDF and point any smartphone camera at the QR code on the front cover.</p>
+          <p>The phone displays the seal reference, timestamp, page count, SHA-512 fingerprint and the verification link (Figure 2). Tap the link to open the online check.</p>
+        </div>
+      </article>
+      <article class="way">
+        <div class="hd"><small>Way 2 &middot; Online</small><strong>Verify on the website</strong></div>
+        <div class="bd">
+          <p>Go to <a class="url" href="https://verumglobal.foundation/verify.html">verumglobal.foundation/verify.html</a> and upload the sealed PDF. The page recomputes the fingerprint and compares it with the seal.</p>
+          <p>Upload the Anchor Certificate there to check whether its Bitcoin anchor is confirmed. A matching file can be issued an Anchored Verification Certificate.</p>
+        </div>
+      </article>
+      <article class="way">
+        <div class="hd"><small>Way 3 &middot; Independent</small><strong>Check Bitcoin directly</strong></div>
+        <div class="bd">
+          <p>Go to <a class="url" href="https://opentimestamps.org">opentimestamps.org</a> and upload the sealed PDF together with its <span class="mono">.ots</span> file (Figure 3).</p>
+          <p>For an offline check, recompute the fingerprint and compare it with the certificate, or run <span class="mono">ots verify</span> against a Bitcoin node.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="callout" style="margin-top:22px;">
+      <div class="lbl">Scope &amp; neutrality</div>
+      <p>Verum Omnis never accuses or issues verdicts. Cryptographic sealing preserves the integrity, timing and chain of custody of a document, so that independent reviewers, institutions and courts can examine the record on its own merits.</p>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn-gold" href="/seal-document.html">Seal a document</a>
+      <a class="btn-outline" href="/verify.html">Verify a seal</a>
+    </div>
+    <p class="small">Questions or help verifying a sealed record &middot; <a class="url" href="https://verumglobal.foundation/verify.html">verumglobal.foundation/verify.html</a></p>
+  </section>
+
+  <div class="site-footer">
+    Verum Omnis Foundation &mdash; Patent Pending<br>
+    Constitution v8.0 FINAL governs the platform &middot; v6.1 is the engine&rsquo;s operating instrument
+  </div>
+</div>
+
+</body>
+</html>

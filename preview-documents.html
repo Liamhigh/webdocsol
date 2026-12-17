@@ -74,6 +74,10 @@ button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
   .nav-cta{display:flex}
   .hamburger{display:none}
 }
+/* Same bar as the home page: show Sealing in the row only once it fits. */
+@media(max-width:1439px){
+  .nav-links a.nav-sealing{display:none}
+}
 /* Mobile full-screen menu */
 .mobile-menu{position:fixed;inset:0;z-index:60;background:var(--navy-0);display:none;flex-direction:column;padding:1.25rem clamp(1.5rem,5vw,4rem) 2.5rem;overflow-y:auto}
 .mobile-menu.open{display:flex;animation:slideInRight .3s ease both}
@@ -395,6 +399,7 @@ button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
       <a href="preview-index.html#standards" data-spy="standards">Standards</a>
       <a href="preview-index.html#firewall" data-spy="firewall">Firewall</a>
       <a href="preview-index.html#verify" data-spy="verify">Verify</a>
+      <a class="nav-sealing" href="/cryptographic-sealing.html">Sealing</a>
       <a href="preview-index.html#coming-soon" data-spy="coming-soon">Coming Soon</a>
     </div>
     <div class="nav-cta">
@@ -422,6 +427,7 @@ button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
   <a class="m-link" href="preview-index.html#standards">Standards</a>
   <a class="m-link" href="preview-index.html#firewall">Firewall</a>
   <a class="m-link" href="preview-index.html#verify">Verify</a>
+  <a class="m-link" href="/cryptographic-sealing.html">Sealing</a>
   <a class="m-link" href="preview-index.html#coming-soon">Get the Apps</a>
   <a class="m-link m-constitution" href="/constitution.html">Constitution</a>
   <div class="mobile-cta">
@@ -443,6 +449,11 @@ button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
       <div class="doc-card reveal-item">
         <h3>Document Sealing Standard (VO-DSS-1.2)</h3>
         <p>Technical specification for the cryptographic sealing system. Covers SHA-512 fingerprints, OpenTimestamps Bitcoin anchoring, QR code encoding, and chain of custody.</p>
+      </div>
+      <div class="doc-card reveal-item">
+        <h3><a href="/cryptographic-sealing.html">Cryptographic Sealing</a></h3>
+        <p>How a sealed document works: fingerprints, the front-cover QR code, optional personal details, the certificate bundle, password-protected delivery, and how to verify.</p>
+        <div class="doc-action"><a class="btn-gold-sm" href="/cryptographic-sealing.html">Read the guide</a></div>
       </div>
       <div class="doc-card reveal-item">
         <h3><a href="/seal-document.html">Document Sealing Service</a></h3>
@@ -503,6 +514,7 @@ button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
       </div>
       <div>
         <h4>Resources</h4>
+        <a class="fl-link" href="/cryptographic-sealing.html">Cryptographic Sealing</a>
         <span class="f-plain">Mission Report</span>
         <span class="f-plain">White Paper</span>
         <span class="f-plain">Codex Access to Justice</span>
