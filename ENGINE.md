@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   83 registered suites — the 55-suite audited baseline of 15 November 2026 plus 28 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite and 1 covered-text suite; many exist solely to stop the regressions in §4 and §12.
+   84 registered suites — the 55-suite audited baseline of 15 November 2026 plus 29 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite and 1 font-subset suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**83 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 28 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite and 1 covered-text suite; recount assertions after any test change).
+**84 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 29 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite and 1 font-subset suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -944,6 +944,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
+| `font-subsets.test.mjs` | 33 | Font-subset tracking (§12.48): a page drawing text in two tagged subsets of one font is disclosed per page as a context note, never a finding and never CT25; untagged, listed-but-unused and sequentially tagged split fonts do not count |
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
@@ -4152,3 +4153,33 @@ if it was meant to be hidden, the seal does not publish it.
 Not claimed: the Findings JSON schema is unchanged (1.14.0); the note travels with the engine
 notes, not as an `extraction_gaps` record. Deterministic; no lookbehind.
 Tests: `tests/covered-text.test.mjs`.
+
+### 12.48 Font-subset tracking: a second subset of one font on a page is disclosed (16 December 2026)
+
+Source: the December 2026 contradiction-extraction audit, Phase 1 (font-subset tag tracking). An
+embedded subset font carries a six-letter tag before its name (`ABCDEF+Calibri`). A file normally
+embeds one subset of each font it uses. A PDF editor that adds or changes text draws it in a new
+subset of the same font, so the edited page selects `ABCDEF+Calibri` and `GHIJKL+Calibri`, often
+with a different font type (a `TrueType` original beside a `Type0`/`CIDFontType2` addition). The
+engine read the fonts' ToUnicode maps and never looked at their names.
+
+`extractPageText` now records each font resource's `BaseFont` and type (for `Type0`, with its
+descendant's subtype) and the resource names the page's content selects with `Tf`.
+`voFontSubsetGroups` groups the selected fonts by name after the tag:
+
+- Only fonts the content **selects** count, not every font the page's resources list.
+- Only **tagged** fonts count: an untagged font never pairs with anything, so this platform's seal
+  footer (standard Helvetica) cannot raise a note on a re-sealed page.
+- A group whose tags are all of the sequential form some producers give the parts of one split
+  font (`AAAAAA`, `BAAAAA`, `CAAAAA`) is not reported. A bold or italic face is a different font.
+
+Each page with a group becomes one `FONT_SUBSET` engine note (`voFontSubsetNotes`; at most 50 pages
+plus one summary line) naming the font, its tags and, when they differ, its font types. The note
+states the ordinary causes as well (pages combined from separately produced files onto one page; a
+producer that splits a large font), is never a finding and is never counted. It does not feed CT25
+or D16, which stay as §12.14 (d) left them.
+
+Not claimed: the check is per page; a subset used on one page and a different subset of the same
+font on another page are not compared (a combined bundle does that by design). No Acrobat-specific
+structure is recognised by name. The Findings JSON schema is unchanged (1.14.0). Deterministic; no
+lookbehind. Tests: `tests/font-subsets.test.mjs`.

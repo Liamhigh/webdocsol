@@ -19491,6 +19491,78 @@ function voCoveredTextScan(src, opts) {
   return out;
 }
 
+// Font-subset tracking. An embedded subset font carries a six-letter tag
+// before its name (ABCDEF+Calibri). A file normally embeds one subset of each
+// font it uses; a PDF editor that adds or changes text draws it in a NEW
+// subset of the same font, so a page that draws text in two subsets of one
+// font, with different tags, carries that trace. Combining pages from
+// separately produced files onto one page, or a producer that splits a large
+// font, leaves the same trace, so this is disclosed per page for a person to
+// compare with the source (Directive 6). It is never a finding, never counted
+// and never feeds CT25/D16 (open with the founder, ENGINE.md §12.14 (d)).
+//
+// Only fonts the page's content actually selects (Tf) count, not every font
+// its resources list. Untagged fonts never count (this platform's seal footer
+// draws in the standard, untagged Helvetica). A group whose tags are all of
+// the sequential form a producer gives the parts of one split font
+// (AAAAAA, BAAAAA, CAAAAA…) is not reported.
+var VO_SUBSET_TAG_RE = /^([A-Z]{6})\+(.+)$/;
+var VO_SUBSET_SEQUENTIAL_RE = /^[A-Z]A{5}$/;
+var VO_FONT_SUBSET_NOTE_MAX = 50;
+function _voPdfNameText(s) {
+  var t = String(s || '').replace(/^\//, '');
+  t = t.replace(/#([0-9A-Fa-f]{2})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); });
+  return t.replace(/[^\x20-\x7E]/g, '').slice(0, 80);
+}
+// fonts: [{ base: 'ABCDEF+Calibri', subtype: 'TrueType' }] for the fonts the
+// page's content selects. Returns [{ font, tags, subtypes }] in font order.
+function voFontSubsetGroups(fonts) {
+  var byFont = {}, order = [];
+  var list = Array.isArray(fonts) ? fonts : [];
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i];
+    if (!f) continue;
+    var m = VO_SUBSET_TAG_RE.exec(_voPdfNameText(f.base));
+    if (!m) continue;
+    var fam = m[2];
+    if (!byFont[fam]) { byFont[fam] = { tags: [], subtypes: [] }; order.push(fam); }
+    if (byFont[fam].tags.indexOf(m[1]) === -1) byFont[fam].tags.push(m[1]);
+    var st = _voPdfNameText(f.subtype);
+    if (st && byFont[fam].subtypes.indexOf(st) === -1) byFont[fam].subtypes.push(st);
+  }
+  order.sort();
+  var out = [];
+  for (var k = 0; k < order.length; k++) {
+    var g = byFont[order[k]];
+    if (g.tags.length < 2) continue;
+    if (g.tags.every(function (t) { return VO_SUBSET_SEQUENTIAL_RE.test(t); })) continue;
+    out.push({ font: order[k], tags: g.tags.slice().sort(), subtypes: g.subtypes.slice().sort() });
+  }
+  return out;
+}
+// pages: [{ page, groups: voFontSubsetGroups(...) }]. One note per page.
+function voFontSubsetNotes(pages) {
+  var out = [];
+  var list = (Array.isArray(pages) ? pages : []).filter(function (p) { return p && p.groups && p.groups.length; });
+  list.sort(function (a, b) { return a.page - b.page; });
+  for (var i = 0; i < list.length && i < VO_FONT_SUBSET_NOTE_MAX; i++) {
+    var parts = [];
+    for (var g = 0; g < list[i].groups.length; g++) {
+      var gr = list[i].groups[g];
+      parts.push(gr.tags.length + ' separately embedded subsets of the font ' + gr.font + ' (subset tags ' + gr.tags.join(', ') +
+        (gr.subtypes.length > 1 ? '; font types ' + gr.subtypes.join(', ') : '') + ')');
+    }
+    out.push({ type: 'FONT_SUBSET', location: 'Page ' + list[i].page,
+      text: 'Font subsets: the text on this page is drawn in ' + parts.join(' and in ') + '. A file normally embeds one subset of each font it uses. A PDF editor that adds or changes text draws it in a new subset of the same font; pages combined from separately produced files, or a producer that splits a large font, also leave more than one. Compare this page with its source before relying on any text on it. Not a finding.' });
+  }
+  if (list.length > VO_FONT_SUBSET_NOTE_MAX) {
+    var more = list.length - VO_FONT_SUBSET_NOTE_MAX;
+    out.push({ type: 'FONT_SUBSET', location: 'Page ' + list[VO_FONT_SUBSET_NOTE_MAX].page,
+      text: 'Font subsets: ' + more + ' further page' + (more === 1 ? '' : 's') + ' from this page on draw text in more than one subset of the same font, as above. Not a finding.' });
+  }
+  return out;
+}
+
 // One context note per page that carries covered text. No figure about the
 // covered text is printed beyond its size, and never the text itself.
 var VO_COVER_NOTE_MAX = 50;
@@ -19527,6 +19599,9 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     // previously sealed page ("VERUM OMNIS SEALED ORIGINAL | Seal: VO-… |
     // … | 39/61") came out as a run of CJK characters.
     var fontMaps = {}, fontSimple = {};
+    // Base font and type per resource name, and the names the content selects
+    // (voFontSubsetGroups).
+    var fontInfo = {}, fontsUsed = [];
     try {
       var res = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Resources')));
       var fontsRef = res && res.get(PDFLib.PDFName.of('Font'));
@@ -19537,6 +19612,18 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           var fname = entries[e][0].asString().replace(/^\//, '');
           var fobj = doc.context.lookup(entries[e][1]);
           var cmap = null;
+          try {
+            var bfObj = fobj && fobj.get && fobj.get(PDFLib.PDFName.of('BaseFont'));
+            var stObj = fobj && fobj.get && fobj.get(PDFLib.PDFName.of('Subtype'));
+            var stText = stObj ? String(typeof stObj.asString === 'function' ? stObj.asString() : stObj).replace(/^\//, '') : '';
+            if (stText === 'Type0') {
+              var dfs = doc.context.lookup(fobj.get(PDFLib.PDFName.of('DescendantFonts')));
+              var df0 = dfs && typeof dfs.get === 'function' && dfs.size && dfs.size() ? doc.context.lookup(dfs.get(0)) : null;
+              var dSub = df0 && df0.get && df0.get(PDFLib.PDFName.of('Subtype'));
+              if (dSub) stText += '/' + String(typeof dSub.asString === 'function' ? dSub.asString() : dSub).replace(/^\//, '');
+            }
+            if (bfObj) fontInfo[fname] = { base: String(typeof bfObj.asString === 'function' ? bfObj.asString() : bfObj), subtype: stText };
+          } catch (eBf) {}
           try {
             var subObj = fobj && fobj.get && fobj.get(PDFLib.PDFName.of('Subtype'));
             var subName = subObj && (typeof subObj.asString === 'function' ? subObj.asString() : String(subObj));
@@ -19591,7 +19678,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\.|[^\\()])*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+TD?\b|\bT\*/g;
       var m, lastTmY = null;
       while ((m = re.exec(str)) !== null) {
-        if (m[1]) { curFont = m[1]; continue; }
+        if (m[1]) { curFont = m[1]; if (fontsUsed.indexOf(m[1]) === -1) fontsUsed.push(m[1]); continue; }
         if (m[6] !== undefined) { var tmY = parseFloat(m[11]); if (lastTmY !== null && Math.abs(tmY - lastTmY) > 0.5) pushText(' '); lastTmY = tmY; continue; }
         if (m[12] !== undefined) { if (Math.abs(parseFloat(m[13])) > 0.5) pushText(' '); continue; }
         if (m[0] === 'T*') { pushText(' '); continue; }
@@ -19650,6 +19737,12 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       });
       if (_cov && _cov.coveredRuns > 0) texts.voCovered = _cov;
     } catch (eCov) {}
+    try {
+      var _used = [];
+      for (var fu = 0; fu < fontsUsed.length; fu++) if (fontInfo[fontsUsed[fu]]) _used.push(fontInfo[fontsUsed[fu]]);
+      var _fsg = voFontSubsetGroups(_used);
+      if (_fsg.length) texts.voFontSubsets = _fsg;
+    } catch (eFs) {}
   } catch (e) {}
   return texts;
 }
@@ -19865,10 +19958,13 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _hostUnreadPages = null, _ocrFailed = false, _ocrFailedReason = null, _ocrFailedPages = [];
   // Pages whose text layer carries text painted over by a dark rectangle.
   var _voCoveredPages = [];
+  // Pages that draw text in more than one subset of the same font.
+  var _voFontSubsetPages = [];
   try {
     var pages = pdfDoc.getPages();
     for (var i = 0; i < pages.length; i++) {
       var texts = await extractPageText(pdfBytes, i, pdfDoc);
+      if (texts.voFontSubsets) _voFontSubsetPages.push({ page: i + 1, groups: texts.voFontSubsets });
       if (texts.voCovered) _voCoveredPages.push({ page: i + 1, runs: texts.voCovered.coveredRuns, chars: texts.voCovered.coveredChars });
       textBlocks.push(texts.join(' '));
       // Hand the main thread back periodically. `await` on an already-resolved
@@ -20258,6 +20354,8 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   for (var dan = 0; dan < _voDatedAfter.length; dan++) _voContextNotes.push(_voDatedAfter[dan]);
   var _voCoveredNotes = voCoveredTextNotes(_voCoveredPages);
   for (var cvn = 0; cvn < _voCoveredNotes.length; cvn++) _voContextNotes.push(_voCoveredNotes[cvn]);
+  var _voFontSubsetNotes = voFontSubsetNotes(_voFontSubsetPages);
+  for (var fsn = 0; fsn < _voFontSubsetNotes.length; fsn++) _voContextNotes.push(_voFontSubsetNotes[fsn]);
 
   // Run catch-all detector (needs other findings)
   try {
@@ -21439,6 +21537,8 @@ if (typeof module !== 'undefined' && module.exports) {
     voPdfRevisions: voPdfRevisions,
     voCoveredTextScan: voCoveredTextScan,
     voCoveredTextNotes: voCoveredTextNotes,
+    voFontSubsetGroups: voFontSubsetGroups,
+    voFontSubsetNotes: voFontSubsetNotes,
     voBuildExtractionGaps: voBuildExtractionGaps,
     voAmbiguousDateGaps: voAmbiguousDateGaps,
     VO_EXTRACTION_GAP_KINDS: VO_EXTRACTION_GAP_KINDS,
