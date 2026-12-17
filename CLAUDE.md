@@ -44,6 +44,10 @@ Non-negotiables, in one place:
    `ots-proof.js`, `pdf-encrypt.js`) are inlined into `seal-document.html` between
    `/* VO-INLINE:<file>:START/END */` markers: edit the root source file, then re-splice the
    inline copy (snippet in `ENGINE.md` §9; `tests/inline-scripts.test.mjs` byte-compares them).
+   `forensic-engine-page.js` is itself assembled from the parts in `src/engine/` (listed in
+   `src/engine/parts.json`): edit the part, run `npm run build:engine`, then re-splice. The
+   assembler joins the parts byte for byte and nothing runs at deploy; `npm run check` and
+   `tests/engine-parts.test.mjs` fail if the committed file and the parts differ (`ENGINE.md` §12.50).
    The same test compares the page's hand-kept `CTNAME`, `CTCAT`, `CATLAB` and `CATORD` with
    `CT_NAMES`, `CT_CATEGORY`, `CATEGORY_LABEL` and `CATEGORY_ORDER` in `forensic-report.js`:
    change both by hand. The inlined scripts are closures, so page code calls page helpers only.

@@ -159,7 +159,7 @@ At the reviewed commit, ENHANCEMENT-PLAN.md was valuable as a rule and blocker r
 | **Drift**                              | **Required correction**                                                                                                             | **Acceptance evidence**                                                                                  |
 |----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
 | Merged slices labelled open            | Mark Phase 0, Phase 1, PR 2.1/2.2, Phase 3 fixtures and PR 4.1 prototype as present in main, while retaining prototype limitations. | Status record matches exact commit and merge history; documentation-consistency suite updated and green. |
-| 55-suite historical baseline           | Keep 55 as the 15 November historical figure and 65 as the 20 November reviewed-commit baseline; the current production registry has 85 suites. | tests/run-all.js, tests/README.md and relevant documentation counts agree. |
+| 55-suite historical baseline           | Keep 55 as the 15 November historical figure and 65 as the 20 November reviewed-commit baseline; the current production registry has 86 suites. | tests/run-all.js, tests/README.md and relevant documentation counts agree. |
 | External plan described as uncommitted | Recognise the root PDF as present at this commit and distinguish its older design baseline from current implementation.             | No stale statement remains in the active status record.                                                  |
 | Schema proposal ambiguity              | State that proposal 0.1.0 exists but has not received production approval and assigns no next version.                              | Proposal, test documentation and release matrix use the same wording.                                    |
 | Active-graph acceptance ambiguity      | Call it a bounded feasibility prototype, not full revision analysis or proof of authenticity.                                       | Enabled-path limitations appear in methodology, tests and rollout record.                                |
@@ -1315,7 +1315,7 @@ Paths listed as ‘proposed’ do not exist at the reviewed commit. Existing pat
 
 ## A.1 Source-edit rules
 
--   Use namespaced IIFE/classic-script style with CommonJS test exports unless a separate build-system change is approved. No incidental bundler or second PDF.js runtime.
+-   Use namespaced IIFE/classic-script style with CommonJS test exports unless a separate build-system change is approved. No incidental bundler or second PDF.js runtime. (17 December 2026: the founder approved one such change, and only it: `forensic-engine-page.js` is assembled byte for byte from the parts in `src/engine/` by `scripts/build-engine.mjs`; no bundler, no transform, no deploy build step. `ENGINE.md` §12.50.)
 
 -   Avoid regex lookbehind in new production parsers for WebKit compatibility; current pack validation explicitly guards this constraint.
 

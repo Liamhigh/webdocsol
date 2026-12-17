@@ -306,7 +306,8 @@ VerumReport.build = async function (opts) {
 
 Do not add logging to `forensic-report.js` or `forensic-engine-page.js` to debug the live page.
 The page runs the inlined copies, so a source edit does nothing until it is re-spliced, and
-`tests/inline-scripts.test.mjs` fails on any drift. Debug edits are never committed.
+`tests/inline-scripts.test.mjs` fails on any drift (an engine edit is made in `src/engine/` and
+assembled with `npm run build:engine` before the re-splice). Debug edits are never committed.
 
 ---
 

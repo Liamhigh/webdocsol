@@ -92,6 +92,7 @@ const suites = [
   'covered-text.test.mjs',
   'font-subsets.test.mjs',
   'sentence-split.test.mjs',
+  'engine-parts.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN

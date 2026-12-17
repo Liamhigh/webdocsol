@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   85 registered suites — the 55-suite audited baseline of 15 November 2026 plus 30 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite and 1 sentence-split suite; many exist solely to stop the regressions in §4 and §12.
+   86 registered suites — the 55-suite audited baseline of 15 November 2026 plus 31 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite and 1 engine-parts suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -845,6 +845,12 @@ a dropped script would mean a silent scan failure.
 **Workflow: edit the source file, then re-splice.** `tests/inline-scripts.test.mjs` byte-compares
 the copies (note: the inline block excludes the source's trailing newline) and fails on drift.
 
+**The engine is edited as parts (§12.50).** `forensic-engine-page.js` is assembled from the files
+listed in `src/engine/parts.json`. Edit the part (`src/engine/NN-name.js`), run
+`npm run build:engine` (`node scripts/build-engine.mjs`), then re-splice as below. An edit made to
+`forensic-engine-page.js` directly is overwritten by the next assembly, and `npm run check` and
+`tests/engine-parts.test.mjs` fail while the file and the parts differ.
+
 ```js
 // node resplice.cjs  (from the repo root; keep the script outside the repo or delete it after)
 const fs = require('fs');
@@ -878,12 +884,14 @@ Yesterday's extraction quality is the baseline. To protect it:
    motivated the change. Every guard in §4 has one; that is why they have survived.
 2. **Run the full suite and the syntax check** — `node tests/run-all.js` green and `npm run check`
    clean (`node --check` over the ten shipped scripts). Nothing else is acceptable before a push.
-3. **Re-splice the inline copies** after every source edit.
+3. **Re-splice the inline copies** after every source edit (an engine edit is made in
+   `src/engine/` and assembled with `npm run build:engine` first, §9).
 4. **Never delete a guard to "increase recall."** If you believe a guard is wrong, prove it
    with the original document text in a test, and say so in the commit message.
 5. **Never hardcode a party, name, account number or case fact** into a detector. Detectors
    measure structure; they do not know who anyone is.
-6. **New contradiction type?** Add it to `CONTRADICTION_TYPES` (`forensic-engine-page.js`) and,
+6. **New contradiction type?** Add it to `CONTRADICTION_TYPES` (`forensic-engine-page.js`, part
+   `src/engine/01-contradiction-types.js`) and,
    in `forensic-report.js`, to `CT_NAMES`, `CT_CATEGORY`, `CT_DETECTOR`, `NARRATIVE_MEANING`
    (test-locked), `LEGAL_SUBJECT_OF`, `DISHONESTY_OF` and `VO_BRAIN_OF_CT`; the last three default
    silently (`CONTRADICTION`, `CONTRADICTIONS`, `B1`), so a missing key mis-files the type rather than
@@ -901,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**85 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 30 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite and 1 sentence-split suite; recount assertions after any test change).
+**86 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 31 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite and 1 engine-parts suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -913,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `human-report.test.mjs` | 118 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
-| `site-serving.test.mjs` | 79 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
+| `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
 | `zip-intake.test.mjs` | 25 | **WhatsApp chat exports unpacked on-device** (§12.6a): the page's ZIP reader against real archives (stored, deflated, data-descriptor, folder, macOS cruft, encrypted, garbage), expansion into typed Files, only evidence types admitted, documents inside a voice-note export named for a separate seal, the panel note, the .zip picker entry, the 25-note batch, the home-page copy and locally served photos |
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
@@ -944,6 +952,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
+| `engine-parts.test.mjs` | 17 | Engine parts (§12.50): `forensic-engine-page.js` equals the byte-for-byte join of the `src/engine/` parts in manifest order; every part listed once, none empty, none split mid-line, none over 64 KB; every registered detector defined in exactly one detector part; parts not served |
 | `sentence-split.test.mjs` | 25 | Abbreviation-aware sentence splitting (§12.49): titles, initials, e.g./v./Pty, reference abbreviations before a number and lower-case continuations stay inside one sentence; text without them splits exactly as before; a D42 quote keeps "Dear Mr. Smith" |
 | `font-subsets.test.mjs` | 33 | Font-subset tracking (§12.48): a page drawing text in two tagged subsets of one font is disclosed per page as a context note, never a finding and never CT25; untagged, listed-but-unused and sequentially tagged split fonts do not count |
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
@@ -4212,3 +4221,40 @@ deterministic). Negation scope was not changed: each detector already scopes its
 the evidence bundle that required it (D01's nearest-negator rule, D10B's ambiguous-scope guard, D07A's
 negated-instrument guard and D01's requirement-clause guard), and a general negation model would move those pinned
 results. No lookbehind. Tests: `tests/sentence-split.test.mjs`.
+
+### 12.50 The engine is edited as parts and assembled byte for byte (17 December 2026)
+
+Source: Phase 2 of the December 2026 contradiction-extraction audit ("monolith decomposition and
+parity"). `forensic-engine-page.js` had grown to 777,792 bytes in one file. The audit proposed
+modular ES modules built from one source; the repository's rule (`ENHANCEMENT-IMPLEMENTATION-PLAN.md`
+A.1) forbids a build-system change unless the founder approves one. **The founder approved, on
+17 December 2026, the "parts assembled" method, and only it**: no bundler, no transform, no build
+step on Cloudflare.
+
+- The engine's source is the 29 files listed in `src/engine/parts.json`: the header, the
+  taxonomy, document boundaries, oath context, ten detector groups (`10-detectors-d01.js` …
+  `19-detectors-d40-d64.js`, each split between two detectors, so a detector's comments stay with
+  it), then one part per engine section (serial patterns, digital forensics, page-anchor back-fill,
+  seal furniture, secondary sources, extraction gaps, anchored statements, conduct ledger, finding
+  classes, fact index, cross-document conflicts, page extraction, the well-formedness gate, the
+  main engine, exports and signed rule packages). The largest part is 55 KB.
+- `scripts/build-engine.mjs` (`npm run build:engine`) joins the parts in manifest order, byte for
+  byte, into the committed `forensic-engine-page.js`; `--check` exits 1 if the committed file
+  differs. `npm run check` (run by CI) ends with that check. Nothing is minified, wrapped or
+  stamped, so the assembled file is the file that shipped before the split, byte for byte, and
+  the inline copy in `seal-document.html` is re-spliced from it as before (§9).
+- A part is a slice of one classic script, not a module: the detector parts are pieces of one
+  object literal and are valid JavaScript only once joined. The engine's globals, its CommonJS
+  test exports and the inline-copy rule are unchanged, so no detector, gate or contract moved;
+  bit-for-bit parity is by construction, which is the audit's Phase 2 gate.
+- `src/` is repository material, kept off the site in `.assetsignore` and the Worker's
+  `SITE_DENY_RE` (`tests/site-serving.test.mjs` keeps the two in step).
+
+Workflow: edit the part, run `npm run build:engine`, re-splice (§9), run the gates. Editing
+`forensic-engine-page.js` directly is overwritten by the next assembly, and `npm run check` fails
+until the part carries the change.
+
+Not done in this step (later Phase 2 work): `forensic-report.js` and `worker/verum-rules.js` are
+still single files, and the engine's rules are not yet shared with the Worker or the Nine-Brain
+development runtime. The audit's kid-indexed key ring waits on the key rotation the founder
+deferred on 5 October 2026 (`AGENTS.md`, Open today). Tests: `tests/engine-parts.test.mjs`.

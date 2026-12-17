@@ -54,7 +54,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
 
 ## What is covered
 
-**85 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite and one sentence-split suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
+**86 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite, one sentence-split suite and one engine-parts suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
 [`../ENGINE.md`](../ENGINE.md) §10; the guards themselves are §4.
 
 The five development suites are:
@@ -95,7 +95,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 22 | `ai-assess-batch` | `ai-assess-batch.test.mjs` | 20 | Client batching under the `/api/v1/ai/assess` caps; the review never removes or changes a finding, and a candidate is a duplicate only when it restates one |
 | 23 | `narrate-excerpt` | `narrate-excerpt.test.mjs` | 16 | `voBuildNarrateExcerpt` |
 | 24 | `human-report` | `human-report.test.mjs` | 118 | The court-ready narrative wiring: Worker, `forensic-report.js` and page agree |
-| 25 | `site-serving` | `site-serving.test.mjs` | 79 | `worker/static-proxy.js` serving tiers, `.assetsignore`/deny-list parity including root and `development/nine-brain/` development modules, and `/api/v1/site/health` |
+| 25 | `site-serving` | `site-serving.test.mjs` | 80 | `worker/static-proxy.js` serving tiers, `.assetsignore`/deny-list parity including root and `development/nine-brain/` development modules, and `/api/v1/site/health` |
 | 26 | `pages-bridge` | `pages-bridge.test.mjs` | 34 | `functions/[[path]].js`, the www bridge; static fallback denies Markdown; a missing asset answered with HTML is a 404 |
 | 27 | `zip-intake` | `zip-intake.test.mjs` | 25 | The page's ZIP reader for WhatsApp chat exports |
 | 28 | `rule-package` | `rule-package.test.mjs` | 142 | Signed rule packages on the website |
@@ -136,6 +136,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 83 | `covered-text` | `covered-text.test.mjs` | 62 | **The December 2026 contradiction-extraction audit, Phase 1** (§12.47): text painted over by a dark box is invisible on the page but still extractable, and the engine read it without saying so. Each such page is now disclosed as a `COVERED_TEXT` context note, never a finding and never repeating the covered text. Guards the geometry (CTM, q/Q, `re` and four-corner paths, Tm/Td/T*/TJ), the colour and alpha rules, what must not count (a background drawn first, underlines, strike-throughs, outlines, clips, translucent, pattern or mid-grey fills, invisible OCR layers, partial overlaps), the work cap and an end-to-end pdf-lib run. |
 | 84 | `font-subsets` | `font-subsets.test.mjs` | 33 | **The December 2026 contradiction-extraction audit, Phase 1** (§12.48): a PDF editor that adds or changes text draws it in a new subset of the page's font (`ABCDEF+Calibri` beside `GHIJKL+Calibri`), and the engine never looked. Each page whose content selects two or more tagged subsets of one font is now a `FONT_SUBSET` context note, never a finding and never CT25 (D16 stays as §12.14 (d) left it). Guards tag parsing, `#`-escaped names, untagged fonts (the seal footer's Helvetica), sequential split-font tags (`AAAAAA`, `BAAAAA`), listed-but-unselected fonts, the note's wording and cap, and an end-to-end run. |
 | 85 | `sentence-split` | `sentence-split.test.mjs` | 25 | **The December 2026 contradiction-extraction audit, Phase 1** (§12.49): five passes (D03B, D01's conditional-justification pass, D41, D42, D43) cut a page on `/[.!?]+\s+/`, so "Mr. Nortje", "clause no. 4" and "e.g. the" became fragments judged and quoted on their own. Guards `voSplitSentences`: titles, initials, e.g./i.e./cf./v./Pty, reference abbreviations before a number, lower-case continuations; `?`, `!`, ellipses and decimals unchanged; byte-identical pieces on text without those cases; a D42 quote kept whole. Done without an outside library. |
+| 86 | `engine-parts` | `engine-parts.test.mjs` | 17 | **Phase 2 of the December 2026 contradiction-extraction audit** (§12.50; build method approved by the founder on 17 December 2026): `forensic-engine-page.js` is assembled from the parts in `src/engine/`. Guards that the committed file is the byte-for-byte join of the parts in `parts.json` order (no transform), that every part is listed once and none is empty, split mid-line or over 64 KB, that each registered detector is defined in exactly one detector part, that the inline engine still matches, and that `src/` is not served. |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 
@@ -183,7 +184,9 @@ survived reviewers asking for them to be "simplified".
   `/forensic-engine-page.js`, `/forensic-report.js` or `/ots-proof.js` only if the inline copy
   did not define its global (`voEnsureForensicScripts`). The tests load the root files;
   `inline-scripts` proves the inline copies match them. Edit the source file, then re-splice the
-  inline copy (`ENGINE.md` §9); `inline-scripts` fails until you do. There is no
+  inline copy (`ENGINE.md` §9); `inline-scripts` fails until you do. The engine's own source is
+  its parts in `src/engine/`: edit the part and run `npm run build:engine` first; `engine-parts`
+  fails while the assembled file and the parts differ (§12.50). There is no
   `forensic-engine.js` in this repository.
 - `runForensicEngine`'s raw-text fallback calls `extractPdfText`, a global defined in
   `seal-document.html`; the pipeline test stubs it.
