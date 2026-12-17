@@ -11,6 +11,9 @@ evaluation/
 development/
 # The Pages bridge (functions/[[path]].js) runs on the Pages project only.
 functions/
+# The engine's source parts (src/engine/, assembled into forensic-engine-page.js by
+# scripts/build-engine.mjs) are repository material; the assembled file is what ships.
+src/
 node_modules/
 package.json
 package-lock.json

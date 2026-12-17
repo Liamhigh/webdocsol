@@ -584,7 +584,9 @@ regression is live within a minute.
 ### Before Making Changes
 1. Review `wrangler.toml` for current routes & bindings
 2. Check `DEPLOYMENT.md` (this file) for deployment process
-3. For client-side changes (HTML/JS): edit the **root** files and re-splice the inline copies.
+3. For client-side changes (HTML/JS): edit the **root** files and re-splice the inline copies
+   (the engine: edit its part in `src/engine/` and run `npm run build:engine` first; nothing is
+   built on Cloudflare, the assembled file is committed).
    `seal-module/web/` is the portable spec, **not** the live site — a change made only there
    ships nothing.
 4. For API changes (`worker/verum-rules.js`): Workers Builds deploys on merge. To deploy by

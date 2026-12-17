@@ -288,7 +288,8 @@ webdocsol/
 |-- verify-data.html, dashboard.html, constitution.html, documents-resources.html
 |                                      #   dashboard.html and verify-data.html read a separate Worker not in this repo
 |-- preview-documents.html             # the Documents page the home navigation links (its logo and navigation link preview-index.html, an alternative home page that index.html does not link)
-|-- forensic-engine-page.js            # the deterministic engine (CT01-CT62, 64 registered detector entries)
+|-- forensic-engine-page.js            # the deterministic engine (CT01-CT62, 64 registered detector entries), assembled from src/engine/
+|-- src/engine/                        # the engine's source: 29 parts + parts.json, joined byte for byte by scripts/build-engine.mjs (not served)
 |-- analysis-contracts.js, analysis-config.js  # deterministic contracts and disabled-by-default replay options
 |-- forensic-report.js                 # sealed report generator (build / buildNarrative / buildHumanReport / seal)
 |-- seal-guard.js, ots-proof.js, pdf-encrypt.js
@@ -302,7 +303,7 @@ webdocsol/
 |   |-- static-proxy.js                # the site-serving chain (assets -> main branch on GitHub -> legacy Pages -> embedded images)
 |   |-- site-assets.js                 # embedded last-resort copies of the logo and watermark
 |   |-- rule-format.md, public-key.der.b64, seed-rules.json
-|-- tests/                             # 85 registered suites (55 audited baseline + the Phase 0-4, review, recipient-UX and guard suites) — node tests/run-all.js
+|-- tests/                             # 86 registered suites (55 audited baseline + the Phase 0-4, review, recipient-UX and guard suites) — node tests/run-all.js
 |   |-- run-all.js                     # the registry — an unregistered file does not run
 |   |-- README.md                      # the short guide to the suites
 |-- evaluation/                        # B9 development/CI metrics only; never imported by production/browser analysis
@@ -372,13 +373,14 @@ operating instrument remains v6.1 (seal `VO-9E51D3F507E6`). All implementations 
 ## Working on this repository
 
 ```
-node tests/run-all.js   # or npm test — 85 registered suites; every suite green
+node tests/run-all.js   # or npm test — 86 registered suites; every suite green
 npm run check          # node --check on the source scripts and workers
 ```
 
 - The ten legacy scripts inlined into `seal-document.html` sit between `/* VO-INLINE:<file>:START/END */`
   markers: edit the source file, then re-splice (`ENGINE.md` §9); `tests/inline-scripts.test.mjs`
-  byte-compares them.
+  byte-compares them. `forensic-engine-page.js` is assembled from its parts in `src/engine/`
+  (`npm run build:engine`, `ENGINE.md` §12.50): edit the part, assemble, then re-splice.
 - `modules.pdfGraph` is an explicit, default-off QPDF-WASM active-graph prototype. It runs in a
   disposable worker and returns only bounded counts; it does not inspect revision history or emit findings.
 - `tests/run-all.js` is the registry — a test file not listed there does not run. Ordinary CI
