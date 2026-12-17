@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   86 registered suites — the 55-suite audited baseline of 15 November 2026 plus 31 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite and 1 engine-parts suite; many exist solely to stop the regressions in §4 and §12.
+   87 registered suites — the 55-suite audited baseline of 15 November 2026 plus 32 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**86 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 31 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite and 1 engine-parts suite; recount assertions after any test change).
+**87 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 32 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -953,6 +953,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
 | `engine-parts.test.mjs` | 17 | Engine parts (§12.50): `forensic-engine-page.js` equals the byte-for-byte join of the `src/engine/` parts in manifest order; every part listed once, none empty, none split mid-line, none over 64 KB; every registered detector defined in exactly one detector part; parts not served |
+| `mode-disclosure.test.mjs` | 30 | Sealing modes (§12.51): the cards are named Air-gapped and Cloud-assisted; every size the forensic-report panel discloses equals the page constant that enforces it and agrees with the Worker caps; providers named; GPS, device and sealer identity never sent; no switch on the cards |
 | `sentence-split.test.mjs` | 25 | Abbreviation-aware sentence splitting (§12.49): titles, initials, e.g./v./Pty, reference abbreviations before a number and lower-case continuations stay inside one sentence; text without them splits exactly as before; a D42 quote keeps "Dear Mr. Smith" |
 | `font-subsets.test.mjs` | 33 | Font-subset tracking (§12.48): a page drawing text in two tagged subsets of one font is disclosed per page as a context note, never a finding and never CT25; untagged, listed-but-unused and sequentially tagged split fonts do not count |
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
@@ -4258,3 +4259,31 @@ Not done in this step (later Phase 2 work): `forensic-report.js` and `worker/ver
 still single files, and the engine's rules are not yet shared with the Worker or the Nine-Brain
 development runtime. The audit's kid-indexed key ring waits on the key rotation the founder
 deferred on 5 October 2026 (`AGENTS.md`, Open today). Tests: `tests/engine-parts.test.mjs`.
+
+### 12.51 The two sealing modes are named, and the disclosure is locked to the code (17 December 2026)
+
+Phase 2 of the December 2026 contradiction-extraction audit asked for the Air-Gapped and
+Cloud-Assisted modes to be split. The founder kept the 7 September ruling (two modes, no
+switches; the mode card is the disclosure) and chose to name the modes rather than add a step
+(17 December 2026). On `seal-document.html`:
+
+- The Seal document card is headed **Air-gapped · nothing leaves this device**; the Seal
+  document with forensic report card is headed **Cloud-assisted · bounded text goes to AI
+  services**. The panel under it opens "Cloud-assisted mode: what … does", and its closing line
+  points sensitive matters to Seal document, now marked "(air-gapped)". The button names used across the
+  site and the help pages are unchanged.
+- **Disclosure correction.** The panel said the narrative pass sends "up to 64,000 characters of
+  page-tagged sealed bundle text". The page sends up to `VO_HUMAN_RECORD_CHARS` = 196,000
+  (raised for long bundles; the Worker accepts `MAX_HUMAN_RECORD` = 200,000). The card
+  understated what leaves the device by about three times; it now says 196,000. The white
+  paper (v21) repeats the stale 64,000 figure and needs the same correction.
+- `tests/mode-disclosure.test.mjs` reads every size the panel states from the constant that
+  enforces it (the classification slice, `VO_HUMAN_EXCERPT_CHARS`, `VO_HUMAN_RECORD_CHARS`,
+  `VO_HUMAN_FINDINGS_JSON_CHARS`, `VO_HUMAN_TECH_REPORT_CHARS`, `AI_SWEEP_WINDOW_CHARS`,
+  `AI_SWEEP_MAX_WINDOWS`), checks the page and Worker caps agree, and checks the providers
+  (DeepSeek, Mistral, Cloudflare Workers AI), the "never sent" line and the absence of any
+  switch. Changing a limit without changing the card now fails the suite.
+
+No engine, report or Worker code changed. The audit's kid-indexed public key ring was
+reconsidered on the same day and stays deferred: it is useful only with a second key, and the
+key rotation waits on the founder (5 October 2026 ruling, `AGENTS.md`, Open today).
