@@ -1283,7 +1283,7 @@ var DETECTORS = {
     var VO_BOILER_RE = /\b(?:shall|hereby|whereas|herein|the\s+parties\s+agree)\b/i;
     var condPages = [], condQuote = null, condSeen = {};
     for (var cp = 0; cp < textBlocks.length; cp++) {
-      var sentsC = String(textBlocks[cp] || '').split(/[.!?]+\s+/);
+      var sentsC = voSplitSentences(textBlocks[cp]);
       for (var sc = 0; sc < sentsC.length; sc++) {
         var senC = sentsC[sc];
         if (senC.length < 30 || senC.length > 600) continue;
@@ -1933,7 +1933,7 @@ var DETECTORS = {
       // sentence boundary. Splitting on it severed "the franchise agreement"
       // from its verb ("terminated by the effluxion of time") on
       // evidence-bundle-4 and the pair died.
-      var parts = raw.split(/[.!?]+\s+/);
+      var parts = voSplitSentences(raw);
       for (var sp = 0; sp < parts.length; sp++) {
         var sen = parts[sp].replace(/\s+/g, ' ').trim();
         if (sen.length < 40 || sen.length > 600) continue;
@@ -6195,7 +6195,7 @@ var DETECTORS = {
     var VO_COERCE_STATUTORY_PROHIBITION = /\b(?:must|shall)\s+not\b[\s\S]{0,100}\b(?:coerc\w*|undue\s+influence|pressure|unfair\s+tactics)\b/i;
     var pages = [], examples = [], seenPassages = {};
     for (var cp = 0; cp < textBlocks.length; cp++) {
-      var sents = String(textBlocks[cp] || '').split(/[.!?]+\s+/);
+      var sents = voSplitSentences(textBlocks[cp]);
       for (var si = 0; si < sents.length; si++) {
         var sen = sents[si].replace(/\s+/g, ' ').trim();
         if (sen.length < 25 || sen.length > 400) continue;
@@ -6275,7 +6275,7 @@ var DETECTORS = {
     var VO_DENIAL_BOILER = /\b(?:shall|hereby|notwithstanding|entitled to|in terms of|pursuant to|herein|thereof)\b/i;
     var pages = [], examples = [], seenPassages = {};
     for (var cp = 0; cp < textBlocks.length; cp++) {
-      var sents = String(textBlocks[cp] || '').split(/[.!?]+\s+/);
+      var sents = voSplitSentences(textBlocks[cp]);
       for (var si = 0; si < sents.length; si++) {
         var sen = sents[si].replace(/\s+/g, ' ').trim();
         if (sen.length < 25 || sen.length > 400) continue;
@@ -6329,7 +6329,7 @@ var DETECTORS = {
     var VO_DARVO_BOILER = /\b(?:shall|hereby|notwithstanding|entitled to|in terms of|pursuant to|herein|thereof)\b/i;
     var pages = [], examples = [], seenPassages = {};
     for (var cp = 0; cp < textBlocks.length; cp++) {
-      var sents = String(textBlocks[cp] || '').split(/[.!?]+\s+/);
+      var sents = voSplitSentences(textBlocks[cp]);
       for (var si = 0; si < sents.length; si++) {
         var sen = sents[si].replace(/\s+/g, ' ').trim();
         if (sen.length < 25 || sen.length > 400) continue;
@@ -8637,6 +8637,39 @@ function voExtractDates(text) {
 // ellipses ("…tive attorneys, provides that…") loses them first, or its key
 // would begin with "…" and never match the page.
 var VO_ABBREV_TOK = { mr: 1, mrs: 1, ms: 1, dr: 1, no: 1, nos: 1, s: 1, ss: 1, cl: 1, para: 1, paras: 1, p: 1, pp: 1, pty: 1, ltd: 1, co: 1, v: 1, vs: 1, st: 1, adv: 1, prof: 1, inc: 1, art: 1, sec: 1, reg: 1, ch: 1, vol: 1, fig: 1, cf: 1, 'e.g': 1, 'i.e': 1, sa: 1, jnr: 1, snr: 1 };
+// Sentence splitting that knows the abbreviations a legal record is full of
+// (the December 2026 audit, Phase 1: sentence splitting, done here without an
+// outside library). Five detectors split a page on /[.!?]+\s+/, which cut
+// "Mr. Nortje", "clause no. 4", "Bright Idea Projects (Pty). Ltd" and "e.g. the"
+// into fragments, and each fragment was judged on its own. A full stop after:
+//  - a title (Mr, Mrs, Ms, Dr, Adv, Prof, St) or e.g, i.e, cf, v, vs, Pty,
+//    or a single letter (an initial: "J. Smith"), never ends a sentence;
+//  - a reference abbreviation (No, Nos, p, pp, para, paras, cl, s, ss, sec,
+//    art, reg, ch, vol, fig) ends one only when no number follows;
+//  - anything else (Ltd, Co, Inc, SA, Jnr, Snr included) does not end one when
+//    a lower-case letter follows ("Pty Ltd. and the lessee").
+// "!" and "?" always end a sentence. The pieces match what the old split gave
+// wherever none of those cases occurs. Deterministic; no lookbehind.
+var VO_SPLIT_NEVER = { mr: 1, mrs: 1, ms: 1, dr: 1, adv: 1, prof: 1, st: 1, 'e.g': 1, 'i.e': 1, eg: 1, ie: 1, cf: 1, v: 1, vs: 1, pty: 1 };
+var VO_SPLIT_REF = { no: 1, nos: 1, p: 1, pp: 1, para: 1, paras: 1, cl: 1, s: 1, ss: 1, sec: 1, art: 1, reg: 1, ch: 1, vol: 1, fig: 1 };
+function voSplitSentences(text) {
+  var str = String(text == null ? '' : text);
+  var out = [], start = 0, re = /[.!?]+\s+/g, m;
+  while ((m = re.exec(str)) !== null) {
+    var punct = m[0].replace(/\s+$/, '');
+    var next = str.charAt(m.index + m[0].length);
+    if (/^\.+$/.test(punct) && punct.length === 1) {
+      var tok = (str.slice(start, m.index).match(/(\S+)$/) || ['', ''])[1].replace(/^[(\[{"\u201c\u2018']+/, '').toLowerCase();
+      if (VO_SPLIT_NEVER[tok] || /^[a-z]$/.test(tok)) continue;
+      if (VO_SPLIT_REF[tok] && /[0-9(]/.test(next)) continue;
+      if (/[a-z]/.test(next)) continue;
+    }
+    out.push(str.slice(start, m.index));
+    start = m.index + m[0].length;
+  }
+  out.push(str.slice(start));
+  return out;
+}
 // The first real sentence boundary in the first 60 characters of a quote, or
 // -1: never after an abbreviation, and never a ";" or ":" before a figure.
 function voFragmentCut(n) {
@@ -12758,6 +12791,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voEvaluateB9Candidates: voEvaluateB9Candidates,
     voPdfRevisions: voPdfRevisions,
     voCoveredTextScan: voCoveredTextScan,
+    voSplitSentences: voSplitSentences,
     voCoveredTextNotes: voCoveredTextNotes,
     voFontSubsetGroups: voFontSubsetGroups,
     voFontSubsetNotes: voFontSubsetNotes,
