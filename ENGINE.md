@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   84 registered suites — the 55-suite audited baseline of 15 November 2026 plus 29 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite and 1 font-subset suite; many exist solely to stop the regressions in §4 and §12.
+   85 registered suites — the 55-suite audited baseline of 15 November 2026 plus 30 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite and 1 sentence-split suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -901,7 +901,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**84 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 29 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite and 1 font-subset suite; recount assertions after any test change).
+**85 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 30 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite and 1 sentence-split suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -944,6 +944,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
+| `sentence-split.test.mjs` | 25 | Abbreviation-aware sentence splitting (§12.49): titles, initials, e.g./v./Pty, reference abbreviations before a number and lower-case continuations stay inside one sentence; text without them splits exactly as before; a D42 quote keeps "Dear Mr. Smith" |
 | `font-subsets.test.mjs` | 33 | Font-subset tracking (§12.48): a page drawing text in two tagged subsets of one font is disclosed per page as a context note, never a finding and never CT25; untagged, listed-but-unused and sequentially tagged split fonts do not count |
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
@@ -4183,3 +4184,31 @@ Not claimed: the check is per page; a subset used on one page and a different su
 font on another page are not compared (a combined bundle does that by design). No Acrobat-specific
 structure is recognised by name. The Findings JSON schema is unchanged (1.14.0). Deterministic; no
 lookbehind. Tests: `tests/font-subsets.test.mjs`.
+
+### 12.49 Sentence splitting knows the record's abbreviations (17 December 2026)
+
+Source: the December 2026 contradiction-extraction audit, Phase 1 (sentence splitting; the audit
+proposed wink-nlp). Five passes cut a page into sentences on `/[.!?]+\s+/`: D03B (event-date
+conflict), D01's conditional-justification pass, D41 (coercion), D42 (reality denial) and D43 (blame
+reversal). Every full stop ended a sentence, so "Mr. Nortje", "clause no. 4", "Pty. Ltd" and "e.g.
+the" became fragments, each judged on its own, and a quoted example began mid-sentence
+("Smith, your recollection is wrong…").
+
+`voSplitSentences` (engine) is the same split with the abbreviations a legal record is full of:
+
+- After a title (Mr, Mrs, Ms, Dr, Adv, Prof, St), e.g., i.e., cf., v., vs., Pty, or a single
+  letter (an initial), a full stop never ends a sentence.
+- After a reference abbreviation (No, Nos, p, pp, para, paras, cl, s, ss, sec, art, reg, ch, vol,
+  fig), it ends one only when no number or bracket follows: "clause no. 4" stays whole, "The answer
+  was no. Then…" still splits.
+- Any other full stop followed by a lower-case letter is not a boundary ("(Pty) Ltd. and the
+  lessee").
+- `?`, `!`, ellipses and decimals behave as before, and text without any of these cases splits
+  into exactly the pieces the old pattern gave.
+
+All 84 suites, the real-bundle regressions included, passed unchanged with the new splitter: no
+pinned finding moved. No outside library was added (the inlined engine stays dependency-free and
+deterministic). Negation scope was not changed: each detector already scopes its negators against
+the evidence bundle that required it (D01's nearest-negator rule, D10B's ambiguous-scope guard, D07A's
+negated-instrument guard and D01's requirement-clause guard), and a general negation model would move those pinned
+results. No lookbehind. Tests: `tests/sentence-split.test.mjs`.
