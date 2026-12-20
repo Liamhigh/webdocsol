@@ -95,7 +95,7 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
   ok(rowText(m, 'BITCOIN ANCHOR').indexOf('#979684') > 0, 'confirmed: anchor row names the block');
   ok(rowText(m, 'BITCOIN BLOCK TIME (UTC)') === '2026-12-11T13:04:00.000Z', 'confirmed: block time printed');
   ok(rowText(m, 'PROOF OF EXISTENCE').indexOf('no later than') > 0, 'confirmed: proof of existence is "no later than"');
-  ok(m.proves[2][1].indexOf('It does not prove the truth') > 0, 'confirmed: prose still disclaims truth');
+  ok(m.proves[2][1].indexOf('does not prove the truth') < 0, 'confirmed: anchor prose no longer denies the truth of the record');
 }
 {
   const m = model({ ots: { digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684, blockTime: null } });
@@ -165,7 +165,7 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
   ok(rowText(m, 'PROOF OF EXISTENCE').indexOf('not re-checked from this device') > 0,
     'receipt-attested: the proof row carries the caveat');
   ok(m.proves[2][1].indexOf('no block time is claimed') > 0, 'receipt-attested: prose says no time is claimed');
-  ok(m.proves[2][1].indexOf('does not prove the truth') > 0, 'receipt-attested: prose still disclaims truth');
+  ok(m.proves[2][1].indexOf('does not prove the truth') < 0, 'receipt-attested: anchor prose no longer denies the truth of the record');
 }
 
 // ---- §3 Fingerprint, seal and document -------------------------------------
@@ -224,15 +224,13 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
 // ---- §4 The canonical sentence, verbatim and shared ------------------------
 {
   const m = model();
-  ok(m.notProves.indexOf('does not verify truth, authorship, or legal effect') > 0,
-    'the canonical non-claim is on every certificate');
-  ok(m.notProves.indexOf('the Court remains the arbiter') > 0, 'the court remains the arbiter');
-  // Same wording as the anchor certificate the seal page issues: one platform,
-  // one sentence about what a seal cannot say.
+  ok(m.notProves === 'A seal proves the truth of the record. The sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses or issues verdicts.',
+    'the closing statement is the Seal Certificate box wording: the honesty line and the short limit');
+  // Same wording as the Seal Certificate box the seal page issues.
   const sealPage = read('seal-document.html');
-  const canonical = 'it does not verify truth, authorship, or legal effect';
-  ok(sealPage.indexOf(canonical) > 0, 'the seal page carries the same canonical sentence');
-  ok(m.notProves.indexOf(canonical) > 0, 'the certificate carries that same sentence');
+  const canonical = 'A seal proves the truth of the record. The sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses or issues verdicts.';
+  ok(sealPage.indexOf("var canonical = '" + canonical + "';") > 0, 'the seal page Seal Certificate box carries the same canonical sentence');
+  ok(m.notProves === canonical, 'the certificate carries that same sentence');
   ok(m.governance.indexOf('CONSTITUTION V8.0 FINAL') > 0 && m.governance.indexOf('V6.1') > 0,
     'the certificate states which constitution governs it');
 }
@@ -284,7 +282,7 @@ function stubPdfLib() {
   ok(all.indexOf('VO-075572E1ABAF') >= 0, 'renderer prints the seal id');
   ok(all.indexOf('a'.repeat(64)) >= 0 && all.indexOf('b'.repeat(64)) >= 0, 'renderer prints the full fingerprint');
   ok(all.indexOf('sealed-letter.pdf') >= 0, 'renderer prints the document name');
-  ok(all.indexOf('does not verify truth') >= 0, 'renderer prints the non-claim');
+  ok(all.replace(/\s+/g, ' ').indexOf('A seal proves the truth of the record') >= 0, 'renderer prints the honesty line');
   ok(all.indexOf('CONSTITUTION V8.0 FINAL') >= 0, 'renderer prints the governing constitution');
   ok(all.indexOf('Checked by (name)') >= 0, 'renderer prints the signature block');
   ok(all.indexOf('WHAT TO DO NEXT') >= 0,

@@ -1693,7 +1693,7 @@ function sweepCommunicationProvenance(anchor) {
     recipient_identified: email ? /\bto\s*:/i.test(text) : null,
     source_path: complete ? "sealed page " + anchor.page : null,
     complete,
-    authenticity_scope: "Record content only; sealing proves integrity at seal time, not authorship or truth."
+    authenticity_scope: "Record content only; sealing proves the truth of the record as it existed at seal time; Verum Omnis never accuses or issues verdicts."
   };
 }
 __name(sweepCommunicationProvenance, "sweepCommunicationProvenance");

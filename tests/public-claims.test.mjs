@@ -62,11 +62,15 @@ for (const file of HOME) {
     'homepage states plainly that it does not claim Daubert compliance');
   ok(/does not export PDF\/A-3B/i.test(home),
     'homepage states plainly that it does not export PDF/A-3B');
-  ok(/is not proof that the document is genuine/i.test(home) &&
+  ok(/A tick proves this exact file matches the sealed record; a re-sealed copy carries its own seal and tick/i.test(home) &&
      /What fixes the date is the Bitcoin receipt/i.test(home),
-    'homepage says the tick is not proof of genuineness and names the receipt as the date proof');
-  ok(/It does not prove the document is true, who wrote it/i.test(home),
-    'the Bitcoin anchor is described as a time proof, not a truth proof');
+    'homepage says the tick proves the file matches the sealed record, notes a re-sealed copy, and names the receipt as the date proof');
+  ok(home.includes('A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.'),
+    'the Bitcoin anchor section states that a seal proves the truth of the record');
+  for (const f of ['index.html', 'preview-index.html', 'verify.html', 'verify-certificate.js', 'seal-document.html', 'forensic-report.js']) {
+    ok(!/does not (?:prove|verify|show) (?:the truth|truth|the document is true|that what it says is true|that the contents are true)|not the truth of/i.test(read(f)),
+      f + ': no seal, hash or anchor line denies the truth of the record');
+  }
 }
 
 // --- 3. What the Port Shepstone court did and did not do --------------------

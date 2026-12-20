@@ -187,7 +187,12 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
 // neither live nor portable builders may silently clip it. Location remains
 // device-reported sealing metadata behind the existing private/QR opt-ins.
 {
-  const canonical = 'The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. It does not verify the truth of what the document says, its authorship, or its legal effect.';
+  // Seal-truth wording (Alibi Lock white paper, 15 Dec 2026): the live pages and
+  // report carry the honesty line; the live Seal Certificate box carries it with the
+  // short limit. The unserved seal-module snapshots keep the earlier statement.
+  const canonical = 'A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';
+  const boxCanonical = 'A seal proves the truth of the record. The sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses or issues verdicts.';
+  const snapshotCanonical = 'The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. It does not verify the truth of what the document says, its authorship, or its legal effect.';
   const targeted = [
     'seal-document.html', 'seal-module/web/seal-document.html',
     'verify.html', 'seal-module/web/verify.html',
@@ -270,7 +275,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     const match = body.match(/var canonical = '([^']+)';/);
     ok(!!match, name + ': canonical statement is a measurable single string');
     if (!match) return;
-    ok(match[1].includes(canonical), name + ': full canonical statement is present without truncation');
+    ok(match[1].includes(name === 'live Seal Certificate' ? boxCanonical : snapshotCanonical), name + ': full canonical statement is present without truncation');
     ok(new RegExp('var boxTop = 240, boxH = ' + boxH + ';').test(body), name + ': statement box has the reviewed depth');
     const lines = wrapMeasured(match[1]);
     ok(lines.length >= 3 && lines.length <= 6, name + ': wrapped statement fits the six-line rendering bound (' + lines.length + ' lines)');
@@ -301,7 +306,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
   // Measure the anchor separately: its submission sentence precedes the same
   // canonical statement, and it has no ISO note or live-page flowing footer.
   const anchorMatch = portableAnchor.match(/var canonical = '([^']+)';/);
-  ok(!!anchorMatch && anchorMatch[1].includes(canonical), 'portable Anchor Certificate retains submission and full exact-state statements');
+  ok(!!anchorMatch && anchorMatch[1].includes(snapshotCanonical), 'portable Anchor Certificate retains submission and full exact-state statements');
   if (anchorMatch) {
     const lines = wrapMeasured(anchorMatch[1]);
     ok(lines.length <= 6 && lines.every((line) => timesItalic.widthOfTextAtSize(line, 10.5) <= maxW),

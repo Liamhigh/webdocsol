@@ -2409,10 +2409,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // result. 'Confirmed' is shown only when VoOts verified a real Bitcoin block
   // attestation inside the returned proof — never assumed, never faked.
   //
-  // Methodology Defence: the anchor proves TIME-OF-EXISTENCE of the hash,
-  // never the truth of the document's contents. The seal preserves exact
-  // document state and makes later alteration detectable. No court-validation
-  // claim is made.
+  // Methodology: the anchor proves TIME-OF-EXISTENCE of the hash. A seal
+  // proves the truth of the record: the sealed original is an exact,
+  // byte-for-byte copy of the evidence as it existed at the anchored
+  // timestamp. No court-validation claim is made.
 
   // Base URLs of the calendars the sealer submits to (VoOts normalizes them
   // and appends /timestamp/<digest> itself).
@@ -2639,8 +2639,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   // Render the OTS BLOCKCHAIN ANCHOR block. States: 'checking' (transient),
   // 'confirmed', 'pending', 'offline', 'unavailable'. Wording is deliberately
-  // modest: the anchor proves time-of-existence of the hash, not truth of
-  // contents; the seal preserves exact state and makes later alteration detectable.
+  // plain: the anchor proves time-of-existence of the hash; a seal proves the
+  // truth of the record, and Verum Omnis never accuses or issues verdicts.
   function renderOtsAnchorBlock(view, sealId) {
     if (!otsAnchorBox) return;
     // The certificate is built from this exact view, so keep the last one.
@@ -2683,7 +2683,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var badge = '', caption = '';
     if (view.state === 'confirmed') {
       badge = '<span class="custody-badge match">BITCOIN CONFIRMED — receipt path recomputed against two independent Bitcoin explorers</span>';
-      caption = 'The Bitcoin anchor proves the exact fingerprint shown above existed no later than the time of its Bitcoin block — it does not prove the truth of the document\'s contents. The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. It does not verify the truth of what the document says, its authorship, or its legal effect.';
+      caption = 'The Bitcoin anchor proves the exact fingerprint shown above existed no later than the time of its Bitcoin block. The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never names anyone guilty and never gives a verdict. Verdicts belong to the court.';
     } else if (view.state === 'calendar') {
       badge = '<span class="custody-badge seal_found">CALENDAR ATTESTATION — checking the Bitcoin chain…</span>';
       caption = 'The calendar supplied a Bitcoin attestation; its receipt path has not yet been checked against the chain. The explorer services receive the block height and hash, not the document or digest.';
@@ -2692,7 +2692,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       caption = 'The independent chain check could not be completed. The calendar attestation remains unconfirmed; the integrity verdict is unaffected.';
     } else if (view.state === 'pending') {
       badge = '<span class="custody-badge no_seal">PENDING — no confirmed proof found: pending, or this digest was not submitted</span>';
-      caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent submission may still be pending, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves only that the fingerprint existed no later than its Bitcoin block, not the truth of the contents.';
+      caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent submission may still be pending, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves that the fingerprint existed no later than its Bitcoin block. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';
     } else if (view.state === 'offline') {
       badge = '<span class="custody-badge seal_found">OFFLINE — could not reach calendars' + (lastSeal && lastSeal.scheme === 'anchorcert' ? '' : '; the seal\'s hash integrity verdict is unaffected') + '</span>';
       caption = 'The OpenTimestamps calendars could not be reached from this device, so the blockchain anchor status is unknown.';

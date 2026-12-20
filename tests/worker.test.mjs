@@ -1405,8 +1405,8 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     sw.recommendations[0].counterStatementMissing === true && sw.recommendations[0].anchored === false &&
     sw.recommendations[0].unanchoredObservation === true,
     'a dated, attributed email anchors its own provenance on one page but does not invent the missing counter-statement');
-  ok(/not authorship or truth/.test(sw.recommendations[0].communication_provenance.authenticity_scope),
-    'communication provenance does not overclaim what sealing authenticates');
+  ok(/sealing proves the truth of the record as it existed at seal time; Verum Omnis never accuses or issues verdicts/.test(sw.recommendations[0].communication_provenance.authenticity_scope),
+    'communication provenance states that sealing proves the truth of the record, and the verdict limit');
 
   r = await sweepPost({ pages: [{ page: 86, text: '[08/03/2025, 10:54] Marius Nortje: Because you refused to close the deal, we cancelled.' }] }, modelSays([
     recommendation('CT43', { quote: 'Because you refused', page: 86 }, null)

@@ -2512,7 +2512,7 @@ function secMethodology(ctx, data) {
   ctx.subHeading('Report provenance and authentication', { toc: false });
 
   ctx.subHeading('Platform role');
-  ctx.para('The Verum Omnis platform organises, indexes, cross-references and preserves documents cryptographically. It does not create, alter, generate or select any item of evidence. The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. It does not verify the truth of what the document says, its authorship, or its legal effect. Findings are produced by the deterministic engine from the sealed text, anchored to quoted text and page references; the Court remains the arbiter of what the documents establish.', { size: 9.5, after: 10 });
+  ctx.para('The Verum Omnis platform organises, indexes, cross-references and preserves documents cryptographically. It does not create, alter, generate or select any item of evidence. The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never names anyone guilty and never gives a verdict. Verdicts belong to the court. Findings are produced by the deterministic engine from the sealed text, anchored to quoted text and page references; the Court remains the arbiter of what the documents establish.', { size: 9.5, after: 10 });
 
   // Hybrid Protocol (AI Paralegal Protocol), 20 December 2026: canonical method text, verbatim.
   ctx.subHeading('The Hybrid Protocol (AI Paralegal Protocol)');
@@ -4397,6 +4397,11 @@ function voAllowedPageContradiction(s, allowed) {
   return false;
 }
 function voSentenceBanned(s, allowPageContradiction) {
+  // The founder's seal wording (Alibi Lock white paper, 15 Dec 2026) is kept
+  // verbatim in the on-device summary: the honesty line and its limit.
+  var sealKey = String(s || '').trim();
+  if (sealKey === 'A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.'
+    || sealKey === 'It never names anyone guilty and never gives a verdict.') return false;
   var raw = String(s || '').replace(VO_MONTH_MAY_RE, '$1MonthV');
   // "may constitute" is the Constitution's sanctioned candidate-law framing;
   // mask only that phrase for the hedge scan (the worker's gate does the same).
