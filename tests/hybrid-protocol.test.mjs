@@ -1,0 +1,62 @@
+/**
+ * Hybrid Protocol / AI Paralegal Protocol (20 December 2026).
+ * The canonical five-step text and the one-sentence version are present
+ * verbatim on the new page, the homepage methodology section and the report
+ * methodology; the page is linked from the homepage navigation.
+ */
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+const require = createRequire(import.meta.url);
+const { ok, done } = require('./_assert.js');
+
+const decode = (s) => s
+  .replace(/<[^>]+>/g, '')
+  .replace(/&amp;/g, '&').replace(/&mdash;/g, '—').replace(/&rarr;/g, '→').replace(/&rsquo;/g, '’')
+  .replace(/\s+/g, ' ');
+
+const STEPS = [
+  'The human collects and seals the documents. The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps) carries integrity and time. Authenticity never rests on the AI.',
+  'The AI reads under the Constitution and does the paralegal work: extraction, chronologies, contradiction mapping, statute mapping. Every statement anchored to quoted text and page. No narrative without evidence (Prime Directive 2).',
+  "The deterministic engine double-checks the AI's work: anchor relocation, quote-hash verification, arithmetic, temporal checks. It is the calibration, not the test.",
+  'The human reviews and takes responsibility. The human is the investigator of record; the AI is the instrument.',
+  'The court receives findings and reserves the verdict (Prime Directive 16). Findings are stated as fact; the verdict on any named person belongs to the court.',
+];
+const ONE = 'Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.';
+const ROLE_AI = 'AI intelligence under the Constitution is the primary forensic instrument.';
+const ROLE_ENGINE = 'The deterministic contradiction engine is the verification layer — the double-check.';
+const DOCTRINE = 'The seal proves the documents are what they were when sealed; the AI explains what they mean; the court decides what they prove.';
+
+console.log('RUN  hybrid-protocol.test.mjs');
+
+const page = readFileSync('hybrid-protocol.html', 'utf8');
+const pageText = decode(page);
+ok(/<title>Hybrid Protocol — AI Paralegal Protocol — Verum Omnis<\/title>/.test(page), 'the Hybrid Protocol page has its title');
+for (const s of STEPS) ok(pageText.includes(s), 'page carries verbatim step: ' + s.slice(0, 40));
+ok(pageText.includes(ONE), 'page carries the one-sentence version');
+ok(pageText.includes(ROLE_AI) && pageText.includes(ROLE_ENGINE), 'page carries both role statements');
+ok(pageText.includes(DOCTRINE), 'page carries the companion doctrine statement');
+ok(pageText.includes('Verum Omnis never accuses or issues verdicts.'), 'page states the neutrality line');
+ok(!/does not (prove|verify) (the )?truth/i.test(pageText), 'page makes no negative seal-truth statement');
+ok(!/court (endorsed|validated|approved)|judicially (validated|endorsed)/i.test(pageText), 'page implies no court endorsement');
+
+const home = readFileSync('index.html', 'utf8');
+const start = home.indexOf('id="hybrid-protocol"');
+const end = home.indexOf('3.9 CRYPTOGRAPHICSEALING');
+const section = decode(home.slice(start, end));
+ok(start > 0 && end > start, 'homepage has the Hybrid Protocol section in the methodology area');
+for (const s of STEPS) ok(section.includes(s), 'homepage section carries verbatim step: ' + s.slice(0, 40));
+ok(section.includes(ONE) && section.includes(ROLE_AI) && section.includes(ROLE_ENGINE), 'homepage section carries the summary and roles');
+ok((home.match(/href="\/hybrid-protocol\.html"/g) || []).length >= 3, 'homepage links the Hybrid Protocol page from navigation, section and footer');
+
+const report = readFileSync('forensic-report.js', 'utf8');
+const html = readFileSync('seal-document.html', 'utf8');
+for (const s of STEPS) {
+  const lit = s.replace(/'/g, "\\'");
+  ok(report.includes(lit), 'report methodology carries verbatim step: ' + s.slice(0, 40));
+}
+ok(report.includes(ONE) && report.includes('verification layer'), 'report carries the one-sentence version and labels the engine as verification layer');
+ok(html.includes('The Hybrid Protocol (AI Paralegal Protocol)'), 'the inline report copy in seal-document.html carries the Hybrid Protocol heading');
+
+ok(readFileSync('sitemap.xml', 'utf8').includes('hybrid-protocol.html'), 'sitemap lists the Hybrid Protocol page');
+
+done('hybrid-protocol');
