@@ -2525,6 +2525,7 @@ function secMethodology(ctx, data) {
     '5. The court receives findings and reserves the verdict (Prime Directive 16). Findings are stated as fact; the verdict on any named person belongs to the court.'
   ];
   for (var hp = 0; hp < hpSteps.length; hp++) ctx.para(hpSteps[hp], { size: 9.5, after: 3 });
+  ctx.para('These five steps describe the method. The anchor status of this document is recorded under OpenTimestamps status in this certification.', { size: 9.5, font: ctx.f.timesItalic, after: 4 });
   ctx.para('In one sentence: Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.', { size: 9.5, font: ctx.f.timesItalic, after: 4 });
   ctx.para('The output of this engine in this report is the verification layer: it double-checks under the Constitution (anchor relocation, quote-hash verification, arithmetic, temporal checks). AI output remains pending until the deterministic controls have run. Verum Omnis never accuses or issues verdicts.', { size: 9.5, after: 10 });
 
