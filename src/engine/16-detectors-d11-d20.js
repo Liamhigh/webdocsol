@@ -128,6 +128,10 @@
         // PDF table extraction may print "2016 / 392549 / 07" or an identity
         // number as "510209 5091 004". Read the whole spaced token before
         // validating it; never truncate it to its first digit run.
+        // Normalise internal OCR whitespace in valid SA registration numbers
+        // (e.g. "19 11/001154/07" -> "1911/001154/07") before validating.
+        var spacedSaReg = afterFull.match(/\b(?:(?:19|20)\s*\d\s*\d\s*\/\s*(?:\d\s*){6}\/\s*\d\s*\d|CK\s*(?:\d\s*){2,4}\/\s*(?:\d\s*){5,6}\/\s*\d\s*\d)\b/i);
+        if (spacedSaReg && spacedSaReg.index < 40 && SA_REG.test(spacedSaReg[0].replace(/\s+/g, ''))) continue;
         var tok = afterFull.match(/\b[A-Z]{0,2}\s?\d(?:\d|\s*\/\s*){5,35}/);
         // More than two slashes means the broad malformed-token reader has
         // consumed a neighbouring reference; retain only the registration.

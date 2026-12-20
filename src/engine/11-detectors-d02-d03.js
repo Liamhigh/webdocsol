@@ -77,6 +77,14 @@
         if (isNaN(value) || value <= 100) continue;
 
         var label = marks[k].text.toLowerCase().replace(/\s+/g, ' ').replace(/^sub-total$/, 'subtotal');
+        // Distinguish modified generic labels ("Guarantee Amount" vs bare "amount",
+        // "Call-out Amount" vs "Rental Amount") so two differently-qualified figures
+        // are never paired under a bare generic label.
+        var preLabel = block.slice(Math.max(0, marks[k].start - 30), marks[k].start);
+        if (label === 'amount' || label === 'total' || label === 'balance') {
+          var modM = preLabel.match(/\b(guarantee|surety|bond|security|call-?out|rental|rent|deposit|capital|claim|loan|credit|debit|monthly|annual|minimum|maximum|settlement|judgment|interest|principal|fee|penalty|retention|refund|facility|limit|instalment|installment|damages|arrear|arrears)\s+$/i);
+          if (modM) label = modM[1].toLowerCase().replace(/-/g, '') + ' ' + label;
+        }
         // Subject alignment (v5.2.9 lineage): "Invoice INV-001 Total" and
         // "Invoice INV-002 Total" are two subjects, not one figure restated.
         // Capture an explicit qualifying identifier just before the label;
@@ -85,8 +93,17 @@
         var qm = block.slice(Math.max(0, marks[k].start - 40), marks[k].start)
           .match(/(?:invoice|annexure|exhibit|order|quote|erf|case|claim|account|matter)\s*(?:no\.?|number|#)?\s*([a-z0-9][a-z0-9\/-]*)\s*[:\s]*$/i);
         if (qm) qual = qm[1].toLowerCase();
+        var rawAmt = am[0].trim();
+        var hasCur = /^[R$€£]/.test(rawAmt);
+        var ctxWords = {};
+        if (label === 'amount') {
+          var cWin = block.slice(Math.max(0, marks[k].start - 100), Math.min(block.length, from + am.index + rawAmt.length + 100))
+            .toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/);
+          var amtStop = { amount: 1, amounts: 1, total: 1, shall: 1, which: 1, their: 1, there: 1, where: 1, under: 1, terms: 1, hereof: 1, payable: 1, payment: 1, hundred: 1, thousand: 1, million: 1, rand: 1, rands: 1, every: 1, other: 1, being: 1, would: 1, could: 1, should: 1, about: 1, above: 1, below: 1 };
+          for (var cw = 0; cw < cWin.length; cw++) if (cWin[cw].length >= 5 && !amtStop[cWin[cw]]) ctxWords[cWin[cw]] = 1;
+        }
         if (!byLabel[label]) byLabel[label] = [];
-        byLabel[label].push({ value: value, raw: am[0].trim(), page: i, qual: qual });
+        byLabel[label].push({ value: value, raw: rawAmt, page: i, qual: qual, hasCur: hasCur, ctx: ctxWords });
       }
     }
 
@@ -120,6 +137,14 @@
         if (base.qual && cur.qual && base.qual !== cur.qual) continue;
         // Different stated documents = different subjects (see d02Segs above).
         if (d02Segs.length && (d02DocOf(base.page) !== d02DocOf(cur.page) || d02DocOf(base.page) === -1)) continue;
+        // Bare generic "amount" across different pages requires consistent currency
+        // marking and a shared subject token (unless both share an explicit qualifier).
+        if (label === 'amount' && base.page !== cur.page && !(base.qual && cur.qual && base.qual === cur.qual)) {
+          if (base.hasCur !== cur.hasCur) continue;
+          var sharedAmtCtx = false;
+          for (var atk in base.ctx) if (Object.prototype.hasOwnProperty.call(base.ctx, atk) && cur.ctx[atk]) { sharedAmtCtx = true; break; }
+          if (!sharedAmtCtx) continue;
+        }
         var diff = cur.value - base.value;
         var avg = (cur.value + base.value) / 2;
         // For the SAME label restated at two/three values, any material

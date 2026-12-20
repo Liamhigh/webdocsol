@@ -12,7 +12,7 @@ as of **2026-11-20**, unless a later date is stated.
 Reviewed `main` baseline: **`48836bc7c2f245b00e181d66b539c199d6fcaf2d`**.
 
 At that reviewed commit: engine **`5.7.2-web`**, production Findings JSON **`1.11.0`** and
-sealing standard **VO-DSS-1.2**. Current source: engine **`5.7.4-web`**, production Findings
+sealing standard **VO-DSS-1.2**. Current source: engine **`5.7.5-web`**, production Findings
 JSON **`1.14.0`**; see [`STATUS.md`](./STATUS.md).
 
 ## At a glance
