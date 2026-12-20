@@ -226,6 +226,20 @@
         if (voGovSuffix(da) && voGovSuffix(db)) continue;
         var dist = voEditDistance(da, db);
         if (dist < 1 || dist > 2) continue;
+        // Strip multi-part public suffixes (.co.za, .co.uk, .com.au, etc.) so
+        // two distinct short domains under a shared public suffix ("law.co.za"
+        // vs "lawfr.co.za") are not flagged as lookalikes merely because the
+        // suffix inflates their length past 8 chars.
+        var pubSufRe = /\.(?:co|org|net|web|ac|nom|gov|mil|edu|com)\.[a-z]{2}$|\.[a-z]{2,}$/;
+        var sufA = (da.match(pubSufRe) || [''])[0];
+        var sufB = (db.match(pubSufRe) || [''])[0];
+        if (sufA && sufA === sufB) {
+          var labA = da.slice(0, da.length - sufA.length);
+          var labB = db.slice(0, db.length - sufB.length);
+          if (dist >= 2 && Math.min(labA.length, labB.length) < 4) continue;
+          if (dist >= 2 && (labB.indexOf(labA) === 0 || labA.indexOf(labB) === 0 ||
+              (labA.length <= labB.length ? labB.slice(labB.length - labA.length) === labA : labA.slice(labA.length - labB.length) === labB))) continue;
+        }
         if (!(da in parent)) parent[da] = da;
         if (!(db in parent)) parent[db] = db;
         unite(da, db);

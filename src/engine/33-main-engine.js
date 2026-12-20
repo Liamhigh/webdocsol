@@ -868,6 +868,43 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     textBlocks: textBlocks,
     skipDatePages: _secondaryAllPages.concat(_templatePages)
   });
+  // Firewall 15.0.6 parity signals & integrity observations (neutral review
+  // signals; never promoted to contradictions; Verum Omnis never accuses or issues verdicts).
+  var _paritySubject = '';
+  var _parityCreation = '';
+  var _parityModified = '';
+  try {
+    if (pdfDoc && typeof pdfDoc.getSubject === 'function') _paritySubject = pdfDoc.getSubject() || '';
+    if (pdfDoc && typeof pdfDoc.getCreationDate === 'function') {
+      var _cd = pdfDoc.getCreationDate();
+      if (_cd && !isNaN(_cd.getTime())) _parityCreation = _cd.toISOString();
+    }
+    if (pdfDoc && typeof pdfDoc.getModificationDate === 'function') {
+      var _md = pdfDoc.getModificationDate();
+      if (_md && !isNaN(_md.getTime())) _parityModified = _md.toISOString();
+    }
+  } catch (_metaErr) { /* ignore malformed PDF metadata dates */ }
+  var _actualFileSha512 = null;
+  try {
+    if (pdfBytes && pdfBytes.length) {
+      if (typeof require === 'function') {
+        _actualFileSha512 = require('crypto').createHash('sha512').update(Buffer.from(pdfBytes)).digest('hex');
+      } else if (typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.subtle) {
+        var _fd = await globalThis.crypto.subtle.digest('SHA-512', pdfBytes);
+        _actualFileSha512 = Array.prototype.map.call(new Uint8Array(_fd), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      }
+    }
+  } catch (_hashErr) { /* ignore if SHA-512 unavailable */ }
+  var _selectiveQuotationSignals = voDetectSelectiveQuotations(textBlocks);
+  var _bundleSealIntegrity = voAnalyseBundleSealIntegrity(_sweepOriginalPages, {
+    metadataSubject: _paritySubject,
+    actualFileSha512: _actualFileSha512
+  });
+  var _temporalNormalisation = voAnalyseTemporalNormalisation(_sweepOriginalPages, {
+    creationDate: _parityCreation,
+    modifiedDate: _parityModified
+  });
+
   var _result = {
     engineVersion: VO_ENGINE_VERSION,
     // The signed rule package this scan applied (version, key, canonical
@@ -923,6 +960,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     footerOnlyPages: _footer.pages,
     // Phase 1: Findings JSON 1.14.0 exports these as extraction_gaps.
     extractionGaps: _extractionGaps,
+    // Firewall 15.0.6 parity review signals & integrity observations.
+    selectiveQuotationSignals: _selectiveQuotationSignals,
+    bundleSealIntegrity: _bundleSealIntegrity,
+    temporalNormalisation: _temporalNormalisation,
     summary: unreadable
       ? 'UNREADABLE: the document has no usable machine-readable text (scanned or image-only PDF). ' +
         'No contradiction analysis was performed. This is NOT a clean result -- it is an unread document. ' +

@@ -59,6 +59,7 @@ const suites = [
   'batch6-finding-classes.test.mjs',
   'batch7-conduct-ledger.test.mjs',
   'batch7b-greensky-corrections.test.mjs',
+  'firewall-parity-5.7.5.test.mjs',
   'batch7c-court-corrections.test.mjs',
   'brief-r-guards.test.mjs',
   'batch7d-ots-delivered-bytes.test.mjs',

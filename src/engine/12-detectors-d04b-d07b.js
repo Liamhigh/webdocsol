@@ -356,6 +356,13 @@
         // not period charges.
         var pre = m[0].slice(0, m[0].length - m[0].match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i)[0].length);
         if (/\d\s*$/.test(pre)) continue;
+        // An investigative checklist or evidence-gathering instruction ("Assemble
+        // Roseville's fuel invoices spanning the March 2022 margin cut") is not
+        // a bill raised for a period.
+        var chargeCtx = W.slice(Math.max(0, m.index - 100), m.index + m[0].length);
+        if (/\b(?:assemble|compile|obtain|collect|gather|request|subpoena|locate|retrieve|review|inspect|examine|audit|verify|reconcile|compare|secure|source|pull|extract|track|catalogue|catalog)\b/i.test(chargeCtx) ||
+            /\b(?:action\s+item|next\s+step|checklist|to-?do|eviden(?:ce|tiary)\s+gap|investigation\s+step|document\s+request|discovery\s+request)\b/i.test(chargeCtx) ||
+            /\bspanning\s+the\b/i.test(m[0])) continue;
         charges.push({ key: parseInt(m[2], 10) * 12 + MONTHS[m[1].toLowerCase()], raw: m[1] + ' ' + m[2], page: b + 1, quote: snip(W, m.index), ctx: ctxOf(W, m.index) });
       }
     }

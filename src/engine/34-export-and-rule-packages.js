@@ -724,6 +724,12 @@ if (typeof module !== 'undefined' && module.exports) {
     voIsFooterOnlyPage: voIsFooterOnlyPage,
     voExcludeFooterOnlyPages: voExcludeFooterOnlyPages,
     voCapOcrFormatFindings: voCapOcrFormatFindings,
-    _voMergeGlyphRuns: _voMergeGlyphRuns
+    _voMergeGlyphRuns: _voMergeGlyphRuns,
+    voDetectSelectiveQuotations: voDetectSelectiveQuotations,
+    voAnalyseBundleSealIntegrity: voAnalyseBundleSealIntegrity,
+    voAnalyseTemporalNormalisation: voAnalyseTemporalNormalisation,
+    VO_SELECTIVE_QUOTATION_NOTE: VO_SELECTIVE_QUOTATION_NOTE,
+    VO_BUNDLE_SEAL_INTEGRITY_NOTE: VO_BUNDLE_SEAL_INTEGRITY_NOTE,
+    VO_TEMPORAL_NORMALISATION_NOTE: VO_TEMPORAL_NORMALISATION_NOTE
   };
 }

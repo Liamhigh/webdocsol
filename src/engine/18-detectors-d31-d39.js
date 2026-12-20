@@ -111,6 +111,13 @@
         };
         var voCategoryPlural = function (pos, cue) {
           if (!/^unsigned /.test(cue) || !/^s\b/.test(lowU.slice(pos + cue.length))) return false;
+          var afterPlural = lowU.slice(pos + cue.length + 1, pos + cue.length + 80);
+          var winAround = lowU.slice(Math.max(0, pos - 140), pos + cue.length + 140);
+          // A narrative summary table or discovery schedule listing a category
+          // of documents ("The unsigned MOUs / tenure instruments | Discovery
+          // record | Annexures to earlier") is not a signature-mismatch finding.
+          if (/^\s*\//.test(afterPlural)) return true;
+          if (/\b(?:discovery\s+record|annexures?\s+to\s+earlier|content\s+request|summary\s+table|evidence\s+schedule|document\s+schedule|mirrors?\s+the|status\s+table)\b/.test(winAround)) return true;
           if (/\b(?:the|both|two|three|four|these|those|its|their|his|her|our|said|such)\s+$/.test(lowU.slice(Math.max(0, pos - 24), pos))) return false;
           if (/\b(?:dated|annexures?|marked|signed\s+on)\b/.test(lowU.slice(pos + cue.length + 1, pos + cue.length + 61))) return false;
           return true;
