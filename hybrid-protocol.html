@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="canonical" href="https://verumglobal.foundation/hybrid-protocol.html">
+<link rel="icon" type="image/png" sizes="96x96" href="/images/favicon.png">
+<title>Hybrid Protocol — AI Paralegal Protocol — Verum Omnis</title>
+<meta name="description" content="The Hybrid Protocol (AI Paralegal Protocol): human-fed, sealed inputs; AI as paralegal under the Constitution; the deterministic engine as the verification layer; findings as fact; verdicts to the court.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #040D1B;
+    color: #D5D8DD;
+    min-height: 100vh;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; }
+  a { color: #4A7EC7; }
+  a:hover { color: #F8F9FA; }
+  .container { max-width: 900px; margin: 0 auto; padding: 40px 20px 20px; }
+
+  .topnav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(4, 13, 27, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  .topnav-inner {
+    max-width: 1200px; margin: 0 auto;
+    min-height: 64px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 10px clamp(1rem, 4vw, 2.5rem);
+  }
+  .topnav-logo { display: flex; align-items: center; text-decoration: none; flex-shrink: 0; }
+  .topnav-logo img { height: 40px; width: auto; }
+  .topnav-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; }
+  .topnav-links a {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: #4A7EC7; text-decoration: none;
+  }
+  .topnav-links a:hover { color: #F8F9FA; }
+  .topnav-links a.active { color: #D4A843; }
+
+  .header { text-align: center; margin: 108px 0 36px; }
+  .header .logo-main { margin: 0 auto 20px; max-width: min(280px, 68vw); height: auto; }
+  .header .label {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.15em;
+    color: #D4A843; margin-bottom: 14px;
+  }
+  .header h1 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(2.4rem, 7vw, 3.6rem);
+    font-weight: 300; color: #F8F9FA;
+    letter-spacing: -0.03em; line-height: 1.05;
+  }
+  .header .sub {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-style: italic; font-size: clamp(1.15rem, 3vw, 1.45rem);
+    color: #D4A843; margin-top: 12px;
+  }
+  .header .intro {
+    font-size: 1.05rem; color: #D5D8DD; margin: 18px auto 0;
+    max-width: 720px; line-height: 1.7;
+  }
+
+  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 28px 0 8px; }
+  .pillar {
+    background: rgba(15, 52, 96, 0.12);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    border-radius: 12px; padding: 18px 16px; text-align: center;
+  }
+  .pillar .n {
+    width: 36px; height: 36px; margin: 0 auto 10px;
+    border: 1px solid #D4A843; border-radius: 50%;
+    color: #D4A843; font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.15rem; line-height: 34px;
+  }
+  .pillar h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500; color: #D4A843; margin-bottom: 8px;
+  }
+  .pillar p { font-size: 0.88rem; color: #D5D8DD; line-height: 1.55; margin: 0; }
+
+  .toc {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
+    margin: 22px 0 8px; padding-top: 16px;
+    border-top: 1px solid rgba(212, 168, 67, 0.35);
+  }
+  .toc a {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-decoration: none; color: #D5D8DD; letter-spacing: 0.02em;
+  }
+  .toc a span { color: #D4A843; margin-right: 6px; }
+  .toc a:hover { color: #F8F9FA; }
+
+  section.block { margin-top: 56px; scroll-margin-top: 96px; }
+  section.block h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(1.7rem, 4vw, 2.15rem); font-weight: 400;
+    color: #F8F9FA; line-height: 1.15;
+  }
+  section.block h2 .secno {
+    display: block; font-family: 'Courier New', monospace;
+    font-size: 0.85rem; letter-spacing: 0.12em; color: #D4A843; margin-bottom: 6px;
+  }
+  .gold-rule { height: 1px; background: linear-gradient(90deg, #D4A843 0%, rgba(212,168,67,0.1) 100%); border: none; margin: 12px 0 18px; }
+  .lead { font-size: 1.05rem; color: #F8F9FA; margin-bottom: 16px; }
+  section.block p { font-size: 1rem; line-height: 1.7; margin-bottom: 12px; }
+  section.block h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.35rem; font-weight: 500; color: #F8F9FA; margin: 22px 0 8px;
+  }
+  .mono { font-family: 'Courier New', monospace; font-size: 0.86em; color: #E4C97A; word-break: break-word; }
+  .url { color: #D4A843; font-weight: 600; text-decoration: none; }
+  .url:hover { color: #E8C567; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card {
+    background: rgba(15, 52, 96, 0.08);
+    border: 1px solid rgba(26, 46, 82, 0.5);
+    border-left: 3px solid #D4A843;
+    border-radius: 12px; padding: 18px 18px 16px;
+  }
+  .card.full { grid-column: 1 / -1; }
+  .card h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500; color: #D4A843;
+    margin: 0 0 8px;
+  }
+  .card p { font-size: 0.95rem; color: #D5D8DD; margin: 0; line-height: 1.65; }
+
+  .callout {
+    background: #0A1628; color: #E6EAF1;
+    border-left: 3px solid #D4A843; border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .callout .lbl, .note .lbl {
+    font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600;
+    color: #D4A843; margin-bottom: 8px;
+  }
+  .callout p { margin: 0; font-size: 0.98rem; line-height: 1.65; color: #E6EAF1; }
+  .note {
+    background: rgba(212, 168, 67, 0.06);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    border-left: 3px solid #D4A843;
+    border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .note p { margin: 0 0 10px; font-size: 0.98rem; }
+  .note p:last-child { margin-bottom: 0; }
+  .note ul { margin: 8px 0 10px 1.2rem; }
+  .note li { margin-bottom: 6px; }
+
+  .shots { display: flex; gap: 18px; align-items: flex-start; justify-content: center; margin-top: 8px; }
+  .fig { flex: 1; min-width: 0; max-width: 360px; text-align: center; }
+  .fig img {
+    display: block; width: 100%; margin: 0 auto;
+    border: 1px solid rgba(212, 168, 67, 0.55); border-radius: 10px;
+    background: #0A1628;
+  }
+  .fig .cap { font-size: 0.86rem; color: #94a3b8; margin-top: 8px; line-height: 1.45; text-align: left; }
+  .fig .cap b { color: #F8F9FA; font-weight: 600; }
+  .arrow {
+    align-self: center; color: #D4A843;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 2rem; line-height: 1; padding-bottom: 48px; flex-shrink: 0;
+  }
+
+  .split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 22px; align-items: start; }
+  .ots-fig { max-width: 280px; margin: 0 auto; }
+  ol.vsteps { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: v; }
+  ol.vsteps li {
+    position: relative; padding: 0 0 12px 36px; counter-increment: v; font-size: 0.98rem;
+  }
+  ol.vsteps li::before {
+    content: counter(v); position: absolute; left: 0; top: 0;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
+    text-align: center; line-height: 22px;
+    font-family: 'Courier New', monospace; font-size: 12px;
+  }
+
+  .certs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 18px; }
+  .certs .fig { max-width: none; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th {
+    background: #0A1628; color: #D4A843; text-align: left; font-weight: 600;
+    padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  td {
+    padding: 10px 12px; vertical-align: top; line-height: 1.55;
+    border: 1px solid rgba(26, 46, 82, 0.5); color: #D5D8DD;
+  }
+  tr:nth-child(even) td { background: rgba(15, 52, 96, 0.12); }
+  td.file { color: #F8F9FA; font-weight: 600; width: 28%; }
+  td.who { white-space: nowrap; }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 8px 0 16px; }
+  .step {
+    background: rgba(15, 52, 96, 0.08);
+    border: 1px solid rgba(26, 46, 82, 0.5);
+    border-top: 3px solid #D4A843;
+    border-radius: 12px; padding: 14px 12px; text-align: center;
+  }
+  .step .k {
+    display: inline-block; width: 28px; height: 28px; border-radius: 50%;
+    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
+    font-family: 'Courier New', monospace; font-size: 13px; line-height: 26px;
+    margin-bottom: 8px;
+  }
+  .step h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.15rem; color: #F8F9FA; font-weight: 500; margin: 0 0 6px;
+  }
+  .step p { font-size: 0.86rem; margin: 0; color: #D5D8DD; line-height: 1.5; }
+
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .way { border: 1px solid rgba(26, 46, 82, 0.5); border-radius: 12px; overflow: hidden; background: rgba(15, 52, 96, 0.08); }
+  .way .hd { background: #0A1628; color: #D4A843; padding: 12px 14px; }
+  .way .hd small {
+    display: block; font-family: 'Courier New', monospace; color: #94a3b8;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px;
+  }
+  .way .hd strong {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.25rem; font-weight: 500;
+  }
+  .way .bd { padding: 14px; }
+  .way .bd p { font-size: 0.92rem; margin-bottom: 10px; }
+  .way .bd p:last-child { margin-bottom: 0; }
+
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
+  .btn-gold {
+    display: inline-block; padding: 14px 22px; border-radius: 10px; text-decoration: none;
+    background: linear-gradient(135deg, #D4A843 0%, #b8942a 100%);
+    color: #040D1B; font-family: 'Courier New', monospace; font-size: 12px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-gold:hover { background: #E8C567; color: #040D1B; box-shadow: 0 0 20px rgba(212,168,67,0.3); }
+  .btn-outline {
+    display: inline-block; padding: 13px 22px; border-radius: 10px; text-decoration: none;
+    border: 1px solid #4A7EC7; color: #4A7EC7;
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-outline:hover { border-color: #D4A843; color: #D4A843; }
+
+  .site-footer {
+    margin-top: 64px; padding: 28px 20px 48px;
+    border-top: 1px solid rgba(26, 46, 82, 0.5);
+    text-align: center; font-size: 12px; color: #4A7EC7;
+    font-family: 'Courier New', monospace; text-transform: uppercase;
+    letter-spacing: 0.08em; line-height: 2;
+  }
+  .small { text-align: center; color: #94a3b8; font-size: 0.9rem; margin-top: 16px; }
+
+  @media (max-width: 800px) {
+    .pillars, .ways, .certs { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .ots-fig { max-width: 320px; }
+    .shots { flex-direction: column; align-items: center; }
+    .arrow { padding: 0; transform: rotate(90deg); }
+    .fig { max-width: 420px; width: 100%; }
+    section.block { scroll-margin-top: 132px; }
+    .tablewrap { overflow: visible; }
+    table thead { display: none; }
+    table, tbody, tr, td { display: block; width: auto; }
+    table tr {
+      margin-bottom: 12px;
+      border: 1px solid rgba(26, 46, 82, 0.5);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table td { border: none; border-bottom: 1px solid rgba(26, 46, 82, 0.35); }
+    table tr td:last-child { border-bottom: none; }
+    td.file, td.who { width: auto; white-space: normal; }
+  }
+  @media (max-width: 560px) {
+    .grid2, .steps { grid-template-columns: 1fr; }
+    .header { margin-top: 128px; }
+    .topnav-links { gap: 8px 14px; }
+    .topnav-links a { font-size: 11px; }
+    .container { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<nav class="topnav" aria-label="Primary">
+  <div class="topnav-inner">
+    <a href="/" class="topnav-logo"><img src="/images/logo-full.png" alt="Verum Omnis"></a>
+    <div class="topnav-links">
+      <a href="/">Home</a>
+      <a href="/seal-document.html">Seal</a>
+      <a href="/cryptographic-sealing.html">Sealing</a>
+      <a href="/hybrid-protocol.html" class="active" aria-current="page">Hybrid Protocol</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/documents-resources.html">Documents</a>
+      <a href="/constitution.html">Constitution</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+
+  <header class="header">
+    <img src="/images/logo-full.png" alt="Verum Omnis" class="logo-main">
+    <div class="label">Method &amp; positioning</div>
+    <h1>The Hybrid Protocol</h1>
+    <p class="sub">The AI Paralegal Protocol &mdash; a companion to the Constitution</p>
+    <p class="intro"><em>Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.</em></p>
+  </header>
+
+  <div class="pillars">
+    <div class="pillar">
+      <div class="n">AI</div>
+      <h2>Primary instrument</h2>
+      <p><strong>AI intelligence under the Constitution is the primary forensic instrument.</strong></p>
+    </div>
+    <div class="pillar">
+      <div class="n">&#10003;</div>
+      <h2>Verification layer</h2>
+      <p><strong>The deterministic contradiction engine is the verification layer &mdash; the double-check.</strong></p>
+    </div>
+    <div class="pillar">
+      <div class="n">&#9878;</div>
+      <h2>Verdicts to the court</h2>
+      <p>Findings are stated as fact; the verdict on any named person belongs to the court.</p>
+    </div>
+  </div>
+
+  <section class="block" id="steps">
+    <h2><span class="secno">01</span>The five steps</h2>
+    <hr class="gold-rule">
+    <ol class="vsteps">
+      <li><strong>The human collects and seals the documents.</strong> The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps) carries integrity and time. Authenticity never rests on the AI.</li>
+      <li><strong>The AI reads under the Constitution and does the paralegal work:</strong> extraction, chronologies, contradiction mapping, statute mapping. Every statement anchored to quoted text and page. No narrative without evidence (Prime Directive 2).</li>
+      <li><strong>The deterministic engine double-checks the AI's work.</strong> Two gates, both mandatory. <strong>(a) The anti-hallucination gate:</strong> every quotation, date, figure and page reference the AI produced is relocated in the sealed source and verified against it; anything the AI states that cannot be relocated in the sealed record never enters the report. This is Prime Directive 2 enforced mechanically &mdash; no anchor, no sentence. <strong>(b) The forgery-claim gate:</strong> when the AI suggests a document may be forged, altered, or suspicious, that suggestion remains a signal until the engine verifies it at the source &mdash; metadata, internal file structure, and visual forensics on the document itself. Tampering is stated as established fact only when the file's own structure proves alteration; otherwise the output records the integrity signal and directs examination of the original. The engine is the calibration, not the test.</li>
+      <li><strong>The human reviews and takes responsibility.</strong> The human is the investigator of record; the AI is the instrument.</li>
+      <li><strong>The court receives findings and reserves the verdict</strong> (Prime Directive 16). Findings are stated as fact; the verdict on any named person belongs to the court.</li>
+    </ol>
+    <div class="callout">
+      <div class="lbl">In one sentence</div>
+      <p><em>Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.</em></p>
+    </div>
+  </section>
+
+  <section class="block" id="paralegal">
+    <h2><span class="secno">02</span>The AI as paralegal</h2>
+    <hr class="gold-rule">
+    <p class="lead">AI is allowed to go through real documents and explain what they mean. Any person can hand their own real, sealed documents to an AI and ask what they mean. This is the paralegal function. It is lawful, it is correct, and it is the demonstrated method.</p>
+    <div class="card full">
+      <p>AI is allowed to go through real documents and explain what they mean. This is the paralegal function. It is what the Constitutional Court record demonstrates: a private citizen, unrepresented, feeding sealed documents to AI systems that follow the Constitution and extract the evidence with their own intelligence. Every citizen can do this. Every lawyer can do this. The disciplines that make it correct are already constitutional: evidence before narrative (Directive 2), findings as fact and verdicts to the court (Directive 16), chain of custody under seal (Directive 5), failure-mode disclosure (Directive 6). The seal proves the documents are what they were when sealed; the AI explains what they mean; the court decides what they prove.</p>
+    </div>
+  </section>
+
+  <section class="block" id="engine">
+    <h2><span class="secno">03</span>The engine as the verification layer</h2>
+    <hr class="gold-rule">
+    <p class="lead">The AI does the reading. The engine checks the AI's work.</p>
+    <div class="grid2">
+      <article class="card">
+        <h3>The AI reads</h3>
+        <p>Under the Constitution, the AI does the paralegal work on human-fed sealed documents: extraction, chronologies, contradiction mapping and statute mapping, every statement anchored to quoted text and page.</p>
+      </article>
+      <article class="card">
+        <h3>The engine double-checks</h3>
+        <p>The deterministic engine double-checks the AI's work: anchor relocation, quote-hash verification, arithmetic and temporal checks. It is the calibration, not the test. AI output remains pending until the deterministic controls have run.</p>
+      </article>
+    </div>
+    <div class="callout" style="margin-top:22px;">
+      <div class="lbl">Scope &amp; neutrality</div>
+      <p>Verum Omnis never accuses or issues verdicts. The seal proves integrity and time. Findings are stated as fact; the verdict on any named person belongs to the court.</p>
+    </div>
+    <div class="cta-row">
+      <a class="btn-gold" href="/seal-document.html">Seal a document</a>
+      <a class="btn-outline" href="/constitution.html">Read the Constitution</a>
+    </div>
+  </section>
+
+  <div class="site-footer">
+    Verum Omnis Foundation &mdash; Patent Pending<br>
+    Constitution v8.0 FINAL governs the platform &middot; v6.1 is the engine&rsquo;s operating instrument
+  </div>
+</div>
+
+</body>
+</html>

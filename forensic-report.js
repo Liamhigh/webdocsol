@@ -2514,6 +2514,21 @@ function secMethodology(ctx, data) {
   ctx.subHeading('Platform role');
   ctx.para('The Verum Omnis platform organises, indexes, cross-references and preserves documents cryptographically. It does not create, alter, generate or select any item of evidence. The seal verifies the exact state of the document as it existed at the sealed time. Any later alteration to the sealed document produces a different fingerprint and is detectable. It does not verify the truth of what the document says, its authorship, or its legal effect. Findings are produced by the deterministic engine from the sealed text, anchored to quoted text and page references; the Court remains the arbiter of what the documents establish.', { size: 9.5, after: 10 });
 
+  // Hybrid Protocol (AI Paralegal Protocol), 20 December 2026: canonical method text, verbatim.
+  ctx.subHeading('The Hybrid Protocol (AI Paralegal Protocol)');
+  ctx.para('AI intelligence under the Constitution is the primary forensic instrument. The deterministic contradiction engine is the verification layer — the double-check.', { size: 9.5, after: 4 });
+  var hpSteps = [
+    '1. The human collects and seals the documents. The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps) carries integrity and time. Authenticity never rests on the AI.',
+    '2. The AI reads under the Constitution and does the paralegal work: extraction, chronologies, contradiction mapping, statute mapping. Every statement anchored to quoted text and page. No narrative without evidence (Prime Directive 2).',
+    '3. The deterministic engine double-checks the AI\'s work. Two gates, both mandatory. (a) The anti-hallucination gate: every quotation, date, figure and page reference the AI produced is relocated in the sealed source and verified against it; anything the AI states that cannot be relocated in the sealed record never enters the report. This is Prime Directive 2 enforced mechanically — no anchor, no sentence. (b) The forgery-claim gate: when the AI suggests a document may be forged, altered, or suspicious, that suggestion remains a signal until the engine verifies it at the source — metadata, internal file structure, and visual forensics on the document itself. Tampering is stated as established fact only when the file\'s own structure proves alteration; otherwise the output records the integrity signal and directs examination of the original. The engine is the calibration, not the test.',
+    '4. The human reviews and takes responsibility. The human is the investigator of record; the AI is the instrument.',
+    '5. The court receives findings and reserves the verdict (Prime Directive 16). Findings are stated as fact; the verdict on any named person belongs to the court.'
+  ];
+  for (var hp = 0; hp < hpSteps.length; hp++) ctx.para(hpSteps[hp], { size: 9.5, after: 3 });
+  ctx.para('These five steps describe the method. The anchor status of this document is recorded under OpenTimestamps status in this certification.', { size: 9.5, font: ctx.f.timesItalic, after: 4 });
+  ctx.para('In one sentence: Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.', { size: 9.5, font: ctx.f.timesItalic, after: 4 });
+  ctx.para('The output of this engine in this report is the verification layer: it double-checks under the Constitution (anchor relocation, quote-hash verification, arithmetic, temporal checks). AI output remains pending until the deterministic controls have run. Verum Omnis never accuses or issues verdicts.', { size: 9.5, after: 10 });
+
   ctx.subHeading('What ran');
   ctx.bullet('Engine: Verum Omnis Forensic Contradiction Engine v' + ENGINE_VERSION + ' - governed by Constitution v' + CONSTITUTION.governance.version + ', implementing engine operating instrument v' + CONSTITUTION_VERSION + '.', { size: 9.5 });
   ctx.bullet('Detectors run: ' + DETECTOR_COUNT + ' deterministic detectors across ' + CT_COUNT + ' contradiction types, plus ' + SP_COUNT + ' serial-pattern definitions.', { size: 9.5 });

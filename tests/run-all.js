@@ -95,6 +95,7 @@ const suites = [
   'sentence-split.test.mjs',
   'engine-parts.test.mjs',
   'mode-disclosure.test.mjs',
+  'hybrid-protocol.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN
