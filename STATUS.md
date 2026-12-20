@@ -6,7 +6,7 @@ build records describe their own baselines, not current live state.
 
 ## Production and gates
 
-- Site package `1.2.5`; engine `5.7.5-web`; report builder `1.3.1`; production Findings JSON
+- Site package `1.2.5`; engine `5.7.6-web`; report builder `1.3.1`; production Findings JSON
   `1.14.0`; sealing standard `VO-DSS-1.2`.
 - Taxonomy CT01–CT62; 64 registered detector entries: 47 numeric prefixes, 46 unsuffixed entries
   and 18 suffixed entries. The main run-list has 62 entries; D37 runs separately and D10A

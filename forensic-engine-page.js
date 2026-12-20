@@ -1,10 +1,10 @@
-// ============== FORENSIC CONTRADICTION ENGINE v5.7.5-web ================
+// ============== FORENSIC CONTRADICTION ENGINE v5.7.6-web ================
 // 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // ========================================================================
 
 
 // ========================================================================
-// VERUM OMNIS FORENSIC CONTRADICTION ENGINE v5.7.5-web
+// VERUM OMNIS FORENSIC CONTRADICTION ENGINE v5.7.6-web
 // 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // + signed rule packages, applied additively (see SIGNED RULE PACKAGES below)
 // ========================================================================
@@ -26,7 +26,7 @@
 // threads this version into the findings JSON and report stamps, which
 // previously carried a hard-coded "v2.0".
 // ========================================================================
-var VO_ENGINE_VERSION = '5.7.5-web';
+var VO_ENGINE_VERSION = '5.7.6-web';
 
 // Content mass: how much DISTINCT content a page carries, for page-emptiness
 // statistics only (never for the detectors, which see the full text). Raw
@@ -1024,7 +1024,10 @@ var _VO_SQ_STOP_WORDS = {
   hereto: 1, herein: 1, thereof: 1, thereto: 1, clause: 1, section: 1, page: 1
 };
 
-var _VO_SQ_FURNITURE_RE = /^\s*(?:VERUM OMNIS SEALED ORIGINAL|Seal:\s*VO-|SHA-512:\s*[0-9a-f]{8,}|Page\s+\d+\s+of\s+\d+\s*$)/i;
+// v15.8 parity: same page-furniture rule as the Firewall (PAGE_FURNITURE_RE), so seal footers
+// between the two halves of a quotation that crosses a page break are not read as clause text.
+var _VO_SQ_FURNITURE_RE =
+  /VERUM OMNIS SEALED ORIGINAL|PRIVATE SEAL|VERUM OMNIS SEAL\b|Seal:\s*VO-[0-9A-F]{12}|SHA-512:\s*[0-9a-f]{8,}\.\.\.|verumglobal\.foundation(?:\/verify)?|OpenTimestamps \| Patent Pending|scan the code or verify at|Africa\/Johannesburg\s*\|\s*\d+\s*\/\s*\d+|^\s*Page \d+ of \d+\s*$/i;
 
 function _voSqCleanPage(raw) {
   return String(raw || '')
@@ -1063,15 +1066,28 @@ function _voSqNextSiblings(clauseNum) {
   ];
 }
 
+// v15.8 parity: regex source for a clause number tolerating OCR spaces around its dots ("11. 1").
+function _voSqSpacedClause(clauseNumber) {
+  return String(clauseNumber).split('.').map(_voParityEscapeRe).join('\\s*\\.\\s*');
+}
+
+// v15.8 parity: commentary ABOUT a quotation is not itself a quotation of the clause.
+var _VO_SQ_COMMENTARY_CUE_RE =
+  /\b(?:introduces|displays|repeats\s+substantially|stopping\s+after|stops\s+after|cut\s+short|truncated|truncation|elided|elision|omitted|omission|incomplete|selective(?:ly)?|presentation|instances?|documented)\b/i;
+
 function _voSqExtractFullClauses(pageTexts) {
   var out = [];
   for (var i = 0; i < pageTexts.length; i++) {
-    var text = _voSqCleanPage(pageTexts[i]);
-    var headingRe = /(?:^|\n)[ \t]*(\d{1,2}\.\d{1,2})(?:\.?)[ \t]*(?:\n[ \t]*|[ \t]+)(?=[A-Za-z])/g;
+    // v15.8 parity: a clause printed across a page break continues on the next page; read both so the
+    // full clause is not cut at the page end. Headings on the continuation are skipped below.
+    var ownText = _voSqCleanPage(pageTexts[i]);
+    var text = ownText;
+    var headingRe = /(?:^|\n)[ \t]*(\d{1,2})[ \t]*\.[ \t]*(\d{1,2})(?:\.?)[ \t]*(?:\n[ \t]*|[ \t]+)(?=[A-Za-z])/g;
     var m;
     while ((m = headingRe.exec(text)) !== null) {
-      var clauseNum = m[1];
+      var clauseNum = m[1] + '.' + m[2];
       var startIdx = m.index + (m[0].charAt(0) === '\n' ? 1 : 0);
+      if (startIdx > ownText.length) continue; // heading belongs to the next page
       var before = text.slice(Math.max(0, startIdx - 40), startIdx);
       if (/[\u201c"']\s*$/.test(before) || /\b(?:clause|section)\s*$/i.test(before)) continue;
 
@@ -1090,12 +1106,12 @@ function _voSqExtractFullClauses(pageTexts) {
       if (block.length < 80) continue;
       if (/(?:\u2026|\.\.\.|\. \. \.)/.test(block)) continue;
 
-      var subRe = new RegExp('(?:^|\\n)[ \\t]*(' + _voParityEscapeRe(clauseNum) + '\\.\\d{1,2})\\.?[ \\t]+', 'g');
+      var subRe = new RegExp('(?:^|\\n)[ \\t]*(' + _voSqSpacedClause(clauseNum) + '\\s*\\.\\s*\\d{1,2})\\.?[ \\t]+', 'g');
       var subStarts = [];
       var subM;
       while ((subM = subRe.exec(block)) !== null) {
         var sStart = subM.index + (subM[0].charAt(0) === '\n' ? 1 : 0);
-        subStarts.push({ id: subM[1], start: sStart });
+        subStarts.push({ id: subM[1].replace(/\s+/g, ''), start: sStart });
       }
       var subClauses = [];
       for (var k = 0; k < subStarts.length; k++) {
@@ -1127,7 +1143,7 @@ function _voSqExtractFullClauses(pageTexts) {
 }
 
 function _voSqTrimQuoteWindow(snippet, clauseNum) {
-  var re = new RegExp(_voParityEscapeRe(clauseNum), 'g');
+  var re = new RegExp(_voSqSpacedClause(clauseNum), 'g');
   var idx = -1, m;
   while ((m = re.exec(snippet)) !== null) {
     var prev = m.index > 0 ? snippet.charAt(m.index - 1) : '';
@@ -1151,33 +1167,65 @@ function _voSqExtractQuoteCandidates(pageTexts, knownNumbers) {
   if (!nums.length) return out;
   for (var i = 0; i < pageTexts.length; i++) {
     var text = _voSqCleanPage(pageTexts[i]);
+    var nextText = i + 1 < pageTexts.length ? _voSqCleanPage(pageTexts[i + 1]) : '';
     for (var n = 0; n < nums.length; n++) {
       var clauseNum = nums[n];
       // v15.0.6 boundary fix: clause 4.1 must never match inside 5.4.1 or 4.1.2.
-      var refRe = new RegExp('(?:clause\\s+)?' + _voParityEscapeRe(clauseNum), 'gi');
+      var refRe = new RegExp('(?:clause\\s+)?' + _voSqSpacedClause(clauseNum), 'gi');
       var m;
       var seenSlices = {};
       while ((m = refRe.exec(text)) !== null) {
+        if (!m[0].length) { refRe.lastIndex++; continue; }
         var prevCh = m.index > 0 ? text.charAt(m.index - 1) : '';
-        var nextCh = text.charAt(m.index + m[0].length);
-        if (/[\d.]/.test(prevCh) || /[\d.]/.test(nextCh)) continue;
+        var rest = text.slice(m.index + m[0].length);
+        if (/[\d.]/.test(prevCh) || /^\d/.test(rest) || /^\.\s*\d/.test(rest)) continue;
 
         var bucket = Math.floor(m.index / 300);
         if (seenSlices[bucket]) continue;
 
         var winStart = Math.max(0, m.index - 80);
-        var winEnd = Math.min(text.length, m.index + 1200);
-        var snippet = text.slice(winStart, winEnd).trim();
+        var snippet = text.slice(winStart, Math.min(text.length, m.index + 1200)).trim();
         var nearBefore = text.slice(Math.max(0, m.index - 120), m.index + m[0].length + 30);
+        var beforeRef = text.slice(Math.max(0, m.index - 80), m.index);
 
-        var hasOpeningQuoteNear = /[\u201c"']\s*(?:\d{1,2}\.\s*[^\n]{0,60}\n\s*)?$/.test(text.slice(Math.max(0, m.index - 80), m.index));
+        var hasOpeningQuoteNear = /[\u201c"']\s*(?:\d{1,2}\.\s*[^\n]{0,60}\n\s*)?$/.test(beforeRef);
         var hasEllipsis = /(?:\u2026|\.\.\.|\. \. \.)/.test(snippet);
         var hasEmphasis = /\((?:emphasis\s+added|my\s+emphasis|our\s+emphasis|own\s+emphasis)\)/i.test(snippet);
         var hasLeadVerb = /\b(?:provides\s+that|reads(?:\s+as\s+follows)?|states\s+that|stipulates\s+that|quoted\s+as\s+follows)\b/i.test(nearBefore);
-        var hasSubClauseJump = new RegExp('\\b' + _voParityEscapeRe(clauseNum) + '\\.2\\b').test(snippet) &&
-          !new RegExp('\\b' + _voParityEscapeRe(clauseNum) + '\\.1\\b').test(snippet);
+        var subId = function (k) {
+          return new RegExp('(?:^|[^\\d.])' + _voSqSpacedClause(clauseNum) + '\\s*\\.\\s*' + k + '(?!\\d)');
+        };
+        var hasSubClauseJump = subId(2).test(snippet) && !subId(1).test(snippet);
+        var leadFramed = /\b(?:clause|section)\s*$/i.test(beforeRef.replace(/["\u201c\u201d']\s*$/, '')) || hasLeadVerb;
 
-        if (!hasOpeningQuoteNear && !hasEllipsis && !hasEmphasis && !hasLeadVerb && !hasSubClauseJump) continue;
+        // v15.8 parity: a quotation that starts near the foot of a page and closes ("..." /
+        // "(emphasis added)") on the next page is read across the page break.
+        var continues;
+        var afterRef = text.slice(m.index);
+        var closeRe = /(?:\u2026|\.\.\.|\.\s\.\s\.|\((?:emphasis\s+added|my\s+emphasis|our\s+emphasis|own\s+emphasis)\))/i;
+        var closedHere = closeRe.test(afterRef);
+        if (!closedHere && nextText && (hasLeadVerb || hasOpeningQuoteNear || /[\u201c"]/.test(beforeRef))) {
+          var head = nextText.slice(0, 1500);
+          var closeM = closeRe.exec(head);
+          if (closeM && closeM.index <= 1200) {
+            snippet = (snippet + '\n' + head.slice(0, closeM.index + closeM[0].length + 40)).trim();
+            continues = i + 2;
+          }
+        }
+
+        var ellipsisAny = hasEllipsis || /(?:\u2026|\.\.\.|\. \. \.)/.test(snippet);
+        var emphasisAny = hasEmphasis || /\((?:emphasis\s+added|my\s+emphasis|our\s+emphasis|own\s+emphasis)\)/i.test(snippet);
+        var framed = hasOpeningQuoteNear || emphasisAny || leadFramed;
+        if (!framed && !ellipsisAny && !hasSubClauseJump) continue;
+
+        // v15.8 parity: the clause number as a line-start heading with no quotation framing is
+        // the instrument's own body (e.g. a scanned agreement), not a quotation of it.
+        var lineStart = text.lastIndexOf('\n', Math.max(0, m.index - 1)) + 1;
+        var lineStartHeading = /^[ \t]*$/.test(text.slice(lineStart, m.index));
+        if (lineStartHeading && !framed) continue;
+
+        // v15.8 parity: commentary describing a quotation is not a quotation, unless the passage is itself framed.
+        if (!framed && _VO_SQ_COMMENTARY_CUE_RE.test(snippet)) continue;
         seenSlices[bucket] = 1;
 
         var bounded = _voSqTrimQuoteWindow(snippet, clauseNum);
@@ -1186,7 +1234,8 @@ function _voSqExtractQuoteCandidates(pageTexts, knownNumbers) {
           page: i + 1,
           text: bounded,
           ellipsis_present: /(?:\u2026|\.\.\.|\. \. \.)/.test(bounded),
-          emphasis_added_noted: /\((?:emphasis\s+added|my\s+emphasis|our\s+emphasis|own\s+emphasis)\)/i.test(bounded)
+          emphasis_added_noted: /\((?:emphasis\s+added|my\s+emphasis|our\s+emphasis|own\s+emphasis)\)/i.test(bounded),
+          continues_on_page: continues
         });
       }
     }
@@ -1332,7 +1381,7 @@ function voDetectSelectiveQuotations(pageTexts) {
       full_clause_passage: { page: bestClause.page, text: bestClause.full_text, sha512: _voParityHashHex(bestClause.full_text) },
       omitted_sub_clauses: omittedSubClauses,
       truncated_sub_clauses: truncatedSubClauses,
-      omitted_text_summary: parts.join('. ') + '.',
+      omitted_text_summary: parts.join('. ') + (cand.continues_on_page ? ' The quotation continues onto page ' + cand.continues_on_page : '') + '.',
       ellipsis_present: cand.ellipsis_present,
       ellipsis_marks_omission: ellipsisMarking,
       emphasis_added_noted: cand.emphasis_added_noted,
