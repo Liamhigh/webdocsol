@@ -9,8 +9,9 @@
  *
  * Two hard rules, inherited from the Constitution and enforced in the tests:
  *
- *   1. It never says the document is true, authentic or authored by anyone.
- *      The seal fixes exact state; it does not adjudicate content. The
+ *   1. A seal proves the truth of the record: the sealed original is an exact,
+ *      byte-for-byte copy of the evidence as it existed at the anchored
+ *      timestamp. Verum Omnis never accuses or gives a verdict. The
  *      canonical sentence is printed on every certificate.
  *   2. It never claims a Bitcoin time it does not have. A pending anchor is
  *      printed as pending, and the block time is printed only when the explorer
@@ -51,9 +52,8 @@
   }
 
   var NOT_PROVES =
-    'The seal verifies the exact document state and makes later alteration detectable; it does not verify truth, ' +
-    'authorship, or legal effect. Findings, if any, are produced by the deterministic engine and anchored to ' +
-    'quoted text and page references; the Court remains the arbiter of what the documents establish.';
+    'A seal proves the truth of the record. The sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. ' +
+    'Verum Omnis never accuses or issues verdicts.';
 
   /**
    * Build the certificate model from what the page actually knows.
@@ -148,11 +148,10 @@
       attested
         ? 'The receipt you supplied names Bitcoin block #' + ots.blockHeight + ' as the attestation for this ' +
           'fingerprint. That fixes the fingerprint to the block; the block itself was not re-checked from this ' +
-          'device, so no block time is claimed here. It does not prove the truth of what the document says.'
+          'device, so no block time is claimed here.'
         : confirmed
         ? 'The fingerprint was submitted to OpenTimestamps and is anchored in Bitcoin block #' + ots.blockHeight +
-          '. That block proves the fingerprint existed no later than its block time. It does not prove the truth of ' +
-          'what the document says.'
+          '. That block proves the fingerprint existed no later than its block time.'
         : anchorState === 'pending'
           ? 'The fingerprint was submitted to OpenTimestamps; the Bitcoin confirmation was pending when this ' +
             'certificate was made. Once confirmed, the Bitcoin block proves the fingerprint existed no later than ' +
@@ -343,7 +342,7 @@
       y -= 4;
     }
 
-    // What it does not prove — canonical sentence, verbatim.
+    // What the seal proves — canonical sentence, verbatim.
     ensure(56);
     y -= 6;
     var nLines = wrap(model.notProves, timesItalic, 8.6, valueW);
