@@ -20,6 +20,7 @@
 
 - [Seal Document](https://verumglobal.foundation/seal-document.html): client-side SHA-512 sealing, QR verification panel, OpenTimestamps submission, sealed forensic report generation.
 - [Cryptographic Sealing](https://verumglobal.foundation/cryptographic-sealing.html): how a sealed file works — fingerprints, the front-cover QR code, optional personal details, the certificate bundle, password-protected delivery, and verification. Verum Omnis never accuses or issues verdicts.
+- [Hybrid Protocol](https://verumglobal.foundation/hybrid-protocol.html): the AI Paralegal Protocol, a companion to the Constitution. Human-fed, sealed inputs; AI as paralegal under the Constitution; the engine as verifier; findings as fact; verdicts to the court.
 - [Verify Seal](https://verumglobal.foundation/verify.html): client-side verification of sealed documents against their SHA-512 fingerprint.
 - [Report Verification](https://verumglobal.foundation/verify-data.html): verify sealed forensic report data.
 - [Dashboard](https://verumglobal.foundation/dashboard.html): platform overview.
