@@ -1,10 +1,10 @@
-// ============== FORENSIC CONTRADICTION ENGINE v5.7.5-web ================
+// ============== FORENSIC CONTRADICTION ENGINE v5.7.6-web ================
 // 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // ========================================================================
 
 
 // ========================================================================
-// VERUM OMNIS FORENSIC CONTRADICTION ENGINE v5.7.5-web
+// VERUM OMNIS FORENSIC CONTRADICTION ENGINE v5.7.6-web
 // 62 Contradiction Types | 64 Detectors | 17 Serial Patterns
 // + signed rule packages, applied additively (see SIGNED RULE PACKAGES below)
 // ========================================================================
@@ -26,7 +26,7 @@
 // threads this version into the findings JSON and report stamps, which
 // previously carried a hard-coded "v2.0".
 // ========================================================================
-var VO_ENGINE_VERSION = '5.7.5-web';
+var VO_ENGINE_VERSION = '5.7.6-web';
 
 // Content mass: how much DISTINCT content a page carries, for page-emptiness
 // statistics only (never for the detectors, which see the full text). Raw

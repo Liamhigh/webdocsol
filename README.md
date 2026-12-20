@@ -31,7 +31,7 @@
 
 **Repository:** `Liamhigh/webdocsol`  
 **Sealing standard:** VO-DSS-1.2 ([`seal-module/SPEC.md`](./seal-module/SPEC.md)); QR payload `v: "1.2"`; sealed PDFs carry a `VO-SEAL2|…` Subject (Producer `Verum Omnis Document Sealing Service v1.3.0`); site package version 1.2.5 (`package.json`)  
-**Engine:** `VO_ENGINE_VERSION 5.7.5-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.14.0 (adds `extraction_gaps` and `extraction_gap_count`; 1.13.0 added `advisory_layer_disclosure` and `b9_candidates_evaluated`; verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
+**Engine:** `VO_ENGINE_VERSION 5.7.6-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.14.0 (adds `extraction_gaps` and `extraction_gap_count`; 1.13.0 added `advisory_layer_disclosure` and `b9_candidates_evaluated`; verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
 **Constitution:** v8.0 (governance charter, seal `VO-9A4F3C5E825C`); v6.1 (engine operating instrument, seal `VO-9E51D3F507E6`)  
 **Current-state reconciliation:** 2026-12-14; see [`STATUS.md`](./STATUS.md). Constitution v8.0 was sealed on 2026-08-05.<br>
 **Integrity model:** tamper-evident (SHA-512 + OpenTimestamps) — never "immutable". **Licence:** none in the repository (open with the founder).  

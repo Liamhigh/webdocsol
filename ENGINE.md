@@ -5,8 +5,8 @@
 > engine is correct** and the other surface is the one to fix. Every hard lesson from real
 > evidence bundles is encoded here and locked by tests.
 
-**Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.5-web'`
-**Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.5-web'`, report builder v1.3.1.
+**Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.6-web'`
+**Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.6-web'`, report builder v1.3.1.
 **Findings JSON:** v1.14.0, built by `buildFindingsJson` in `seal-document.html`, not by either
 script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.14.0 adds `extraction_gaps` and `extraction_gap_count`, the run's extraction limits for human review, never findings (§12.45); 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
 the well-formedness gate and serial-stage trace; 1.9.0 added `cross_document_observations` with a

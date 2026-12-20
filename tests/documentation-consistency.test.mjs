@@ -35,8 +35,8 @@ const browserCount = browserListing.suites.reduce((n, suite) => n + countBrowser
 const browserProjects = browserListing.config.projects.map((project) => project.name);
 const serialCount = Object.keys(Engine.SERIAL_PATTERNS).length;
 
-ok(Engine.VO_ENGINE_VERSION === '5.7.5-web', 'engine version is the audited current source version');
-ok(reportSource.includes("var ENGINE_VERSION = '5.7.5-web';"), 'report engine version agrees with engine source');
+ok(Engine.VO_ENGINE_VERSION === '5.7.6-web', 'engine version is the audited current source version');
+ok(reportSource.includes("var ENGINE_VERSION = '5.7.6-web';"), 'report engine version agrees with engine source');
 ok(builderVersion && builderVersion[1] === '1.3.1', 'report builder version comes from report source');
 ok(ctKeys.length === 62 && ctKeys.some((key) => key.startsWith('CT62_')), 'taxonomy contains CT01 through CT62');
 ok(detectorKeys.length === 64, 'detector registry contains 64 entries');
@@ -130,7 +130,7 @@ ok(status.includes('Next code investigation: **#412**') &&
   'STATUS preserves the next investigation, roadmap limits and founder-only merge');
 
 const readme = read('README.md');
-ok(readme.includes('VO_ENGINE_VERSION 5.7.5-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.14.0'), 'README current engine/taxonomy/findings line agrees with source');
+ok(readme.includes('VO_ENGINE_VERSION 5.7.6-web') && readme.includes('CT01–CT62') && readme.includes('Findings JSON 1.14.0'), 'README current engine/taxonomy/findings line agrees with source');
 ok(readme.includes('report builder v1.3.1'), 'README names the source-derived report builder');
 ok(readme.includes('website + Android `1verum`') && readme.includes('Android reference `cursorfu`') && readme.includes('Guardian firewall `firebase`'), 'README retains the four-system surface model');
 ok(readme.includes('`seal-module/web/` is NOT the live site') && readme.includes('Edit the root files.'), 'README distinguishes root production sources from obsolete snapshots');

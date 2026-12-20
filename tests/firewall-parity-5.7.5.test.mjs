@@ -1,4 +1,4 @@
-// Synthetic test suite for Engine 5.7.5-web:
+// Synthetic test suite for Engine 5.7.5-web / 5.7.6-web:
 //   - 5 false-positive fixes (CT02, CT51, CT20, CT37, CT23) + positive controls
 //   - Preserved checks (CT53 blank execution block, CT54 near-empty page)
 //   - Firewall 15.0.6 parity modules:
@@ -20,7 +20,7 @@ console.log('RUN  firewall-parity-5.7.5.test.mjs');
 console.log('======================================================\n');
 
 // ---- Engine version ----
-ok(Engine.VO_ENGINE_VERSION === '5.7.5-web', 'VO_ENGINE_VERSION is 5.7.5-web');
+ok(Engine.VO_ENGINE_VERSION === '5.7.6-web', 'VO_ENGINE_VERSION is 5.7.6-web');
 
 // ---- Fix 1: CT02 (VO-WEB-F001) — bare generic "amount" & modified labels ----
 {
@@ -212,6 +212,70 @@ ok(Engine.VO_ENGINE_VERSION === '5.7.5-web', 'VO_ENGINE_VERSION is 5.7.5-web');
   ok(tn.repeated_date_signals.length === 1, 'Repeated-date check fires only on qualified document title, not generic "letter" or "notice"');
   ok(/third supplementary affidavit/i.test(tn.repeated_date_signals[0].document_subject), 'Repeated-date signal identifies Third Supplementary Affidavit');
   ok(tn.repeated_date_signals[0].relationship_type === 'UNDETERMINED', 'Repeated-date signal is classified UNDETERMINED');
+}
+
+// ---- 5.7.6-web: selective-quotation parity with Fraud Firewall 15.0.8 (synthetic only) ----
+const FOOTER = [
+  '',
+  'PRIVATE SEAL — FREE TIER                                                         verumglobal.foundation | OpenTimestamps | Patent Pending',
+  'VERUM OMNIS SEALED ORIGINAL | Seal: VO-0123456789AB | SHA-512: 0123456789ab... | 20/12/2026 18:10:18 Africa/Johannesburg | 3/9 | Chain: 1 prev'
+].join('\n');
+
+const full = [
+  '6. CONSEQUENCES OF EXPIRY',
+  '6.1',
+  'Upon the expiry of this licence, for whatever reason:',
+  '6.1.1 the licence granted under this agreement and the right to occupy the depot shall immediately cease;',
+  '6.1.2 the licensee and its permitted assigns, heirs and executors will forthwith surrender possession of the depot to the licensor;',
+  '6.1.3 the licensee shall not be entitled to claim any compensation for improvements to the depot;',
+  '6.1.4 the licensee may remove movable fittings owned by the licensee provided no damage is caused to the depot;',
+  '6.1.5 all amounts owing by the licensee to the licensor shall immediately become due and payable.',
+  '6.2',
+  'The licensor may inspect the depot upon seven days written notice.'
+].join('\n');
+
+{
+  const pages = [
+    ['[14]    Clause 6.1 of the Licence Agreement provides that:', '', '             6. Consequences of expiry', '                  6. 1 upon the expiry of this licence, for whatever reason:', '                         6.1.1 ..', FOOTER].join('\n'),
+    ['                         6.1.2.    The licensee and its permitted assigns, heirs', '                                   and executors will forthwith surrender', '                                   possession of the depot to the licensor', '', '             ....... " (emphasis added)', '', '[15]    There is no unfair practice where the event occurs by prior agreement.'].join('\n'),
+    full
+  ];
+  const s = Engine.voDetectSelectiveQuotations(pages);
+  ok(s.length === 1 && s[0].clause_number === '6.1' && s[0].quoted_passage.page === 1 && s[0].full_clause_passage.page === 3,
+    'page-break shortened quotation flagged on its first page');
+  ok(s.length === 1 && /continues onto page 2/.test(s[0].omitted_text_summary), 'signal notes the continuation page');
+}
+
+{
+  const pages = [
+    full,
+    ['3. EXTENSION', '3.3 The right of the LICENSEE to extend the operation of the licence as provided for above, shall further be subject to the right of the LICENSOR to refuse such extension and to terminate', 'the Agreement should:-', '3.3.1 The LICENSOR decides in its sole discretion to dispose of the site.', '3.3.2 The LICENSEE fail to meet the performance standards required in terms of the Agreement.'].join('\n'),
+    ['3.3 Extension', '3.3.1 The LICENSOR decides in its sole discretion and for any reason whatsoever to dispose of the site.', '3.3.2 The LICENSEE fail to meet the performance standards required in terms of the Agreement and the Operations Manual, including volume targets and credit conduct.', '3.3.3 The LICENSEE fail to comply with promotional requirements.'].join('\n')
+  ];
+  const s = Engine.voDetectSelectiveQuotations(pages).filter(x => x.clause_number === '3.3');
+  ok(s.length === 0, 'scanned instrument body heading is not a quotation');
+}
+
+{
+  const pages = [
+    full,
+    ['The affidavit introduces clause 6.1 and displays the opening words, stopping after 6.1.2 ... The omission of 6.1.3, 6.1.4 and 6.1.5 is documented in this analysis.', 'The presentation is incomplete; sub-clauses 6.1.3 the licensee shall not be entitled to claim any compensation for improvements were omitted.'].join('\n')
+  ];
+  ok(Engine.voDetectSelectiveQuotations(pages).length === 0, 'commentary describing a quotation is not a quotation');
+}
+
+{
+  const pages = [
+    ['Clause 6.1 reads as follows:', '"6.1 Upon the expiry of this licence, for whatever reason:', '6.1.1 ...', '6.1.2 the licensee and its permitted assigns, heirs and executors will forthwith surrender possession of the depot to the licensor ..." (emphasis added)'].join('\n'),
+    full
+  ];
+  const s = Engine.voDetectSelectiveQuotations(pages);
+  ok(s.length === 1 && s[0].quoted_passage.page === 1, 'framed single-page shortened quotation remains a review signal');
+}
+
+{
+  const pages = [full, 'Clause 5.6.1 reads as follows: "5.6.1 The licensee shall complete the training ..."'];
+  ok(Engine.voDetectSelectiveQuotations(pages).length === 0, 'clause 5.6.1 is not read as clause 6.1');
 }
 
 done('firewall-parity-5.7.5');
