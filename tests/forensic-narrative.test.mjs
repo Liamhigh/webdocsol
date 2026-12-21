@@ -326,6 +326,37 @@ await globalThis.VerumReport.buildForensicNarrative({
 ok(pages.length - pageCountBeforeLong > 2 && drawnY.slice(textCountBeforeLong).every((y) => y >= 62),
   'long narrative paragraphs continue across pages without drawing below the bottom margin');
 
+
+// A sentence the narrator restates word for word is printed once, and every
+// copy is recorded in the coverage ledger (master implementation prompt v2,
+// section 6: repetition may be omitted from the narrative, never silently).
+{
+  drawnText.length = 0;
+  const restated = 'On March 20, 2025, Marius sent another email to Liam (p. 180).';
+  const collapsedBuild = await globalThis.VerumReport.buildForensicNarrative({
+    images: { logo: new Uint8Array([1]) },
+    documents: [{ name: 'record.pdf', pageCount: 12, sha512: 'a'.repeat(128), sealId: 'VO-SOURCE' }],
+    identity: { reference: 'VO-NARRATIVE-TEST' },
+    generatedAt: '2026-10-17T06:25:14.548Z',
+    model: 'test-narrator',
+    gateStats: [{ dropped: 0 }],
+    narrativeParts: [
+      { index: 2, count: 1, startDate: '26 March 2025', endDate: '21 April 2025', provenance: 'ai',
+        text: 'PART II — WHAT THE DOCUMENTS SHOWED\n\n' + [restated, restated, restated, 'Vincent told Marius that the order was not confirmed (p. 107).'].join('\n\n') }
+    ]
+  });
+  const collapsedText = drawnText.join(' ').replace(/\s+/g, ' ');
+  // The ledger quotes the restated sentence once by design; only the body is counted.
+  const collapsedBody = collapsedText.split('PROVENANCE & CERTIFICATION')[0];
+  ok(collapsedBuild.passingParts === 1 && collapsedBody.split(restated).length - 1 === 1,
+    'a sentence restated word for word in one part is printed once in the body, not once per copy');
+  ok(collapsedText.includes('Vincent told Marius that the order was not confirmed (p. 107).'),
+    'the other sentences of the part are kept when a copy is collapsed');
+  ok(collapsedText.includes('Coverage ledger: 2 repeated copies were not printed again; 1 entry is listed here') &&
+    collapsedText.includes('narrator draft, sentence restated · printed once, 3 entries'),
+    'the coverage ledger records how many copies were collapsed and what they were');
+}
+
 console.log(`\n[forensic-narrative] PASS=${pass} FAIL=${fail}`);
 if (fail > 0) process.exit(1);
 console.log('[forensic-narrative] ALL GREEN');

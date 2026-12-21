@@ -7333,6 +7333,21 @@ async function buildForensicNarrative(opts) {
       prose.push(block);
     }
     if (tabular) { dropped++; droppedPartIndexes.push(i); continue; }
+    // A paragraph the narrator restates word for word is written once, the first
+    // time (Greensky run: one sentence repeated 27 times in a single part). Master
+    // implementation prompt v2 §6: repetition may be omitted from the narrative,
+    // but every omitted copy is recorded in the coverage ledger, never silently.
+    var draftSeen = {}, draftKept = [], draftRuns = [];
+    for (var dk = 0; dk < prose.length; dk++) {
+      var draftKey = prose[dk].replace(/\s+/g, ' ').trim().toLowerCase();
+      if (draftSeen[draftKey] !== undefined) { draftRuns[draftSeen[draftKey]].count++; continue; }
+      draftSeen[draftKey] = draftRuns.length;
+      draftRuns.push({ text: prose[dk].replace(/\s+/g, ' ').trim(), count: 1 });
+      draftKept.push(prose[dk]);
+    }
+    prose = draftKept;
+    var partLedger = (Array.isArray(part.collapsed) ? part.collapsed : []).map(function (c) { return Object.assign({ kind: 'chronology' }, c); });
+    draftRuns.forEach(function (run) { if (run.count > 1) partLedger.push({ kind: 'draft', text: run.text, count: run.count, pages: [] }); });
     var narrativeQuoteSources = voNarrativeQuoteSourceSet(opts.quoteSources || (opts.runInput && opts.runInput.textBlocks));
     var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part), narrativeQuoteSources);
     droppedSentences += scrub.dropped;
@@ -7343,7 +7358,8 @@ async function buildForensicNarrative(opts) {
       endDate: String(part.endDate || ''),
       provenance: part.provenance,
       gate: part.gate || null,
-      text: scrub.text
+      text: scrub.text,
+      ledger: partLedger
     });
   }
   if (!passing.length) return { bytes: null, passingParts: 0, totalParts: parts.length, droppedParts: dropped, droppedPartIndexes: droppedPartIndexes };
@@ -7498,6 +7514,23 @@ async function buildForensicNarrative(opts) {
     ? 'Narrator source: deterministic, page-anchored engine chronology; no AI-generated prose is printed. Contract: deterministic-forensic-narrative-v1. '
     : 'Narrator model: ' + String(opts.model || 'unavailable') + '. Contract: human-v1; section: forensic_narrative. ' +
       (deterministicParts ? deterministicParts + (deterministicParts === 1 ? ' part uses' : ' parts use') + ' the deterministic, page-anchored engine chronology. ' : '');
+  // Coverage ledger: every repeated copy the narrative did not print again. The
+  // count of printed sentences is lower than the count of entries because of it.
+  var ledgerRuns = [];
+  for (var lr = 0; lr < passing.length; lr++) for (var lx = 0; lx < passing[lr].ledger.length; lx++) ledgerRuns.push(Object.assign({ part: passing[lr].index }, passing[lr].ledger[lx]));
+  var ledgerCopies = 0;
+  ledgerRuns.forEach(function (run) { ledgerCopies += run.count - 1; });
+  var ledgerParagraphs = [];
+  if (ledgerRuns.length) {
+    ledgerParagraphs.push('Coverage ledger: ' + ledgerCopies + (ledgerCopies === 1 ? ' repeated copy was' : ' repeated copies were') + ' not printed again; ' + ledgerRuns.length + (ledgerRuns.length === 1 ? ' entry is' : ' entries are') + ' listed here, so none was dropped silently (master implementation prompt v2, sections 6 and 8).');
+    ledgerRuns.forEach(function (run) {
+      var roman = ['I', 'II', 'III'][Math.min(2, Math.max(0, run.part - 1))];
+      var where = run.kind === 'chronology'
+        ? (run.date + ' · ' + (run.pages.length > 1 ? 'pp. ' : 'p. ') + run.pages.join(', '))
+        : 'narrator draft, sentence restated';
+      ledgerParagraphs.push('Part ' + roman + ' · ' + where + ' · printed once, ' + (run.count) + ' entries: "' + capText(run.text, 150, '...') + '"');
+    });
+  }
   var provenanceParagraphs = [
     narratorLine + gateStats.passingParts + ' of ' + gateStats.totalParts + ' parts passed the render-time gates; ' +
       gateStats.droppedSentences + (gateStats.droppedSentences === 1 ? ' sentence was' : ' sentences were') + ' removed by those gates.',
@@ -7512,7 +7545,7 @@ async function buildForensicNarrative(opts) {
     'Findings JSON SHA-512: ' + (opts.findingsJsonSha512 ? truncHash(opts.findingsJsonSha512, 24, 12) : 'unavailable') + '.',
     'This narrative\'s own seal id and SHA-512 appear in the seal footer of every page.',
     'Verify free at https://verumglobal.foundation/verify.html'
-  ];
+  ].concat(ledgerParagraphs);
   for (var pp = 0; pp < provenanceParagraphs.length; pp++) {
     if (!provenanceParagraphs[pp]) continue;
     var provenanceLines = wrapText(provenanceParagraphs[pp], fonts.times, size, PW - left - right - 16);

@@ -973,7 +973,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | `voice-crypto.test.mjs` | 7 | `.voice` cross-page encryption |
-| `forensic-narrative.test.mjs` | 45 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
+| `forensic-narrative.test.mjs` | 48 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
 | `event-date-conflict.test.mjs` | 16 | Event/date binding and cross-page conflict controls |
 | `term-arithmetic.test.mjs` | 12 | Term arithmetic and date-period reconciliation |
 | `batch3-detectors.test.mjs` | 23 | Invoice identity, payment-proof mismatch and document-predates-content detectors |
@@ -4052,6 +4052,22 @@ status map) amends the register rule above.
     and in the PR, not removed.
   - The Greensky bundle has not been re-run since this pass. The next live rerun is the check that
     the four documented statements still stand and that the fact-check line is still true.
+- **The forensic narrative is shorter (same day, after the reader's "the narrative is too long").**
+  - A sentence a narrator part restates word for word is printed once, the first time it appears;
+    every copy is listed in the PROVENANCE & CERTIFICATION page's coverage ledger, with its part,
+    date, pages and count. Master implementation prompt v2, section 6: repetition may be omitted
+    from the narrative, but every omission is recorded with its reason.
+  - The deterministic chronology (`voDeterministicForensicNarrativeParts`, in `seal-document.html`,
+    not in a root source file) writes one sentence per date and wording, citing every page it
+    appears on. Its collapsed copies go to the same ledger. Several findings that share a date and
+    wording become one line naming every finding id.
+  - On the Greensky rerun with the live narrator the narrative fell from 3,746 words over 12 pages
+    to 966 words over 5 pages. Part II had repeated one sentence 27 times; the largest repeat in the
+    body is now two.
+  - Not done: master implementation prompt v3, section 13 ("coverage is not length"), asks for a
+    short executive summary, Tier 1 findings narrated in full, Tier 2 listed with one anchor line,
+    Tier 3 in the ledger only, and no finding repeated across sections. Ranking by materiality is
+    not defined in the prompt and needs the founder's rule first.
 - **On the Greensky reruns (same day, live Worker)** the review printed four documented statements
   in place of an empty register (two conduct passages, a two-passage tension and the coercion
   finding's passage), and "fact check: all 5 submitted factual statements located in the sealed
