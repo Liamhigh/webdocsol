@@ -159,6 +159,95 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
   ok(/The verdict on any named person is reserved for the court\./.test(T), 'the verdict is reserved');
 }
 
+// ---- the Greensky run of 21 December 2026 -----------------------------------
+// The live 451-page bundle recorded eight findings and no contradiction, and
+// the review it produced pointed at a list that did not exist, passed a gate
+// with nothing to check, printed one passage as two, printed the engine's own
+// words as a quotation, printed the model's section titles as [AI]
+// observations and printed the "fi" ligature as "?".
+{
+  const gsPages = [
+    'Cover letter to the complaints office.',
+    'Message thread. One day you will say to yourself that I was wrong and that it was fair. Read it again.',
+    'Invoice in R and USD without conversion. The total is R 4,000 and USD 220.',
+    'Letter. The report covers the oversight of regional \uFB01nancial systems and their controls.',
+    'Email. Because the meeting was refused, the second company went ahead with the order.'
+  ];
+  const contained = { type: 'CT01', severity: 3, findingClass: 'TENSION', location: 'Page 2',
+    evidence: 'The record carries an explicit admission ("i was wrong"): "One day you will say to yourself that I was wrong and that it was fair"',
+    anchor: { where: [2], quote: ['i was wrong', 'One day you will say to yourself that I was wrong and that it was fair'] } };
+  const figure = { type: 'CT16', severity: 2, findingClass: 'TENSION', location: 'Page 3',
+    evidence: 'Multiple currencies without conversion (R, USD) on financial document(s) at page(s) 3. Whether a conversion was required is for the record, not the engine.',
+    anchor: { where: [3], quote: [] } };
+  const ligature = { type: 'CT47', severity: 2, findingClass: 'BEHAVIORAL', location: 'Page 4',
+    evidence: 'Coercive-conduct indicators: example passage: "The report covers the oversight of regional \uFB01nancial systems and their controls"',
+    anchor: { where: [4], quote: ['The report covers the oversight of regional \uFB01nancial systems and their controls'] } };
+  const single = { type: 'CT01', severity: 3, findingClass: 'TENSION', location: 'Page 5',
+    evidence: 'A party gives their own account: "Because the meeting was refused, the second company went ahead with the order"',
+    anchor: { where: [5], quote: ['Because the meeting was refused, the second company went ahead with the order'] } };
+  const gsFindings = [single, contained, figure, ligature];
+
+  const reg = R._voPreliminaryRegister({ findings: gsFindings }, { pageTexts: gsPages });
+  const byF = (f) => reg.inference.find(e => e.f === f);
+  ok(reg.documentary.length === 0 && reg.exceptions.length === 0, 'with no contradiction recorded, the register and the exceptions list are both empty');
+  ok(byF(contained) && byF(contained).samePassage === true, 'a quote inside the other side\'s quote is one passage (samePassage)');
+  ok(byF(figure) && byF(figure).sides === null, 'a record-figure finding\'s description is never taken as a quotation');
+  ok(byF(single) && byF(single).samePassage === false && byF(single).sides.b === '', 'a one-passage entry keeps its single passage');
+  const ctr = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', location: 'Page 2', evidence: contained.evidence, anchor: contained.anchor };
+  const regC = R._voPreliminaryRegister({ findings: [ctr] }, { pageTexts: gsPages });
+  ok(regC.documentary.length === 0 && /self-comparison/.test(regC.exceptions[0].reasons.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never [D]');
+
+  ok(R._voTitleOnlySentence('[AI] CRITICAL EVIDENCE ANALYSIS.') === true && R._voTitleOnlySentence('COERCIVE CONDUCT.') === true, 'an all-capitals section title is recognised as a title');
+  ok(R._voTitleOnlySentence('INSUFFICIENT.') === false && R._voTitleOnlySentence('INSUFFICIENT EVIDENCE ON PAGE 4.') === false, 'the gap answer INSUFFICIENT is a statement, not a title');
+  ok(R._voTitleOnlySentence('The record states this [F1].') === false && R._voTitleOnlySentence('SUMMARY.') === false, 'prose and a one-word label are not titles');
+  const sc = R._scrubNarrative('[AI] COERCIVE CONDUCT. The record states that a party gives an account [F1, p. 5].', null, null);
+  ok(sc.text === 'The record states that a party gives an account [F1, p. 5].' && sc.kept === 1 && sc.dropped === 0 && sc.titles === 1,
+    'a title is set aside, not printed as [AI] and not counted as prose the gate refused (' + JSON.stringify(sc) + ')');
+  const wsrc = read('worker/verum-rules.js');
+  const wfn = wsrc.slice(wsrc.indexOf('function humanTitleOnly('), wsrc.indexOf('__name(humanTitleOnly'));
+  const humanTitleOnly = new Function(wfn + '; return humanTitleOnly;')();
+  ok(humanTitleOnly('[AI] CRITICAL EVIDENCE ANALYSIS.') === true && humanTitleOnly('INSUFFICIENT.') === false && humanTitleOnly('The record states X [F1].') === false,
+    'the Worker recognises the same titles');
+  const fragAt = wsrc.indexOf('function humanIncompleteFragment(');
+  ok(wsrc.indexOf('if (humanTitleOnly(t)) return true;', fragAt) > fragAt && wsrc.indexOf('if (humanTitleOnly(t)) return true;', fragAt) < wsrc.indexOf('__name(humanIncompleteFragment', fragAt),
+    'the Worker never labels a title as an [AI] observation');
+
+  const bytes = await R.buildHumanReport({
+    findings: { findings: gsFindings, totalFindings: gsFindings.length },
+    documents: [{ name: 'gs.pdf', pageCount: 5, sha512: 'cd'.repeat(64), sealId: 'VO-CDCDCDCDCDCD', bytes: 4096 }],
+    generatedAt: '2026-12-21T10:00:00Z',
+    quoteSources: gsPages,
+    humanFindings: gsFindings.map((f, i) => ({ id: 'F' + (i + 1), f })),
+    humanSections: {
+      executive_summary: { provenance: 'ai', text: 'Page 5 states that the second company went ahead with the order [F1, p. 5].' },
+      chronology: { provenance: 'ai', text: 'Page 2 states that a message was sent in the thread [F2, p. 2].' },
+      critical_evidence: { provenance: 'ai', text: '[AI] CRITICAL EVIDENCE ANALYSIS.' }
+    },
+    images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) },
+    ots: { submitted: true }
+  });
+  const pdf = await g.PDFLib.PDFDocument.load(bytes);
+  let T = '';
+  for (let i = 0; i < pdf.getPageCount(); i++) T += ' ' + (await E.extractPageText(bytes, i, pdf)).join(' ');
+  T = T.replace(/\s+/g, ' ');
+  ok(!/Appendix D says which rule each one failed/.test(T) && /The engine recorded no contradiction that sets two quoted passages against each other in this bundle/.test(T),
+    'the executive summary says no contradiction was recorded, not that Appendix D lists failures');
+  const reg6 = T.slice(T.lastIndexOf('6. PROVISIONAL CONTRADICTION REGISTER'), T.lastIndexOf('7. NOT-FOUND AND EXTRACTION REGISTER'));
+  ok(/No entry stands here: the engine recorded no contradiction/.test(reg6) && !/Appendix D lists each contradiction/.test(reg6), 'Section 6 says why it is empty');
+  ok(/held only its own title, so nothing of it is printed/.test(reg6) && /No entry stands in this register\./.test(reg6), 'a title-only AI section falls back to the deterministic record, which does not describe entries above');
+  ok(!/\[AI\] CRITICAL|CRITICAL EVIDENCE ANALYSIS/.test(T), 'the model\'s section title never prints as an [AI] observation');
+  const appD = T.slice(T.lastIndexOf('APPENDIX D. QA EXCEPTIONS'), T.lastIndexOf('APPENDIX E. GLOSSARY'));
+  ok(/None: the engine recorded no contradiction in this bundle, so none was moved\./.test(appD) && !/every contradiction the engine recorded met/.test(appD), 'Appendix D does not claim every contradiction met the rules when there were none');
+  ok(/NOT APPLICABLE \(no register entry\)/.test(appD) && !/PASS for every register entry/.test(appD), 'the certification gate passes nothing when there is nothing to check');
+  ok(/The register is empty: no entry met every documentary rule\./.test(T) && !/Every register entry is two verbatim passages/.test(T), 'the cover says the register is empty');
+  const g7 = T.slice(T.lastIndexOf('APPENDIX G. INFERENCE REGISTER'));
+  ok(/it is one passage, not two/.test(g7) && !/Passage A \(PDF 2\): "i was wrong"/.test(g7), 'Appendix G prints a passage quoted twice once');
+  ok(!/Passage A \(not relocated\): "Multiple currencies/.test(g7) && /The record \(p\. 3\): Multiple currencies/.test(g7), 'Appendix G never prints the engine\'s description as a quotation');
+  ok(/Only one passage is quoted for this entry/.test(g7) && /What explains the passage, and whether it matters/.test(g7), 'a one-passage entry under a two-place rule says only one passage is quoted');
+  ok(/regional financial systems/.test(T) && !/regional \? ?nancial/.test(T), 'the fi ligature prints as fi, never as ?');
+  ok(!/\b(?:CRITICAL|HIGH|MODERATE|MEDIUM|LOW)\b/.test(T.replace(/Constitution v[\d.]+[^.]*\./g, '')), 'no severity band word prints in the empty-register review');
+}
+
 // ---- the engine never reads its own review as evidence ----------------------
 {
   const src = read('src/engine/22-page-anchor-backfill.js');

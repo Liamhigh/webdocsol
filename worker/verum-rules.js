@@ -2257,9 +2257,23 @@ function humanIncompleteFragment(s) {
   const t = String(s || "").trim();
   if (!t || !/[A-Za-z]/.test(t)) return true;
   if (/^[A-Za-z_][A-Za-z0-9_]{0,31}["']?\s*:\s*[\{\["]/.test(t)) return true;
+  // A section title is not an observation either: the model's own heading
+  // ("CRITICAL EVIDENCE ANALYSIS.", "COERCIVE CONDUCT.") printed as the only
+  // [AI] sentence of a section on the Greensky run of 21 December 2026.
+  if (humanTitleOnly(t)) return true;
   return !/[.!?\u2026]["'\u201d\u2019)\]]*$/.test(t);
 }
 __name(humanIncompleteFragment, "humanIncompleteFragment");
+// Two to eight words in capitals with no lower-case letter name a section; the
+// sanctioned gap answers INSUFFICIENT and INDETERMINATE are statements, not titles.
+function humanTitleOnly(s) {
+  const t = String(s || "").replace(/^\s*\[AI\]\s*/, "").trim().replace(/[.:!?\u2026]+$/, "").trim();
+  if (!t || /[a-z]/.test(t) || !/[A-Z]{2}/.test(t)) return false;
+  if (/\b(?:INSUFFICIENT|INDETERMINATE)\b/.test(t)) return false;
+  const words = t.split(/\s+/).filter(Boolean);
+  return words.length >= 2 && words.length <= 8;
+}
+__name(humanTitleOnly, "humanTitleOnly");
 var HUMAN_BANNED_RES = [
   // hedging and inference language (§15.2) — the prompt's BANNED list, enforced
   /\b(?:may|might|maybe|perhaps|possibly|possible|potentially|potential|could|would|seems?|seemed|appears?\s+(?:to|that)|appeared\s+to|apparently|allegedly|likely|unlikely|probably|probable|presumably|arguably|suggests?|suggested|suggesting|imply|implies|implied|indicat(?:es|ed|ing|ive)|consistent\s+with|I\s+(?:believe|think|suspect))\b/i,

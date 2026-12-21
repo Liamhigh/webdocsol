@@ -920,7 +920,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
-| `preliminary-review.test.mjs` | 39 | **The Preliminary Forensic Documentary Review** (§13.8): the register's hard rules ([D] only on two different relocated quotations on two different pages; same page, self-comparison, unrelocated, one-sided and OCR-weighted contradictions move to the inference register with their reason), duplicate control, the not-found classification, the 0–13 / A–G order read back from the rendered PDF, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
+| `preliminary-review.test.mjs` | 62 | **The Preliminary Forensic Documentary Review** (§13.8): the register's hard rules ([D] only on two different relocated quotations on two different pages; same page, self-comparison, unrelocated, one-sided and OCR-weighted contradictions move to the inference register with their reason), duplicate control, the not-found classification, the 0–13 / A–G order read back from the rendered PDF, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -3949,6 +3949,37 @@ finding called verified. The engine's masthead pattern (`VO_SECONDARY_REPORT_MAS
 `PRELIMINARY (FORENSIC) DOCUMENTARY REVIEW` and the page's own-output name pattern gained
 `preliminary-review`, so a review uploaded inside a later bundle is excluded as this platform's own
 output, never read as evidence.
+
+**The first live run (21 December 2026, the 451-page Greensky bundle).** The engine recorded eight
+findings and no contradiction: three tensions, an address, an image, a currency mix, a coercion
+pattern and an unreadable page, so the register was rightly empty. The review around it had seven
+faults, each now fixed and pinned in `tests/preliminary-review.test.mjs`:
+1. With no contradiction recorded, Sections 3 and 6 pointed to "Appendix D says which rule each one
+   failed" while Appendix D said every contradiction had met the rules. Both now say the engine
+   recorded no contradiction (`nX`, the count of contradictions moved out, decides which text prints),
+   and the cover says the register is empty.
+2. The certification gate printed "PASS for every register entry" over an empty register; it now
+   prints NOT APPLICABLE.
+3. Appendix G printed a three-word quote as Passage A and the sentence that holds it as Passage B. A side
+   that contains the other is one passage (`samePassage`); it prints once, and for a contradiction it
+   is still the self-comparison it always was.
+4. A record-figure finding (CT16) had its own description printed as a quotation, "Passage A (not
+   relocated)". `voPrelimSides` no longer reads a `VO_RECORD_FIGURE_TYPES` description as a quote.
+5. A one-passage entry under a two-place rule (CT01: "one thing in one place and the opposite in
+   another") now says only one passage is quoted, and the question is about "the passage".
+6. The model's own section titles ("CRITICAL EVIDENCE ANALYSIS.", "COERCIVE CONDUCT.") printed as
+   [AI] observations, and one section held nothing else. A sentence of two to eight words in capitals
+   with no lower-case letter is a title: the Worker's `humanTitleOnly` refuses it the [AI] label
+   (`humanIncompleteFragment`), and the render-time `voTitleOnlySentence` sets it aside in
+   `scrubNarrative` without counting it as prose the gate refused. INSUFFICIENT and INDETERMINATE
+   still print. A section that held only its title says so and prints the deterministic record.
+7. The "fi" ligature (U+FB01) printed as "?" ("? nancial") in every report: `san` now maps
+   U+FB00–FB06 to their letters.
+
+Two engine observations from the same run are recorded for the founder and not changed here: F2 read
+a sentence predicting what another person would later think ("... I was wrong ...") as an explicit
+admission, and F6 read a complaint letter's description of a regulator's areas of concern as
+coercive conduct.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
