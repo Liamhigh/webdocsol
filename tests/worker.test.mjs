@@ -632,12 +632,15 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   let fb = await r.json().catch(() => null);
   ok(r.status === 200 && fb && fb.ok === true && fb.stored === 3,
     'feedback accepts the exact client payload shape (' + r.status + ')');
-  ok(puts.length === 1 && /^feedback:\d{4}-\d{2}-\d{2}$/.test(puts[0].key),
-    'feedback is stored in a day bucket (' + (puts[0] && puts[0].key) + ')');
-  ok(puts[0] && puts[0].opts && puts[0].opts.expirationTtl === 90 * 24 * 60 * 60,
+  const dayPuts = puts.filter((p) => /^feedback:/.test(p.key));
+  ok(dayPuts.length === 1 && /^feedback:\d{4}-\d{2}-\d{2}$/.test(dayPuts[0].key),
+    'feedback is stored in a day bucket (' + (dayPuts[0] && dayPuts[0].key) + ')');
+  ok(puts.filter((p) => /^b9share:pack:v/.test(p.key)).length === 1,
+    'a new versioned shared rule pack is written');
+  ok(dayPuts[0] && dayPuts[0].opts && dayPuts[0].opts.expirationTtl === 90 * 24 * 60 * 60,
     'feedback auto-deletes after 90 days');
   {
-    const rec = JSON.parse(puts[0].value)[0];
+    const rec = JSON.parse(dayPuts[0].value)[0];
     const storedKeys = Object.keys(rec.patterns[0]).sort().join(',');
     ok(storedKeys === 'detectorId,pageCount,severity,type',
       'ONLY the four anonymous fields are stored (' + storedKeys + ')');
