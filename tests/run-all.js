@@ -12,6 +12,7 @@ const suites = [
   'ots-chain-confirmation.test.mjs',
   'ots-upgrade-receipt.test.mjs',
   'worker.test.mjs',
+  'contradiction-learning.test.mjs',
   'page-boot.test.mjs',
   'engine-perf.test.mjs',
   'voice-crypto.test.mjs',
