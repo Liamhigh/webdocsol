@@ -6088,7 +6088,10 @@ function voPrelimSides(f) {
   // figures, not a passage of the bundle: it is never printed as a quotation
   // (Greensky run, 21 December 2026: CT16 printed its description as
   // "Passage A (not relocated)").
-  if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) q = anchorQuotes(f);
+  // The evidence is read only when it offers more quotations than the anchor:
+  // one anchored quotation is never thrown away for none (Greensky run, 21
+  // December 2026: a CT47 example passage, cut with "...", lost its anchor).
+  if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) { var evq = anchorQuotes(f); if (evq.length > q.length) q = evq; }
   if (q.length >= 2) return { a: q[0].trim(), b: q[1].trim(), aQuoted: true, bQuoted: true };
   if (q.length === 1) return { a: q[0].trim(), b: '', aQuoted: true, bQuoted: false };
   return null;

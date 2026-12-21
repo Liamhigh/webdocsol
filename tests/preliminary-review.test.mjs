@@ -250,6 +250,14 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(byD(contained) && byD(contained).samePassage === true && byD(contained).passages.length === 1 && /One day you will say/.test(byD(contained).passages[0].text), 'a quote inside the other side\'s quote is one passage, printed whole');
   ok(byI(figure) && byI(figure).sides === null, 'a record-figure finding\'s description is never taken as a quotation');
   ok(byD(single) && byD(single).samePassage === false && byD(single).sides.b === '' && byD(single).passages.length === 1, 'a one-passage entry keeps its single passage');
+  // One anchored quotation, cut by the engine with "...", whose evidence holds
+  // no closed quotation: the anchor is kept, not thrown away for none.
+  const cutQuote = { type: 'CT47', severity: 2, findingClass: 'BEHAVIORAL', location: 'Page 4',
+    evidence: 'Coercive-conduct indicators: pressure language appears on 1 page(s) (4). Example passage: "The report covers the oversight of regional \uFB01nancial systems and...',
+    anchor: { where: [4], quote: ['The report covers the oversight of regional \uFB01nancial systems and...'] } };
+  const regQ = R._voPreliminaryRegister({ findings: [cutQuote] }, { pageTexts: gsPages });
+  ok(regQ.documentary.length === 1 && regQ.documentary[0].kind === 'statement' && regQ.documentary[0].passages[0].pages.join() === '4',
+    'a single anchored quotation cut with "..." is kept and located, not discarded for the evidence\'s unclosed quote');
   const ctr = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', location: 'Page 2', evidence: contained.evidence, anchor: contained.anchor };
   const regC = R._voPreliminaryRegister({ findings: [ctr] }, { pageTexts: gsPages });
   ok(regC.documentary.length === 1 && regC.documentary[0].kind === 'statement' && /self-comparison/.test(regC.exceptions[0].rejected.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never a documented contradiction');
