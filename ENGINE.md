@@ -920,7 +920,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
-| `preliminary-review.test.mjs` | 63 | **The Preliminary Forensic Documentary Review** (§13.8): the register's hard rules ([D] only on two different relocated quotations on two different pages; same page, self-comparison, unrelocated, one-sided and OCR-weighted contradictions move to the inference register with their reason), duplicate control, the not-found classification, the 0–13 / A–G order read back from the rendered PDF, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
+| `preliminary-review.test.mjs` | 93 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -3981,6 +3981,49 @@ Two engine observations from the same run are recorded for the founder and not c
 a sentence predicting what another person would later think ("... I was wrong ...") as an explicit
 admission, and F6 read a complaint letter's description of a regulator's areas of concern as
 coercive conduct.
+
+**Founder ruling 23: a finding does not require a contradiction (21 December 2026).** The master
+implementation prompt v2 (`MASTER-IMPLEMENTATION-PROMPT.md`, verbatim, with a clause-by-clause
+status map) amends the register rule above.
+
+- **The register (`voPreliminaryRegister`).**
+  - A verbatim passage located in the sealed page text at its page is a [D] *documented
+    statement*. It needs no second document.
+  - A [D] *documented contradiction* keeps every rule above.
+  - A contradiction that fails a rule keeps its located passages as a documented statement, and
+    its rejected reading is kept (`exceptions`, `rejected`) with the reason.
+  - Only an entry with no located passage, or with no verbatim passage at all, is [I].
+  - The passages an entry rests on are `voPrelimPassages`: a side that is the engine's own
+    description is not a passage, and one side inside the other is one passage.
+  - `factCheck` counts every submitted passage and every located one. The review adds the
+    AI-raised candidates' quotations.
+  - A repeat is logged with the entry it repeats (`duplicateLog`, printed in Appendix A).
+  - Contradictions print before statements, each group in the engine's fixed order.
+- **The review (`buildHumanReport`).**
+  - Section 0 prints the founder's one line ("The AI reads and writes; the engine verifies and
+    seals; identifiable humans review; the court decides") and what the seal fixes, in the
+    founder's words.
+  - Its controls add the fact check ("fact check: all N submitted factual statements located in
+    the sealed bundle", or "L of N" with the rest in Section 7), the rejected readings, the
+    governing Constitution seals and hashes (v8.0 governs; v6.1 is the engine instrument, and
+    the narrator was given its compacted directives), and the narrator model with where it ran
+    (`voNarratorWhere`) and how many sealed-bundle pages were sent to it.
+  - Section 6 is "DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED". Each statement
+    prints its exact passage, page and source seal, then the engine's reading marked [I].
+    "Verified" is said of presence only, never of a finding (ruling 17 stands).
+  - Section 7 is "NOT FOUND, REJECTED, OR NOT READ IN THE SEALED BUNDLE". It keeps every
+    passage that was not located, whether from a [D] or an [I] entry, with its proposed text,
+    the stage and the closest match; every rejected contradiction reading with its rule; and
+    the unread pages. Its caps print a count of what is left out.
+  - Section 8 shows a [D] entry's located passages only, so a figure from a passage that was not
+    located never prints as one the record states.
+  - Section 1 keeps an account name to "the account identified as" that name.
+- **On the Greensky run this would print** three documented statements in place of an empty
+  register.
+- **Not done here.** The rest of the prompt (the AI reading the whole bundle and proposing
+  findings, the engine checking every name, date and amount, per-page text hashes, email and
+  chat metadata, human-review history, STRUCTURAL INSPECTION UNAVAILABLE) and four conflicts with
+  older rules are recorded in that file's map, not changed.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
