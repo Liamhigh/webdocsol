@@ -6854,7 +6854,13 @@ function voPrelimSides(f) {
   // The evidence is read only when it offers more quotations than the anchor:
   // one anchored quotation is never thrown away for none (Greensky run, 21
   // December 2026: a CT47 example passage, cut with "...", lost its anchor).
-  if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) { var evq = anchorQuotes(f); if (evq.length > q.length) q = evq; }
+  // A short cue without a digit ("cropped") is the engine's label, not a
+  // passage: anchorQuotes' own rule applies to a single anchor too.
+  if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) {
+    var evq = anchorQuotes(f);
+    var keepQ = q.filter(function (x) { var t = x.trim(); return t.length >= 12 || /\d/.test(t); });
+    q = evq.length > keepQ.length ? evq : keepQ;
+  }
   if (q.length >= 2) return { a: q[0].trim(), b: q[1].trim(), aQuoted: true, bQuoted: true };
   if (q.length === 1) return { a: q[0].trim(), b: '', aQuoted: true, bQuoted: false };
   return null;
@@ -7018,6 +7024,9 @@ function voPrelimAnalysis(f) {
 function voPrelimNotFound(quote, pageNorms) {
   var found = voPrelimLocate(quote, pageNorms);
   if (found.length) return { found: true, pages: found };
+  // Under ten characters nothing is located, by design: say so, never a
+  // closest match that reads as a near miss.
+  if (voNarrativeQuoteNorm(quote).length < 10) return { found: false, closest: null, classification: 'too short to locate reliably (under ten characters)' };
   var c = voPrelimClosest(quote, pageNorms);
   var kind = !c ? 'not present in the sealed bundle'
     : (c.similarity >= 70 ? 'likely an OCR or paraphrase difference' : 'not present in the sealed bundle');
@@ -7297,7 +7306,7 @@ async function buildHumanReport(opts) {
     ? 'NOT CHECKED: the sealed page text was not supplied, so no statement could be located and no [D] entry stands.'
     : !fcSub ? 'No factual statement was submitted for checking: no finding or AI-raised candidate quoted a passage.'
     : (fcLoc === fcSub ? 'fact check: all ' + fcSub + ' submitted factual statements located in the sealed bundle.'
-      : 'fact check: ' + fcLoc + ' of ' + fcSub + ' submitted factual statements located in the sealed bundle; the other ' + (fcSub - fcLoc) + ' are listed in Section 7.') +
+      : 'fact check: ' + fcLoc + ' of ' + fcSub + ' submitted factual statements located in the sealed bundle; the other ' + (fcSub - fcLoc) + (fcSub - fcLoc === 1 ? ' is' : ' are') + ' listed in Section 7.') +
       ' Counted: each verbatim quotation an engine finding or an AI-raised candidate put forward. The narrative\'s own sentences are checked by the anchor gate and counted in Appendix F.';
   var prov0Ctx = prov.recordContext || null;
   var narratorLine0 = prov.model

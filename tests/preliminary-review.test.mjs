@@ -258,6 +258,14 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   const regQ = R._voPreliminaryRegister({ findings: [cutQuote] }, { pageTexts: gsPages });
   ok(regQ.documentary.length === 1 && regQ.documentary[0].kind === 'statement' && regQ.documentary[0].passages[0].pages.join() === '4',
     'a single anchored quotation cut with "..." is kept and located, not discarded for the evidence\'s unclosed quote');
+  // A one-word cue the engine anchors ("cropped") is its label, not a passage.
+  const cue = { type: 'CT28', severity: 2, findingClass: 'TENSION', location: 'Page 3',
+    evidence: 'The record references "cropped" beside an image; examine the image against its original', anchor: { where: [3], quote: ['cropped'] } };
+  const regCue = R._voPreliminaryRegister({ findings: [cue] }, { pageTexts: gsPages });
+  ok(regCue.documentary.length === 0 && regCue.inference[0].sides === null && regCue.factCheck.submitted === 0,
+    'a one-word cue is never a passage: no statement, nothing counted as checked');
+  const shortNf = R._voPrelimNotFound('cropped', R._voPrelimPageIndex(gsPages));
+  ok(shortNf.found === false && shortNf.closest === null && /too short to locate/.test(shortNf.classification), 'a quotation under ten characters is reported as too short, never as a near miss');
   const ctr = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', location: 'Page 2', evidence: contained.evidence, anchor: contained.anchor };
   const regC = R._voPreliminaryRegister({ findings: [ctr] }, { pageTexts: gsPages });
   ok(regC.documentary.length === 1 && regC.documentary[0].kind === 'statement' && /self-comparison/.test(regC.exceptions[0].rejected.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never a documented contradiction');
