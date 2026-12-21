@@ -533,12 +533,21 @@ marked.
   blocked until this lands. Process note: #224 was merged while Sourcery's review was in flight; the
   review then surfaced these — for court-facing paths, wait for the bot or annotate the merge.
 - 21 December 2026: **the court-ready narrative became the Preliminary Forensic Documentary
-  Review** (founder ruling 22; `ENGINE.md` §13.8). Branch `claude/keen-thompson-nvmwe6`, not yet
-  merged: `buildHumanReport` prints sections 0-13 and Appendices A-G, the contradiction register
+  Review** (founder ruling 22; `ENGINE.md` §13.8). Branch `claude/keen-thompson-nvmwe6`; the
+  change: `buildHumanReport` prints sections 0-13 and Appendices A-G, the contradiction register
   holds [D] entries only after the engine relocates both quotations in the sealed page text, the
   page stops asking for `four_pillars`, the download is `-preliminary-review-sealed.pdf`, and the
   engine's masthead pattern recognises a re-uploaded review as its own output. 91 production
-  suites.
+  suites. Merged as PR #452 (merge commit 6bdc188) by the agent on the founder's explicit
+  instruction in the session, a one-off exception to "an agent proposes; it never merges".
+- 21 December 2026: **the review's first live run** (the 451-page Greensky bundle, sealed on the
+  live site from a cloud session): eight findings, no contradiction, so an empty register. Seven
+  review-layer faults fixed (`ENGINE.md` §13.8, "The first live run"): empty-register wording that
+  pointed at a list that did not exist, a gate PASS over nothing, one passage printed as two, an
+  engine description printed as a quotation, a one-passage question worded for two, the model's
+  section titles printed as [AI] observations (refused in the Worker and at render time), and the
+  "fi" ligature printed as "?". Two engine misreadings (a predicted thought read as an admission;
+  a complaint letter read as coercion) are recorded for the founder, not changed.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

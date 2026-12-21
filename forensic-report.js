@@ -811,7 +811,10 @@ var REPLACE = {
   0x2011: '-', 0x2012: '-', 0x2015: '-', 0xFEFF: '', 0x00AD: '',
   0x2192: '->', 0x2190: '<-', 0x2194: '<->', 0x2260: '!=', 0x2264: '<=', 0x2265: '>=',
   0x00D7: 'x', 0x00F7: '/', 0x2212: '-', 0x202F: ' ', 0x2009: ' ', 0x2002: ' ', 0x2003: ' ', 0x200B: '',
-  0x25CF: '*', 0x25A0: '*', 0x25CB: 'o', 0x2713: '[x]', 0x2715: '[x]', 0x26A0: '[!]'
+  0x25CF: '*', 0x25A0: '*', 0x25CB: 'o', 0x2713: '[x]', 0x2715: '[x]', 0x26A0: '[!]',
+  // Typographic ligatures from PDF text layers (Greensky run, 21 December
+  // 2026: "ﬁnancial" printed as "? nancial").
+  0xFB00: 'ff', 0xFB01: 'fi', 0xFB02: 'fl', 0xFB03: 'ffi', 0xFB04: 'ffl', 0xFB05: 'st', 0xFB06: 'st'
 };
 function san(s) {
   if (s === null || s === undefined) return '';
@@ -4571,8 +4574,19 @@ function voGatePasses(scrub) {
   return scrub.kept >= VO_GATE_MIN_KEPT && scrub.dropped <= scrub.kept;
 }
 
+// Two to eight words in capitals with no lower-case letter, alone as a
+// sentence ("[AI] CRITICAL EVIDENCE ANALYSIS."), name a section; the gap
+// answers INSUFFICIENT and INDETERMINATE are statements and still print. Mirrors
+// humanTitleOnly in worker/verum-rules.js.
+function voTitleOnlySentence(s) {
+  var t = String(s || '').replace(/^\s*\[AI\]\s*/, '').trim().replace(/[.:!?\u2026]+$/, '').trim();
+  if (!t || /[a-z]/.test(t) || !/[A-Z]{2}/.test(t)) return false;
+  if (/\b(?:INSUFFICIENT|INDETERMINATE)\b/.test(t)) return false;
+  var words = t.split(/\s+/).filter(Boolean);
+  return words.length >= 2 && words.length <= 8;
+}
 function scrubNarrative(text, allowedPageContradictions, quoteSources) {
-  var out = [], kept = 0, dropped = 0;
+  var out = [], kept = 0, dropped = 0, titles = 0;
   var paras = String(text || '').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
     var para = paras[p];
@@ -4591,6 +4605,10 @@ function scrubNarrative(text, allowedPageContradictions, quoteSources) {
     var sentences = splitSentences(trimmed);
     var keptHere = [];
     for (var s = 0; s < sentences.length; s++) {
+      // The model's own section title is not a sentence of the section, and
+      // never an [AI] observation (Greensky run, 21 December 2026).
+      // It is set aside, not counted as prose the gate refused.
+      if (voTitleOnlySentence(sentences[s])) { titles++; continue; }
       var gateText = voNarrativeMaskVerifiedQuotes(sentences[s], quoteSources);
       if (voSentenceBanned(gateText, voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
       kept++;
@@ -4598,7 +4616,7 @@ function scrubNarrative(text, allowedPageContradictions, quoteSources) {
     }
     if (keptHere.length) out.push(keptHere.join(' '));
   }
-  return { text: out.join('\n\n'), kept: kept, dropped: dropped };
+  return { text: out.join('\n\n'), kept: kept, dropped: dropped, titles: titles };
 }
 
 
@@ -6066,7 +6084,11 @@ function voPrelimSides(f) {
   var s = contradictionSides(f && f.evidence);
   if (s) return s;
   var q = (f && f.anchor && Array.isArray(f.anchor.quote)) ? f.anchor.quote.filter(function (x) { return typeof x === 'string' && x.trim().length >= 6; }) : [];
-  if (q.length < 2) q = anchorQuotes(f);
+  // A record-figure finding's evidence is the engine's own description of the
+  // figures, not a passage of the bundle: it is never printed as a quotation
+  // (Greensky run, 21 December 2026: CT16 printed its description as
+  // "Passage A (not relocated)").
+  if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) q = anchorQuotes(f);
   if (q.length >= 2) return { a: q[0].trim(), b: q[1].trim(), aQuoted: true, bQuoted: true };
   if (q.length === 1) return { a: q[0].trim(), b: '', aQuoted: true, bQuoted: false };
   return null;
@@ -6099,6 +6121,12 @@ function voPreliminaryRegister(fr, opts) {
     }
     var sides = voPrelimSides(f);
     e.sides = sides;
+    // One side inside the other is one passage, not two (Greensky run,
+    // 21 December 2026: a three-word quote set against the sentence that holds it).
+    if (sides && sides.b) {
+      var sp1 = voNarrativeQuoteNorm(sides.a), sp2 = voNarrativeQuoteNorm(sides.b);
+      e.samePassage = !!(sp1 && sp2 && (sp1 === sp2 || sp1.indexOf(sp2) >= 0 || sp2.indexOf(sp1) >= 0));
+    } else e.samePassage = false;
     // Duplicate control: two findings that quote the same pair of passages
     // are one entry; the count of the others is disclosed in Appendix A.
     if (sides && sides.b) {
@@ -6111,10 +6139,9 @@ function voPreliminaryRegister(fr, opts) {
       e.pagesB = sides.b ? voPrelimLocate(sides.b, pageNorms) : [];
     } else { e.pagesA = []; e.pagesB = []; }
     if (cls === 'CONTRADICTION') {
-      var na = sides ? voNarrativeQuoteNorm(sides.a) : '', nb = sides ? voNarrativeQuoteNorm(sides.b) : '';
       if (!sides || !sides.b) e.reasons.push('only one side of the contradiction is quoted');
       else if (!sides.aQuoted || !sides.bQuoted) e.reasons.push('one side is the engine\'s description, not a verbatim quotation');
-      if (sides && sides.b && (na === nb || (na && nb && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)))) e.reasons.push('the two sides are the same passage (a self-comparison)');
+      if (e.samePassage) e.reasons.push('the two sides are the same passage (a self-comparison)');
       if (!presenceChecked) e.reasons.push('the sealed page text was not available to relocate the quotes');
       else if (sides) {
         if (!e.pagesA.length) e.reasons.push('side A was not relocated in the sealed bundle');
@@ -6351,7 +6378,8 @@ async function buildHumanReport(opts) {
         sectionsAi++;
         return true;
       }
-      ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed)' + (failureSummary ? ' — server gate summary: ' + failureSummary : '') + ' and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      if (!scrub.kept && !scrub.dropped && scrub.titles) ctx.para('The AI narrator\'s draft for this section held only its own title, so nothing of it is printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+      else ctx.para('The AI narrator\'s draft for this section did not pass the §15.2 language gate (' + scrub.dropped + ' of ' + (scrub.kept + scrub.dropped) + ' sentences removed)' + (failureSummary ? ' — server gate summary: ' + failureSummary : '') + ' and is not printed. The deterministic record follows.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     } else if (sec && sec.reason === 'gate_failed') {
       // The server discarded the whole draft: count it, and the sentences its
       // gate dropped, so the provenance record never undercounts the gate
@@ -6417,6 +6445,11 @@ async function buildHumanReport(opts) {
   var unreadN = (upAll.capped || []).length + (upAll.noText || []).length + (upAll.renderFailed || []).length + (upAll.timedOut || []).length;
   var gapsAll = Array.isArray(fr.extractionGaps) ? fr.extractionGaps : [];
   var nD = reg.documentary.length, nI = reg.inference.length, nE = reg.examination.length;
+  // Contradictions the engine recorded that did not meet every documentary
+  // rule. With none, an empty register means the engine recorded no
+  // contradiction at all, and the text must not point to a list that does
+  // not exist (Greensky run, 21 December 2026).
+  var nX = reg.exceptions.length;
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
   function quoteOf(text, max) { return '"' + capText(String(text || '').replace(/^["“”'\s]+|["“”'\s]+$/g, ''), max || 360, '...') + '"'; }
   function pdfPages(list) { return (list && list.length) ? 'PDF ' + list.slice(0, 6).join(', ') + (list.length > 6 ? ' (+' + (list.length - 6) + ')' : '') : 'not relocated'; }
@@ -6450,9 +6483,13 @@ async function buildHumanReport(opts) {
     { c: 'Source SHA-512', s: data.sha512 ? 'PASS for the uploaded compilation as sealed (' + truncHash(data.sha512, 16, 8) + '). It covers that file only, not any original exhibit inside it.' : 'NOT RECORDED' },
     { c: 'Source Seal ID', s: srcSeal },
     { c: 'Findings', s: voEngineAll + ' engine finding' + (voEngineAll === 1 ? '' : 's') + ': ' + nD + ' [D] documentary, ' + nI + ' [I] inference, ' + nE + ' [E] examination. ' + plural(candidates.length, 'AI-raised candidate') + ', never counted as findings.' },
-    { c: 'Source and context check', s: reg.presenceChecked
-      ? 'Every quotation in the register was relocated in the sealed page text. ' + plural(reg.exceptions.length, 'contradiction') + ' that failed a documentary rule moved to the inference register (Appendix D lists each).'
-      : 'NOT CHECKED: the sealed page text was not supplied, so no entry could enter the register.' },
+    { c: 'Source and context check', s: !reg.presenceChecked
+      ? 'NOT CHECKED: the sealed page text was not supplied, so no entry could enter the register.'
+      : nD
+        ? 'Every quotation in the register was relocated in the sealed page text. ' + plural(nX, 'contradiction') + ' that failed a documentary rule moved to the inference register' + (nX ? ' (Appendix D lists each).' : '.')
+        : nX
+          ? 'No entry stands in the register: ' + plural(nX, 'contradiction') + ' that failed a documentary rule moved to the inference register (Appendix D lists each).'
+          : 'No entry stands in the register: the engine recorded no contradiction, so no quotation needed relocating.' },
     { c: 'Independence (second analyst)', s: 'PENDING' },
     { c: 'Peer and legal review', s: 'NOT PERFORMED' },
     { c: 'OpenTimestamps (source bundle)', s: otsState },
@@ -6506,7 +6543,9 @@ async function buildHumanReport(opts) {
     }), { size: 8.5 });
     if (nD > 15) ctx.para('+ ' + (nD - 15) + ' further [D] entries in Section 6.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   } else {
-    ctx.para('None. No contradiction met every documentary rule (two different quoted passages, each relocated in the sealed bundle, on two different pages). Appendix D says which rule each one failed.', { size: 10, after: 6 });
+    ctx.para(nX
+      ? 'None. No contradiction met every documentary rule (two different quoted passages, each relocated in the sealed bundle, on two different pages). Appendix D says which rule each one failed.'
+      : 'None. The engine recorded no contradiction that sets two quoted passages against each other in this bundle.' + (nI ? ' Its ' + plural(nI, 'other entry', 'other entries') + (nI === 1 ? ' stands' : ' stand') + ' in Appendix G as questions for the court.' : ''), { size: 10, after: 6 });
   }
   var finD = reg.documentary.filter(isFinancial).length, finI = reg.inference.filter(isFinancial).length;
   ctx.subHeading('Financial and digital position');
@@ -6514,9 +6553,9 @@ async function buildHumanReport(opts) {
   ctx.subHeading('What is not established');
   for (var ne = 0; ne < VO_PRELIM_NOT_ESTABLISHED.length; ne++) ctx.bullet(VO_PRELIM_NOT_ESTABLISHED[ne] + '.', { size: 9.5 });
   ctx.subHeading('Required next steps');
-  ctx.bullet('A second analyst reviews every register entry against the cited pages.', { size: 9.5 });
+  ctx.bullet(nD ? 'A second analyst reviews every register entry against the cited pages.' : 'A second analyst reviews every entry in Appendix G against the cited pages.', { size: 9.5 });
   ctx.bullet('A legal practitioner reviews the candidate references in Appendix C.', { size: 9.5 });
-  ctx.bullet('The native files, email headers and originals named under each entry\'s required resolution (Section 6) are obtained.', { size: 9.5 });
+  ctx.bullet(nD ? 'The native files, email headers and originals named under each entry\'s required resolution (Section 6) are obtained.' : 'The native files, email headers and originals listed in the missing documents register (Section 10) are obtained.', { size: 9.5 });
   ctx.bullet('The OpenTimestamps proof is confirmed in a Bitcoin block and the detached manifest (Appendix F) is checked.', { size: 9.5 });
 
   // ---- 4. SCOPE, SOURCE IDENTITY AND LIMITATIONS -----------------------------
@@ -6607,11 +6646,13 @@ async function buildHumanReport(opts) {
       { key: 'o', title: 'Overall', w: 100 }
     ], [{ s: data.sha512 ? 'PASS' : 'NOT RECORDED', p: 'PASS (PDF ' + e.pageA + '; PDF ' + e.pageB + ')', c: 'PASS', i: 'PENDING', o: 'PROVISIONAL' }], { size: 8.5 });
   }
-  if (!regShown) ctx.para('No entry met every documentary rule. Appendix D lists each contradiction the engine recorded and the rule it did not meet; Appendix G sets each out as a question for the court.', { size: 10, after: 6 });
+  if (!regShown) ctx.para(nX
+    ? 'No entry met every documentary rule. Appendix D lists each contradiction the engine recorded and the rule it did not meet; Appendix G sets each out as a question for the court.'
+    : 'No entry stands here: the engine recorded no contradiction that sets two quoted passages against each other in this bundle.' + (nI ? ' Its ' + plural(nI, 'other entry', 'other entries') + (nI === 1 ? ' is a question' : ' are questions') + ' for the court in Appendix G.' : ''), { size: 10, after: 6 });
   else if (nD > regShown) ctx.para('+ ' + (nD - regShown) + ' further [D] entries, in the engine\'s fixed order, in the sealed technical report.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   ctx.subHeading('Analysis narrative');
   aiBlock('critical_evidence', function () {
-    ctx.para('Each entry above stands on its two quoted passages; the sealed technical report\'s Findings in Detail section carries the full record for each finding.', { size: 10.5, after: 6 });
+    ctx.para(nD ? 'Each entry above stands on its two quoted passages; the sealed technical report\'s Findings in Detail section carries the full record for each finding.' : 'No entry stands in this register. The sealed technical report\'s Findings in Detail section carries the full record for each finding, and Appendix G sets out the questions for the court.', { size: 10.5, after: 6 });
   });
 
   // ---- 7. NOT-FOUND AND EXTRACTION REGISTER ----------------------------------
@@ -6832,7 +6873,7 @@ async function buildHumanReport(opts) {
       ctx.bullet(qe.id + ' ' + san(qe.name) + (qe.fid ? ' [' + qe.fid + ']' : '') + ' (' + qe.location + '): ' + qe.reasons.join('; ') + '.', { size: 9 });
     }
   } else {
-    ctx.para('None: every contradiction the engine recorded met the documentary rules.', { size: 9.5, after: 6 });
+    ctx.para(nD ? 'None: every contradiction the engine recorded met the documentary rules.' : 'None: the engine recorded no contradiction in this bundle, so none was moved.', { size: 9.5, after: 6 });
   }
   // The inference appendix's AI sections are counted here, before the totals
   // print; Appendix G draws them without counting them twice.
@@ -6846,7 +6887,7 @@ async function buildHumanReport(opts) {
     { key: 's', title: 'State', w: 274 }
   ], [
     { g: 'Source SHA-512 recorded', s: data.sha512 ? 'PASS' : 'NOT RECORDED' },
-    { g: 'Quotations relocated in the sealed bundle', s: reg.presenceChecked ? 'PASS for every register entry' : 'NOT CHECKED' },
+    { g: 'Quotations relocated in the sealed bundle', s: !nD ? 'NOT APPLICABLE (no register entry)' : reg.presenceChecked ? 'PASS for every register entry' : 'NOT CHECKED' },
     { g: 'AI prose through the anchor and language gate', s: sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' sections printed; ' + (gateDroppedServer + gateDroppedClient) + ' sentence(s) removed' + (draftsDiscarded ? '; ' + draftsDiscarded + ' draft(s) discarded' : '') },
     { g: 'Independent second analyst', s: 'PENDING' },
     { g: 'Legal review', s: 'NOT PERFORMED' },
@@ -6965,13 +7006,26 @@ async function buildHumanReport(opts) {
     var ie = reg.inference[ii];
     ctx.subHeading(ie.id + '  ' + san(ie.name) + (ie.fid ? '  [' + ie.fid + ']' : ''), { keepWith: 50 });
     ctx.para('Status: PROVISIONAL. ' + ie.status + ' [I]. Not in the register because ' + ie.reasons.join('; ') + '.', { size: 9.5, after: 3 });
-    if (ie.sides) {
-      ctx.para('Passage A (' + pdfPages(ie.pagesA) + '): ' + quoteOf(ie.sides.a, 300), { size: 9.5, after: 2 });
-      if (ie.sides.b) ctx.para('Passage B (' + pdfPages(ie.pagesB) + '): ' + quoteOf(ie.sides.b, 300), { size: 9.5, after: 3 });
+    var iePassages = ie.sides ? ((ie.sides.b && !ie.samePassage) ? 2 : 1) : 0;
+    if (ie.sides && ie.samePassage) {
+      // The engine quoted one passage twice, once in part: print it once.
+      var ieLongB = voNarrativeQuoteNorm(ie.sides.b).length > voNarrativeQuoteNorm(ie.sides.a).length;
+      var ieOnePages = (ie.pagesA || []).concat(ie.pagesB || []).filter(function (v, k, arr) { return arr.indexOf(v) === k; }).sort(function (u, v) { return u - v; });
+      ctx.para('Passage (' + pdfPages(ieOnePages) + '): ' + quoteOf(ieLongB ? ie.sides.b : ie.sides.a, 300), { size: 9.5, after: 2 });
+      ctx.para('The engine quoted this passage twice, once in part; it is one passage, not two.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 3 });
+    } else if (ie.sides) {
+      ctx.para((iePassages === 2 ? 'Passage A (' : 'Passage (') + pdfPages(ie.pagesA) + '): ' + quoteOf(ie.sides.a, 300), { size: 9.5, after: 2 });
+      if (iePassages === 2) ctx.para('Passage B (' + pdfPages(ie.pagesB) + '): ' + quoteOf(ie.sides.b, 300), { size: 9.5, after: 3 });
     } else {
       ctx.para('The record (' + ie.location + '): ' + capText(cleanQuote(ie.f.evidence), 300, '...'), { size: 9.5, after: 3 });
     }
-    ctx.para('Question for the court: the engine flagged ' + (ie.location !== '—' ? ie.location : 'this entry') + ' under ' + san(ie.rule) + ' (' + voPrelimAnalysis(ie.f).replace(/\.$/, '') + '). What explains the passages, and whether it matters, is for the court.', { size: 9.5, after: 6 });
+    var ieMeaning = voPrelimAnalysis(ie.f).replace(/\.$/, '');
+    // A rule about two places, with one passage quoted: say so, so the rule's
+    // own wording is not read as describing a second passage that is not here.
+    var ieOneOfTwo = iePassages === 1 && (ie.cls === 'CONTRADICTION' || /\b(?:another|elsewhere|the other)\b/i.test(ieMeaning));
+    ctx.para('Question for the court: the engine flagged ' + (ie.location !== '—' ? ie.location : 'this entry') + ' under ' + san(ie.rule) + ' (' + ieMeaning + ').' +
+      (ieOneOfTwo ? ' Only one passage is quoted for this entry, so the record here does not show what it stands against.' : '') +
+      ' What explains ' + (iePassages === 2 ? 'the passages' : iePassages === 1 ? 'the passage' : 'it') + ', and whether it matters, is for the court.', { size: 9.5, after: 6 });
   }
   if (!reg.inference.length) ctx.para('No inference entry was recorded.', { size: 10, after: 6 });
   ctx.subHeading('Sworn statements', { toc: true });
@@ -7003,7 +7057,7 @@ async function buildHumanReport(opts) {
 
   drawCoverProvenance(ctx, coverPage, [
     sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' explanatory sections were drafted by an AI narrator and passed the engine\'s anchor and §15.2 gates; the rest is the deterministic record.',
-    'Every register entry is two verbatim passages relocated in the sealed bundle on two different pages; every table is engine output.',
+    nD ? 'Every register entry is two verbatim passages relocated in the sealed bundle on two different pages; every table is engine output.' : 'The register is empty: no entry met every documentary rule. Every table is engine output.',
     'PRELIMINARY: independence pending, final submission gate closed. The verdict on any named person is for the court.'
   ], true);
   drawToc(ctx, tocPage, 'CONTENTS');
@@ -7254,7 +7308,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _listPhrase: listPhrase, _narrativeMeaning: narrativeMeaning,
   _ctNames: CT_NAMES, _ctLabel: ctLabel, _narrativeMeaningMap: NARRATIVE_MEANING, _plainLeadLines: plainLeadLines,
   _narrativeBlocks: narrativeBlocks, _pageRanges: pageRanges,
-  _fmtLocation: fmtLocation, _pageNumbers: pageNumbers, _scrubNarrative: scrubNarrative, _scrubRebuttals: scrubRebuttals, _isUnsignedStatement: isUnsignedStatement, _declaredPartyFor: declaredPartyFor, _namedOnPages: namedOnPages, _hintFor: hintFor, _anchorQuote: anchorQuote, _anchorQuotes: anchorQuotes, _sameNameVariant: sameNameVariant, _anchorPhrase: anchorPhrase, _docTitle: docTitle, _mergePersonIndex: mergePersonIndex,
+  _fmtLocation: fmtLocation, _pageNumbers: pageNumbers, _scrubNarrative: scrubNarrative, _voTitleOnlySentence: voTitleOnlySentence, _scrubRebuttals: scrubRebuttals, _isUnsignedStatement: isUnsignedStatement, _declaredPartyFor: declaredPartyFor, _namedOnPages: namedOnPages, _hintFor: hintFor, _anchorQuote: anchorQuote, _anchorQuotes: anchorQuotes, _sameNameVariant: sameNameVariant, _anchorPhrase: anchorPhrase, _docTitle: docTitle, _mergePersonIndex: mergePersonIndex,
   _contradictionSides: contradictionSides, _establishesOf: establishesOf, _brainOfCt: VO_BRAIN_OF_CT, _brainOf: brainOf, _brainBlockLabel: brainBlockLabel, _tripleVerificationOf: tripleVerificationOf,
   _docsForLocation: docsForLocation, _crossDocNote: crossDocNote, _ocrTouched: ocrTouched,
   _documentParties: documentParties, _effectiveParties: effectiveParties,
