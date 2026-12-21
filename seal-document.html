@@ -2265,7 +2265,8 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
 
   // title
   var title = data.coverTitle || 'FORENSIC EVIDENCE REPORT';
-  pg.drawText(title, { x: centerX(title, ctx.f.timesBold, 25), y: y - 10, size: 25, font: ctx.f.timesBold, color: WHITE });
+  var titleSize = data.coverTitleSize || 25;
+  pg.drawText(title, { x: centerX(title, ctx.f.timesBold, titleSize), y: y - 10, size: titleSize, font: ctx.f.timesBold, color: WHITE });
   y -= 34;
 
   // case / document name + investigation subtitle
@@ -2292,8 +2293,9 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
   // header names the source's fingerprint and the report's seal is in every
   // page footer and the certification section.
   cLine('Timestamp: ' + data.generatedAt.toISOString() + ' (UTC)', ctx.f.courier, 8.5, COVER_TXT, 15);
-  cLine('Source Document: ' + data.docName + '  (' + data.pageCount + ' page' + (data.pageCount === 1 ? '' : 's') + ')', ctx.f.times, 10, COVER_TXT, 15);
+  cLine('Source Document: ' + data.docName + '  (' + data.pageCount + ' page' + (data.pageCount === 1 ? '' : 's') + (data.sourceBytes ? ', ' + fmtBytes(data.sourceBytes) : '') + ')', ctx.f.times, 10, COVER_TXT, 15);
   cLine('Source SHA-512: ' + truncHash(data.sha512, 24, 12), ctx.f.courier, 7.5, LGRAY, 15);
+  if (data.sourceSealId) cLine('Source Seal ID: ' + data.sourceSealId, ctx.f.courier, 8, LGRAY, 15);
   var cj = detectJurisdictions(data);
   // detectJurisdictions reads the entered field, the findings, their parties
   // and the engine notes, not every page: the label says which.
@@ -2308,6 +2310,10 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
 
   // optional identity rows (only if user supplied)
   if (data.identity.fullName) cLine('Prepared for: ' + data.identity.fullName, ctx.f.times, 9.5, COVER_TXT, 15);
+  if (data.coverStatus) {
+    var stLines = wrapText(data.coverStatus, ctx.f.helvBold, 8.5, PW - 100);
+    for (var sti = 0; sti < stLines.length; sti++) cLine(stLines[sti], ctx.f.helvBold, 8.5, RED, 13);
+  }
   if (data.identity.parties) cLine('Parties: ' + data.identity.parties, ctx.f.times, 9.5, COVER_TXT, 15);
   // Honesty on the cover (annexure EB, 11 Sep 2026; PD6): a bundle that was
   // not fully read says so where a reader looks first. The advisory AI review
@@ -2351,9 +2357,9 @@ function drawCoverProvenance(ctx, pg, provenance, wrap) {
 }
 
 // ================= TABLE OF CONTENTS (drawn last, placed page 2) =================
-function drawToc(ctx, tocPage) {
+function drawToc(ctx, tocPage, tocTitle) {
   var y = PH - 120;
-  tocPage.drawText('TABLE OF CONTENTS', { x: LM, y: y, size: 15, font: ctx.f.timesBold, color: NAVY2 });
+  tocPage.drawText(tocTitle || 'TABLE OF CONTENTS', { x: LM, y: y, size: 15, font: ctx.f.timesBold, color: NAVY2 });
   y -= 8;
   tocPage.drawLine({ start: { x: LM, y: y }, end: { x: PW - RM, y: y }, thickness: 0.9, color: GOLD });
   y -= 26;
@@ -6753,6 +6759,177 @@ function voHumanNarratorSuppression(sections, quoteSources) {
   return { drafted: drafted, passing: passing, suppressed: drafted >= 2 && passing * 2 < drafted };
 }
 
+// ================= PRELIMINARY DOCUMENTARY REVIEW: THE REGISTER =================
+// Founder direction (21 December 2026, the Greensky Preliminary Forensic Report
+// as template; the AI Paralegal Protocol companion, step 3): the AI paralegal
+// explains the sealed documents, and the engine double-checks it. Before an
+// entry may stand in the contradiction register, both quoted sides are
+// relocated in the sealed page text, and the hard rules hold: a documentary
+// contradiction is two different quoted passages on two different pages, the
+// contradiction is named, and nothing is compared with itself. An entry that
+// fails a rule is never deleted: it moves to the inference register with the
+// rule it failed, and Appendix D lists it. Pure functions: no rendering, no
+// clock, no random source.
+var VO_PRELIM_NOT_ESTABLISHED = [
+  'fraud, theft, a false statement under oath, forgery, cybercrime or evidence tampering by any person',
+  'the intent, motive, knowledge or credibility of any person',
+  'which of two conflicting statements is true',
+  'who wrote or sent any statement, beyond what the page itself states',
+  'that the uploaded compilation is complete, or that any page in it is an original'
+];
+function voPrelimPageIndex(sources) {
+  var out = [];
+  var list = Array.isArray(sources) ? sources : [];
+  for (var i = 0; i < list.length; i++) out.push(voNarrativeQuoteNorm(list[i]));
+  return out;
+}
+// Every page whose sealed text carries the quote (normalised: case, quote
+// marks and punctuation do not count). A quote shorter than ten characters
+// cannot be relocated reliably and is reported as not found.
+function voPrelimLocate(quote, pageNorms) {
+  var needle = voNarrativeQuoteNorm(quote), pages = [];
+  if (needle.length < 10 || !pageNorms || !pageNorms.length) return pages;
+  for (var i = 0; i < pageNorms.length; i++) if (pageNorms[i] && pageNorms[i].indexOf(needle) >= 0) pages.push(i + 1);
+  return pages;
+}
+// The closest passage for a quote that was not relocated: the page carrying
+// the largest share of the quote's words, and on that page the window of the
+// quote's length with the most of them. Similarity is that share, rounded.
+function voPrelimClosest(quote, pageNorms) {
+  var words = voNarrativeQuoteNorm(quote).split(' ').filter(Boolean);
+  if (!words.length || !pageNorms || !pageNorms.length) return null;
+  var want = {};
+  for (var w = 0; w < words.length; w++) want[words[w]] = true;
+  var best = null;
+  for (var p = 0; p < pageNorms.length; p++) {
+    if (!pageNorms[p]) continue;
+    var toks = pageNorms[p].split(' ');
+    var have = {};
+    for (var t = 0; t < toks.length; t++) have[toks[t]] = true;
+    var hit = 0;
+    for (var w2 = 0; w2 < words.length; w2++) if (have[words[w2]]) hit++;
+    if (!best || hit > best.hit) best = { page: p + 1, hit: hit, toks: toks };
+  }
+  if (!best || !best.hit) return null;
+  var n = words.length, bestAt = 0, bestN = -1;
+  for (var s = 0; s + 1 <= Math.max(1, best.toks.length - n + 1); s++) {
+    var c = 0;
+    for (var k = s; k < s + n && k < best.toks.length; k++) if (want[best.toks[k]]) c++;
+    if (c > bestN) { bestN = c; bestAt = s; }
+  }
+  return {
+    page: best.page,
+    similarity: Math.round((Math.max(0, bestN) / n) * 100),
+    window: best.toks.slice(bestAt, bestAt + n).join(' ')
+  };
+}
+// The two sides of an engine contradiction: the evidence split ("A — yet B",
+// "A vs B") first, else the first two verbatim quotes the anchor captured.
+function voPrelimSides(f) {
+  var s = contradictionSides(f && f.evidence);
+  if (s) return s;
+  var q = (f && f.anchor && Array.isArray(f.anchor.quote)) ? f.anchor.quote.filter(function (x) { return typeof x === 'string' && x.trim().length >= 6; }) : [];
+  if (q.length < 2) q = anchorQuotes(f);
+  if (q.length >= 2) return { a: q[0].trim(), b: q[1].trim(), aQuoted: true, bQuoted: true };
+  if (q.length === 1) return { a: q[0].trim(), b: '', aQuoted: true, bQuoted: false };
+  return null;
+}
+function voPrelimStatus(tag, cls) {
+  if (tag === 'D') return 'Confirmed documentary contradiction';
+  if (cls === 'CONTRADICTION') return 'Contextual contradiction';
+  if (cls === 'COMPLETENESS' || cls === 'EXAMINATION_LIMIT') return 'Examination or completeness item';
+  return 'Inference';
+}
+// Build the register. opts: { pageTexts, ocrPages, humanFindings }.
+// Returns { documentary, inference, examination, exceptions, presenceChecked }.
+function voPreliminaryRegister(fr, opts) {
+  opts = opts || {};
+  var pageNorms = voPrelimPageIndex(opts.pageTexts);
+  var presenceChecked = pageNorms.some(function (x) { return !!x; });
+  var fids = [];
+  (Array.isArray(opts.humanFindings) ? opts.humanFindings : []).forEach(function (h) { if (h && h.f) fids.push(h); });
+  function fidOf(f) { for (var i = 0; i < fids.length; i++) if (fids[i].f === f) return fids[i].id; return null; }
+  var out = { documentary: [], inference: [], examination: [], exceptions: [], duplicates: 0, presenceChecked: presenceChecked };
+  var list = ((fr && fr.findings) || []).filter(isEngineFinding);
+  var seenPair = {};
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i], cls = voFindingClassOf(f) || 'TENSION';
+    var e = { f: f, cls: cls, fid: fidOf(f), name: findingName(f), rule: f.type + ' ' + (CT_NAMES[f.type] || ''), location: fmtLocation(f.location), reasons: [] };
+    if (cls === 'COMPLETENESS' || cls === 'EXAMINATION_LIMIT') {
+      e.tag = 'E'; e.status = voPrelimStatus('E', cls);
+      out.examination.push(e);
+      continue;
+    }
+    var sides = voPrelimSides(f);
+    e.sides = sides;
+    // Duplicate control: two findings that quote the same pair of passages
+    // are one entry; the count of the others is disclosed in Appendix A.
+    if (sides && sides.b) {
+      var pairKey = [voNarrativeQuoteNorm(sides.a), voNarrativeQuoteNorm(sides.b)].sort().join('|');
+      if (seenPair[pairKey]) { out.duplicates++; continue; }
+      seenPair[pairKey] = true;
+    }
+    if (sides) {
+      e.pagesA = voPrelimLocate(sides.a, pageNorms);
+      e.pagesB = sides.b ? voPrelimLocate(sides.b, pageNorms) : [];
+    } else { e.pagesA = []; e.pagesB = []; }
+    if (cls === 'CONTRADICTION') {
+      var na = sides ? voNarrativeQuoteNorm(sides.a) : '', nb = sides ? voNarrativeQuoteNorm(sides.b) : '';
+      if (!sides || !sides.b) e.reasons.push('only one side of the contradiction is quoted');
+      else if (!sides.aQuoted || !sides.bQuoted) e.reasons.push('one side is the engine\'s description, not a verbatim quotation');
+      if (sides && sides.b && (na === nb || (na && nb && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)))) e.reasons.push('the two sides are the same passage (a self-comparison)');
+      if (!presenceChecked) e.reasons.push('the sealed page text was not available to relocate the quotes');
+      else if (sides) {
+        if (!e.pagesA.length) e.reasons.push('side A was not relocated in the sealed bundle');
+        if (sides.b && !e.pagesB.length) e.reasons.push('side B was not relocated in the sealed bundle');
+      }
+      if (!e.reasons.length) {
+        var pa = 0, pb = 0;
+        for (var x = 0; x < e.pagesA.length && !pb; x++) for (var y = 0; y < e.pagesB.length; y++) if (e.pagesA[x] !== e.pagesB[y]) { pa = e.pagesA[x]; pb = e.pagesB[y]; break; }
+        if (!pb) e.reasons.push('both sides stand on the same page (p. ' + e.pagesA[0] + ')');
+        else { e.pageA = pa; e.pageB = pb; }
+      }
+      if (isReducedWeight(f, opts.ocrPages)) e.reasons.push('it rests on an OCR-recovered or secondary-source page');
+      if (!voPrelimAnalysis(f)) e.reasons.push('the contradiction field is blank');
+    } else {
+      e.reasons.push('an indicator of the ' + (VO_CLASS_LABEL[cls] || 'tension') + ' class, not two passages that cannot both stand');
+    }
+    if (e.location === '—') {
+      var relocated = (e.pagesA || []).concat(e.pagesB || []).filter(function (v, k, arr) { return arr.indexOf(v) === k; }).sort(function (u, v) { return u - v; });
+      if (relocated.length) e.location = 'p. ' + relocated.join(', ');
+    }
+    if (cls === 'CONTRADICTION' && !e.reasons.length) {
+      e.tag = 'D'; e.status = voPrelimStatus('D', cls);
+      out.documentary.push(e);
+    } else {
+      e.tag = 'I'; e.status = voPrelimStatus('I', cls);
+      out.inference.push(e);
+      if (cls === 'CONTRADICTION') out.exceptions.push(e);
+    }
+  }
+  var n;
+  for (n = 0; n < out.documentary.length; n++) out.documentary[n].id = 'D-' + pad2(n + 1);
+  for (n = 0; n < out.inference.length; n++) out.inference[n].id = 'I-' + pad2(n + 1);
+  for (n = 0; n < out.examination.length; n++) out.examination[n].id = 'E-' + pad2(n + 1);
+  return out;
+}
+// Why the two passages cannot both stand: the engine's own meaning for the
+// finding type. Never blank for a type the engine names.
+function voPrelimAnalysis(f) {
+  return String(narrativeMeaning(f) || '').trim();
+}
+// Not-found register for quotations the AI raised (candidates) and engine
+// quotations that did not relocate: closest passage, similarity, and a
+// classification that never guesses past the numbers.
+function voPrelimNotFound(quote, pageNorms) {
+  var found = voPrelimLocate(quote, pageNorms);
+  if (found.length) return { found: true, pages: found };
+  var c = voPrelimClosest(quote, pageNorms);
+  var kind = !c ? 'not present in the sealed bundle'
+    : (c.similarity >= 70 ? 'likely an OCR or paraphrase difference' : 'not present in the sealed bundle');
+  return { found: false, closest: c, classification: kind };
+}
+
 async function buildHumanReport(opts) {
   opts = opts || {};
   var fr = opts.findings || { clean: true, overallScore: 0, totalFindings: 0, findings: [], summary: '' };
@@ -6770,12 +6947,13 @@ async function buildHumanReport(opts) {
   // not asked, and no verification is claimed anywhere in the report.
   var lawCheck = (opts.lawCheck && Array.isArray(opts.lawCheck.results)) ? opts.lawCheck : null;
   var prov = opts.humanProvenance || {};
-  // The writer sections (worker HUMAN_SECTIONS writer:true): the nine the AI
-  // narrator can write; the rest of the report is always the deterministic
-  // record. The count feeds the honest-split certification (Greensky rerun
-  // fix 4): "drafted by an AI narrator" may not print when one section of
-  // nine is machine-written.
-  var VO_WRITER_SECTIONS = ['executive_summary', 'chronology', 'four_pillars', 'critical_evidence', 'counter_narratives', 'sworn_statements', 'coercive_conduct', 'legal_framework', 'recommendations'];
+  // The writer sections this review asks the AI narrator for: the worker's
+  // writer:true sections less four_pillars, which the Preliminary Documentary
+  // Review retired (founder direction, 21 December 2026: show without
+  // accusing; the worker still serves it, gate intact). The rest of the
+  // report is always the deterministic record. The count feeds the
+  // honest-split certification (Greensky rerun fix 4).
+  var VO_WRITER_SECTIONS = ['executive_summary', 'chronology', 'critical_evidence', 'counter_narratives', 'sworn_statements', 'coercive_conduct', 'legal_framework', 'recommendations'];
   var quoteSources = voNarrativeQuoteSourceSet(opts.quoteSources);
   var aiCounts = voHumanNarratorSuppression(hs, quoteSources);
   var humanFindings = Array.isArray(opts.humanFindings) ? opts.humanFindings : [];
@@ -6799,8 +6977,8 @@ async function buildHumanReport(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Court-Ready Narrative' });
-  if (!identity.subtitle) identity.subtitle = 'AI-drafted narrative over the sealed record and deterministic findings — advisory';
+  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Preliminary Documentary Review' });
+  if (!identity.subtitle) identity.subtitle = 'AI paralegal draft over the sealed bundle, checked by the engine — advisory';
   var data = {
     findings: fr,
     documents: docs,
@@ -6825,8 +7003,12 @@ async function buildHumanReport(opts) {
     ocrConfidence: opts.ocrConfidence || null,
     quoteSources: quoteSources,
     gps: opts.gps || null,
-    coverTitle: 'COURT-READY NARRATIVE REPORT',
-    coverReportType: 'Court-ready narrative — advisory companion to the sealed technical report'
+    coverTitle: 'PRELIMINARY FORENSIC DOCUMENTARY REVIEW',
+    coverTitleSize: 18,
+    coverReportType: 'Preliminary documentary contradiction report — companion to the sealed technical report',
+    coverStatus: 'STATUS: PRELIMINARY — independent verification and blockchain anchoring outstanding; not court-ready certification',
+    sourceBytes: doc0.bytes || null,
+    sourceSealId: doc0.sealId || null
   };
 
   // The substantive, engine-verified, anchored findings — the same filter the
@@ -6984,34 +7166,274 @@ async function buildHumanReport(opts) {
     try { fn(ctx, data, o); } finally { ctx.heading = origHeading; }
   }
 
+  // ---- The register: the engine's check on everything below ---------------
+  var reg = voPreliminaryRegister(fr, { pageTexts: opts.quoteSources, ocrPages: data.ocrPages, humanFindings: humanFindings });
+  var pageNorms = voPrelimPageIndex(opts.quoteSources);
+  var voEngineAll = (fr.findings || []).filter(isEngineFinding).length;
+  var ce = hs.critical_evidence || null;
+  var plainTerms = (ce && ce.plainTerms && typeof ce.plainTerms === 'object') ? ce.plainTerms : {};
+  var srcSeal = doc0.sealId ? String(doc0.sealId) : 'not recorded';
+  var otsState = (data.ots && data.ots.confirmed) ? 'ANCHORED: Bitcoin confirmation recorded'
+    : (data.ots && data.ots.submitted) ? 'SUBMITTED: calendar receipt held; Bitcoin confirmation outstanding'
+    : 'NOT PERFORMED';
+  var upAll = data.unreadPages || {};
+  var unreadN = (upAll.capped || []).length + (upAll.noText || []).length + (upAll.renderFailed || []).length + (upAll.timedOut || []).length;
+  var gapsAll = Array.isArray(fr.extractionGaps) ? fr.extractionGaps : [];
+  var nD = reg.documentary.length, nI = reg.inference.length, nE = reg.examination.length;
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+  function quoteOf(text, max) { return '"' + capText(String(text || '').replace(/^["“”'\s]+|["“”'\s]+$/g, ''), max || 360, '...') + '"'; }
+  function pdfPages(list) { return (list && list.length) ? 'PDF ' + list.slice(0, 6).join(', ') + (list.length > 6 ? ' (+' + (list.length - 6) + ')' : '') : 'not relocated'; }
+  function isFinancial(e) { return CT_CATEGORY[e.f.type] === 'FINANCIAL'; }
+  function snapCounters() { return [sectionsAi, sectionsAll, gateDroppedClient, gateDroppedServer, gateOrphaned, draftsDiscarded, anchorTolerant, anchorTolerantPages.slice(), suppressionNoted]; }
+  function restoreCounters(c) { sectionsAi = c[0]; sectionsAll = c[1]; gateDroppedClient = c[2]; gateDroppedServer = c[3]; gateOrphaned = c[4]; draftsDiscarded = c[5]; anchorTolerant = c[6]; anchorTolerantPages = c[7]; suppressionNoted = c[8]; }
+  // Count an AI section's gate outcome without drawing it (the certification
+  // and provenance totals print before the inference appendix renders it).
+  function countOnly(fn) {
+    var keys = ['para', 'bullet', 'subHeading', 'heading', 'table', 'box', 'gap', 'newBodyPage'], saved = {};
+    for (var i = 0; i < keys.length; i++) { saved[keys[i]] = ctx[keys[i]]; ctx[keys[i]] = function () {}; }
+    try { fn(); } finally { for (var j = 0; j < keys.length; j++) ctx[keys[j]] = saved[keys[j]]; }
+  }
+  var sworn = subst.filter(function (f) { return f.swornContext === true; });
+  var coer = subst.filter(function (f) {
+    return /coerc|threat|intimidat|duress|silenc|pressur|extort|blackmail/i.test(String(f.evidence || '') + ' ' + (CT_NAMES[f.type] || ''));
+  });
+
   var coverPage = drawCover(ctx, data, true, true);
-  // Contents placeholder page (drawn last with real page numbers), as the
-  // forensic report does: the reference document opens with a table of
-  // contents and so does this one.
+
+  // ---- 0. DOCUMENT STATUS AND USE ------------------------------------------
+  ctx.newBodyPage();
+  ctx.heading('0. DOCUMENT STATUS AND USE');
+  ctx.subHeading('Controlling qualification');
+  ctx.para('This review records what the documents in the sealed bundle say, where they say it, and where two of them cannot both stand. It does not find fraud, theft, a false statement under oath, forgery, cybercrime or evidence tampering by anyone. It is not legal opinion and it is not a final certification for court. The verdict on any named person is for the court.', { size: 10.5, after: 8 });
+  ctx.subHeading('Controls');
+  ctx.table([
+    { key: 'c', title: 'Control', w: 170 },
+    { key: 's', title: 'Status', w: 334 }
+  ], [
+    { c: 'Source SHA-512', s: data.sha512 ? 'PASS for the uploaded compilation as sealed (' + truncHash(data.sha512, 16, 8) + '). It covers that file only, not any original exhibit inside it.' : 'NOT RECORDED' },
+    { c: 'Source Seal ID', s: srcSeal },
+    { c: 'Findings', s: voEngineAll + ' engine finding' + (voEngineAll === 1 ? '' : 's') + ': ' + nD + ' [D] documentary, ' + nI + ' [I] inference, ' + nE + ' [E] examination. ' + plural(candidates.length, 'AI-raised candidate') + ', never counted as findings.' },
+    { c: 'Source and context check', s: reg.presenceChecked
+      ? 'Every quotation in the register was relocated in the sealed page text. ' + plural(reg.exceptions.length, 'contradiction') + ' that failed a documentary rule moved to the inference register (Appendix D lists each).'
+      : 'NOT CHECKED: the sealed page text was not supplied, so no entry could enter the register.' },
+    { c: 'Independence (second analyst)', s: 'PENDING' },
+    { c: 'Peer and legal review', s: 'NOT PERFORMED' },
+    { c: 'OpenTimestamps (source bundle)', s: otsState },
+    { c: 'Detached manifest', s: 'Appendix F' },
+    { c: 'Final submission gate', s: 'CLOSED. It opens only after second-analyst review, legal review, a check of the detached manifest and Bitcoin confirmation.' }
+  ], { size: 8.8 });
+
+  // ---- 1. READING CONVENTION -------------------------------------------------
+  ctx.heading('1. READING CONVENTION', { keepWith: 60 });
+  ctx.bullet('"PDF 60" means page 60 of the uploaded compilation, not the page number of an original exhibit. (p. N) in the prose means the same.', { size: 9.5 });
+  ctx.bullet('Quotations keep the source wording. An ellipsis (...) appears only where the source has one or where this review shortens a long quotation.', { size: 9.5 });
+  ctx.bullet('Entries are listed in the engine\'s fixed order. That order is documentary materiality, never criminal intent. No severity band is printed (Constitution §15.2).', { size: 9.5 });
+  ctx.bullet('[D] documentary: two different verbatim passages, each relocated in the sealed bundle, on two different pages, that cannot both stand. [I] inference: an indicator, or a contradiction that did not meet every documentary rule; it is a question for the court, not a finding of this review. [E] examination: something the record refers to but does not contain, or a page that could not be read.', { size: 9.5 });
+  ctx.bullet('A quotation whose presence is PASS was found in the sealed bundle. That shows the words are there, not that they are true.', { size: 9.5 });
+  ctx.bullet('[F#] cites a finding in the sealed technical report. A sentence marked [AI] cites no page: it is an observation the AI narrator made that the engine did not list, printed as a lead for review and never as a finding.', { size: 9.5 });
+
+  // ---- 2. CONTENTS (drawn last with real page numbers) ----------------------
   var tocPage = doc.addPage([PW, PH]);
   ctx.drawWatermark(tocPage);
   ctx.drawHeader(tocPage);
+  ctx.tocEntries.push({ title: '2. CONTENTS', pageNum: ctx.pageNum(), level: 0 });
+  ctx.sectionNo = 2;
 
-  // ---- 1. EXECUTIVE SUMMARY -----------------------------------------------
+  // ---- 3. EXECUTIVE SUMMARY --------------------------------------------------
   ctx.newBodyPage();
-  ctx.heading('EXECUTIVE SUMMARY');
+  ctx.heading('3. EXECUTIVE SUMMARY');
+  ctx.subHeading('Principal conclusion');
+  if (nD) {
+    ctx.para('The sealed bundle contains ' + plural(nD, 'confirmed documentary contradiction') + (nD === 1
+      ? ': a pair of passages, each quoted from the bundle on a different page, that cannot both stand. It is the strongest documentary contradiction in the record. It is not a finding of guilt; its explanation belongs to the court.'
+      : ': pairs of passages, each quoted from the bundle on a different page, that cannot both stand. These are the strongest documentary contradictions in the record. They are not findings of guilt; the explanation for each belongs to the court.'), { size: 10.5, after: 6 });
+  } else {
+    ctx.para('No entry met every rule for a confirmed documentary contradiction.' + (nI ? ' ' + plural(nI, 'entry', 'entries') + ' stand in the inference register (Appendix G) as questions for the court.' : '') + ' The verdict on any named person is for the court.', { size: 10.5, after: 6 });
+  }
   aiBlock('executive_summary', function () {
-    var lead = plainLeadLines(fr, data);
-    if (lead && lead.length) { for (var i = 0; i < lead.length; i++) ctx.para(lead[i], { size: 10.5, after: 6 }); }
-    else ctx.para('The sealed record carries no finding to summarise.', { size: 10.5, after: 6 });
+    ctx.para(voEngineAll ? 'The principal findings table below, the register in Section 6 and the inference register in Appendix G carry the record entry by entry.' : 'The sealed record carries no finding to summarise.', { size: 10.5, after: 6 });
   });
-  // The headline count is the whole engine set: the 3 October 2026 Greensky
-  // narrative said "17" here while the executive summary above it said "19",
-  // because two findings lived at file level with no page to anchor to.
-  var voEngineAll = (fr.findings || []).filter(isEngineFinding).length;
-  ctx.para('Findings in the sealed record: ' + voEngineAll + ' (' + humanFindings.length + ' page-anchored and cited as [F#] in this narrative' + (voEngineAll > humanFindings.length ? '; ' + (voEngineAll - humanFindings.length) + ' at file level or without a quotable passage, set out in the sealed technical report' : '') + '). AI-raised candidates pending verification: ' + candidates.length + ' (never counted as findings).', { size: 9, font: ctx.f.courier, color: GRAY, after: 4 });
+  // The headline count is the whole engine set (Greensky, 3 October 2026).
+  ctx.para('Findings in the sealed record: ' + voEngineAll + ' (' + humanFindings.length + ' page-anchored and cited as [F#] in this review' + (voEngineAll > humanFindings.length ? '; ' + (voEngineAll - humanFindings.length) + ' at file level or without a quotable passage, set out in the sealed technical report' : '') + '). AI-raised candidates pending verification: ' + candidates.length + ' (never counted as findings).', { size: 9, font: ctx.f.courier, color: GRAY, after: 6 });
+  ctx.subHeading('Principal provisional findings ([D] only)');
+  if (nD) {
+    ctx.table([
+      { key: 'id', title: 'ID', w: 40 },
+      { key: 'name', title: 'Finding', w: 178 },
+      { key: 'rule', title: 'Primary rule', w: 130 },
+      { key: 'a', title: 'Side A', w: 52 },
+      { key: 'b', title: 'Side B', w: 52 },
+      { key: 't', title: 'Tag', w: 52 }
+    ], reg.documentary.slice(0, 15).map(function (e) {
+      return { id: e.id, name: san(e.name) + (e.fid ? ' [' + e.fid + ']' : ''), rule: san(e.rule), a: 'PDF ' + e.pageA, b: 'PDF ' + e.pageB, t: '[D]' };
+    }), { size: 8.5 });
+    if (nD > 15) ctx.para('+ ' + (nD - 15) + ' further [D] entries in Section 6.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  } else {
+    ctx.para('None. No contradiction met every documentary rule (two different quoted passages, each relocated in the sealed bundle, on two different pages). Appendix D says which rule each one failed.', { size: 10, after: 6 });
+  }
+  var finD = reg.documentary.filter(isFinancial).length, finI = reg.inference.filter(isFinancial).length;
+  ctx.subHeading('Financial and digital position');
+  ctx.para('Reconciled: none. The engine compares figures the record states with each other; it reconciles no account and holds no receipt or ledger beyond what the bundle contains. ' + plural(finD, 'financial entry', 'financial entries') + ' stand in the register and ' + finI + ' in the inference register; Section 8 lists every figure. Digital traces (native files, headers, logs) were not acquired.', { size: 10, after: 6 });
+  ctx.subHeading('What is not established');
+  for (var ne = 0; ne < VO_PRELIM_NOT_ESTABLISHED.length; ne++) ctx.bullet(VO_PRELIM_NOT_ESTABLISHED[ne] + '.', { size: 9.5 });
+  ctx.subHeading('Required next steps');
+  ctx.bullet('A second analyst reviews every register entry against the cited pages.', { size: 9.5 });
+  ctx.bullet('A legal practitioner reviews the candidate references in Appendix C.', { size: 9.5 });
+  ctx.bullet('The native files, email headers and originals named under each entry\'s required resolution (Section 6) are obtained.', { size: 9.5 });
+  ctx.bullet('The OpenTimestamps proof is confirmed in a Bitcoin block and the detached manifest (Appendix F) is checked.', { size: 9.5 });
 
-  // ---- 2. EVIDENCE INDEX (engine) -----------------------------------------
-  secEvidenceIndex(ctx, data);
-
-  // ---- 3. CHRONOLOGY & PATTERN OF CONDUCT ---------------------------------
+  // ---- 4. SCOPE, SOURCE IDENTITY AND LIMITATIONS -----------------------------
   ctx.newBodyPage();
-  ctx.heading('CHRONOLOGY & PATTERN OF CONDUCT');
+  ctx.heading('4. SCOPE, SOURCE IDENTITY AND LIMITATIONS');
+  ctx.subHeading('Engagement scope');
+  ctx.para('A documentary review of the uploaded compilation as sealed: what its pages state, where two passages cannot both stand, and what the record does not contain. No interview, site visit, native-file acquisition or second analysis was part of it.', { size: 10, after: 6 });
+  ctx.subHeading('Source identity');
+  ctx.table([
+    { key: 'k', title: 'Item', w: 120 },
+    { key: 'v', title: 'Value', w: 384, font: ctx.f.courier }
+  ], [
+    { k: 'Filename', v: san(data.docName) },
+    { k: 'Pages', v: String(data.pageCount) },
+    { k: 'Bytes', v: doc0.bytes ? String(doc0.bytes) + ' (' + fmtBytes(doc0.bytes) + ')' : 'not recorded' },
+    { k: 'SHA-512', v: data.sha512 || 'not recorded' },
+    { k: 'SHA-256', v: doc0.sha256 || 'not computed in this run' },
+    { k: 'Source Seal ID', v: srcSeal }
+  ], { size: 8 });
+  ctx.subHeading('Material limitations');
+  ctx.bullet('The compilation can mix primary exhibits, screenshots, narratives and AI analyses. Each page is read for what it states; a page the engine reads as secondary or analysis material is marked and weighed down.', { size: 9.5 });
+  ctx.bullet('No native file was acquired: no original email, device export or file metadata beyond the uploaded compilation.', { size: 9.5 });
+  ctx.bullet('Chain of custody before the upload is not recorded. The seal fixes the compilation from the moment it was sealed, not before.', { size: 9.5 });
+  ctx.bullet('No second analyst has reviewed this work.', { size: 9.5 });
+  if (unreadN) ctx.bullet(plural(unreadN, 'page') + ' could not be read; Section 7 names each.', { size: 9.5 });
+  ctx.subHeading('Parties and entity names');
+  ctx.para('Names are given as each page spells them. Similar names, or a person and a company that share part of a name, are not treated as one party unless the page says so.' + (identity.parties ? ' Parties declared for this matter: ' + san(identity.parties) + '.' : ''), { size: 10, after: 6 });
+
+  // ---- 5. METHODOLOGY AND CORPUS CONTROL -------------------------------------
+  ctx.newBodyPage();
+  ctx.heading('5. METHODOLOGY AND CORPUS CONTROL');
+  ctx.subHeading('Workflow: Ingest -> Scan -> Classify -> Verify -> Report -> Seal');
+  ctx.bullet('Ingest: the compilation is hashed (SHA-512) and sealed before analysis; every page\'s text is extracted, with on-device OCR for image-only pages.', { size: 9.5 });
+  ctx.bullet('Scan: the deterministic engine (v' + ENGINE_VERSION + ') runs its fixed detection rules over the sealed text.', { size: 9.5 });
+  ctx.bullet('Classify: each finding is a contradiction, tension, completeness issue, examination limit or behavioural indicator; this review tags them [D], [I] or [E].', { size: 9.5 });
+  ctx.bullet('Verify: each quotation is relocated in the sealed page text, and the documentary rules are applied (Section 1).', { size: 9.5 });
+  ctx.bullet('Report: the AI narrator explains the documents from the sealed bundle and the findings; the engine\'s anchor and language gate deletes any sentence whose quotation, page, finding number, date or figure is not in the sealed record.', { size: 9.5 });
+  ctx.bullet('Seal: this review is fingerprinted (SHA-512) and submitted for OpenTimestamps anchoring.', { size: 9.5 });
+  ctx.subHeading('Ingest record');
+  ctx.table([
+    { key: 'k', title: 'Measure', w: 190 },
+    { key: 'v', title: 'Record', w: 314 }
+  ], [
+    { k: 'Pages', v: String(data.pageCount) },
+    { k: 'Text extraction', v: san(data.extractionNotes || 'per-page PDF content-stream decoding with ToUnicode CMaps') },
+    { k: 'Pages with no legible text', v: String((upAll.noText || []).length) },
+    { k: 'Pages read through OCR', v: String(Array.isArray(data.ocrPages) ? data.ocrPages.length : 0) },
+    { k: 'Pages not read', v: String(unreadN) },
+    { k: 'Extraction gaps recorded', v: String(gapsAll.length) },
+    { k: 'Hash check', v: data.sha512 ? 'SHA-512 recorded at sealing' : 'not recorded' },
+    { k: 'Chain of custody', v: 'from sealing only; nothing before the upload is recorded' }
+  ], { size: 8.5 });
+  ctx.subHeading('Verification interpretation');
+  ctx.para('Source PASS: the compilation\'s SHA-512 was recorded at sealing. Context PASS: both quoted sides were relocated in the sealed text on two different pages, and neither rests on an OCR-recovered or secondary page. Independence PENDING: no second analyst or independent verifier has examined the entry. Overall PROVISIONAL until independence is complete.', { size: 10, after: 6 });
+  ctx.subHeading('The AI as paralegal, the engine as check');
+  ctx.para('The AI narrator explains what the sealed documents say. The engine checks every quotation, page, finding number, date and figure it uses against the sealed record, and a sentence that fails is never printed. An AI suggestion that a document is forged or altered stays a signal for examination of the original unless the file\'s own structure shows the alteration. The human reviewer is the investigator of record; the court decides what the documents prove.', { size: 10, after: 6 });
+  ctx.subHeading('Severity approach');
+  ctx.para('No severity band is printed (Constitution §15.2). Entries stand in the engine\'s fixed order, which reflects documentary materiality only, and no entry is presented as the gravest while independent review is outstanding.', { size: 10, after: 6 });
+
+  // ---- 6. PROVISIONAL CONTRADICTION REGISTER ---------------------------------
+  ctx.newBodyPage();
+  ctx.heading('6. PROVISIONAL CONTRADICTION REGISTER');
+  ctx.para('Only [D] entries stand here: two different verbatim passages, each relocated in the sealed bundle, on two different pages, that cannot both stand. Every other entry is in the inference register (Appendix G) or the examination registers (Sections 7 and 10).', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+  var regShown = 0;
+  for (var ri = 0; ri < reg.documentary.length && regShown < 40; ri++) {
+    var e = reg.documentary[ri], f = e.f;
+    regShown++;
+    ctx.subHeading(e.id + '  ' + san(e.name) + (e.fid ? '  [' + e.fid + ']' : ''), { keepWith: 80 });
+    ctx.para('Status: PROVISIONAL. ' + e.status + ' [D].', { size: 9.5, font: ctx.f.timesBold, after: 2 });
+    ctx.para('Rules triggered: ' + san(e.rule) + '.', { size: 9.5, after: 4 });
+    ctx.para('Claim A (PDF ' + e.pageA + '; Source Seal ' + srcSeal + '): ' + quoteOf(e.sides.a), { size: 10, after: 3 });
+    ctx.para('Counter-material B (PDF ' + e.pageB + '; Source Seal ' + srcSeal + '): ' + quoteOf(e.sides.b), { size: 10, after: 4 });
+    var pt = e.fid ? plainTerms[e.fid] : null, ptOk = false, ptScrub = null;
+    if (pt && typeof pt === 'string') {
+      ptScrub = scrubNarrative(pt, null, data.quoteSources);
+      if (ptScrub.kept >= 1 && ptScrub.dropped === 0) ptOk = true;
+    }
+    ctx.para('Analysis: the two passages cannot both stand: ' + withPeriod(voPrelimAnalysis(f)) + (ptOk ? ' In plain terms, ' + withPeriod(ptScrub.text) : '') + ' It does not show which passage is true, who wrote either, or why.', { size: 10, after: ptOk ? 1 : 4 });
+    if (ptOk) ctx.para('(plain-terms sentence written by the AI narrator; gated)', { size: 8, font: ctx.f.timesItalic, color: GRAY, after: 4 });
+    ctx.para('Legal and regulatory framework: no legal breach is inferred. Candidate references, where any apply, are in Appendix C; the court or prosecutor decides.', { size: 9.5, after: 3 });
+    ctx.para('Required resolution: ' + withPeriod(hintFor(f)), { size: 9.5, after: 3 });
+    ctx.para('Severity justification: documentary materiality only. Two quoted passages on different pages of the sealed bundle cannot both stand; no intent is inferred.', { size: 9.5, after: 4 });
+    ctx.table([
+      { key: 's', title: 'Source', w: 80 },
+      { key: 'p', title: 'Presence in sealed bundle', w: 150 },
+      { key: 'c', title: 'Context', w: 80 },
+      { key: 'i', title: 'Independence', w: 94 },
+      { key: 'o', title: 'Overall', w: 100 }
+    ], [{ s: data.sha512 ? 'PASS' : 'NOT RECORDED', p: 'PASS (PDF ' + e.pageA + '; PDF ' + e.pageB + ')', c: 'PASS', i: 'PENDING', o: 'PROVISIONAL' }], { size: 8.5 });
+  }
+  if (!regShown) ctx.para('No entry met every documentary rule. Appendix D lists each contradiction the engine recorded and the rule it did not meet; Appendix G sets each out as a question for the court.', { size: 10, after: 6 });
+  else if (nD > regShown) ctx.para('+ ' + (nD - regShown) + ' further [D] entries, in the engine\'s fixed order, in the sealed technical report.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  ctx.subHeading('Analysis narrative');
+  aiBlock('critical_evidence', function () {
+    ctx.para('Each entry above stands on its two quoted passages; the sealed technical report\'s Findings in Detail section carries the full record for each finding.', { size: 10.5, after: 6 });
+  });
+
+  // ---- 7. NOT-FOUND AND EXTRACTION REGISTER ----------------------------------
+  ctx.newBodyPage();
+  ctx.heading('7. NOT-FOUND AND EXTRACTION REGISTER');
+  ctx.para('Every quotation that could not be relocated in the sealed bundle, with the closest passage and how much of the quotation it shares, and every page or passage the engine could not read. Nothing here is a finding.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+  function notFoundLine(label, q) {
+    if (!pageNorms.length) return label + ': ' + quoteOf(q, 220) + ' — not checked: the sealed page text was not supplied.';
+    var nf = voPrelimNotFound(q, pageNorms);
+    if (nf.found) return label + ': ' + quoteOf(q, 220) + ' — present in the sealed bundle at ' + pdfPages(nf.pages) + '.';
+    var line = label + ': ' + quoteOf(q, 220) + ' — NOT FOUND: ' + nf.classification + '.';
+    if (nf.closest) line += ' Closest match PDF ' + nf.closest.page + ', ' + nf.closest.similarity + '% of its words; proposed quotation (normalised text, check the page): "' + capText(nf.closest.window, 220, '...') + '".';
+    return line;
+  }
+  ctx.subHeading('AI-raised quotations');
+  var nfShown = 0;
+  for (var ci = 0; ci < candidates.length && nfShown < 30; ci++) {
+    var cq = voPrelimSides(candidates[ci]);
+    var cqs = cq ? [cq.a].concat(cq.b ? [cq.b] : []) : [];
+    for (var cj = 0; cj < cqs.length; cj++) { ctx.bullet(notFoundLine('C' + (ci + 1) + (cqs.length > 1 ? (cj ? ' side B' : ' side A') : ''), cqs[cj]), { size: 9 }); nfShown++; }
+  }
+  if (!nfShown) ctx.para('No AI-raised quotation was recorded in this run.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  ctx.subHeading('Engine quotations not relocated');
+  var enShown = 0;
+  for (var xi = 0; xi < reg.exceptions.length; xi++) {
+    var xe = reg.exceptions[xi];
+    if (!xe.sides || !pageNorms.length) continue;
+    if (!xe.pagesA.length) { ctx.bullet(notFoundLine(xe.id + ' side A', xe.sides.a), { size: 9 }); enShown++; }
+    if (xe.sides.b && !xe.pagesB.length) { ctx.bullet(notFoundLine(xe.id + ' side B', xe.sides.b), { size: 9 }); enShown++; }
+  }
+  if (!enShown) ctx.para(pageNorms.length ? 'Every engine quotation in a contradiction was relocated in the sealed bundle.' : 'Not checked: the sealed page text was not supplied.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  var limits = reg.examination.filter(function (x) { return x.cls === 'EXAMINATION_LIMIT'; });
+  if (limits.length) {
+    ctx.subHeading('Examination limits');
+    for (var li = 0; li < limits.length && li < 30; li++) ctx.bullet(limits[li].id + ' [E] ' + san(limits[li].name) + ' (' + limits[li].location + '): ' + capText(cleanQuote(limits[li].f.evidence), 240, '...'), { size: 9 });
+  }
+  if (!unreadN && !gapsAll.length) ctx.para('No page was recorded as unread and no extraction gap was recorded.', { size: 9.5, after: 6 });
+  engineUnder(secExtractionGaps);
+  engineUnder(secUnreadPages);
+  engineUnder(secOcrProvenance); // prints nothing when secUnreadPages already printed it
+
+  // ---- 8. FINANCIAL / NUMERICAL RECONCILIATION -------------------------------
+  ctx.newBodyPage();
+  ctx.heading('8. FINANCIAL / NUMERICAL RECONCILIATION');
+  ctx.para('The engine compares the figures the record states. It reconciles no account and holds no ledger or receipt beyond what the bundle contains. Gross and net figures are told apart only where the page tells them apart. A missing receipt or statement is listed in Section 10.', { size: 10, after: 6 });
+  var finAll = reg.documentary.filter(isFinancial).concat(reg.inference.filter(isFinancial));
+  if (finAll.length) {
+    for (var fi = 0; fi < finAll.length && fi < 30; fi++) {
+      var fe = finAll[fi], figs = extractMoney(cleanQuote(fe.f.evidence));
+      ctx.bullet(fe.id + ' [' + fe.tag + '] ' + san(fe.name) + ' (' + fe.location + '): ' + capText(cleanQuote(fe.f.evidence), 260, '...') + (figs.length ? ' Figures stated: ' + figs.slice(0, 6).join('; ') + '.' : ''), { size: 9 });
+    }
+  } else {
+    ctx.para('No financial or arithmetic finding was recorded.', { size: 10, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  }
+  engineUnder(secMonetaryFigures);
+
+  // ---- 9. CHRONOLOGY ---------------------------------------------------------
+  ctx.newBodyPage();
+  ctx.heading('9. CHRONOLOGY');
   aiBlock('chronology', function () {
     ctx.para('The dated events the engine extracted from the record are listed below in order. The sequence is presented; no intent is asserted.', { size: 10.5, after: 6 });
   });
@@ -7021,142 +7443,136 @@ async function buildHumanReport(opts) {
       { key: 'date', title: 'Date', w: 78 },
       { key: 'who', title: 'Named on the page', w: 110 },
       { key: 'what', title: 'What the record states', w: 266 },
-      { key: 'page', title: 'Page', w: 50, align: 'right' }
-    ], events.map(function (e) {
+      { key: 'page', title: 'PDF', w: 50, align: 'right' }
+    ], events.map(function (ev) {
       return {
-        date: san(String(e.date || '')),
-        who: san(Array.isArray(e.who) ? e.who.slice(0, 2).join(', ') : String(e.who || '')),
-        what: san(capText(String(e.evidence || e.what || ''), 220, '…')),
-        page: e.page ? String(e.page) : ''
+        date: san(String(ev.date || '')),
+        who: san(Array.isArray(ev.who) ? ev.who.slice(0, 2).join(', ') : String(ev.who || '')),
+        what: san(capText(String(ev.evidence || ev.what || ''), 220, '…')),
+        page: ev.page ? String(ev.page) : ''
       };
     }), { size: 8.5 });
   } else {
     ctx.para('No dated events were extracted from the record.', { size: 10, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   }
 
-  // ---- 4. FOUR PILLARS OF FRAUD -------------------------------------------
+  // ---- 10. MISSING DOCUMENTS REGISTER ----------------------------------------
   ctx.newBodyPage();
-  ctx.heading('FOUR PILLARS OF FRAUD');
-  ctx.para('Misrepresentation, knowledge, inducement or reliance, and loss — what the sealed record evidences for each, anchored. A pillar the record does not evidence is stated as INSUFFICIENT. Intent, and the verdict on any named person, are for the court.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
-  aiBlock('four_pillars', function () {
-    ctx.para('The pillars are argued from the anchored findings in the Contradictions Matrix and the Critical Evidence Analysis below.', { size: 10.5, after: 6 });
-  });
-
-  // ---- 5. CONTRADICTIONS MATRIX (engine) ----------------------------------
-  secMatrix(ctx, data);
-
-  // ---- 6. CRITICAL EVIDENCE ANALYSIS --------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('CRITICAL EVIDENCE ANALYSIS');
-  ctx.para('Each finding: what the record states (quoted, with its page), what it means in plain terms, and the candidate law for counsel to confirm.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
-  var ce = hs.critical_evidence || null;
-  var plainTerms = (ce && ce.plainTerms && typeof ce.plainTerms === 'object') ? ce.plainTerms : {};
-  var listed = humanFindings.length ? humanFindings : subst.map(function (f, i) { return { id: 'F' + (i + 1), f: f }; });
-  var shownN = 0;
-  for (var k = 0; k < listed.length && shownN < 40; k++) {
-    var hf = listed[k], f = hf && hf.f;
-    if (!f) continue;
-    shownN++;
-    var ctName = CT_NAMES[f.type] ? findingName(f) : (f.serialName || 'Finding');
-    ctx.subHeading((shownN) + '. ' + san(ctName) + '  [' + hf.id + ']');
-    var aq2 = anchorQuote(f);
-    var q = aq2 ? '"' + aq2 + '"' : cleanQuote(f.evidence);
-    q = capText(q, 300, '...');
-    ctx.para((aq2 ? 'The record states: ' : 'The engine observed: ') + q + ' (' + fmtLocation(f.location) + ').', { size: 10, after: 3 });
-    var pt = plainTerms[hf.id];
-    var ptOk = false;
-    if (pt && typeof pt === 'string') {
-      var ptScrub = scrubNarrative(pt, null, data.quoteSources);
-      if (ptScrub.kept >= 1 && ptScrub.dropped === 0) { ptOk = true; }
+  ctx.heading('10. MISSING DOCUMENTS REGISTER');
+  var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
+  if (missing.length) {
+    ctx.para('Documents, clauses, signatures or references the record points to and does not contain. Each is something to obtain, not a finding against anyone.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+    for (var mi = 0; mi < missing.length && mi < 40; mi++) {
+      var me = missing[mi];
+      ctx.bullet(me.id + ' [E] ' + san(me.name) + ' (' + me.location + '): ' + capText(cleanQuote(me.f.evidence), 240, '...') + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
     }
-    ctx.para('In plain terms, ' + withPeriod(ptOk ? ptScrub.text : narrativeMeaning(f)), { size: 10, after: 3 });
-    if (ptOk) ctx.para('(plain-terms sentence written by the AI narrator; gated)', { size: 8, font: ctx.f.timesItalic, color: GRAY, after: 3 });
-    var provs = provisionsText(f);
-    if (provs) ctx.para('Candidate law (for counsel to confirm, not a legal conclusion): ' + san(provs) + '.', { size: 9, color: GRAY, after: 8 });
-    else ctx.gap(4);
+  } else {
+    ctx.para('The engine recorded no reference to a document absent from the bundle. That does not establish that the bundle is complete.', { size: 10, after: 6 });
   }
-  if (!shownN) ctx.para('No anchored finding is available for analysis.', { size: 10, font: ctx.f.timesItalic, color: GRAY, after: 6 });
-  ctx.subHeading('Analysis');
-  aiBlock('critical_evidence', function () {
-    ctx.para('The findings above stand on their quoted anchors; the technical report\'s Findings in Detail section carries the full record for each.', { size: 10.5, after: 6 });
-  });
 
-  // ---- 7. COUNTER-NARRATIVES & REBUTTALS ----------------------------------
+  // ---- 11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED ----------------------
   ctx.newBodyPage();
-  ctx.heading('COUNTER-NARRATIVES & REBUTTALS');
-  ctx.para('Fairness is not optional: where the record carries a party\'s own statement, it is quoted here in the party\'s words before the record it conflicts with. Assessment is confined to what the record contradicts; no verdict is drawn.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+  ctx.heading('11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED');
+  ctx.subHeading('What the record supports');
+  ctx.para(nD ? 'The record contains ' + plural(nD, 'confirmed documentary contradiction') + ': ' + reg.documentary.slice(0, 20).map(function (x) { return x.id + ' (PDF ' + x.pageA + ' against PDF ' + x.pageB + ')'; }).join('; ') + (nD > 20 ? '; and ' + (nD - 20) + ' more' : '') + '.' : 'No confirmed documentary contradiction under this review\'s rules.', { size: 10, after: 6 });
+  ctx.subHeading('What is limited');
+  ctx.para(plural(nI, 'entry', 'entries') + (nI === 1 ? ' stands' : ' stand') + ' in the inference register (Appendix G): indicators, and contradictions that did not meet every documentary rule. ' + plural(nE, 'examination item') + (nE === 1 ? ' stands' : ' stand') + ' in Sections 7 and 10. Each is a question, not a finding.', { size: 10, after: 6 });
+  ctx.subHeading('Resolved against the record');
+  var b9res = Array.isArray(fr.b9CandidatesEvaluated) ? fr.b9CandidatesEvaluated.filter(function (b) { return b && /DECLINED/.test(String(b.outcome || '')); }) : [];
+  if (b9res.length) {
+    for (var bi = 0; bi < b9res.length && bi < 20; bi++) ctx.bullet(san(b9res[bi].candidate_id || ('B9-' + (bi + 1))) + ': declined on the full record. ' + san(b9res[bi].reason || 'No reason recorded.'), { size: 9.5 });
+  } else {
+    ctx.para('No candidate was resolved against the record in this run.', { size: 10, after: 6 });
+  }
+  ctx.subHeading('Not established');
+  for (var ne2 = 0; ne2 < VO_PRELIM_NOT_ESTABLISHED.length; ne2++) ctx.bullet(VO_PRELIM_NOT_ESTABLISHED[ne2] + '.', { size: 9.5 });
+  if (candidates.length) ctx.bullet(plural(candidates.length, 'AI-raised candidate') + ' pending verification (Section 7); none is a finding.', { size: 9.5 });
+  ctx.subHeading('Counter-material on record');
   aiBlock('counter_narratives', function () {
     var printed = 0, cnParties = effectiveParties(data);
     for (var i = 0; i < subst.length && printed < 20; i++) {
       var sides = contradictionSides(subst[i].evidence);
       if (!sides) continue;
-      // A statement is quoted as a party's own words only when the case
-      // details declare that party and the quoted statement names it: the
-      // Public Protector submission run printed "Sanarth Fuels — the record
-      // states:" for the author's own words, because Sanarth Fuels was named
-      // elsewhere on the page.
+      // A party's own words only when declared and named in the statement
+      // (Public Protector submission run).
       if (!sides.aQuoted) continue;
       var who = speakerOf(sides.a, data);
       if (!who || !declaredPartyFor(subst[i], data, cnParties)) continue;
       ctx.para(san(String(who)) + ' — the record states: "' + san(sides.a) + '"' + (sides.bQuoted ? ' — and also states: "' + san(sides.b) + '"' : ' — and the engine also observed: ' + san(sides.b)) + ' (' + fmtLocation(subst[i].location) + '). Contradicted by the record at the cited page(s).', { size: 10, after: 5 });
       printed++;
     }
-    if (!printed) ctx.para('No account on record: the sealed findings contain no statement attributable to a respondent that answers the findings above.', { size: 10.5, after: 6 });
+    if (!printed) ctx.para('No account on record: the sealed findings contain no statement attributable to a respondent that answers the entries above.', { size: 10.5, after: 6 });
+  });
+  ctx.subHeading('What remains open');
+  ctx.bullet('Independent second-analyst review: PENDING.', { size: 9.5 });
+  ctx.bullet('Legal review of the candidate references: NOT PERFORMED.', { size: 9.5 });
+  ctx.bullet('Native files, headers and originals: not acquired.', { size: 9.5 });
+  ctx.bullet('Bitcoin anchoring of the source bundle: ' + otsState + '.', { size: 9.5 });
+
+  // ---- 12. PRESERVATION AND FURTHER EXAMINATION -------------------------------
+  ctx.newBodyPage();
+  ctx.heading('12. PRESERVATION AND FURTHER EXAMINATION');
+  ctx.bullet('Keep the sealed bundle, the sealed technical report and this review unaltered; each is SHA-512 fingerprinted and can be checked at verumglobal.foundation/verify.html.', { size: 9.5 });
+  ctx.bullet('Preserve and obtain the native files: original emails with full headers, device and messaging exports, server or portal logs, and the originals of every signed document cited in the register.', { size: 9.5 });
+  ctx.bullet('For each register entry, obtain what its required resolution names (Section 6).', { size: 9.5 });
+  ctx.bullet('Have a second analyst repeat the register from the sealed bundle, and a legal practitioner review Appendix C.', { size: 9.5 });
+  ctx.bullet('Complete the OpenTimestamps anchoring and check every hash in the detached manifest (Appendix F).', { size: 9.5 });
+  aiBlock('recommendations', function () {
+    ctx.para('The steps above are the engine\'s fixed preservation list; nothing here is machine-written.', { size: 10.5, after: 6 });
   });
 
-  // ---- 8. SWORN STATEMENTS & CANDIDATE LAW --------------------------------
+  // ---- 13. CONCLUSION --------------------------------------------------------
   ctx.newBodyPage();
-  ctx.heading('SWORN STATEMENTS & CANDIDATE LAW');
-  var sworn = subst.filter(function (f) { return f.swornContext === true; });
-  if (!sworn.length) {
-    ctx.para('No oath language was found on the cited pages of the sealed record.', { size: 10.5, after: 6 });
+  ctx.heading('13. CONCLUSION');
+  if (nD) {
+    ctx.para('The record contains ' + reg.documentary.slice(0, 20).map(function (x) { return x.id + ': PDF ' + x.pageA + ' against PDF ' + x.pageB; }).join('; ') + (nD > 20 ? '; and ' + (nD - 20) + ' more in Section 6' : '') + '. The explanation for each belongs to the court.', { size: 10.5, after: 8 });
   } else {
-    ctx.para('Oath context: oath language (affidavit / commissioner-of-oaths formulae) appears on the cited page(s). What a false statement under oath constitutes is reserved to the court.', { size: 10.5, after: 6 });
-    for (var s = 0; s < sworn.length && s < 20; s++) {
-      var sq = quoteEvidence(sworn[s].evidence);
-      sq = capText(sq, 260, '...');
-      ctx.bullet(sq + ' (' + fmtLocation(sworn[s].location) + ').', { size: 9.5 });
-      var sp = provisionsText(sworn[s]);
-      if (sp) ctx.para('Candidate law (for counsel to confirm): ' + san(sp) + '.', { size: 9, color: GRAY, indent: 14, after: 4 });
-    }
-    aiBlock('sworn_statements', null);
+    ctx.para('The record contains no confirmed documentary contradiction under this review\'s rules. The entries in Appendix G are questions for the court, not findings.', { size: 10.5, after: 8 });
+  }
+  ctx.para('The verdict on any named person is reserved for the court. This review records what the sealed documents state and measure; it makes no determination of guilt, liability, or wrongdoing.', { size: 10.5, after: 8 });
+  ctx.para('This review is PRELIMINARY: independence is PENDING and the final submission gate is CLOSED (Appendix D).', { size: 10, font: ctx.f.timesBold, color: NAVY2, after: 8 });
+
+  // ---- APPENDIX A. CORPUS MAP AND DUPLICATE CONTROL --------------------------
+  ctx.newBodyPage();
+  ctx.heading('APPENDIX A', { label: 'APPENDIX A. CORPUS MAP AND DUPLICATE CONTROL' });
+  ctx.para('Duplicate control: ' + (reg.duplicates ? plural(reg.duplicates, 'finding') + ' quoted the same pair of passages as an earlier one and ' + (reg.duplicates === 1 ? 'is' : 'are') + ' counted once.' : 'no two findings quoted the same pair of passages.') + ' The verbatim quotations behind every section follow.', { size: 10, after: 6 });
+  engineUnder(secDocumentsInBundle);
+  engineUnder(secEvidenceIndex);
+  engineUnder(secEvidenceAppendix);
+
+  // ---- APPENDIX B. RULE COVERAGE AND VERIFICATION LOG ------------------------
+  ctx.newBodyPage();
+  ctx.heading('APPENDIX B', { label: 'APPENDIX B. RULE COVERAGE AND VERIFICATION LOG' });
+  var ruleCount = {}, ruleOrder = [];
+  var allEntries = reg.documentary.concat(reg.inference, reg.examination);
+  for (var rc = 0; rc < allEntries.length; rc++) { var rk = allEntries[rc].rule; if (!ruleCount[rk]) { ruleCount[rk] = 0; ruleOrder.push(rk); } ruleCount[rk]++; }
+  ctx.para('Rules that triggered: ' + (ruleOrder.length ? ruleOrder.map(function (k) { return san(k) + ' x' + ruleCount[k]; }).join('; ') : 'none') + '.', { size: 9.5, after: 6 });
+  ctx.bullet(rulePackageLine(data), { size: 9 });
+  ctx.bullet(brain9SweepLine(data), { size: 9 });
+  if (allEntries.length) {
+    ctx.table([
+      { key: 'id', title: 'ID', w: 40 },
+      { key: 'r', title: 'Rule', w: 118 },
+      { key: 't', title: 'Thesis', w: 70 },
+      { key: 'a', title: 'Antithesis', w: 70 },
+      { key: 's', title: 'Synthesis', w: 70 },
+      { key: 'st', title: 'Status', w: 136 }
+    ], allEntries.slice(0, 80).map(function (x) {
+      var tv = tripleVerificationOf(x.f, data.ocrPages, true);
+      return { id: x.id, r: san(x.rule), t: tv.thesis.result, a: tv.antithesis.result, s: tv.synthesis.result, st: san(tv.status) };
+    }), { size: 8 });
   }
 
-  // ---- 9. COERCIVE CONDUCT ------------------------------------------------
+  // ---- APPENDIX C. LEGAL REFERENCES ------------------------------------------
   ctx.newBodyPage();
-  ctx.heading('COERCIVE CONDUCT');
-  var coer = subst.filter(function (f) {
-    return /coerc|threat|intimidat|duress|silenc|pressur|extort|blackmail/i.test(String(f.evidence || '') + ' ' + (CT_NAMES[f.type] || ''));
-  });
-  if (!coer.length) {
-    ctx.para('None identified: no quoted statement in the sealed findings matches a defined coercion pattern (threat, pressure, silencing, duress).', { size: 10.5, after: 6 });
-  } else {
-    ctx.para('The quoted statements below exist in the record and match a defined coercion pattern. That they exist and match is stated; what they mean about any person is for the investigator and the court.', { size: 10.5, after: 6 });
-    for (var c = 0; c < coer.length && c < 20; c++) {
-      var cq = quoteEvidence(coer[c].evidence);
-      cq = capText(cq, 260, '...');
-      ctx.bullet(cq + ' (' + fmtLocation(coer[c].location) + ').', { size: 9.5 });
-    }
-    aiBlock('coercive_conduct', null);
-  }
-
-  // ---- 10. LEGAL FRAMEWORK ------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('LEGAL FRAMEWORK');
+  ctx.heading('APPENDIX C', { label: 'APPENDIX C. LEGAL REFERENCES' });
+  ctx.para('No legal breach is inferred anywhere in this review. ' + (lawCheck ? 'The law lanes checked the candidate references; the declaration below says which they confirmed. Any provision named in this appendix that the declaration does not confirm is engine-mapped and unchecked.' : 'Status: UNCHECKED. No independent legal verification ran, so every reference below is an engine-mapped or AI-cited candidate for counsel to confirm.'), { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
   aiBlock('legal_framework', function () {
     ctx.para('Candidate provisions for the anchored findings are listed under Statutory Anchoring below. They are starting points for counsel to confirm, not legal conclusions.', { size: 10.5, after: 6 });
   });
-  // Law-lane verification result (B7 triple verification). When the lanes ran,
-  // their honest declaration prints; every statute the quorum did not confirm
-  // is named in the exclusion annex and escalates to a human lawyer — never
-  // silently out-voted (founder ruling 2026-10-11). The standing
-  // not-legal-advice line closes the section whether or not the lanes ran.
   if (lawCheck) {
     var lw = lawExclusionsOf(lawCheck);
-    if (lw.declaration) {
-      ctx.gap(2);
-      ctx.para(lw.declaration, { size: 9.5, font: ctx.f.timesBold, color: NAVY2, after: 6 });
-    }
+    if (lw.declaration) { ctx.gap(2); ctx.para(lw.declaration, { size: 9.5, font: ctx.f.timesBold, color: NAVY2, after: 6 }); }
     if (lw.excluded.length) {
       ctx.subHeading('NOT CONFIRMED — EXCLUDED FROM FINDINGS');
       for (var lx = 0; lx < lw.excluded.length; lx++) {
@@ -7169,73 +7585,96 @@ async function buildHumanReport(opts) {
   ctx.para(LAW_DISCLAIMER_TEXT, { size: 9, font: ctx.f.timesItalic, color: GRAY, after: 8 });
   engineUnder(secStatutoryAnchoring);
 
-  // ---- 11. OFFENCE MATRIX (engine) ----------------------------------------
-  secOffenceMatrix(ctx, data);
-
-  // ---- 12. RECOMMENDATIONS ------------------------------------------------
+  // ---- APPENDIX D. QA EXCEPTIONS AND CERTIFICATION GATE ----------------------
   ctx.newBodyPage();
-  ctx.heading('RECOMMENDATIONS');
-  aiBlock('recommendations', function () {
-    ctx.para('The recommended actions below are the engine\'s vetted next steps, banded by urgency.', { size: 10.5, after: 6 });
-  });
-  engineUnder(secActions);
-
-  // ---- 13. COURT-READY DECLARATION ----------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('COURT-READY DECLARATION');
-  ctx.subHeading('Sealed findings');
-  if (subst.length) {
-    // One count (see secSealedFindings): page-anchored items are listed; a
-    // file-level finding is named in the sentence, never silently dropped.
-    ctx.para(voSealedCountIntro(fr, subst, data), { size: 10, after: 8 });
-    var CAPF = 20;
-    for (var d = 0; d < Math.min(subst.length, CAPF); d++) {
-      var dq = quoteEvidence(subst[d].evidence);
-      dq = capText(dq, 260, '...');
-      ctx.para((d + 1) + '. ' + dq + ' — Anchor: ' + fmtLocation(subst[d].location) + '.', { size: 9.5, after: 5 });
+  ctx.heading('APPENDIX D', { label: 'APPENDIX D. QA EXCEPTIONS AND CERTIFICATION GATE' });
+  ctx.subHeading('Contradictions moved out of the register');
+  if (reg.exceptions.length) {
+    for (var qi = 0; qi < reg.exceptions.length && qi < 60; qi++) {
+      var qe = reg.exceptions[qi];
+      ctx.bullet(qe.id + ' ' + san(qe.name) + (qe.fid ? ' [' + qe.fid + ']' : '') + ' (' + qe.location + '): ' + qe.reasons.join('; ') + '.', { size: 9 });
     }
-    if (subst.length > CAPF) ctx.para('+ ' + (subst.length - CAPF) + ' further finding(s), in the engine\'s fixed order, in the sealed technical report.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   } else {
-    // "None triggered" may only be said when none triggered: a record whose
-    // only findings are file-level still has findings to disclose.
-    ctx.para(voNoAnchoredLine(fr) || 'No contradictions were detected. Every detector ran; none triggered.', { size: 10, after: 8 });
+    ctx.para('None: every contradiction the engine recorded met the documentary rules.', { size: 9.5, after: 6 });
   }
-  ctx.gap(4);
-  ctx.para('These findings are sealed under SHA-512 and ' + anchorPhrase(data) + ': any change to them is detectable, because the fingerprint would no longer match' + timestampClause(data, 'they') + '. The verdict on any named person is for the court.', { size: 9.5, font: ctx.f.timesBold, color: NAVY2, after: 10 });
-  ctx.subHeading('Verdict reservation');
-  ctx.para('The verdict on any named person is reserved for the court. This narrative records what the sealed documents state and measure — it makes no determination of guilt, liability, or wrongdoing.', { size: 10.5, after: 8 });
+  // The inference appendix's AI sections are counted here, before the totals
+  // print; Appendix G draws them without counting them twice.
+  countOnly(function () {
+    if (sworn.length) aiBlock('sworn_statements', null);
+    if (coer.length) aiBlock('coercive_conduct', null);
+  });
+  ctx.subHeading('Certification gate');
+  ctx.table([
+    { key: 'g', title: 'Gate', w: 230 },
+    { key: 's', title: 'State', w: 274 }
+  ], [
+    { g: 'Source SHA-512 recorded', s: data.sha512 ? 'PASS' : 'NOT RECORDED' },
+    { g: 'Quotations relocated in the sealed bundle', s: reg.presenceChecked ? 'PASS for every register entry' : 'NOT CHECKED' },
+    { g: 'AI prose through the anchor and language gate', s: sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' sections printed; ' + (gateDroppedServer + gateDroppedClient) + ' sentence(s) removed' + (draftsDiscarded ? '; ' + draftsDiscarded + ' draft(s) discarded' : '') },
+    { g: 'Independent second analyst', s: 'PENDING' },
+    { g: 'Legal review', s: 'NOT PERFORMED' },
+    { g: 'Detached SHA-512 manifest', s: 'PROVIDED (Appendix F)' },
+    { g: 'OpenTimestamps (source bundle)', s: otsState },
+    { g: 'Final submission gate', s: 'CLOSED' }
+  ], { size: 8.8 });
   ctx.subHeading('Certification');
   var certAuthorship;
   if (sectionsAi >= VO_WRITER_SECTIONS.length) {
-    certAuthorship = 'It was drafted by an AI narrator from the sealed technical forensic report, its findings JSON and the supplied sealed bundle text';
+    certAuthorship = 'Its explanatory prose was drafted by an AI narrator from the sealed bundle text, the sealed technical forensic report and its findings JSON, and checked by the engine';
   } else if (sectionsAi > 0) {
-    // Greensky rerun fix 4: a partial AI narrative is certified as a split,
-    // never as "drafted by an AI narrator" whole.
-    certAuthorship = sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' narrative sections were drafted by an AI narrator; the remaining sections are the deterministic record, built from the sealed technical forensic report, its findings JSON and the supplied sealed bundle text';
+    // Greensky rerun fix 4: a partial AI telling is certified as a split.
+    certAuthorship = sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' explanatory sections were drafted by an AI narrator and checked by the engine; the remaining sections are the deterministic record, built from the sealed technical forensic report, its findings JSON and the supplied sealed bundle text';
   } else {
     certAuthorship = 'No AI-written section passed the gates; it is the deterministic record built from the sealed technical forensic report, its findings JSON and the supplied sealed bundle text';
   }
-  var certText = 'This narrative report is sealed under SHA-512 and ' + anchorPhrase(data) + '. ' + certAuthorship + ', under the Verum Omnis Constitution v' + CONSTITUTION.governance.version + ' (engine instrument v' + CONSTITUTION_VERSION + '). It adds no engine findings; every table is deterministic engine output. Independent model assessments are advisory and do not determine whether a finding is correct, true or legally established' + (sectionsAi ? '; the prose in the AI-written sections is machine-written and advisory.' : '.') + ' The sealed technical report remains the audit record, including the provider outcomes for any bounded finding assessments' + aiReviewQualifier(data) + '.';
-  // The law-lane declaration is part of the certification when the lanes ran:
-  // the report states exactly how many independent lanes verified its legal
-  // citations, and escalates every excluded statute to a human lawyer.
+  var certText = 'This preliminary review is sealed under SHA-512 and ' + anchorPhrase(data) + '. ' + certAuthorship + ', under the Verum Omnis Constitution v' + CONSTITUTION.governance.version + ' (engine instrument v' + CONSTITUTION_VERSION + '). It adds no engine findings; every register entry, table and page reference is deterministic engine output. Independent model assessments are advisory and do not determine whether a finding is correct, true or legally established' + (sectionsAi ? '; the prose in the AI-written sections is machine-written and advisory.' : '.') + ' The sealed technical report remains the audit record, including the provider outcomes for any bounded finding assessments' + aiReviewQualifier(data) + '. It is not a final certification for court: independence is PENDING and the final submission gate is CLOSED.';
   if (lawCheck) {
     var lwCert = lawExclusionsOf(lawCheck);
     if (lwCert.declaration) certText += ' ' + lwCert.declaration;
     if (lwCert.direction) certText += ' ' + lwCert.direction;
   }
   ctx.box(null, [certText], { size: 10 });
-  // Founder ruling (8 Dec 2026): the narrative is the document a citizen hands to
-  // their own AI for advice, so the governing rules travel in it as well.
+  // Founder ruling (8 Dec 2026): the governing rules travel in the document.
   ctx.subHeading('Governing rules carried in this sealed narrative');
-  ctx.para('The directives of Constitution v' + CONSTITUTION_VERSION + ' (seal ' + CONSTITUTION.sealId + ') that governed this analysis are reproduced here, copied from the instrument, so that this narrative can be read - by a court, a reader or an AI model - without retrieving them. Where the instrument calls an established finding "verified", this narrative says finding.', { size: 9, after: 6 });
+  ctx.para('The directives of Constitution v' + CONSTITUTION_VERSION + ' (seal ' + CONSTITUTION.sealId + ') that governed this analysis are reproduced here, copied from the instrument, so that this review can be read - by a court, a reader or an AI model - without retrieving them. Where the instrument calls an established finding "verified", this review says finding.', { size: 9, after: 6 });
   for (var hb = 0; hb < CONSTITUTION.binding.length; hb++) {
     ctx.para(CONSTITUTION.binding[hb], { size: 8.6, after: 4 });
   }
 
-  // ---- 14. AUTHENTICATION & PROVENANCE ------------------------------------
+  // ---- APPENDIX E. GLOSSARY ---------------------------------------------------
   ctx.newBodyPage();
-  ctx.heading('AUTHENTICATION & PROVENANCE');
+  ctx.heading('APPENDIX E', { label: 'APPENDIX E. GLOSSARY' });
+  var gloss = [
+    ['Sealed bundle', 'the uploaded compilation as it was when sealed; its SHA-512 fingerprint changes if any byte changes.'],
+    ['Source Seal ID', 'VO- followed by the first twelve hex characters of the compilation\'s SHA-512.'],
+    ['SHA-512 / SHA-256', 'cryptographic fingerprints. A matching fingerprint shows the file is unchanged since sealing; it says nothing about who made it or whether it is true.'],
+    ['OpenTimestamps', 'a proof that the fingerprint existed no later than the Bitcoin block that confirms it.'],
+    ['[D] documentary', 'two different verbatim passages, each relocated in the sealed bundle, on two different pages, that cannot both stand.'],
+    ['Contextual contradiction', 'an engine contradiction that did not meet every documentary rule; it stands in Appendix G.'],
+    ['[I] inference', 'an indicator or a contextual contradiction: a question for the court, not a finding of this review.'],
+    ['[E] examination', 'a missing document, an unreadable page or a reference the record does not let anyone follow.'],
+    ['Presence PASS', 'the quoted words were found in the sealed bundle. It does not mean they are true.'],
+    ['Independence PENDING', 'no second analyst or independent verifier has examined the entry yet.'],
+    ['PROVISIONAL', 'the entry stands on the documents alone, before independent review.'],
+    ['Final submission gate', 'closed until second-analyst review, legal review, the manifest check and Bitcoin confirmation are complete.'],
+    ['[F#]', 'a finding in the sealed technical report.'],
+    ['[AI]', 'an observation by the AI narrator that the engine did not list; a lead for review, never a finding.'],
+    ['PDF N', 'page N of the uploaded compilation.']
+  ];
+  for (var gi = 0; gi < gloss.length; gi++) ctx.bullet(gloss[gi][0] + ': ' + gloss[gi][1], { size: 9.5 });
+
+  // ---- APPENDIX F. DETACHED SHA-512 MANIFEST ---------------------------------
+  ctx.newBodyPage();
+  ctx.heading('APPENDIX F', { label: 'APPENDIX F. DETACHED SHA-512 MANIFEST' });
+  ctx.table([
+    { key: 'k', title: 'Item', w: 130 },
+    { key: 'v', title: 'SHA-512', w: 374, font: ctx.f.courier }
+  ], [
+    { k: 'Source compilation (' + san(data.docName) + ')', v: data.sha512 || 'not recorded' },
+    { k: 'Sealed technical report (' + (prov.technicalSealId || 'n/a') + ')', v: prov.technicalSha512 || 'not recorded' },
+    { k: 'Findings JSON (v' + (prov.findingsJsonVersion || '1.2.0') + ')', v: prov.findingsJsonSha512 || 'not recorded' },
+    { k: 'This review', v: 'computed after this page is written: see the seal footer, the QR code and the document Subject (VO-SEAL2)' }
+  ], { size: 8 });
   var recordCtx = prov.recordContext || null;
   var sectionAttemptLines = Array.isArray(prov.sectionAttempts) ? prov.sectionAttempts.map(function (entry) {
     if (!entry || typeof entry !== 'object') return '';
@@ -7258,7 +7697,7 @@ async function buildHumanReport(opts) {
       ? 'supplied (' + (recordCtx.technicalReportSuppliedPages || 0) + ' of ' + (recordCtx.technicalReportPageCount || 0) + ' pages' + (recordCtx.technicalReportTruncated ? ', truncated' : '') + ')'
       : 'not supplied')) : null;
   var lines = [
-    'Narrative report reference: ' + reference,
+    'Review reference: ' + reference,
     'Generated: ' + generatedAt.toISOString(),
     'Source document: ' + san(data.docName) + ' (' + data.pageCount + ' pages) — SHA-512 ' + truncHash(data.sha512, 24, 12),
     'Sealed technical report: ' + (prov.technicalSealId || 'n/a') + ' — SHA-512 ' + (prov.technicalSha512 ? truncHash(prov.technicalSha512, 24, 12) : 'n/a'),
@@ -7279,25 +7718,59 @@ async function buildHumanReport(opts) {
   ];
   ctx.box('Provenance record', lines.filter(function (x) { return Boolean(x); }), { size: 9 });
   ctx.gap(6);
-  ctx.para((sectionsAi ? 'The prose in this document is machine-written. ' : 'No section of this document is machine-written prose: every AI draft was gated out or not generated. ') + 'The engine findings are not the opinion of a generative AI: they are the output of deterministic forensic software, sealed in the technical report named above. The independent model assessments recorded in the technical report are advisory only; they do not determine whether a finding is correct, true or legally established' + aiReviewQualifier(data) + '; the narrator was handed the declared sealed-record context, the findings JSON and the technical-report text and wrote under the Constitution. Candidate quotes are matched against sealed page text on the client; a candidate may have one quoted side, and no two-sided server verification is claimed. A model verdict never promotes or removes a candidate. Every sentence that failed the anchor or language gate was removed, and every draft that failed it as a whole was discarded; both are counted in the provenance record above.', { size: 9.5, after: 6 });
+  ctx.para((sectionsAi ? 'The explanatory prose in this document is machine-written. ' : 'No section of this document is machine-written prose: every AI draft was gated out or not generated. ') + 'The engine findings are not the opinion of a generative AI: they are the output of deterministic forensic software, sealed in the technical report named above. The independent model assessments recorded in the technical report are advisory only; they do not determine whether a finding is correct, true or legally established' + aiReviewQualifier(data) + '; the narrator was handed the declared sealed-record context, the findings JSON and the technical-report text and wrote under the Constitution. Every register quotation is relocated in the sealed page text on this device; a candidate may have one quoted side, and no two-sided server verification is claimed. A model verdict never promotes or removes a candidate. Every sentence that failed the anchor or language gate was removed, and every draft that failed it as a whole was discarded; both are counted in the provenance record above.', { size: 9.5, after: 6 });
 
-  // ---- 15. ANNEXURES (engine) ---------------------------------------------
+  // ---- APPENDIX G. INFERENCE REGISTER ----------------------------------------
   ctx.newBodyPage();
-  ctx.heading('ANNEXURES');
-  ctx.para('Verbatim quotations by page and, where this record has them, the pages the engine could not read and the OCR provenance — the annexed record behind every section above.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
-  engineUnder(secEvidenceAppendix);
-  engineUnder(secUnreadPages);
-  engineUnder(secOcrProvenance); // prints nothing when secUnreadPages already printed it
+  ctx.heading('APPENDIX G', { label: 'APPENDIX G. INFERENCE REGISTER — QUESTIONS FOR THE COURT' });
+  ctx.para('Each entry here is a question for the court, not a finding of this review: an indicator, or a contradiction that did not meet every documentary rule. Nothing here says that anyone misled a court or anyone else; what the passages mean is for the court.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+  for (var ii = 0; ii < reg.inference.length && ii < 60; ii++) {
+    var ie = reg.inference[ii];
+    ctx.subHeading(ie.id + '  ' + san(ie.name) + (ie.fid ? '  [' + ie.fid + ']' : ''), { keepWith: 50 });
+    ctx.para('Status: PROVISIONAL. ' + ie.status + ' [I]. Not in the register because ' + ie.reasons.join('; ') + '.', { size: 9.5, after: 3 });
+    if (ie.sides) {
+      ctx.para('Passage A (' + pdfPages(ie.pagesA) + '): ' + quoteOf(ie.sides.a, 300), { size: 9.5, after: 2 });
+      if (ie.sides.b) ctx.para('Passage B (' + pdfPages(ie.pagesB) + '): ' + quoteOf(ie.sides.b, 300), { size: 9.5, after: 3 });
+    } else {
+      ctx.para('The record (' + ie.location + '): ' + capText(cleanQuote(ie.f.evidence), 300, '...'), { size: 9.5, after: 3 });
+    }
+    ctx.para('Question for the court: the engine flagged ' + (ie.location !== '—' ? ie.location : 'this entry') + ' under ' + san(ie.rule) + ' (' + voPrelimAnalysis(ie.f).replace(/\.$/, '') + '). What explains the passages, and whether it matters, is for the court.', { size: 9.5, after: 6 });
+  }
+  if (!reg.inference.length) ctx.para('No inference entry was recorded.', { size: 10, after: 6 });
+  ctx.subHeading('Sworn statements', { toc: true });
+  if (!sworn.length) {
+    ctx.para('No oath language was found on the cited pages of the sealed record.', { size: 10.5, after: 6 });
+  } else {
+    ctx.para('Oath context: oath language (affidavit / commissioner-of-oaths formulae) appears on the cited page(s). What a false statement under oath constitutes is reserved to the court.', { size: 10.5, after: 6 });
+    for (var s = 0; s < sworn.length && s < 20; s++) {
+      ctx.bullet(capText(quoteEvidence(sworn[s].evidence), 260, '...') + ' (' + fmtLocation(sworn[s].location) + ').', { size: 9.5 });
+      var sp = provisionsText(sworn[s]);
+      if (sp) ctx.para('Candidate law (for counsel to confirm): ' + san(sp) + '.', { size: 9, color: GRAY, indent: 14, after: 4 });
+    }
+    var snapS = snapCounters();
+    aiBlock('sworn_statements', null);
+    restoreCounters(snapS);
+  }
+  ctx.subHeading('Statements matching a coercion pattern', { toc: true });
+  if (!coer.length) {
+    ctx.para('None identified: no quoted statement in the sealed findings matches a defined coercion pattern (threat, pressure, silencing, duress).', { size: 10.5, after: 6 });
+  } else {
+    ctx.para('The quoted statements below exist in the record and match a defined coercion pattern. That they exist and match is stated; what they mean about any person is for the investigator and the court.', { size: 10.5, after: 6 });
+    for (var c = 0; c < coer.length && c < 20; c++) {
+      ctx.bullet(capText(quoteEvidence(coer[c].evidence), 260, '...') + ' (' + fmtLocation(coer[c].location) + ').', { size: 9.5 });
+    }
+    var snapC = snapCounters();
+    aiBlock('coercive_conduct', null);
+    restoreCounters(snapC);
+  }
 
   drawCoverProvenance(ctx, coverPage, [
-    sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' narrative sections were drafted by an AI narrator and passed the §15.2 gates; the remaining sections print the deterministic record of the sealed technical report and its findings JSON.',
-    sectionsAi
-      ? 'Every table is engine output; machine-written prose is gated, and an AI-identified contradiction prints only when both quoted sides verify against the cited source pages.'
-      : 'Every table, page reference and quotation is engine output; nothing here is machine-written prose.',
-    'The sealed technical report is the audit record; the verdict on any named person is for the court.'
+    sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' explanatory sections were drafted by an AI narrator and passed the engine\'s anchor and §15.2 gates; the rest is the deterministic record.',
+    'Every register entry is two verbatim passages relocated in the sealed bundle on two different pages; every table is engine output.',
+    'PRELIMINARY: independence pending, final submission gate closed. The verdict on any named person is for the court.'
   ], true);
-  drawToc(ctx, tocPage);
-  try { doc.setTitle('Verum Omnis Court-Ready Narrative Report — ' + (doc0.name || 'document')); } catch (e) {}
+  drawToc(ctx, tocPage, 'CONTENTS');
+  try { doc.setTitle('Verum Omnis — Preliminary Forensic Documentary Review — ' + (doc0.name || 'document')); } catch (e) {}
   try { doc.setAuthor('Verum Omnis Constitutional Forensic AI'); } catch (e) {}
   try { doc.setProducer('Verum Omnis Forensic Report Builder v1.3.1 (pdf-lib)'); } catch (e) {}
   try { doc.setCreationDate(generatedAt); } catch (e) {}
@@ -7556,7 +8029,8 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _detectJurisdictions: detectJurisdictions, _statutesForSubject: statutesForSubject,
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
-  _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK };
+  _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
+  _voPreliminaryRegister: voPreliminaryRegister, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
@@ -16970,7 +17444,8 @@ function voExcludeTemplatePages(textBlocks) {
 // without an analysis signal remain available even between recognised pages.
 var VO_SECONDARY_REPORT_REF_RE = /Report\s+Reference\s*:\s*VO-/i;
 // The brand and the KIND OF REPORT must sit together ("VERUM OMNIS FORENSIC
-// REPORT", "Verum Omnis Court-Ready Narrative"): an exhibit inside a
+// REPORT", "Verum Omnis Court-Ready Narrative", "Verum Omnis Preliminary
+// Documentary Review"): an exhibit inside a
 // Verum-sealed bundle that merely mentions "the forensic report" beside the
 // seal footer is evidence, not a report page. A SEALED DOCUMENT is not a
 // report either: "Verum Omnis Sealed Document | Source: … | Page 1 of 4" and
@@ -16979,7 +17454,7 @@ var VO_SECONDARY_REPORT_REF_RE = /Report\s+Reference\s*:\s*VO-/i;
 // case. The 27 Sep 2026 evidence-bundle-2-docs run excluded its first 38
 // pages (an email chain, statements, an affidavit) on those footers alone and
 // then reported that every page had been read.
-var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT)/i;
+var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
 var VO_SECONDARY_SPACED_REPORT_RE = /\bF\s+O\s+R\s+E\s+N\s+S\s+I\s+C\s+R\s+E\s+P\s+O\s+R\s+T\b/i;
 var VO_SECONDARY_FACTUAL_RECORD_RE = /\bComplete\s+Factual\s+Record\b/i;
 var VO_SECONDARY_CONTRADICTION_SCHEDULE_RE = /\bSchedule\s+of\s+Contradictions\b/i;
@@ -24794,7 +25269,7 @@ async function voReadFileBytes(file) {
 // names those pages so the engine never has to guess from their text (the
 // evidence-bundle-3 run of 9 December 2026 read the founder's own narrative
 // back as evidence and sealed its conditionals as admissions, pp. 4 and 10).
-var VO_OWN_OUTPUT_NAME_RE = /(?:forensic-report|forensic-narrative|court-ready-narrative|anchor-certificate|seal-certificate|human-report|ai-review|-findings(?:-\d+)?\.json|findings-\d+\.json)/i;
+var VO_OWN_OUTPUT_NAME_RE = /(?:forensic-report|forensic-narrative|court-ready-narrative|preliminary-review|anchor-certificate|seal-certificate|human-report|ai-review|-findings(?:-\d+)?\.json|findings-\d+\.json)/i;
 function voIsOwnOutputFileName(name) {
   return VO_OWN_OUTPUT_NAME_RE.test(String(name || ''));
 }
@@ -29362,8 +29837,11 @@ var VO_HUMAN_SECTIONS = [
   'recommendations', 'court_ready_declaration', 'authentication', 'annexures',
   'forensic_narrative'
 ];
+// four_pillars is retired from the Preliminary Documentary Review (founder
+// direction, 21 December 2026: show without accusing). The worker still
+// serves it with its gate intact; this page no longer asks for it.
 var VO_HUMAN_WRITER_SECTIONS = [
-  'executive_summary', 'chronology', 'four_pillars', 'critical_evidence',
+  'executive_summary', 'chronology', 'critical_evidence',
   'counter_narratives', 'sworn_statements', 'coercive_conduct', 'legal_framework',
   'recommendations'
 ];
@@ -31891,10 +32369,10 @@ async function runSealingPipeline() {
           }).length;
           var hBytes = await window.VerumReport.buildHumanReport({
             findings: reportFraudResult,
-            documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId }],
+            documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }],
             identity: (function () {
               var ci3 = voCaseDetails();
-              return { caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
+              return { fullName: document.getElementById('clientName') ? (document.getElementById('clientName').value || '') : '', caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
             })(),
             extractionNotes: fraudResult && fraudResult.extractionNotes ? fraudResult.extractionNotes : null,
             rulePackage: (fraudResult && fraudResult.rulePackage) || null,
@@ -31937,7 +32415,7 @@ async function runSealingPipeline() {
           hMeta.sha512 = hSha512; hMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; hMeta.sealId = hSealId; hMeta.report = true;
           var hQrContent = 'https://verumglobal.foundation/verify.html?h=' + hSha512.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(hMeta, null))));
           var hQr = await generateQRDataURL(hQrContent, 400);
-          var hSealedBytes = await window.VerumReport.seal(hBytes, { sealId: hSealId, sha512: hSha512, qrDataURL: hQr, sourceName: selectedFile.name, tag: 'NARRATIVE REPORT', titleSuffix: ' — Sealed Court-Ready Narrative', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
+          var hSealedBytes = await window.VerumReport.seal(hBytes, { sealId: hSealId, sha512: hSha512, qrDataURL: hQr, sourceName: selectedFile.name, tag: 'PRELIMINARY REVIEW', titleSuffix: ' — Sealed Preliminary Forensic Documentary Review', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
           var hSubmission = await voSubmitDeliveredFileOTS(hSealedBytes);
           var hDigestHex = hSubmission.digestHex;
           var hOts = hSubmission.result;
@@ -32597,10 +33075,10 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       var hU = voMakeObjectURL(new Blob([hp.bytes], {type: 'application/pdf'}));
       var hL = document.createElement('a');
       hL.href = hU;
-      hL.download = base + '-court-ready-narrative-sealed.pdf';
+      hL.download = base + '-preliminary-review-sealed.pdf';
       hL.className = 'download-btn';
       hL.id = 'downloadHumanReport';
-      hL.innerHTML = '&#11015; Download Court-Ready Narrative (AI-drafted, sealed)';
+      hL.innerHTML = '&#11015; Download Preliminary Documentary Review (AI-drafted, engine-checked, sealed)';
       var hAnchor = rL;
       if (hAnchor.nextSibling) dg.insertBefore(hL, hAnchor.nextSibling); else dg.appendChild(hL);
     }
@@ -32834,7 +33312,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     window._voShareFiles.push({ bytes: runPacks.reportPack.bytes, name: base + '-forensic-report-sealed.pdf', type: 'application/pdf' });
   }
   if (runPacks.humanReportPack && runPacks.humanReportPack.bytes && window.VoSealGuard.isSealed(runPacks.humanReportPack.bytes)) {
-    window._voShareFiles.push({ bytes: runPacks.humanReportPack.bytes, name: base + '-court-ready-narrative-sealed.pdf', type: 'application/pdf' });
+    window._voShareFiles.push({ bytes: runPacks.humanReportPack.bytes, name: base + '-preliminary-review-sealed.pdf', type: 'application/pdf' });
   }
   if (runPacks.forensicNarrativePack && runPacks.forensicNarrativePack.bytes &&
       window.VoSealGuard.isSealed(runPacks.forensicNarrativePack.bytes)) {

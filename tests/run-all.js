@@ -35,6 +35,7 @@ const suites = [
   'ai-assess-batch.test.mjs',
   'narrate-excerpt.test.mjs',
   'human-report.test.mjs',
+  'preliminary-review.test.mjs',
   'forensic-narrative.test.mjs',
   'site-serving.test.mjs',
   'pages-bridge.test.mjs',

@@ -532,6 +532,13 @@ marked.
   `detector-recall.test.mjs` (110) and `cross-doc-conflicts.test.mjs` (35). The bundle-6 re-run stays
   blocked until this lands. Process note: #224 was merged while Sourcery's review was in flight; the
   review then surfaced these — for court-facing paths, wait for the bot or annotate the merge.
+- 21 December 2026: **the court-ready narrative became the Preliminary Forensic Documentary
+  Review** (founder ruling 22; `ENGINE.md` §13.8). Branch `claude/keen-thompson-nvmwe6`, not yet
+  merged: `buildHumanReport` prints sections 0-13 and Appendices A-G, the contradiction register
+  holds [D] entries only after the engine relocates both quotations in the sealed page text, the
+  page stops asking for `four_pillars`, the download is `-preliminary-review-sealed.pdf`, and the
+  engine's masthead pattern recognises a re-uploaded review as its own output. 91 production
+  suites.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -871,6 +878,35 @@ and in `ENGINE.md` §12.12–§12.15.
    denial of invoice or shipment performance, so it is DECLINED for context-subject mismatch.
    The existing curated, signed rule-package route remains mandatory; no version increment is
    fabricated on one example. `ENGINE.md` §12.8.
+22. **The narrative is a Preliminary Forensic Documentary Review: show without accusing
+   (2026-12-21).** Founder direction, with the Greensky Preliminary Forensic Report as template
+   and the AI Paralegal Protocol companion (21 December 2026) as doctrine: "this is human-fed real
+   documents. AI is allowed to explain what the documents are and give a report, and the evidence
+   is sealed." The AI paralegal writes the explanatory prose from the sealed bundle; the engine is
+   the check (step 3 of the protocol): every quotation in the contradiction register is relocated
+   in the sealed page text, and the anchor and §15.2 gates still delete any unanchored or
+   prohibited sentence. The court-ready narrative (`buildHumanReport`) now prints sections 0-13 and
+   Appendices A-G in the founder's order: status and controls, reading convention, contents,
+   executive summary with a [D]-only principal table, scope and source identity, methodology, the
+   provisional contradiction register (Claim A / Counter-material B / Analysis / Legal framework:
+   no legal breach inferred / Required resolution / Severity justification / verification row:
+   Source, Presence, Context, Independence PENDING, Overall PROVISIONAL), the not-found and
+   extraction register, financial reconciliation, chronology, missing documents, matters resolved
+   or not established, preservation, conclusion ("the record contains X against Y; the explanation
+   belongs to the court"), and appendices for the corpus map, rule coverage, legal references
+   (UNCHECKED unless the law lanes ran), QA exceptions and the certification gate (final
+   submission gate CLOSED), glossary, detached SHA-512 manifest and the inference register
+   (questions for the court). **Hard rules, test-locked** (`tests/preliminary-review.test.mjs`): a
+   [D] entry is two different verbatim passages, each relocated in the sealed bundle, on two
+   different pages, not OCR- or secondary-weighted, with a non-blank contradiction field; anything
+   else is never deleted but moves to the inference register with the rule it failed, and
+   Appendix D lists it. The Four Pillars of Fraud and the Offence Matrix are retired from this
+   document (the page no longer asks for `four_pillars`; the Worker still serves it with its gate).
+   Unchanged: the sealed technical report keeps the §15.4 template (rulings 1 and 18); no severity
+   band prints (ruling 2, §15.2: severity was not answered on 21 December and the band ban stood);
+   the word "perjury" stays out ("a false statement under oath"); "verified" is not said of a
+   finding (ruling 17): a quotation's presence is PASS, which means the words are in the bundle,
+   not that they are true. `ENGINE.md` §13.8.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 
