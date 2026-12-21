@@ -973,7 +973,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | `voice-crypto.test.mjs` | 7 | `.voice` cross-page encryption |
-| `forensic-narrative.test.mjs` | 48 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
+| `forensic-narrative.test.mjs` | 53 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
 | `event-date-conflict.test.mjs` | 16 | Event/date binding and cross-page conflict controls |
 | `term-arithmetic.test.mjs` | 12 | Term arithmetic and date-period reconciliation |
 | `batch3-detectors.test.mjs` | 23 | Invoice identity, payment-proof mismatch and document-predates-content detectors |
@@ -4061,6 +4061,14 @@ status map) amends the register rule above.
     not in a root source file) writes one sentence per date and wording, citing every page it
     appears on. Its collapsed copies go to the same ledger. Several findings that share a date and
     wording become one line naming every finding id.
+  - Name check (master implementation prompt v2, section 7). In an AI narrative part, a sentence that
+    names a declared party or a name the engine bound to a finding, and cites pages on which that name
+    does not appear, is removed and counted (`scrubNarrative`'s `nameCheck`; `voNarrativeKnownNames`
+    in `seal-document.html`). A sentence whose cited pages have no legible text is kept, a sentence
+    with no page citation is kept, and engine parts are not checked. Names are matched as literal
+    text. The check is a name-existence test, not a vocabulary list, so ruling 23 does not forbid it.
+    The Worker-side gate does not check names yet; the render-time gate is the final one. Tests:
+    `tests/forensic-narrative.test.mjs` (53 checks, including a punctuated party name).
   - On the Greensky rerun with the live narrator the narrative fell from 3,746 words over 12 pages
     to 966 words over 5 pages. The narrator had restated one sentence 44 times across the
     narrative; the largest repeat in the body is now two.

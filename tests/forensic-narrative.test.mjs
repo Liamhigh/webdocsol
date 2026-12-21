@@ -20,8 +20,8 @@ const builder = report.slice(buildStart, exportStart);
 ok(buildStart > report.indexOf('async function buildHumanReport(') && exportStart > buildStart,
   'the standalone builder follows the court-ready narrative renderer');
 ok(/buildForensicNarrative:\s*buildForensicNarrative/.test(report), 'the standalone renderer is exported');
-ok(/scrubNarrative\(prose\.join\('\\n\\n'\), voSectionPageContradictions\(part\), narrativeQuoteSources\)/.test(builder) &&
-  /voGatePasses\(scrub\)/.test(builder), 'each standalone part passes the existing render-time language and anchor gate');
+ok(/scrubNarrative\(prose\.join\('\\n\\n'\), voSectionPageContradictions\(part\), narrativeQuoteSources, part\.provenance === 'ai' \? nameCheck : null\)/.test(builder) &&
+  /voGatePasses\(scrub\)/.test(builder), 'each standalone part passes the existing render-time language and anchor gate, and an AI part is name-checked');
 ok(/if \(!passing\.length\) return \{ bytes: null/.test(builder), 'no PDF is returned when no part passes the gate');
 ok(/\/images\/logo-full\.png/.test(builder) && /doc\.embedPng\(logoBytes\)/.test(builder),
   'the title page embeds the existing Verum Omnis PNG logo');
@@ -332,7 +332,7 @@ ok(pages.length - pageCountBeforeLong > 2 && drawnY.slice(textCountBeforeLong).e
 // section 6: repetition may be omitted from the narrative, never silently).
 {
   drawnText.length = 0;
-  const restated = 'On March 20, 2025, Marius sent another email to Liam (p. 180).';
+  const restated = 'On March 20, 2025, Pat sent another email to Jordan (p. 180).';
   const collapsedBuild = await globalThis.VerumReport.buildForensicNarrative({
     images: { logo: new Uint8Array([1]) },
     documents: [{ name: 'record.pdf', pageCount: 12, sha512: 'a'.repeat(128), sealId: 'VO-SOURCE' }],
@@ -342,7 +342,7 @@ ok(pages.length - pageCountBeforeLong > 2 && drawnY.slice(textCountBeforeLong).e
     gateStats: [{ dropped: 0 }],
     narrativeParts: [
       { index: 2, count: 1, startDate: '26 March 2025', endDate: '21 April 2025', provenance: 'ai',
-        text: 'PART II — WHAT THE DOCUMENTS SHOWED\n\n' + [restated, restated, restated, 'Vincent told Marius that the order was not confirmed (p. 107).'].join('\n\n') }
+        text: 'PART II — WHAT THE DOCUMENTS SHOWED\n\n' + [restated, restated, restated, 'Morgan told Pat that the order was not confirmed (p. 107).'].join('\n\n') }
     ]
   });
   const collapsedText = drawnText.join(' ').replace(/\s+/g, ' ');
@@ -350,11 +350,81 @@ ok(pages.length - pageCountBeforeLong > 2 && drawnY.slice(textCountBeforeLong).e
   const collapsedBody = collapsedText.split('PROVENANCE & CERTIFICATION')[0];
   ok(collapsedBuild.passingParts === 1 && collapsedBody.split(restated).length - 1 === 1,
     'a sentence restated word for word in one part is printed once in the body, not once per copy');
-  ok(collapsedText.includes('Vincent told Marius that the order was not confirmed (p. 107).'),
+  ok(collapsedText.includes('Morgan told Pat that the order was not confirmed (p. 107).'),
     'the other sentences of the part are kept when a copy is collapsed');
   ok(collapsedText.includes('Coverage ledger: 2 repeated copies were not printed again; 1 entry is listed here') &&
     collapsedText.includes('narrator draft, sentence restated · printed once, 3 entries'),
     'the coverage ledger records how many copies were collapsed and what they were');
+}
+
+// The name check (master implementation prompt v2, section 7): an AI sentence
+// that names a listed person and cites a page on which that person does not
+// appear is removed. A sentence the cited page supports, a sentence whose cited
+// page has no text to check against, and any sentence of an engine part are kept.
+{
+  drawnText.length = 0;
+  const nameSource = {
+    images: { logo: new Uint8Array([1]) },
+    documents: [{ name: 'record.pdf', pageCount: 3, sha512: 'a'.repeat(128), sealId: 'VO-SOURCE' }],
+    identity: { reference: 'VO-NARRATIVE-TEST' },
+    generatedAt: '2026-10-17T06:25:14.548Z',
+    model: 'test-narrator',
+    gateStats: [{ dropped: 0 }],
+    pageTexts: ['Order details: Jordan informed me that the order increased to 15 juvenile fish.',
+      'Pat Sample confirmed the order by email on 6 March 2025.'],
+    knownNames: ['Jordan Example', 'Pat Sample', 'Sam Placeholder']
+  };
+  const nameBuild = await globalThis.VerumReport.buildForensicNarrative({
+    ...nameSource,
+    narrativeParts: [
+      { index: 1, count: 1, startDate: '1 March 2025', endDate: '6 March 2025', provenance: 'ai',
+        text: 'PART I — WHAT THE DOCUMENTS SHOWED\n\n' + [
+          'Jordan informed Pat that the order increased to 15 juvenile fish (p. 1).',
+          'Jordan informed me that the order increased to 15 juvenile fish (p. 1).',
+          'Pat Sample confirmed the order by email on 6 March 2025 (p. 2).',
+          'Sam Placeholder was copied on the order (p. 1).',
+          'Morgan told Pat that the order was not confirmed (p. 3).'
+        ].join('\n\n') }
+    ]
+  });
+  const nameText = drawnText.join(' ').replace(/\s+/g, ' ');
+  const nameBody = nameText.split('PROVENANCE & CERTIFICATION')[0];
+  ok(nameBuild.passingParts === 1 && !nameBody.includes('Jordan informed Pat') && !nameBody.includes('Sam Placeholder was copied'),
+    'a sentence naming a listed person who does not appear on the page it cites is removed');
+  ok(nameBody.includes('Jordan informed me that the order increased') && nameBody.includes('Pat Sample confirmed the order') &&
+    nameBody.includes('Morgan told Pat that the order was not confirmed'),
+    'a sentence the cited page supports is kept, and so is one whose cited page has no text to check against');
+  ok(nameBuild.gateStats.nameRemoved === 2 && nameText.includes('Name check: 2 sentences named a person who does not appear on the page they'),
+    'the provenance page counts the sentences the name check removed');
+
+  drawnText.length = 0;
+  const engineNameBuild = await globalThis.VerumReport.buildForensicNarrative({
+    ...nameSource,
+    narrativeParts: [
+      { index: 1, count: 1, startDate: '1 March 2025', endDate: '6 March 2025', provenance: 'engine',
+        text: 'PART I — WHAT THE DOCUMENTS SHOWED\n\nSam Placeholder was copied on the order (p. 1).' }
+    ]
+  });
+  ok(engineNameBuild.passingParts === 1 && engineNameBuild.gateStats.nameRemoved === 0 &&
+    drawnText.join(' ').includes('Sam Placeholder was copied on the order'),
+    'the name check applies to AI parts only: an engine-part sentence is never name-checked');
+
+  // A declared party whose name carries punctuation must not stop the build:
+  // its tokens are matched as plain text, never compiled as a pattern.
+  let punctuationStopped = false;
+  try {
+    const punctuationBuild = await globalThis.VerumReport.buildForensicNarrative({
+      ...nameSource,
+      knownNames: ['Example Holdings (Pty Ltd)'],
+      narrativeParts: [
+        { index: 1, count: 1, startDate: '1 March 2025', endDate: '6 March 2025', provenance: 'ai',
+          text: 'Jordan informed Pat that the order increased to 15 juvenile fish (p. 1).' }
+      ]
+    });
+    punctuationStopped = punctuationBuild.passingParts !== 1;
+  } catch (e) { punctuationStopped = true; }
+  ok(!punctuationStopped,
+    'a declared party whose name carries punctuation, such as (Pty Ltd), cannot stop the narrative from building');
 }
 
 console.log(`\n[forensic-narrative] PASS=${pass} FAIL=${fail}`);

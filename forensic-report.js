@@ -4585,8 +4585,49 @@ function voTitleOnlySentence(s) {
   var words = t.split(/\s+/).filter(Boolean);
   return words.length >= 2 && words.length <= 8;
 }
-function scrubNarrative(text, allowedPageContradictions, quoteSources) {
-  var out = [], kept = 0, dropped = 0, titles = 0;
+// Name check (master implementation prompt v2, section 7: the engine verifies
+// that each name in the narrative exists in the sealed bundle at its recorded
+// location). A sentence that names a listed person and cites pages on which that
+// person does not appear is removed and counted, as the other gates count theirs.
+// Only the names the engine bound to a finding and the parties the case
+// declared are checked; nothing is guessed from capitalised words, and no
+// vocabulary list is added. A sentence whose cited pages carry no legible text
+// cannot be checked and is kept (the other gates still apply to it).
+function voNameFold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function voNameTokens(name) {
+  return String(name || '').split(/[\s'\u2019\-]+/).filter(function (t) { return t.length >= 3 && /^[A-Z]/.test(t); });
+}
+function voSentenceCitedPages(s) {
+  var pages = [], re = /\b(?:pp?\.|pages?)\s*(\d+(?:\s*(?:,|\u2013|-|and|&)\s*\d+)*)/gi, m;
+  while ((m = re.exec(String(s || ''))) !== null) {
+    String(m[1]).split(/\s*(?:,|\u2013|-|and|&)\s*/).forEach(function (n) {
+      var v = parseInt(n, 10);
+      if (v > 0 && pages.indexOf(v) < 0) pages.push(v);
+    });
+  }
+  return pages;
+}
+function voNameOnPages(token, pages, pageNorms) {
+  var needle = voNameFold(token).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  var re = new RegExp('(^|[^a-z0-9])' + needle + '([^a-z0-9]|$)');
+  return pages.some(function (n) { var t = pageNorms[n - 1]; return !!t && re.test(t); });
+}
+function voSentenceNameMismatch(s, nameCheck) {
+  if (!nameCheck || !nameCheck.names.length) return false;
+  var cited = voSentenceCitedPages(s);
+  if (!cited.length) return false;
+  var checkable = cited.filter(function (n) { return !!nameCheck.pageNorms[n - 1]; });
+  if (!checkable.length) return false;
+  for (var i = 0; i < nameCheck.names.length; i++) {
+    var toks = voNameTokens(nameCheck.names[i]);
+    var mentioned = toks.filter(function (t) { return new RegExp('(^|[^A-Za-z])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)').test(s); });
+    if (!mentioned.length) continue;
+    if (!mentioned.some(function (t) { return voNameOnPages(t, checkable, nameCheck.pageNorms); })) return true;
+  }
+  return false;
+}
+function scrubNarrative(text, allowedPageContradictions, quoteSources, nameCheck) {
+  var out = [], kept = 0, dropped = 0, titles = 0, namesDropped = 0;
   var paras = String(text || '').split(/\n{2,}/);
   for (var p = 0; p < paras.length; p++) {
     var para = paras[p];
@@ -4611,12 +4652,13 @@ function scrubNarrative(text, allowedPageContradictions, quoteSources) {
       if (voTitleOnlySentence(sentences[s])) { titles++; continue; }
       var gateText = voNarrativeMaskVerifiedQuotes(sentences[s], quoteSources);
       if (voSentenceBanned(gateText, voAllowedPageContradiction(sentences[s], allowedPageContradictions))) { dropped++; continue; }
+      if (voSentenceNameMismatch(sentences[s], nameCheck)) { dropped++; namesDropped++; continue; }
       kept++;
       keptHere.push(sentences[s].trim());
     }
     if (keptHere.length) out.push(keptHere.join(' '));
   }
-  return { text: out.join('\n\n'), kept: kept, dropped: dropped, titles: titles };
+  return { text: out.join('\n\n'), kept: kept, dropped: dropped, titles: titles, namesDropped: namesDropped };
 }
 
 
@@ -7319,6 +7361,11 @@ async function buildForensicNarrative(opts) {
   var dropped = 0;
   var droppedPartIndexes = [];
   var droppedSentences = 0;
+  var nameRemoved = 0;
+  var nameCheck = (Array.isArray(opts.pageTexts) && opts.pageTexts.length) ? {
+    names: (Array.isArray(opts.knownNames) ? opts.knownNames : []).filter(function (n) { return typeof n === 'string' && n.trim(); }),
+    pageNorms: opts.pageTexts.map(function (t) { return voNameFold(t).replace(/\s+/g, ' ').trim(); })
+  } : null;
   for (var i = 0; i < parts.length; i++) {
     var part = parts[i] || {};
     if ((part.provenance !== 'ai' && part.provenance !== 'engine') || typeof part.text !== 'string' || !part.text.trim()) { dropped++; droppedPartIndexes.push(i); continue; }
@@ -7349,8 +7396,9 @@ async function buildForensicNarrative(opts) {
     var partLedger = (Array.isArray(part.collapsed) ? part.collapsed : []).map(function (c) { return Object.assign({ kind: 'chronology' }, c); });
     draftRuns.forEach(function (run) { if (run.count > 1) partLedger.push({ kind: 'draft', text: run.text, count: run.count, pages: [] }); });
     var narrativeQuoteSources = voNarrativeQuoteSourceSet(opts.quoteSources || (opts.runInput && opts.runInput.textBlocks));
-    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part), narrativeQuoteSources);
+    var scrub = scrubNarrative(prose.join('\n\n'), voSectionPageContradictions(part), narrativeQuoteSources, part.provenance === 'ai' ? nameCheck : null);
     droppedSentences += scrub.dropped;
+    nameRemoved += scrub.namesDropped || 0;
     if (!voGatePasses(scrub)) { dropped++; droppedPartIndexes.push(i); continue; }
     passing.push({
       index: Math.max(1, parseInt(part.index, 10) || i + 1),
@@ -7492,6 +7540,7 @@ async function buildForensicNarrative(opts) {
   }
   anchorTolerantPages.sort(function (a, b) { return a - b; });
   var gateStats = {
+    nameRemoved: nameRemoved,
     passingParts: passing.length,
     totalParts: parts.length,
     droppedParts: dropped,
@@ -7533,7 +7582,8 @@ async function buildForensicNarrative(opts) {
   }
   var provenanceParagraphs = [
     narratorLine + gateStats.passingParts + ' of ' + gateStats.totalParts + ' parts passed the render-time gates; ' +
-      gateStats.droppedSentences + (gateStats.droppedSentences === 1 ? ' sentence was' : ' sentences were') + ' removed by those gates.',
+      gateStats.droppedSentences + (gateStats.droppedSentences === 1 ? ' sentence was' : ' sentences were') + ' removed by those gates.' +
+      (gateStats.nameRemoved ? ' Name check: ' + gateStats.nameRemoved + (gateStats.nameRemoved === 1 ? ' sentence named a person who does not appear on the page it cites, and was removed.' : ' sentences named a person who does not appear on the page they cite, and were removed.') : ''),
     (workerGateStatsAvailable ? 'The worker gates removed ' + workerDroppedSentences +
       (workerDroppedSentences === 1 ? ' sentence. ' : ' sentences. ') : '') +
       'Parts withheld by the render-time gates: ' + gateStats.droppedParts + '.',
