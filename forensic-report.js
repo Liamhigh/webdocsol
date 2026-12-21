@@ -7334,7 +7334,7 @@ async function buildForensicNarrative(opts) {
     }
     if (tabular) { dropped++; droppedPartIndexes.push(i); continue; }
     // A paragraph the narrator restates word for word is written once, the first
-    // time (Greensky run: one sentence repeated 27 times in a single part). Master
+    // time (Greensky run: one sentence restated 44 times across the narrative). Master
     // implementation prompt v2 §6: repetition may be omitted from the narrative,
     // but every omitted copy is recorded in the coverage ledger, never silently.
     var draftSeen = {}, draftKept = [], draftRuns = [];

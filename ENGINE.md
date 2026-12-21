@@ -4062,8 +4062,8 @@ status map) amends the register rule above.
     appears on. Its collapsed copies go to the same ledger. Several findings that share a date and
     wording become one line naming every finding id.
   - On the Greensky rerun with the live narrator the narrative fell from 3,746 words over 12 pages
-    to 966 words over 5 pages. Part II had repeated one sentence 27 times; the largest repeat in the
-    body is now two.
+    to 966 words over 5 pages. The narrator had restated one sentence 44 times across the
+    narrative; the largest repeat in the body is now two.
   - Not done: master implementation prompt v3, section 13 ("coverage is not length"), asks for a
     short executive summary, Tier 1 findings narrated in full, Tier 2 listed with one anchor line,
     Tier 3 in the ledger only, and no finding repeated across sections. Ranking by materiality is
