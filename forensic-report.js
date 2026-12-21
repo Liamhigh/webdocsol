@@ -6483,9 +6483,13 @@ async function buildHumanReport(opts) {
     { c: 'Source SHA-512', s: data.sha512 ? 'PASS for the uploaded compilation as sealed (' + truncHash(data.sha512, 16, 8) + '). It covers that file only, not any original exhibit inside it.' : 'NOT RECORDED' },
     { c: 'Source Seal ID', s: srcSeal },
     { c: 'Findings', s: voEngineAll + ' engine finding' + (voEngineAll === 1 ? '' : 's') + ': ' + nD + ' [D] documentary, ' + nI + ' [I] inference, ' + nE + ' [E] examination. ' + plural(candidates.length, 'AI-raised candidate') + ', never counted as findings.' },
-    { c: 'Source and context check', s: reg.presenceChecked
-      ? 'Every quotation in the register was relocated in the sealed page text. ' + plural(reg.exceptions.length, 'contradiction') + ' that failed a documentary rule moved to the inference register (Appendix D lists each).'
-      : 'NOT CHECKED: the sealed page text was not supplied, so no entry could enter the register.' },
+    { c: 'Source and context check', s: !reg.presenceChecked
+      ? 'NOT CHECKED: the sealed page text was not supplied, so no entry could enter the register.'
+      : nD
+        ? 'Every quotation in the register was relocated in the sealed page text. ' + plural(nX, 'contradiction') + ' that failed a documentary rule moved to the inference register' + (nX ? ' (Appendix D lists each).' : '.')
+        : nX
+          ? 'No entry stands in the register: ' + plural(nX, 'contradiction') + ' that failed a documentary rule moved to the inference register (Appendix D lists each).'
+          : 'No entry stands in the register: the engine recorded no contradiction, so no quotation needed relocating.' },
     { c: 'Independence (second analyst)', s: 'PENDING' },
     { c: 'Peer and legal review', s: 'NOT PERFORMED' },
     { c: 'OpenTimestamps (source bundle)', s: otsState },

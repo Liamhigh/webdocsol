@@ -239,6 +239,8 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
   const appD = T.slice(T.lastIndexOf('APPENDIX D. QA EXCEPTIONS'), T.lastIndexOf('APPENDIX E. GLOSSARY'));
   ok(/None: the engine recorded no contradiction in this bundle, so none was moved\./.test(appD) && !/every contradiction the engine recorded met/.test(appD), 'Appendix D does not claim every contradiction met the rules when there were none');
   ok(/NOT APPLICABLE \(no register entry\)/.test(appD) && !/PASS for every register entry/.test(appD), 'the certification gate passes nothing when there is nothing to check');
+  ok(/No entry stands in the register: the engine recorded no contradiction, so no quotation needed relocating\./.test(T) && !/Every quotation in the register was relocated/.test(T),
+    'the controls table does not report relocating quotations from an empty register');
   ok(/The register is empty: no entry met every documentary rule\./.test(T) && !/Every register entry is two verbatim passages/.test(T), 'the cover says the register is empty');
   const g7 = T.slice(T.lastIndexOf('APPENDIX G. INFERENCE REGISTER'));
   ok(/it is one passage, not two/.test(g7) && !/Passage A \(PDF 2\): "i was wrong"/.test(g7), 'Appendix G prints a passage quoted twice once');
