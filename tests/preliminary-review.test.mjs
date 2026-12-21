@@ -107,8 +107,19 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(reg.examination.length === 1 && reg.examination[0].f === missing && reg.examination[0].tag === 'E', 'a completeness item is [E]');
   ok(reg.duplicates === 1 && reg.duplicateLog.length === 1 && reg.duplicateLog[0].first === d && !reg.documentary.concat(reg.inference).some(e => e.f === duplicate),
     'a finding quoting the same pair of passages is counted once and logged with the entry it repeats');
+  // A single passage quoted by two findings is counted once (Sourcery item l).
+  const repeat1 = Object.assign({}, tension), repeat2 = Object.assign({}, tension, { severity: 1 });
+  const regRep = R._voPreliminaryRegister({ findings: [repeat1, repeat2] }, { pageTexts: pages });
+  ok(regRep.duplicates === 1 && regRep.documentary.length === 1 && regRep.factCheck.submitted === 1,
+    'a single passage quoted by two findings is counted once in the fact check and logged as a repeat');
+  // A one-word cue beside a real quotation is not a passage (Sourcery item m).
+  const cueBeside = { type: 'CT07', severity: 2, findingClass: 'TENSION', location: 'Page 4',
+    evidence: 'The record states "cropped" and "the meeting was cordial"', anchor: { where: [4], quote: ['cropped', 'the meeting was cordial'] } };
+  const regCB = R._voPreliminaryRegister({ findings: [cueBeside] }, { pageTexts: pages });
+  ok(regCB.documentary.length === 1 && regCB.documentary[0].passages.length === 1 && regCB.documentary[0].passages[0].text === 'the meeting was cordial',
+    'a one-word cue beside a real quotation is not a passage: only the quotation is counted');
   ok(reg.exceptions.length === 4 && reg.exceptions.every(e => e.cls === 'CONTRADICTION' && e.rejected.length > 0), 'every rejected contradiction reading is kept with its reason');
-  ok(reg.factCheck.submitted === 10 && reg.factCheck.located === 8, 'the fact check counts every submitted passage and every located one (' + JSON.stringify(reg.factCheck) + ')');
+  ok(reg.factCheck.submitted === 11 && reg.factCheck.located === 9, 'the fact check counts every submitted passage, the completeness quotation included, and every located one (' + JSON.stringify(reg.factCheck) + ')');
   ok(!reg.documentary.concat(reg.inference, reg.examination).some(e => e.f === candidate), 'an AI-raised candidate never enters any register');
   // Without the sealed text nothing can be located, so nothing is [D] and nothing counts as checked.
   const blind = R._voPreliminaryRegister({ findings }, {});
@@ -174,7 +185,7 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(/Any later alteration produces a different fingerprint and fails verification against the sealed original\./.test(T) &&
     /If a false statement was sealed, that statement is sealed into the evidence exactly as it was submitted, so that it can be compared, challenged and judged\./.test(T) &&
     /That a sealed statement exists is a documentary fact; its legal significance is for the court\./.test(T), 'Section 0 states what the seal fixes (master prompt v2 §2)');
-  ok(/Fact check fact check: 8 of 12 submitted factual statements located in the sealed bundle; the other 4 are listed in Section 7\./.test(T), 'the controls table carries the fact check, counting only statements actually checked');
+  ok(/Fact check\s+9 of 13 submitted factual statements located in the sealed bundle; the other 4 are listed in Section 7 \(4 not located\)/.test(T), 'the controls table carries the fact check, counting only statements actually checked');
   ok(/VO-9A4F3C5E825C/.test(T) && /VO-9E51D3F507E6/.test(T) && /The AI narrator was given the compacted v6\.1 directives, not the v8\.0 FINAL text\./.test(T), 'the governing Constitution versions and seals are recorded, and the narrator\'s v6.1 brief is disclosed');
   ok(/@cf\/meta\/llama-3\.3-70b-instruct-fp8-fast \(run in the cloud on Cloudflare Workers AI, called by the Verum Omnis server\)\. Sealed-bundle text sent to it: 2 of 5 pages/.test(T), 'the model and where it ran are named, with the pages sent to it (master prompt v2 §11)');
   ok(/"the account identified as"/.test(T), 'the reading convention keeps an account name from becoming an assumed identity');
@@ -187,7 +198,7 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(/Engine's reading \[I\]:/.test(reg6) && /It is an interpretation, not part of the documentary record\./.test(reg6), 'the engine\'s reading of a statement is labelled [I], apart from the documentary record');
   ok(/The engine recorded this as a contradiction\. That reading was not confirmed because the two sides are the same passage \(a self-comparison\)/.test(reg6), 'a rejected contradiction reading is stated with its reason');
   ok(/it is one passage, not two/.test(reg6), 'a passage quoted twice prints once');
-  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) PASS PENDING PROVISIONAL/.test(reg6) && /PASS \(PDF 4\) PASS PENDING PROVISIONAL/.test(reg6),
+  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) NOT CHECKED PENDING PROVISIONAL/.test(reg6) && /PASS \(PDF 4\) NOT CHECKED PENDING PROVISIONAL/.test(reg6),
     'each entry carries its required resolution, no legal breach, and the verification row');
   const top = T.slice(T.lastIndexOf('Principal provisional findings ([D] only)'), T.lastIndexOf('Financial and digital position'));
   ok(/D-01/.test(top) && /\[D\] contradiction/.test(top) && /\[D\] statement/.test(top) && !/I-0\d|E-0\d/.test(top), 'the principal findings table is [D] only, contradictions and statements');
@@ -204,13 +215,13 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
     'Section 7 keeps every rejected contradiction reading with its stage and reason');
   const s8 = T.slice(T.lastIndexOf('8. FINANCIAL / NUMERICAL RECONCILIATION'), T.lastIndexOf('9. CHRONOLOGY'));
   const s8d4 = s8.slice(s8.indexOf('D-04 [D]'), s8.indexOf('I-02 [I]'));
-  ok(/^D-04 \[D\] Amount Discrepancy \(PDF 1, 5\): "The goods were delivered in full on 3 March 2025"/.test(s8d4) && !/R999,999/.test(s8d4),
+  ok(/^D-04 \[D\] Amount Discrepancy \(PDF 1\): "The goods were delivered in full on 3 March 2025"/.test(s8d4) && !/R999,999/.test(s8d4),
     'Section 8 shows a [D] entry\'s located passages only, never a figure from a passage that was not located');
   ok(/The engine quoted this passage on both sides of the entry; it is one passage, not two\./.test(T) && /What the passages show, and whether they matter, is for the court\./.test(T), 'a passage quoted on both sides prints once, and two passages are spoken of in the plural');
   ok(/The record contains D-01: PDF 1 against PDF 2; D-02: a documented statement at PDF \d/.test(T) && /What each shows, and the explanation for each, belongs to the court\./.test(T), 'the conclusion states what the record contains and leaves the explanation to the court');
   ok(/The verdict on any named person is reserved for the court\./.test(T), 'the verdict is reserved');
   ok(/the same two passages as D-01; omitted from the register as a repeat\./.test(T), 'Appendix A lists each repeat with the entry it repeats');
-  ok(/Every register entry is a verbatim passage located in the sealed bundle at its page; fact check: 8 of 12 submitted factual statements located in the sealed bundle/.test(T), 'the cover carries the fact check');
+  ok(/Every \[D\] entry is a verbatim passage located in the sealed bundle at its page; fact check: 9 of 13 submitted factual statements located in the sealed bundle/.test(T), 'the cover carries the fact check');
   ok(/AI narrator: @cf\/meta\/llama-3\.3-70b-instruct-fp8-fast \(run in the cloud on Cloudflare Workers AI/.test(T), 'the provenance record names the model and where it ran');
 }
 
@@ -247,7 +258,26 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   const byI = (f) => reg.inference.find(e => e.f === f);
   ok(reg.documentary.length === 3 && reg.documentary.every(e => e.kind === 'statement') && reg.exceptions.length === 0,
     'with no contradiction recorded, each located passage is still a documented statement (master prompt v2 §4), and no reading is rejected');
-  ok(byD(contained) && byD(contained).samePassage === true && byD(contained).passages.length === 1 && /One day you will say/.test(byD(contained).passages[0].text), 'a quote inside the other side\'s quote is one passage, printed whole');
+  ok(byD(contained) && byD(contained).samePassage === false && byD(contained).passages.length === 1 && /One day you will say/.test(byD(contained).passages[0].text), 'a short cue inside the other quote is not a passage: the longer quotation is printed whole, once');
+  // A quotation inside a longer one (Sourcery items c and m): on the same pages
+  // it is one passage; on other pages both stand, and neither is dropped.
+  const nestPages = [
+    'Message thread. One day you will say to yourself that I was wrong and that it was fair. Read it again.',
+    'Ledger. The shipment was booked on 1 March 2025 and the goods were delivered in full on 3 March 2025.',
+    'Note. The goods were delivered in full on 3 March 2025.'
+  ];
+  const nestedSame = { type: 'CT01', severity: 3, findingClass: 'TENSION', location: 'Page 1',
+    evidence: 'The record repeats a sentence: "One day you will say to yourself that I was wrong and that it was fair"',
+    anchor: { where: [1], quote: ['One day you will say to yourself', 'One day you will say to yourself that I was wrong and that it was fair'] } };
+  const nestedApart = { type: 'CT01', severity: 3, findingClass: 'TENSION', location: 'Pages 2, 3',
+    evidence: 'The record repeats a phrase: "the goods were delivered in full on 3 March 2025" and "the shipment was booked on 1 March 2025 and the goods were delivered in full on 3 March 2025"',
+    anchor: { where: [2, 3], quote: ['the goods were delivered in full on 3 March 2025', 'the shipment was booked on 1 March 2025 and the goods were delivered in full on 3 March 2025'] } };
+  const nestR = R._voPreliminaryRegister({ findings: [nestedSame, nestedApart] }, { pageTexts: nestPages });
+  const nSame = nestR.documentary.find(e => e.f === nestedSame), nApart = nestR.documentary.find(e => e.f === nestedApart);
+  ok(nSame && nSame.samePassage === true && nSame.passages.length === 1 && nSame.passages[0].twice === true && /that I was wrong/.test(nSame.passages[0].text),
+    'a quotation inside a longer one, on the same pages, is one passage, printed whole once');
+  ok(nApart && nApart.passages.length === 2 && nApart.passages.every(p => p.state === 'located') && nApart.passages[0].pages.join() === '2,3' && nApart.passages[1].pages.join() === '2',
+    'a quotation inside a longer one, located on other pages, is kept as its own passage and neither is dropped');
   ok(byI(figure) && byI(figure).sides === null, 'a record-figure finding\'s description is never taken as a quotation');
   ok(byD(single) && byD(single).samePassage === false && byD(single).sides.b === '' && byD(single).passages.length === 1, 'a one-passage entry keeps its single passage');
   // One anchored quotation, cut by the engine with "...", whose evidence holds
@@ -268,7 +298,7 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(shortNf.found === false && shortNf.closest === null && /too short to locate/.test(shortNf.classification), 'a quotation under ten characters is reported as too short, never as a near miss');
   const ctr = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', location: 'Page 2', evidence: contained.evidence, anchor: contained.anchor };
   const regC = R._voPreliminaryRegister({ findings: [ctr] }, { pageTexts: gsPages });
-  ok(regC.documentary.length === 1 && regC.documentary[0].kind === 'statement' && /self-comparison/.test(regC.exceptions[0].rejected.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never a documented contradiction');
+  ok(regC.documentary.length === 1 && regC.documentary[0].kind === 'statement' && /only one side/.test(regC.exceptions[0].rejected.join(' ')), 'a contradiction whose second side is only a cue inside the first is never a documented contradiction; kept as a statement with its reason');
 
   ok(R._voTitleOnlySentence('[AI] CRITICAL EVIDENCE ANALYSIS.') === true && R._voTitleOnlySentence('COERCIVE CONDUCT.') === true, 'an all-capitals section title is recognised as a title');
   ok(R._voTitleOnlySentence('INSUFFICIENT.') === false && R._voTitleOnlySentence('INSUFFICIENT EVIDENCE ON PAGE 4.') === false, 'the gap answer INSUFFICIENT is a statement, not a title');
@@ -306,14 +336,14 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(/The sealed bundle contains 3 documented statements/.test(T) && !/Appendix D says which rule each one failed/.test(T), 'the executive summary counts the documented statements');
   const reg6 = T.slice(T.lastIndexOf('6. DOCUMENTED FINDINGS'), T.lastIndexOf('7. NOT FOUND, REJECTED, OR NOT READ IN THE SEALED BUNDLE'));
   ok(/Statement \(PDF 5; Source Seal VO-CDCDCDCDCDCD\): "Because the meeting was refused, the second company went ahead with the order"/.test(reg6), 'Section 6 prints the single statement with its page');
-  ok(/it is one passage, not two/.test(reg6) && !/Statement 1 \(PDF 2[^)]*\): "i was wrong"/.test(reg6), 'Section 6 prints a passage quoted twice once');
+  ok((reg6.match(/One day you will say/g) || []).length === 1 && !/Statement 1 \(PDF 2[^)]*\): "i was wrong"/.test(reg6), 'Section 6 prints a passage once, and a short cue inside it is not printed as a statement of its own');
   ok(/Only one passage is quoted for this entry/.test(reg6) && /What the passage shows, and whether it matters/.test(reg6), 'a one-passage entry under a two-place rule says only one passage is quoted');
   ok(/held only its own title, so nothing of it is printed/.test(reg6) && /Each entry above stands on its quoted passages, located in the sealed bundle/.test(reg6), 'a title-only AI section falls back to the deterministic record');
   ok(!/\[AI\] CRITICAL|CRITICAL EVIDENCE ANALYSIS/.test(T), 'the model\'s section title never prints as an [AI] observation');
   const appD = T.slice(T.lastIndexOf('APPENDIX D. QA EXCEPTIONS'), T.lastIndexOf('APPENDIX E. GLOSSARY'));
   ok(/None: the engine recorded no contradiction in this bundle, so no reading was rejected\./.test(appD) && !/every contradiction the engine recorded met/.test(appD), 'Appendix D does not claim every contradiction met the rules when there were none');
-  ok(/PASS for every register entry; fact check: all 3 submitted factual statements located in the sealed bundle\./.test(appD), 'the certification gate carries the fact check');
-  ok(/Fact check fact check: all 3 submitted factual statements located in the sealed bundle\./.test(T), 'the controls table carries the fact check');
+  ok(/PASS for every submitted quotation; fact check: all 3 submitted factual statements located in the sealed bundle\./.test(appD), 'the certification gate carries the fact check');
+  ok(/Fact check\s+All 3 submitted factual statements located in the sealed bundle\./.test(T), 'the controls table carries the fact check');
   ok(/Rejected readings None\./.test(T), 'the controls table rejects no reading when no contradiction was recorded');
   ok(/The server did not record which model wrote the AI sections of this run\./.test(T) && !/Not run: nothing in this review is AI-written/.test(T), 'an AI-written run with no recorded model never claims nothing was AI-written');
   const g7 = T.slice(T.lastIndexOf('APPENDIX G. INFERENCE REGISTER'));

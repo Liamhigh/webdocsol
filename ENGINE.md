@@ -920,7 +920,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
-| `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
+| `preliminary-review.test.mjs` | 100 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -4001,8 +4001,9 @@ status map) amends the register rule above.
     and filed as [I]. A single anchor that is a short cue without a digit ("cropped") is the
     engine's label, not a passage, by `anchorQuotes`' own rule. A quotation under ten characters
     that is not located is reported as too short to locate, never as a near miss.
-  - `factCheck` counts every submitted passage and every located one. The review adds the
-    AI-raised candidates' quotations.
+  - `factCheck` counts every submitted passage and every located one, and separates the passages
+    that were located on another page, not checked, or not located. The review adds the verbatim
+    quotations of the AI-raised candidates, once each.
   - A repeat is logged with the entry it repeats (`duplicateLog`, printed in Appendix A).
   - Contradictions print before statements, each group in the engine's fixed order.
 - **The review (`buildHumanReport`).**
@@ -4020,10 +4021,37 @@ status map) amends the register rule above.
   - Section 7 is "NOT FOUND, REJECTED, OR NOT READ IN THE SEALED BUNDLE". It keeps every
     passage that was not located, whether from a [D] or an [I] entry, with its proposed text,
     the stage and the closest match; every rejected contradiction reading with its rule; and
-    the unread pages. Its caps print a count of what is left out.
+    the unread pages. It has no cap: every quotation not located is listed.
   - Section 8 shows a [D] entry's located passages only, so a figure from a passage that was not
     located never prints as one the record states.
   - Section 1 keeps an account name to "the account identified as" that name.
+- **Second pass, same day (the Sourcery review of PR #454; fixes on this branch).**
+  - A passage counts as located only on the pages its finding anchors to, when it names any. A
+    passage found only on another page is `off-anchor`: it is listed in Section 7 as located on
+    that page and is not documented. On the Greensky anchors (F1 p. 60; F2 pp. 63, 143; F3 pp. 60,
+    20; F8 p. 374) the documented statements are the same as before.
+  - A quotation whose anchored page has no legible text is `unchecked`: "NOT CHECKED", never "NOT
+    FOUND". The fact check counts it apart.
+  - Every quotation is counted. The completeness and examination items' quotations, which were
+    skipped before, are now passages and are in the fact check. A quotation inside a longer one is
+    one passage when both sit on the same pages, and two passages when they sit on different pages.
+    A one-word cue ("cropped"; "i was wrong" inside a longer admission) is never a passage.
+  - One side that is the engine's own description is never a quotation. An anchored quotation is
+    used when the evidence's two sides are only descriptions.
+  - A single passage that two findings quote is counted once (`duplicateLog`).
+  - Section 6's Context column reads LIMITED when a passage rests on an OCR-recovered or secondary
+    page, and NOT CHECKED otherwise: the review does not check context.
+  - The Appendix D quotation gate reads PASS only when every submitted quotation is located. A
+    PASS no longer rests on the documented entries alone.
+  - Section 0 prints the full SHA-512 of the source and of the governing Constitution. The controls
+    row reads "Fact check" once. The cover says "Every [D] entry", because an [I] entry may carry an
+    unlocated quotation.
+  - Open with the founder, not decided here: whether a passage on an OCR-recovered or secondary
+    page may be [D] at all (kept as a statement with context LIMITED, as shipped; Sourcery item b).
+    A report sealed or shared before this pass cannot be retracted; its defects are recorded here
+    and in the PR, not removed.
+  - The Greensky bundle has not been re-run since this pass. The next live rerun is the check that
+    the four documented statements still stand and that the fact-check line is still true.
 - **On the Greensky reruns (same day, live Worker)** the review printed four documented statements
   in place of an empty register (two conduct passages, a two-passage tension and the coercion
   finding's passage), and "fact check: all 5 submitted factual statements located in the sealed

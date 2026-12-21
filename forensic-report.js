@@ -6082,25 +6082,70 @@ function voPrelimClosest(quote, pageNorms) {
 // "A vs B") first, else the first two verbatim quotes the anchor captured.
 function voPrelimSides(f) {
   var s = contradictionSides(f && f.evidence);
-  if (s) return s;
+  // Both sides verbatim: the evidence's own two quotations stand.
+  if (s && s.aQuoted && s.bQuoted) return { a: s.a, b: s.b, aQuoted: true, bQuoted: true, more: [] };
   var q = (f && f.anchor && Array.isArray(f.anchor.quote)) ? f.anchor.quote.filter(function (x) { return typeof x === 'string' && x.trim().length >= 6; }) : [];
-  // A record-figure finding's evidence is the engine's own description of the
-  // figures, not a passage of the bundle: it is never printed as a quotation
-  // (Greensky run, 21 December 2026: CT16 printed its description as
-  // "Passage A (not relocated)").
-  // The evidence is read only when it offers more quotations than the anchor:
-  // one anchored quotation is never thrown away for none (Greensky run, 21
-  // December 2026: a CT47 example passage, cut with "...", lost its anchor).
   // A short cue without a digit ("cropped") is the engine's label, not a
-  // passage: anchorQuotes' own rule applies to a single anchor too.
+  // passage (Greensky run, 21 December 2026). Applied to every anchor list.
+  q = q.filter(function (x) { var t = x.trim(); return t.length >= 12 || /\d/.test(t); });
+  // A record-figure finding's evidence is the engine's own description of the
+  // figures, never a quotation (Greensky run: CT16 printed it as "Passage A").
+  // The evidence is read only when it offers more quotations than the anchor:
+  // one anchored quotation is never thrown away for none (Greensky run: CT47).
   if (q.length < 2 && !(f && VO_RECORD_FIGURE_TYPES[f.type])) {
     var evq = anchorQuotes(f);
-    var keepQ = q.filter(function (x) { var t = x.trim(); return t.length >= 12 || /\d/.test(t); });
-    q = evq.length > keepQ.length ? evq : keepQ;
+    if (evq.length > q.length) q = evq;
   }
-  if (q.length >= 2) return { a: q[0].trim(), b: q[1].trim(), aQuoted: true, bQuoted: true };
-  if (q.length === 1) return { a: q[0].trim(), b: '', aQuoted: true, bQuoted: false };
-  return null;
+  q = q.map(function (x) { return x.trim(); });
+  // Every anchored quotation is kept, not only the first two.
+  if (q.length >= 2) return { a: q[0], b: q[1], aQuoted: true, bQuoted: true, more: q.slice(2) };
+  if (q.length === 1) return { a: q[0], b: '', aQuoted: true, bQuoted: false, more: [] };
+  return s || null;
+}
+// The anchored pages a finding names (empty: the finding names none).
+function voPrelimWhere(f) {
+  var w = f && f.anchor && Array.isArray(f.anchor.where) ? f.anchor.where : [];
+  return w.map(function (n) { return Number(n); }).filter(function (n) { return n >= 1; });
+}
+// The verbatim quotations an engine finding or AI candidate puts forward.
+function voPrelimQuotedSides(f) {
+  var s = voPrelimSides(f);
+  if (!s) return [];
+  var out = [];
+  if (s.aQuoted) out.push(s.a);
+  if (s.b && s.bQuoted) out.push(s.b);
+  (s.more || []).forEach(function (m) { out.push(m); });
+  return out;
+}
+function voPrelimSameText(a, b) {
+  var x = voNarrativeQuoteNorm(a), y = voNarrativeQuoteNorm(b);
+  return !!(x && y && (x === y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0));
+}
+function voPrelimSameSet(x, y) {
+  return x.length === y.length && x.every(function (v) { return y.indexOf(v) >= 0; });
+}
+// Where one verbatim quotation stands in the sealed page text. 'located': on
+// an anchored page (on any page when the finding names none). 'off-anchor':
+// found only on other pages. 'unchecked': not found, and an anchored page (or,
+// with no anchor, any page) carries no legible text. 'not-located': neither.
+function voPrelimState(quote, where, pageNorms) {
+  var all = voPrelimLocate(quote, pageNorms);
+  var anchors = where || [];
+  var hit = anchors.length ? all.filter(function (n) { return anchors.indexOf(n) >= 0; }) : all;
+  if (hit.length) return { state: 'located', pages: hit };
+  if (all.length) return { state: 'off-anchor', pages: all };
+  var unread = anchors.length
+    ? anchors.filter(function (n) { return !pageNorms[n - 1]; })
+    : pageNorms.map(function (x, k) { return x ? 0 : k + 1; }).filter(function (n) { return n > 0; });
+  if (unread.length && voNarrativeQuoteNorm(quote).length >= 10) return { state: 'unchecked', pages: unread };
+  return { state: 'not-located', pages: [] };
+}
+function voPrelimBump(fc, state) {
+  fc.submitted++;
+  if (state === 'located') fc.located++;
+  else if (state === 'off-anchor') fc.offAnchor++;
+  else if (state === 'unchecked') fc.unchecked++;
+  else fc.notLocated++;
 }
 function voPrelimStatus(tag, cls, kind) {
   if (tag === 'D') return kind === 'statement' ? 'Documented statement' : 'Confirmed documentary contradiction';
@@ -6112,7 +6157,7 @@ function voPrelimStatus(tag, cls, kind) {
 function voPrelimEntryPages(e) {
   if (e.kind === 'contradiction') return 'PDF ' + e.pageA + ' / PDF ' + e.pageB;
   var pages = [];
-  (e.passages || []).forEach(function (p) { (p.pages || []).forEach(function (n) { if (pages.indexOf(n) < 0) pages.push(n); }); });
+  (e.passages || []).forEach(function (p) { if (p.state === 'located') (p.pages || []).forEach(function (n) { if (pages.indexOf(n) < 0) pages.push(n); }); });
   pages.sort(function (a, b) { return a - b; });
   return pages.length ? 'PDF ' + pages.slice(0, 4).join(', ') + (pages.length > 4 ? ' (+' + (pages.length - 4) + ')' : '') : '-';
 }
@@ -6129,20 +6174,53 @@ function voNarratorWhere(model) {
 // inside the other is one passage (the longer, unless only the shorter was
 // located).
 function voPrelimPassages(e) {
-  var s = e.sides, out = [];
-  if (!s) return out;
-  if (e.samePassage) {
+  var s = e.sides, st = e.states, out = [];
+  if (!s || !st) return out;
+  function pass(text, state, side, twice) {
+    return { text: text, state: state.state, pages: state.pages, side: side || '', twice: !!twice };
+  }
+  // One side inside the other, on the same pages, is one passage (Greensky
+  // run). Where the pages differ they are two passages, and both are kept.
+  if (e.samePassage && s.b && voPrelimSameSet(st.a.pages, st.b.pages)) {
     var longB = voNarrativeQuoteNorm(s.b).length > voNarrativeQuoteNorm(s.a).length;
-    var first = longB ? { text: s.b, pages: e.pagesB || [], q: s.bQuoted } : { text: s.a, pages: e.pagesA || [], q: s.aQuoted };
-    var second = longB ? { text: s.a, pages: e.pagesA || [], q: s.aQuoted } : { text: s.b, pages: e.pagesB || [], q: s.bQuoted };
-    var pick = (first.q && (first.pages.length || !second.pages.length)) ? first : second;
-    if (pick.q) out.push({ text: pick.text, pages: pick.pages, side: '', twice: true });
+    var pickText = longB ? s.b : s.a, pickQ = longB ? s.bQuoted : s.aQuoted, pickSt = longB ? st.b : st.a;
+    if (!pickQ) { pickText = longB ? s.a : s.b; pickQ = longB ? s.aQuoted : s.bQuoted; pickSt = longB ? st.a : st.b; }
+    if (pickQ) out.push(pass(pickText, pickSt, '', true));
     return out;
   }
   var two = !!(s.b && s.aQuoted && s.bQuoted);
-  if (s.aQuoted) out.push({ text: s.a, pages: e.pagesA || [], side: two ? 'A' : '' });
-  if (s.b && s.bQuoted) out.push({ text: s.b, pages: e.pagesB || [], side: two ? 'B' : '' });
+  if (s.aQuoted) out.push(pass(s.a, st.a, two ? 'A' : ''));
+  if (s.b && s.bQuoted) out.push(pass(s.b, st.b, two ? 'B' : ''));
+  (s.more || []).forEach(function (m, k) { out.push(pass(m, st.more[k], '')); });
   return out;
+}
+// Locates every quotation of an entry and counts it in the fact check.
+function voPrelimLocateEntry(e, pageNorms, fc) {
+  var s = e.sides;
+  e.states = null; e.passages = []; e.pagesA = []; e.pagesB = [];
+  if (!s) return;
+  e.states = {
+    a: voPrelimState(s.a, e.where, pageNorms),
+    b: s.b ? voPrelimState(s.b, e.where, pageNorms) : null,
+    more: (s.more || []).map(function (m) { return voPrelimState(m, e.where, pageNorms); })
+  };
+  e.pagesA = e.states.a.state === 'located' ? e.states.a.pages : [];
+  e.pagesB = e.states.b && e.states.b.state === 'located' ? e.states.b.pages : [];
+  e.passages = voPrelimPassages(e);
+  if (fc) e.passages.forEach(function (p) { voPrelimBump(fc, p.state); });
+}
+function voPrelimSideReason(label, st) {
+  if (st.state === 'off-anchor') return label + ' is on PDF ' + st.pages.join(', ') + ', not on its anchored page';
+  if (st.state === 'unchecked') return label + ' could not be checked: its anchored page has no legible text';
+  return label + ' was not relocated in the sealed bundle';
+}
+function voPrelimInferenceReason(e, presenceChecked) {
+  if (e.reduced) return 'it rests on an OCR-recovered or secondary-source page';
+  if (!e.passages.length) return 'no verbatim passage is quoted for it';
+  if (!presenceChecked) return 'the sealed page text was not available to locate its passage';
+  if (e.passages.some(function (p) { return p.state === 'unchecked'; })) return 'its quoted passage could not be checked: its anchored page has no legible text';
+  if (e.passages.some(function (p) { return p.state === 'off-anchor'; })) return 'its quoted passage is on a page other than its anchored page';
+  return 'its quoted passage was not located in the sealed bundle';
 }
 // Build the register. opts: { pageTexts, ocrPages, humanFindings }.
 // Returns { documentary, inference, examination, exceptions, duplicates,
@@ -6150,13 +6228,14 @@ function voPrelimPassages(e) {
 //
 // Founder ruling 23 (master implementation prompt v2, 21 December 2026): a
 // finding does not require a contradiction. A verbatim passage located in the
-// sealed bundle at its page is a documented statement [D] on its own; a
-// contradiction entry [D] needs two different located passages on two
-// different pages. A contradiction that fails a documentary rule keeps its
-// located passages as a documented statement, and the rejected reading is
-// listed with its reason (exceptions). Only an entry with no located verbatim
-// passage is inference [I]. Nothing is dropped: every passage that was not
-// located stays in the not-found ledger (Section 7).
+// sealed bundle on an page the finding anchors to is a documented statement [D]
+// on its own; a contradiction entry [D] needs two different located passages on
+// two different pages. A contradiction that fails a documentary rule keeps its
+// located passages as a documented statement, and the rejected reading is kept
+// with its reason (exceptions). A passage on an OCR-recovered or secondary page
+// stands as a statement with its context LIMITED (whether such a passage may be [D] is open with the founder). Only an entry with no
+// documented passage is inference [I]. Nothing is dropped: every passage that
+// was not located stays in the not-found ledger (Section 7).
 function voPreliminaryRegister(fr, opts) {
   opts = opts || {};
   var pageNorms = voPrelimPageIndex(opts.pageTexts);
@@ -6164,44 +6243,42 @@ function voPreliminaryRegister(fr, opts) {
   var fids = [];
   (Array.isArray(opts.humanFindings) ? opts.humanFindings : []).forEach(function (h) { if (h && h.f) fids.push(h); });
   function fidOf(f) { for (var i = 0; i < fids.length; i++) if (fids[i].f === f) return fids[i].id; return null; }
-  var out = { documentary: [], inference: [], examination: [], exceptions: [], duplicates: 0, duplicateLog: [], presenceChecked: presenceChecked, factCheck: { submitted: 0, located: 0 } };
+  var out = { documentary: [], inference: [], examination: [], exceptions: [], duplicates: 0, duplicateLog: [], presenceChecked: presenceChecked,
+    factCheck: { submitted: 0, located: 0, offAnchor: 0, unchecked: 0, notLocated: 0 } };
+  var fc = presenceChecked ? out.factCheck : null;
   var list = ((fr && fr.findings) || []).filter(isEngineFinding);
   var seenPair = {};
   for (var i = 0; i < list.length; i++) {
     var f = list[i], cls = voFindingClassOf(f) || 'TENSION';
     var e = { f: f, cls: cls, fid: fidOf(f), name: findingName(f), rule: f.type + ' ' + (CT_NAMES[f.type] || ''), location: fmtLocation(f.location), reasons: [] };
+    e.where = voPrelimWhere(f);
+    e.sides = voPrelimSides(f);
+    e.samePassage = !!(e.sides && e.sides.b && voPrelimSameText(e.sides.a, e.sides.b));
+    e.reduced = isReducedWeight(f, opts.ocrPages);
     if (cls === 'COMPLETENESS' || cls === 'EXAMINATION_LIMIT') {
       e.tag = 'E'; e.status = voPrelimStatus('E', cls);
+      voPrelimLocateEntry(e, pageNorms, fc);
       out.examination.push(e);
       continue;
     }
-    var sides = voPrelimSides(f);
-    e.sides = sides;
-    // One side inside the other is one passage, not two (Greensky run,
-    // 21 December 2026: a three-word quote set against the sentence that holds it).
-    if (sides && sides.b) {
-      var sp1 = voNarrativeQuoteNorm(sides.a), sp2 = voNarrativeQuoteNorm(sides.b);
-      e.samePassage = !!(sp1 && sp2 && (sp1 === sp2 || sp1.indexOf(sp2) >= 0 || sp2.indexOf(sp1) >= 0));
-    } else e.samePassage = false;
-    // Duplicate control: two findings that quote the same pair of passages
-    // are one entry; the count of the others is disclosed in Appendix A.
-    if (sides && sides.b) {
-      var pairKey = [voNarrativeQuoteNorm(sides.a), voNarrativeQuoteNorm(sides.b)].sort().join('|');
-      if (seenPair[pairKey]) { out.duplicates++; out.duplicateLog.push({ e: e, first: seenPair[pairKey] }); continue; }
-      seenPair[pairKey] = e;
+    // Duplicate control: two findings that quote the same pair of passages, or
+    // the same single passage, are one entry; the others are logged (Appendix A).
+    var s0 = e.sides;
+    var dupKey = s0 ? (s0.b ? [voNarrativeQuoteNorm(s0.a), voNarrativeQuoteNorm(s0.b)].sort().join('|') : (s0.aQuoted ? 'single|' + voNarrativeQuoteNorm(s0.a) : '')) : '';
+    if (dupKey) {
+      if (seenPair[dupKey]) { out.duplicates++; out.duplicateLog.push({ e: e, first: seenPair[dupKey] }); continue; }
+      seenPair[dupKey] = e;
     }
-    if (sides) {
-      e.pagesA = voPrelimLocate(sides.a, pageNorms);
-      e.pagesB = sides.b ? voPrelimLocate(sides.b, pageNorms) : [];
-    } else { e.pagesA = []; e.pagesB = []; }
+    voPrelimLocateEntry(e, pageNorms, fc);
     if (cls === 'CONTRADICTION') {
-      if (!sides || !sides.b) e.reasons.push('only one side of the contradiction is quoted');
-      else if (!sides.aQuoted || !sides.bQuoted) e.reasons.push('one side is the engine\'s description, not a verbatim quotation');
+      var s = e.sides, st = e.states;
+      if (!s || !s.b) e.reasons.push('only one side of the contradiction is quoted');
+      else if (!s.aQuoted || !s.bQuoted) e.reasons.push('one side is the engine\'s description, not a verbatim quotation');
       if (e.samePassage) e.reasons.push('the two sides are the same passage (a self-comparison)');
       if (!presenceChecked) e.reasons.push('the sealed page text was not available to relocate the quotes');
-      else if (sides) {
-        if (!e.pagesA.length) e.reasons.push('side A was not relocated in the sealed bundle');
-        if (sides.b && !e.pagesB.length) e.reasons.push('side B was not relocated in the sealed bundle');
+      else if (s && s.b) {
+        if (st.a.state !== 'located') e.reasons.push(voPrelimSideReason('side A', st.a));
+        if (st.b.state !== 'located') e.reasons.push(voPrelimSideReason('side B', st.b));
       }
       if (!e.reasons.length) {
         var pa = 0, pb = 0;
@@ -6209,33 +6286,27 @@ function voPreliminaryRegister(fr, opts) {
         if (!pb) e.reasons.push('both sides stand on the same page (p. ' + e.pagesA[0] + ')');
         else { e.pageA = pa; e.pageB = pb; }
       }
-      if (isReducedWeight(f, opts.ocrPages)) e.reasons.push('it rests on an OCR-recovered or secondary-source page');
+      if (e.reduced) e.reasons.push('it rests on an OCR-recovered or secondary-source page');
       if (!voPrelimAnalysis(f)) e.reasons.push('the contradiction field is blank');
     }
     if (e.location === '—') {
       var relocated = (e.pagesA || []).concat(e.pagesB || []).filter(function (v, k, arr) { return arr.indexOf(v) === k; }).sort(function (u, v) { return u - v; });
       if (relocated.length) e.location = 'p. ' + relocated.join(', ');
     }
-    e.passages = voPrelimPassages(e);
-    var locatedPassages = e.passages.filter(function (p) { return p.pages.length > 0; });
-    if (presenceChecked) { out.factCheck.submitted += e.passages.length; out.factCheck.located += locatedPassages.length; }
+    var documented = e.passages.filter(function (p) { return p.state === 'located'; });
     if (cls === 'CONTRADICTION' && !e.reasons.length) {
       e.kind = 'contradiction'; e.tag = 'D'; e.status = voPrelimStatus('D', cls, e.kind);
       out.documentary.push(e);
-    } else if (presenceChecked && locatedPassages.length) {
-      // A located passage is a documentary fact whether or not it
-      // contradicts anything (founder ruling 23, master prompt v2 §4).
+    } else if (presenceChecked && documented.length) {
+      // A located passage is a documentary fact whether or not it contradicts
+      // anything (founder ruling 23, master prompt v2 §4).
       e.kind = 'statement'; e.tag = 'D'; e.status = voPrelimStatus('D', cls, e.kind);
-      e.contextLimited = isReducedWeight(f, opts.ocrPages);
+      e.contextLimited = !!e.reduced;
       if (cls === 'CONTRADICTION') { e.rejected = e.reasons.slice(); out.exceptions.push(e); }
       e.reasons = [];
       out.documentary.push(e);
     } else {
-      if (cls !== 'CONTRADICTION') {
-        e.reasons.push(!e.passages.length ? 'no verbatim passage is quoted for it'
-          : !presenceChecked ? 'the sealed page text was not available to locate its passage'
-          : 'its quoted passage was not located in the sealed bundle');
-      }
+      if (cls !== 'CONTRADICTION') e.reasons.push(voPrelimInferenceReason(e, presenceChecked));
       e.tag = 'I'; e.status = voPrelimStatus('I', cls);
       out.inference.push(e);
       if (cls === 'CONTRADICTION') { e.rejected = e.reasons.slice(); out.exceptions.push(e); }
@@ -6531,20 +6602,30 @@ async function buildHumanReport(opts) {
   // Fact check (founder ruling 23, master prompt v2 §10): N counts only the
   // statements actually checked - every verbatim passage an engine finding
   // or an AI-raised candidate put forward, after duplicates are counted once.
-  var fcSub = reg.factCheck.submitted, fcLoc = reg.factCheck.located;
+  var fcSub = reg.factCheck.submitted, fcLoc = reg.factCheck.located, fcOff = reg.factCheck.offAnchor, fcUnc = reg.factCheck.unchecked, fcNot = reg.factCheck.notLocated;
+  // An AI-raised candidate counts only its verbatim quotations, once each: a
+  // description of a passage is not a quotation (Sourcery item h).
   if (reg.presenceChecked) {
     for (var fc = 0; fc < candidates.length; fc++) {
-      var fcs = voPrelimSides(candidates[fc]);
-      var fcq = fcs ? [fcs.a].concat(fcs.b ? [fcs.b] : []) : [];
-      for (var fq = 0; fq < fcq.length; fq++) { fcSub++; if (voPrelimLocate(fcq[fq], pageNorms).length) fcLoc++; }
+      var fcq = voPrelimQuotedSides(candidates[fc]);
+      for (var fq = 0; fq < fcq.length; fq++) {
+        var fst = voPrelimState(fcq[fq], voPrelimWhere(candidates[fc]), pageNorms).state;
+        fcSub++;
+        if (fst === 'located') fcLoc++; else if (fst === 'off-anchor') fcOff++; else if (fst === 'unchecked') fcUnc++; else fcNot++;
+      }
     }
   }
+  var fcOther = [];
+  if (fcOff) fcOther.push(fcOff + ' located on another page');
+  if (fcUnc) fcOther.push(fcUnc + ' not checked (no legible text on the anchored page)');
+  if (fcNot) fcOther.push(fcNot + ' not located');
   var factCheckLine = !reg.presenceChecked
     ? 'NOT CHECKED: the sealed page text was not supplied, so no statement could be located and no [D] entry stands.'
     : !fcSub ? 'No factual statement was submitted for checking: no finding or AI-raised candidate quoted a passage.'
     : (fcLoc === fcSub ? 'fact check: all ' + fcSub + ' submitted factual statements located in the sealed bundle.'
-      : 'fact check: ' + fcLoc + ' of ' + fcSub + ' submitted factual statements located in the sealed bundle; the other ' + (fcSub - fcLoc) + (fcSub - fcLoc === 1 ? ' is' : ' are') + ' listed in Section 7.') +
+      : 'fact check: ' + fcLoc + ' of ' + fcSub + ' submitted factual statements located in the sealed bundle; the other ' + (fcSub - fcLoc) + (fcSub - fcLoc === 1 ? ' is' : ' are') + ' listed in Section 7 (' + fcOther.join('; ') + ').') +
       ' Counted: each verbatim quotation an engine finding or an AI-raised candidate put forward. The narrative\'s own sentences are checked by the anchor gate and counted in Appendix F.';
+  var factCheckCell = factCheckLine.replace(/^fact check: /, '').replace(/^./, function (ch) { return ch.toUpperCase(); });
   var prov0Ctx = prov.recordContext || null;
   var narratorLine0 = prov.model
     ? san(String(prov.model)) + ' (' + voNarratorWhere(prov.model) + ').' + (prov0Ctx ? ' Sealed-bundle text sent to it: ' + (prov0Ctx.fullTextSupplied ? 'all ' + (prov0Ctx.totalPages || 0) + ' pages' : (prov0Ctx.suppliedPageCount || 0) + ' of ' + (prov0Ctx.totalPages || 0) + ' pages') + ' (Appendix F).' : '')
@@ -6581,12 +6662,12 @@ async function buildHumanReport(opts) {
     { key: 'c', title: 'Control', w: 170 },
     { key: 's', title: 'Status', w: 334 }
   ], [
-    { c: 'Source SHA-512', s: data.sha512 ? 'PASS for the uploaded compilation as sealed (' + truncHash(data.sha512, 16, 8) + '). It covers that file only, not any original exhibit inside it.' : 'NOT RECORDED' },
+    { c: 'Source SHA-512', s: data.sha512 ? 'PASS for the uploaded compilation as sealed (' + data.sha512 + '). It covers that file only, not any original exhibit inside it.' : 'NOT RECORDED' },
     { c: 'Source Seal ID', s: srcSeal },
     { c: 'Findings', s: voEngineAll + ' engine finding' + (voEngineAll === 1 ? '' : 's') + ': ' + nD + ' [D] documentary (' + plural(nC, 'contradiction') + ', ' + plural(nS, 'statement') + '), ' + nI + ' [I] inference, ' + nE + ' [E] extraction and integrity' + (reg.duplicates ? '; ' + plural(reg.duplicates, 'repeat') + ' of an earlier entry, listed in Appendix A' : '') + '. ' + plural(candidates.length, 'AI-raised candidate') + ', never counted as findings.' },
-    { c: 'Fact check', s: factCheckLine },
+    { c: 'Fact check', s: factCheckCell },
     { c: 'Rejected readings', s: nX ? plural(nX, 'contradiction reading') + ' did not meet a documentary rule; each is listed in Section 7 with its reason. Where a passage was located, it stands as a documented statement in Section 6.' : 'None.' },
-    { c: 'Governing Constitution', s: 'v' + CONSTITUTION.governance.version + ' (seal ' + CONSTITUTION.governance.sealId + ', SHA-512 ' + truncHash(CONSTITUTION.governance.sha512, 16, 8) + ') governs the platform; v' + CONSTITUTION.version + ' (seal ' + CONSTITUTION.sealId + ', SHA-512 ' + truncHash(CONSTITUTION.sha512, 16, 8) + ') is the engine instrument. The AI narrator was given the compacted v' + CONSTITUTION_VERSION + ' directives, not the v' + CONSTITUTION.governance.version + ' text.' },
+    { c: 'Governing Constitution', s: 'v' + CONSTITUTION.governance.version + ' (seal ' + CONSTITUTION.governance.sealId + ', SHA-512 ' + CONSTITUTION.governance.sha512 + ') governs the platform; v' + CONSTITUTION.version + ' (seal ' + CONSTITUTION.sealId + ', SHA-512 ' + truncHash(CONSTITUTION.sha512, 16, 8) + ') is the engine instrument. The AI narrator was given the compacted v' + CONSTITUTION_VERSION + ' directives, not the v' + CONSTITUTION.governance.version + ' text.' },
     { c: 'AI narrator', s: narratorLine0 },
     { c: 'Independence (second analyst)', s: 'PENDING' },
     { c: 'Peer and legal review', s: 'NOT PERFORMED' },
@@ -6766,7 +6847,7 @@ async function buildHumanReport(opts) {
       { key: 'c', title: 'Context', w: 80 },
       { key: 'i', title: 'Independence', w: 94 },
       { key: 'o', title: 'Overall', w: 100 }
-    ], [{ s: data.sha512 ? 'PASS' : 'NOT RECORDED', p: 'PASS (' + (e.kind === 'contradiction' ? 'PDF ' + e.pageA + '; PDF ' + e.pageB : voPrelimEntryPages(e)) + ')', c: e.contextLimited ? 'LIMITED' : 'PASS', i: 'PENDING', o: 'PROVISIONAL' }], { size: 8.5 });
+    ], [{ s: data.sha512 ? 'PASS' : 'NOT RECORDED', p: 'PASS (' + (e.kind === 'contradiction' ? 'PDF ' + e.pageA + '; PDF ' + e.pageB : voPrelimEntryPages(e)) + ')', c: e.contextLimited ? 'LIMITED' : 'NOT CHECKED', i: 'PENDING', o: 'PROVISIONAL' }], { size: 8.5 });
   }
   if (!regShown) ctx.para('No entry stands here: no passage that a finding quoted was located in the sealed bundle.' + (nI ? ' The ' + plural(nI, 'entry', 'entries') + ' in Appendix G ' + (nI === 1 ? 'is a question' : 'are questions') + ' for the court.' : '') + (nX ? ' Section 7 lists each contradiction reading that did not meet a documentary rule.' : ''), { size: 10, after: 6 });
   else if (nD > regShown) ctx.para('+ ' + (nD - regShown) + ' further [D] entries, in the engine\'s fixed order, in the sealed technical report.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
@@ -6789,35 +6870,42 @@ async function buildHumanReport(opts) {
     if (nf.closest) line += ' Closest match PDF ' + nf.closest.page + ', ' + nf.closest.similarity + '% of its words; proposed quotation (normalised text, check the page): "' + capText(nf.closest.window, 220, '...') + '".';
     return line;
   }
-  var NF_CAP = 60;
+  // Section 7 lists every quotation not located on its anchored page, with its
+  // state. Nothing is capped (Sourcery item p: a cap that says "further, in the
+  // report" drops the item from this section).
+  function ledgerLine(label, q, st) {
+    if (!reg.presenceChecked) return label + ': ' + quoteOf(q, 220) + ' — not checked: the sealed page text was not supplied.';
+    var state = st && st.state;
+    if (state === 'off-anchor') return label + ': ' + quoteOf(q, 220) + ' — located on ' + pdfPages(st.pages) + ', not on its anchored page.';
+    if (state === 'unchecked') return label + ': ' + quoteOf(q, 220) + ' — NOT CHECKED: its anchored page carries no legible text.';
+    return notFoundLine(label, q);
+  }
   ctx.subHeading('AI-raised quotations');
-  var nfShown = 0, nfAll = 0;
+  var nfAll = 0, nfTotal = 0;
   for (var ci = 0; ci < candidates.length; ci++) {
-    var cq = voPrelimSides(candidates[ci]);
-    var cqs = cq ? [cq.a].concat(cq.b ? [cq.b] : []) : [];
+    var cqs = voPrelimQuotedSides(candidates[ci]);
     for (var cj = 0; cj < cqs.length; cj++) {
+      nfTotal++;
+      var cst = reg.presenceChecked ? voPrelimState(cqs[cj], voPrelimWhere(candidates[ci]), pageNorms) : null;
+      if (cst && cst.state === 'located') continue;
       nfAll++;
-      if (nfShown >= NF_CAP) continue;
-      ctx.bullet(notFoundLine('C' + (ci + 1) + (cqs.length > 1 ? (cj ? ' side B' : ' side A') : ''), cqs[cj]), { size: 9 }); nfShown++;
+      ctx.bullet(ledgerLine('C' + (ci + 1) + (cqs.length > 1 ? (cj ? ' side B' : ' side A') : ''), cqs[cj], cst), { size: 9 });
     }
   }
-  if (nfAll > nfShown) ctx.para('+ ' + (nfAll - nfShown) + ' further AI-raised quotations, each in the sealed technical report\'s candidate register.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
-  if (!nfAll) ctx.para('No AI-raised quotation was recorded in this run.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  if (!nfTotal) ctx.para('No AI-raised quotation was recorded in this run.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  else if (!nfAll) ctx.para('Every AI-raised quotation was located in the sealed bundle at its anchored page.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   ctx.subHeading('Engine quotations not located');
-  var enShown = 0, enAll = 0, enEntries = reg.documentary.concat(reg.inference);
+  var enAll = 0, enEntries = reg.documentary.concat(reg.inference, reg.examination);
   for (var xi = 0; xi < enEntries.length; xi++) {
     var xe = enEntries[xi];
-    if (!xe.passages || !pageNorms.length) continue;
-    for (var xp = 0; xp < xe.passages.length; xp++) {
+    for (var xp = 0; xp < (xe.passages || []).length; xp++) {
       var xps = xe.passages[xp];
-      if (xps.pages.length) continue;
+      if (reg.presenceChecked && xps.state === 'located') continue;
       enAll++;
-      if (enShown >= NF_CAP) continue;
-      ctx.bullet(notFoundLine(xe.id + (xps.side ? ' side ' + xps.side : '') + ' (' + san(xe.rule) + ', ' + xe.location + ')', xps.text), { size: 9 }); enShown++;
+      ctx.bullet(ledgerLine(xe.id + (xps.side ? ' side ' + xps.side : '') + ' (' + san(xe.rule) + ', ' + xe.location + ')', xps.text, xps), { size: 9 });
     }
   }
-  if (enAll > enShown) ctx.para('+ ' + (enAll - enShown) + ' further engine quotations not located, each in the sealed technical report.', { size: 8.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
-  if (!enAll) ctx.para(pageNorms.length ? 'Every engine quotation was located in the sealed bundle.' : 'Not checked: the sealed page text was not supplied.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+  if (!enAll) ctx.para(reg.presenceChecked ? 'Every engine quotation was located in the sealed bundle at its anchored page.' : 'Not checked: the sealed page text was not supplied.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
   ctx.subHeading('Contradiction readings rejected');
   if (reg.exceptions.length) {
     for (var rj = 0; rj < reg.exceptions.length; rj++) {
@@ -7042,7 +7130,7 @@ async function buildHumanReport(opts) {
     { key: 's', title: 'State', w: 274 }
   ], [
     { g: 'Source SHA-512 recorded', s: data.sha512 ? 'PASS' : 'NOT RECORDED' },
-    { g: 'Quotations located in the sealed bundle', s: !reg.presenceChecked ? 'NOT CHECKED' : !nD ? 'NOT APPLICABLE (no register entry)' : 'PASS for every register entry; ' + factCheckLine.split(' Counted:')[0] },
+    { g: 'Quotations located in the sealed bundle', s: !reg.presenceChecked ? 'NOT CHECKED' : !fcSub ? 'NOT APPLICABLE (no quotation submitted)' : fcLoc === fcSub ? 'PASS for every submitted quotation; ' + factCheckLine.split(' Counted:')[0] : 'NOT PASSED: ' + (fcSub - fcLoc) + ' of ' + fcSub + ' submitted quotations are not located on their anchored page, or are not checked (Section 7); ' + factCheckLine.split(' Counted:')[0] },
     { g: 'AI prose through the anchor and language gate', s: sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' sections printed; ' + (gateDroppedServer + gateDroppedClient) + ' sentence(s) removed' + (draftsDiscarded ? '; ' + draftsDiscarded + ' draft(s) discarded' : '') },
     { g: 'Independent second analyst', s: 'PENDING' },
     { g: 'Legal review', s: 'NOT PERFORMED' },
@@ -7213,7 +7301,7 @@ async function buildHumanReport(opts) {
 
   drawCoverProvenance(ctx, coverPage, [
     sectionsAi + ' of ' + VO_WRITER_SECTIONS.length + ' explanatory sections were drafted by an AI narrator and passed the engine\'s anchor and §15.2 gates; the rest is the deterministic record.',
-    (nD ? 'Every register entry is a verbatim passage located in the sealed bundle at its page; ' + factCheckLine.split(' Counted:')[0].replace(/\.$/, '') + '. Every table is engine output.' : 'The register is empty: no passage that a finding quoted was located in the sealed bundle. Every table is engine output.'),
+    (nD ? 'Every [D] entry is a verbatim passage located in the sealed bundle at its page; ' + factCheckLine.split(' Counted:')[0].replace(/\.$/, '') + '. Every table is engine output.' : 'The register is empty: no passage that a finding quoted was located in the sealed bundle. Every table is engine output.'),
     'PRELIMINARY: independence pending, final submission gate closed. The verdict on any named person is for the court.'
   ], true);
   drawToc(ctx, tocPage, 'CONTENTS');
