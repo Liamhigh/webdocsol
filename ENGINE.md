@@ -4024,9 +4024,10 @@ status map) amends the register rule above.
   - Section 8 shows a [D] entry's located passages only, so a figure from a passage that was not
     located never prints as one the record states.
   - Section 1 keeps an account name to "the account identified as" that name.
-- **On the Greensky rerun (same day, live Worker)** the review printed three documented statements
-  in place of an empty register, and "fact check: all 4 submitted factual statements located in the
-  sealed bundle". The anchor fix above adds the coercion finding's located passage.
+- **On the Greensky reruns (same day, live Worker)** the review printed four documented statements
+  in place of an empty register (two conduct passages, a two-passage tension and the coercion
+  finding's passage), and "fact check: all 5 submitted factual statements located in the sealed
+  bundle". The first rerun had three, before the single-anchor fix.
 - **Not done here.** The rest of the prompt (the AI reading the whole bundle and proposing
   findings, the engine checking every name, date and amount, per-page text hashes, email and
   chat metadata, human-review history, STRUCTURAL INSPECTION UNAVAILABLE) and four conflicts with
