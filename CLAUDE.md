@@ -10,6 +10,10 @@ Start with **[`STATUS.md`](./STATUS.md)** for the authoritative current status a
 investigation. Then read **[`AGENTS.md`](./AGENTS.md)** for contributor rules, operational context,
 founder rulings and dated history. Then, by area:
 
+- The founder's master implementation prompt v2 (ruling 23, 21 December 2026: the AI is the filter,
+  the engine is the checker, identifiable humans review, the court decides; a finding does not
+  require a contradiction) → `MASTER-IMPLEMENTATION-PROMPT.md`, verbatim, with a clause-by-clause
+  map of what this repository does and does not do yet, and the conflicts with older rules
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`
@@ -60,7 +64,10 @@ Non-negotiables, in one place:
    marked `[AI]`**, counted apart, and is never an engine finding; an invented page, `[F#]` or
    figure still deletes it, one printable sentence is a section, and a grounded observation may be
    that only sentence. Nothing else in the gate moved,
-   and what the report calls a finding is untouched.
+   and what the report calls a finding is untouched. Founder ruling 23 (master prompt v2)
+   forbids *adding* keyword lists, vocabulary policing or semantic contradiction gates; whether
+   the existing gates are removed is open with the founder (`MASTER-IMPLEMENTATION-PROMPT.md`,
+   "Conflicts disclosed"), so until the founder rules they stand as written here.
 4. Never commit a secret or a real matter's documents. `ADMIN_TOKEN`, `RULE_PRIVATE_KEY` and the
    optional `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL` are set on the Worker in the Cloudflare
    dashboard only.

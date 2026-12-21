@@ -1,16 +1,23 @@
 /**
  * The Preliminary Forensic Documentary Review (founder direction, 21 December
  * 2026; the Greensky Preliminary Forensic Report is the template, and the AI
- * Paralegal Protocol companion's step 3 is the check).
+ * Paralegal Protocol companion's step 3 is the check), as amended the same day
+ * by founder ruling 23, the master implementation prompt v2: a finding does not
+ * require a contradiction.
  *
  * The AI paralegal explains the sealed documents; the engine double-checks it.
- * These locks pin the hard rules for the contradiction register:
+ * These locks pin the hard rules for the register:
  *   - the register and the principal findings table carry [D] entries only;
- *   - side A's page differs from side B's page, and quote A differs from quote B;
- *   - the contradiction field is never blank, and nothing is compared with itself;
- *   - both quoted sides are relocated in the sealed page text before an entry stands;
- *   - an entry that fails a rule is never deleted: it moves to the inference
- *     register with the rule it failed;
+ *   - a documented statement is one verbatim passage located in the sealed
+ *     bundle at its page, and needs no second document;
+ *   - a documented contradiction has side A's page different from side B's,
+ *     quote A different from quote B, and a contradiction field that is never
+ *     blank; nothing is compared with itself;
+ *   - a contradiction that fails a rule is never deleted: its located passages
+ *     stand as a documented statement and the rejected reading is kept with its
+ *     reason; an entry with no located passage is [I] inference;
+ *   - every passage that was not located is kept in Section 7, and the fact
+ *     check counts only the statements actually checked;
  * and the layout: sections 0-13, Appendices A-G, independence PENDING, the
  * final submission gate CLOSED, no severity band printed.
  */
@@ -57,41 +64,60 @@ const oneSide = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', loca
   evidence: 'The record states "No goods were ever delivered under invoice INV-22"', anchor: { where: [2], quote: ['No goods were ever delivered under invoice INV-22'] } };
 const tension = { type: 'CT07', severity: 2, findingClass: 'TENSION', location: 'Page 4',
   evidence: 'The record states "the meeting was cordial"', anchor: { where: [4], quote: ['the meeting was cordial'] } };
+const unlocated = { type: 'CT07', severity: 2, findingClass: 'TENSION', location: 'Page 4',
+  evidence: 'The record states "the shipment left the harbour on a Friday"', anchor: { where: [4], quote: ['the shipment left the harbour on a Friday'] } };
+const described = { type: 'CT16', severity: 2, findingClass: 'TENSION', location: 'Page 3',
+  evidence: 'Multiple currencies without conversion (R) on financial document(s) at page(s) 3.', anchor: { where: [3], quote: [] } };
 const missing = { type: 'CT31', severity: 2, findingClass: 'COMPLETENESS', location: 'Page 4',
   evidence: 'The record refers to "Annexure B is referred to but not attached"', anchor: { where: [4] } };
 const duplicate = Object.assign({}, two, { severity: 3 });
 const candidate = { source: 'ai', type: 'AI', location: 'Page 2', evidence: '"No goods were delivered under the invoice" vs "goods delivered in full"' };
-const findings = [two, samePage, selfCompare, invented, oneSide, tension, missing, duplicate, candidate];
+const findings = [two, samePage, selfCompare, invented, oneSide, tension, unlocated, described, missing, duplicate, candidate];
 
 // ---- the register: hard rules ---------------------------------------------
 {
   const reg = R._voPreliminaryRegister({ findings }, { pageTexts: pages });
-  ok(reg.presenceChecked === true, 'the register relocates quotations when the sealed page text is supplied');
-  ok(reg.documentary.length === 1 && reg.documentary[0].f === two, 'only the two-page, two-quote contradiction is [D] (' + reg.documentary.length + ')');
+  ok(reg.presenceChecked === true, 'the register locates quotations when the sealed page text is supplied');
+  const byD = (f) => reg.documentary.find(e => e.f === f);
+  const byI = (f) => reg.inference.find(e => e.f === f);
+  ok(reg.documentary.length === 6, 'every finding with a located passage is [D] (' + reg.documentary.length + ')');
   const d = reg.documentary[0];
-  ok(d.tag === 'D' && d.id === 'D-01' && d.pageA === 1 && d.pageB === 2 && d.pageA !== d.pageB, 'the [D] entry carries side A on PDF 1 and side B on PDF 2');
-  ok(d.status === 'Confirmed documentary contradiction' && d.reasons.length === 0, 'the [D] entry is a confirmed documentary contradiction with no failed rule');
-  for (const e of reg.documentary) {
-    ok(e.sides && e.sides.a && e.sides.b && e.sides.a !== e.sides.b, e.id + ': quote A differs from quote B');
+  ok(d.f === two && d.kind === 'contradiction' && d.tag === 'D' && d.id === 'D-01' && d.pageA === 1 && d.pageB === 2, 'the two-page, two-quote contradiction is D-01, a documented contradiction on PDF 1 and PDF 2');
+  ok(d.status === 'Confirmed documentary contradiction' && d.reasons.length === 0, 'the documented contradiction has no failed rule');
+  ok(reg.documentary.filter(e => e.kind === 'contradiction').length === 1, 'only the two-page, two-quote contradiction is a documented contradiction');
+  for (const e of reg.documentary.filter(x => x.kind === 'contradiction')) {
+    ok(e.sides && e.sides.a && e.sides.b && e.sides.a !== e.sides.b && e.pageA !== e.pageB, e.id + ': quote A differs from quote B, on two different pages');
     ok(String(R._narrativeMeaning(e.f) || '').trim().length > 0, e.id + ': the contradiction field is not blank');
   }
-  const byF = (f) => reg.inference.find(e => e.f === f);
-  ok(/same page/.test((byF(samePage) || {}).reasons.join(' ')), 'two sides on one page move to the inference register (same page)');
-  ok(/self-comparison/.test((byF(selfCompare) || {}).reasons.join(' ')), 'a passage compared with itself moves to the inference register (self-comparison)');
-  ok(/side B was not relocated/.test((byF(invented) || {}).reasons.join(' ')), 'a quotation not in the sealed bundle moves to the inference register (not relocated)');
-  ok(/only one side/.test((byF(oneSide) || {}).reasons.join(' ')), 'a one-sided contradiction moves to the inference register');
-  ok(byF(tension) && byF(tension).tag === 'I' && byF(tension).status === 'Inference', 'a tension is [I] inference, never in the register');
-  ok(reg.examination.length === 1 && reg.examination[0].f === missing && reg.examination[0].tag === 'E', 'a completeness item is [E] examination');
-  ok(reg.duplicates === 1 && !reg.inference.some(e => e.f === duplicate), 'a finding quoting the same pair of passages is counted once (duplicate control)');
-  ok(reg.exceptions.length === 4 && reg.exceptions.every(e => e.cls === 'CONTRADICTION' && e.reasons.length > 0), 'every contradiction moved out of the register is an exception with its reason (Appendix D)');
+  for (const e of reg.documentary.filter(x => x.kind === 'statement')) {
+    ok(e.status === 'Documented statement' && e.passages.some(p => p.pages.length > 0), e.id + ': a documented statement rests on a passage located in the sealed bundle');
+  }
+  ok(byD(tension) && byD(tension).kind === 'statement' && byD(tension).passages.length === 1 && byD(tension).passages[0].pages.join() === '4',
+    'a single located statement is a [D] finding without any contradiction (master prompt v2 §4)');
+  ok(byD(samePage) && /same page/.test(byD(samePage).rejected.join(' ')) && byD(samePage).passages.length === 2,
+    'a contradiction with both sides on one page keeps both passages as a documented statement; the reading is rejected (same page)');
+  ok(byD(selfCompare) && /self-comparison/.test(byD(selfCompare).rejected.join(' ')) && byD(selfCompare).passages.length === 1 && byD(selfCompare).passages[0].twice === true,
+    'a passage compared with itself is one documented statement; the reading is rejected (self-comparison)');
+  const inv = byD(invented);
+  ok(inv && /side B was not relocated/.test(inv.rejected.join(' ')) && inv.passages.length === 2 && inv.passages[0].pages.includes(1) && inv.passages[1].pages.length === 0,
+    'a contradiction with an invented side keeps the located side as a statement; the invented side is not located');
+  ok(byD(oneSide) && /only one side/.test(byD(oneSide).rejected.join(' ')), 'a one-sided contradiction keeps its located side as a documented statement');
+  ok(byI(unlocated) && byI(unlocated).tag === 'I' && /not located in the sealed bundle/.test(byI(unlocated).reasons.join(' ')), 'a statement whose passage is not located is [I], never [D]');
+  ok(byI(described) && byI(described).sides === null && /no verbatim passage/.test(byI(described).reasons.join(' ')), 'an entry that quotes no verbatim passage is [I]');
+  ok(reg.examination.length === 1 && reg.examination[0].f === missing && reg.examination[0].tag === 'E', 'a completeness item is [E]');
+  ok(reg.duplicates === 1 && reg.duplicateLog.length === 1 && reg.duplicateLog[0].first === d && !reg.documentary.concat(reg.inference).some(e => e.f === duplicate),
+    'a finding quoting the same pair of passages is counted once and logged with the entry it repeats');
+  ok(reg.exceptions.length === 4 && reg.exceptions.every(e => e.cls === 'CONTRADICTION' && e.rejected.length > 0), 'every rejected contradiction reading is kept with its reason');
+  ok(reg.factCheck.submitted === 10 && reg.factCheck.located === 8, 'the fact check counts every submitted passage and every located one (' + JSON.stringify(reg.factCheck) + ')');
   ok(!reg.documentary.concat(reg.inference, reg.examination).some(e => e.f === candidate), 'an AI-raised candidate never enters any register');
-  // Without the sealed text nothing can be relocated, so nothing is [D].
+  // Without the sealed text nothing can be located, so nothing is [D] and nothing counts as checked.
   const blind = R._voPreliminaryRegister({ findings }, {});
-  ok(blind.presenceChecked === false && blind.documentary.length === 0 && blind.inference.some(e => /was not available/.test(e.reasons.join(' '))),
-    'without the sealed page text no entry enters the register, and the reason is stated');
-  // OCR-recovered pages hold an entry back from the register.
+  ok(blind.presenceChecked === false && blind.documentary.length === 0 && blind.factCheck.submitted === 0 && blind.inference.some(e => /was not available/.test(e.reasons.join(' '))),
+    'without the sealed page text no entry enters the register, nothing is counted as checked, and the reason is stated');
+  // OCR-recovered pages: not a documented contradiction; the passages stand with context LIMITED.
   const ocr = R._voPreliminaryRegister({ findings: [two] }, { pageTexts: pages, ocrPages: [1, 2] });
-  ok(ocr.documentary.length === 0 && /OCR-recovered/.test(ocr.inference[0].reasons.join(' ')), 'a contradiction resting on OCR-recovered pages stays out of the register');
+  ok(ocr.documentary.length === 1 && ocr.documentary[0].kind === 'statement' && ocr.documentary[0].contextLimited === true && /OCR-recovered/.test(ocr.documentary[0].rejected.join(' ')),
+    'a contradiction on OCR-recovered pages is not a documented contradiction; its passages stand as a statement with context LIMITED');
 }
 
 // ---- the not-found register: closest match, never a guess -------------------
@@ -116,6 +142,7 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
     quoteSources: pages,
     humanFindings: findings.filter(f => f.source !== 'ai').map((f, i) => ({ id: 'F' + (i + 1), f })),
     humanSections: {},
+    humanProvenance: { model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', contract: 'human-v1', recordContext: { suppliedPageCount: 2, totalPages: 5 } },
     images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) },
     ots: { submitted: true }
   });
@@ -123,9 +150,10 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
   let T = '';
   for (let i = 0; i < pdf.getPageCount(); i++) T += ' ' + (await E.extractPageText(bytes, i, pdf)).join(' ');
   T = T.replace(/\s+/g, ' ');
+  const H6 = '6. DOCUMENTED FINDINGS', H7 = '7. NOT FOUND, REJECTED, OR NOT READ IN THE SEALED BUNDLE';
   const heads = ['0. DOCUMENT STATUS AND USE', '1. READING CONVENTION', '2. CONTENTS', '3. EXECUTIVE SUMMARY',
-    '4. SCOPE, SOURCE IDENTITY AND LIMITATIONS', '5. METHODOLOGY AND CORPUS CONTROL', '6. PROVISIONAL CONTRADICTION REGISTER',
-    '7. NOT-FOUND AND EXTRACTION REGISTER', '8. FINANCIAL / NUMERICAL RECONCILIATION', '9. CHRONOLOGY',
+    '4. SCOPE, SOURCE IDENTITY AND LIMITATIONS', '5. METHODOLOGY AND CORPUS CONTROL', H6, H7,
+    '8. FINANCIAL / NUMERICAL RECONCILIATION', '9. CHRONOLOGY',
     '10. MISSING DOCUMENTS REGISTER', '11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED',
     '12. PRESERVATION AND FURTHER EXAMINATION', '13. CONCLUSION',
     'APPENDIX A. CORPUS MAP AND DUPLICATE CONTROL', 'APPENDIX B. RULE COVERAGE AND VERIFICATION LOG',
@@ -137,26 +165,53 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
     if (i < 0) { inOrder = false; ok(false, 'heading present in order: ' + h); } else at = i;
   }
   ok(inOrder, 'sections 0-13 and Appendices A-G print in the template order');
+  ok(/6\. DOCUMENTED FINDINGS . PRESENCE IN SEALED BUNDLE VERIFIED/.test(T), 'Section 6 carries the founder\'s title: documented findings, presence in sealed bundle verified');
   ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(T) && /STATUS: PRELIMINARY/.test(T) && /not court-ready certification/.test(T), 'the cover names the review and its preliminary status');
   ok(/Source Seal ID: VO-ABABABABABAB/.test(T) && /120\.6 KB/.test(T), 'the cover carries the source seal ID and the source size');
   ok(/Independence \(second analyst\) PENDING/.test(T) && /Final submission gate CLOSED/.test(T) && /Peer and legal review NOT PERFORMED/.test(T), 'the controls table keeps independence PENDING and the gate CLOSED');
-  ok(/It does not find fraud, theft, a false statement under oath, forgery, cybercrime or evidence tampering by anyone\./.test(T), 'the controlling qualification names what the review does not find');
+  ok(/It does not find fraud, theft, a false statement under oath, forgery, cybercrime or evidence tampering by anyone, and it names no one guilty or liable\./.test(T), 'the controlling qualification names what the review does not find');
+  ok(/The AI reads and writes; the engine verifies and seals; identifiable humans review; the court decides\./.test(T), 'Section 0 states the principle in the founder\'s one line');
+  ok(/Any later alteration produces a different fingerprint and fails verification against the sealed original\./.test(T) &&
+    /If a false statement was sealed, that statement is sealed into the evidence exactly as it was submitted, so that it can be compared, challenged and judged\./.test(T) &&
+    /That a sealed statement exists is a documentary fact; its legal significance is for the court\./.test(T), 'Section 0 states what the seal fixes (master prompt v2 §2)');
+  ok(/Fact check fact check: 8 of 12 submitted factual statements located in the sealed bundle; the other 4 are listed in Section 7\./.test(T), 'the controls table carries the fact check, counting only statements actually checked');
+  ok(/VO-9A4F3C5E825C/.test(T) && /VO-9E51D3F507E6/.test(T) && /The AI narrator was given the compacted v6\.1 directives, not the v8\.0 FINAL text\./.test(T), 'the governing Constitution versions and seals are recorded, and the narrator\'s v6.1 brief is disclosed');
+  ok(/@cf\/meta\/llama-3\.3-70b-instruct-fp8-fast \(run in the cloud on Cloudflare Workers AI, called by the Verum Omnis server\)\. Sealed-bundle text sent to it: 2 of 5 pages/.test(T), 'the model and where it ran are named, with the pages sent to it (master prompt v2 §11)');
+  ok(/"the account identified as"/.test(T), 'the reading convention keeps an account name from becoming an assumed identity');
   ok(!/perjur/i.test(T), 'the review never prints the word perjury outside candidate law (ruling 7)');
-  const reg6 = T.slice(T.lastIndexOf('6. PROVISIONAL CONTRADICTION REGISTER'), T.lastIndexOf('7. NOT-FOUND AND EXTRACTION REGISTER'));
-  ok(/D-01/.test(reg6) && !/I-0\d/.test(reg6), 'Section 6 carries [D] entries only');
-  ok(/Claim A \(PDF 1; Source Seal VO-ABABABABABAB\)/.test(reg6) && /Counter-material B \(PDF 2; Source Seal VO-ABABABABABAB\)/.test(reg6), 'each register entry names its two pages and the source seal');
-  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) PASS PENDING PROVISIONAL/.test(reg6), 'each entry carries its required resolution, no legal breach, and the verification row');
+  const reg6 = T.slice(T.lastIndexOf(H6), T.lastIndexOf(H7));
+  ok(/D-01/.test(reg6) && /D-06/.test(reg6) && !/I-0\d/.test(reg6), 'Section 6 carries [D] entries only');
+  ok(reg6.indexOf('Documented contradictions') >= 0 && reg6.indexOf('Documented contradictions') < reg6.indexOf('Documented statements'), 'contradictions stand before statements');
+  ok(/Claim A \(PDF 1; Source Seal VO-ABABABABABAB\)/.test(reg6) && /Counter-material B \(PDF 2; Source Seal VO-ABABABABABAB\)/.test(reg6), 'a documented contradiction names its two pages and the source seal');
+  ok(/Statement \(PDF 4; Source Seal VO-ABABABABABAB\): "the meeting was cordial"/.test(reg6), 'a documented statement prints its exact passage, page and source seal');
+  ok(/Engine's reading \[I\]:/.test(reg6) && /It is an interpretation, not part of the documentary record\./.test(reg6), 'the engine\'s reading of a statement is labelled [I], apart from the documentary record');
+  ok(/The engine recorded this as a contradiction\. That reading was not confirmed because the two sides are the same passage \(a self-comparison\)/.test(reg6), 'a rejected contradiction reading is stated with its reason');
+  ok(/it is one passage, not two/.test(reg6), 'a passage quoted twice prints once');
+  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) PASS PENDING PROVISIONAL/.test(reg6) && /PASS \(PDF 4\) PASS PENDING PROVISIONAL/.test(reg6),
+    'each entry carries its required resolution, no legal breach, and the verification row');
   const top = T.slice(T.lastIndexOf('Principal provisional findings ([D] only)'), T.lastIndexOf('Financial and digital position'));
-  ok(/D-01/.test(top) && !/I-0\d|E-0\d/.test(top), 'the principal findings table is [D] only');
+  ok(/D-01/.test(top) && /\[D\] contradiction/.test(top) && /\[D\] statement/.test(top) && !/I-0\d|E-0\d/.test(top), 'the principal findings table is [D] only, contradictions and statements');
+  ok(/The sealed bundle contains 1 confirmed documentary contradiction .* and 5 documented statements/.test(T), 'the principal conclusion counts contradictions and statements');
   ok(!/\b(?:CRITICAL|HIGH|MODERATE|MEDIUM|LOW)\b/.test(T.replace(/Constitution v[\d.]+[^.]*\./g, '')), 'no severity band is printed (§15.2)');
-  ok(!/\bverified\b/i.test(T.slice(0, T.lastIndexOf('APPENDIX D. QA EXCEPTIONS'))), 'no section before the carried rules calls anything verified');
+  ok(!/\bverified\b/i.test(T.slice(0, T.lastIndexOf('APPENDIX D. QA EXCEPTIONS')).replace(/presence in sealed bundle verified/gi, '')), 'no section before the carried rules calls anything verified, beyond the founder\'s "presence in sealed bundle verified"');
   const g7 = T.slice(T.lastIndexOf('APPENDIX G. INFERENCE REGISTER'));
-  ok(/Question for the court/.test(g7) && /same page/.test(g7) && /self-comparison/.test(g7), 'the inference register sets out each [I] entry as a question for the court, with its reason');
+  ok(/Question for the court/.test(g7) && /not located in the sealed bundle/.test(g7) && /no verbatim passage is quoted/.test(g7), 'the inference register sets out each [I] entry as a question for the court, with its reason');
   ok(!/warrants investigation|misleading the court/i.test(T), 'no finding says it warrants investigation of misleading the court');
-  const s7 = T.slice(T.lastIndexOf('7. NOT-FOUND AND EXTRACTION REGISTER'), T.lastIndexOf('8. FINANCIAL / NUMERICAL RECONCILIATION'));
-  ok(/NOT FOUND/.test(s7) && /Closest match PDF/.test(s7), 'the not-found register gives the closest match for an unrelocated quotation');
-  ok(/The record contains D-01: PDF 1 against PDF 2\. The explanation for each belongs to the court\./.test(T), 'the conclusion states X against Y and leaves the explanation to the court');
+  const s7 = T.slice(T.lastIndexOf(H7), T.lastIndexOf('8. FINANCIAL / NUMERICAL RECONCILIATION'));
+  ok((s7.match(/NOT FOUND at the presence check/g) || []).length === 4 && /Closest match PDF/.test(s7), 'Section 7 keeps every passage that was not located, with the closest match (' + (s7.match(/NOT FOUND at the presence check/g) || []).length + ')');
+  ok(/the shipment left the harbour on a Friday/.test(s7) && /the buyer paid R999,999 in cash on delivery/.test(s7), 'Section 7 keeps the proposed text of each engine quotation not located');
+  ok(/Contradiction readings rejected/.test(s7) && (s7.match(/rejected at the documentary-rule check because/g) || []).length === 4 && /Its located passages stand as a documented statement in Section 6\./.test(s7),
+    'Section 7 keeps every rejected contradiction reading with its stage and reason');
+  const s8 = T.slice(T.lastIndexOf('8. FINANCIAL / NUMERICAL RECONCILIATION'), T.lastIndexOf('9. CHRONOLOGY'));
+  const s8d4 = s8.slice(s8.indexOf('D-04 [D]'), s8.indexOf('I-02 [I]'));
+  ok(/^D-04 \[D\] Amount Discrepancy \(PDF 1, 5\): "The goods were delivered in full on 3 March 2025"/.test(s8d4) && !/R999,999/.test(s8d4),
+    'Section 8 shows a [D] entry\'s located passages only, never a figure from a passage that was not located');
+  ok(/The engine quoted this passage on both sides of the entry; it is one passage, not two\./.test(T) && /What the passages show, and whether they matter, is for the court\./.test(T), 'a passage quoted on both sides prints once, and two passages are spoken of in the plural');
+  ok(/The record contains D-01: PDF 1 against PDF 2; D-02: a documented statement at PDF \d/.test(T) && /What each shows, and the explanation for each, belongs to the court\./.test(T), 'the conclusion states what the record contains and leaves the explanation to the court');
   ok(/The verdict on any named person is reserved for the court\./.test(T), 'the verdict is reserved');
+  ok(/the same two passages as D-01; omitted from the register as a repeat\./.test(T), 'Appendix A lists each repeat with the entry it repeats');
+  ok(/Every register entry is a verbatim passage located in the sealed bundle at its page; fact check: 8 of 12 submitted factual statements located in the sealed bundle/.test(T), 'the cover carries the fact check');
+  ok(/AI narrator: @cf\/meta\/llama-3\.3-70b-instruct-fp8-fast \(run in the cloud on Cloudflare Workers AI/.test(T), 'the provenance record names the model and where it ran');
 }
 
 // ---- the Greensky run of 21 December 2026 -----------------------------------
@@ -188,14 +243,32 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
   const gsFindings = [single, contained, figure, ligature];
 
   const reg = R._voPreliminaryRegister({ findings: gsFindings }, { pageTexts: gsPages });
-  const byF = (f) => reg.inference.find(e => e.f === f);
-  ok(reg.documentary.length === 0 && reg.exceptions.length === 0, 'with no contradiction recorded, the register and the exceptions list are both empty');
-  ok(byF(contained) && byF(contained).samePassage === true, 'a quote inside the other side\'s quote is one passage (samePassage)');
-  ok(byF(figure) && byF(figure).sides === null, 'a record-figure finding\'s description is never taken as a quotation');
-  ok(byF(single) && byF(single).samePassage === false && byF(single).sides.b === '', 'a one-passage entry keeps its single passage');
+  const byD = (f) => reg.documentary.find(e => e.f === f);
+  const byI = (f) => reg.inference.find(e => e.f === f);
+  ok(reg.documentary.length === 3 && reg.documentary.every(e => e.kind === 'statement') && reg.exceptions.length === 0,
+    'with no contradiction recorded, each located passage is still a documented statement (master prompt v2 §4), and no reading is rejected');
+  ok(byD(contained) && byD(contained).samePassage === true && byD(contained).passages.length === 1 && /One day you will say/.test(byD(contained).passages[0].text), 'a quote inside the other side\'s quote is one passage, printed whole');
+  ok(byI(figure) && byI(figure).sides === null, 'a record-figure finding\'s description is never taken as a quotation');
+  ok(byD(single) && byD(single).samePassage === false && byD(single).sides.b === '' && byD(single).passages.length === 1, 'a one-passage entry keeps its single passage');
+  // One anchored quotation, cut by the engine with "...", whose evidence holds
+  // no closed quotation: the anchor is kept, not thrown away for none.
+  const cutQuote = { type: 'CT47', severity: 2, findingClass: 'BEHAVIORAL', location: 'Page 4',
+    evidence: 'Coercive-conduct indicators: pressure language appears on 1 page(s) (4). Example passage: "The report covers the oversight of regional \uFB01nancial systems and...',
+    anchor: { where: [4], quote: ['The report covers the oversight of regional \uFB01nancial systems and...'] } };
+  const regQ = R._voPreliminaryRegister({ findings: [cutQuote] }, { pageTexts: gsPages });
+  ok(regQ.documentary.length === 1 && regQ.documentary[0].kind === 'statement' && regQ.documentary[0].passages[0].pages.join() === '4',
+    'a single anchored quotation cut with "..." is kept and located, not discarded for the evidence\'s unclosed quote');
+  // A one-word cue the engine anchors ("cropped") is its label, not a passage.
+  const cue = { type: 'CT28', severity: 2, findingClass: 'TENSION', location: 'Page 3',
+    evidence: 'The record references "cropped" beside an image; examine the image against its original', anchor: { where: [3], quote: ['cropped'] } };
+  const regCue = R._voPreliminaryRegister({ findings: [cue] }, { pageTexts: gsPages });
+  ok(regCue.documentary.length === 0 && regCue.inference[0].sides === null && regCue.factCheck.submitted === 0,
+    'a one-word cue is never a passage: no statement, nothing counted as checked');
+  const shortNf = R._voPrelimNotFound('cropped', R._voPrelimPageIndex(gsPages));
+  ok(shortNf.found === false && shortNf.closest === null && /too short to locate/.test(shortNf.classification), 'a quotation under ten characters is reported as too short, never as a near miss');
   const ctr = { type: 'CT01', severity: 3, findingClass: 'CONTRADICTION', location: 'Page 2', evidence: contained.evidence, anchor: contained.anchor };
   const regC = R._voPreliminaryRegister({ findings: [ctr] }, { pageTexts: gsPages });
-  ok(regC.documentary.length === 0 && /self-comparison/.test(regC.exceptions[0].reasons.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never [D]');
+  ok(regC.documentary.length === 1 && regC.documentary[0].kind === 'statement' && /self-comparison/.test(regC.exceptions[0].rejected.join(' ')), 'a contradiction whose one side holds the other is a self-comparison, never a documented contradiction');
 
   ok(R._voTitleOnlySentence('[AI] CRITICAL EVIDENCE ANALYSIS.') === true && R._voTitleOnlySentence('COERCIVE CONDUCT.') === true, 'an all-capitals section title is recognised as a title');
   ok(R._voTitleOnlySentence('INSUFFICIENT.') === false && R._voTitleOnlySentence('INSUFFICIENT EVIDENCE ON PAGE 4.') === false, 'the gap answer INSUFFICIENT is a statement, not a title');
@@ -230,22 +303,21 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, missin
   let T = '';
   for (let i = 0; i < pdf.getPageCount(); i++) T += ' ' + (await E.extractPageText(bytes, i, pdf)).join(' ');
   T = T.replace(/\s+/g, ' ');
-  ok(!/Appendix D says which rule each one failed/.test(T) && /The engine recorded no contradiction that sets two quoted passages against each other in this bundle/.test(T),
-    'the executive summary says no contradiction was recorded, not that Appendix D lists failures');
-  const reg6 = T.slice(T.lastIndexOf('6. PROVISIONAL CONTRADICTION REGISTER'), T.lastIndexOf('7. NOT-FOUND AND EXTRACTION REGISTER'));
-  ok(/No entry stands here: the engine recorded no contradiction/.test(reg6) && !/Appendix D lists each contradiction/.test(reg6), 'Section 6 says why it is empty');
-  ok(/held only its own title, so nothing of it is printed/.test(reg6) && /No entry stands in this register\./.test(reg6), 'a title-only AI section falls back to the deterministic record, which does not describe entries above');
+  ok(/The sealed bundle contains 3 documented statements/.test(T) && !/Appendix D says which rule each one failed/.test(T), 'the executive summary counts the documented statements');
+  const reg6 = T.slice(T.lastIndexOf('6. DOCUMENTED FINDINGS'), T.lastIndexOf('7. NOT FOUND, REJECTED, OR NOT READ IN THE SEALED BUNDLE'));
+  ok(/Statement \(PDF 5; Source Seal VO-CDCDCDCDCDCD\): "Because the meeting was refused, the second company went ahead with the order"/.test(reg6), 'Section 6 prints the single statement with its page');
+  ok(/it is one passage, not two/.test(reg6) && !/Statement 1 \(PDF 2[^)]*\): "i was wrong"/.test(reg6), 'Section 6 prints a passage quoted twice once');
+  ok(/Only one passage is quoted for this entry/.test(reg6) && /What the passage shows, and whether it matters/.test(reg6), 'a one-passage entry under a two-place rule says only one passage is quoted');
+  ok(/held only its own title, so nothing of it is printed/.test(reg6) && /Each entry above stands on its quoted passages, located in the sealed bundle/.test(reg6), 'a title-only AI section falls back to the deterministic record');
   ok(!/\[AI\] CRITICAL|CRITICAL EVIDENCE ANALYSIS/.test(T), 'the model\'s section title never prints as an [AI] observation');
   const appD = T.slice(T.lastIndexOf('APPENDIX D. QA EXCEPTIONS'), T.lastIndexOf('APPENDIX E. GLOSSARY'));
-  ok(/None: the engine recorded no contradiction in this bundle, so none was moved\./.test(appD) && !/every contradiction the engine recorded met/.test(appD), 'Appendix D does not claim every contradiction met the rules when there were none');
-  ok(/NOT APPLICABLE \(no register entry\)/.test(appD) && !/PASS for every register entry/.test(appD), 'the certification gate passes nothing when there is nothing to check');
-  ok(/No entry stands in the register: the engine recorded no contradiction, so no quotation needed relocating\./.test(T) && !/Every quotation in the register was relocated/.test(T),
-    'the controls table does not report relocating quotations from an empty register');
-  ok(/The register is empty: no entry met every documentary rule\./.test(T) && !/Every register entry is two verbatim passages/.test(T), 'the cover says the register is empty');
+  ok(/None: the engine recorded no contradiction in this bundle, so no reading was rejected\./.test(appD) && !/every contradiction the engine recorded met/.test(appD), 'Appendix D does not claim every contradiction met the rules when there were none');
+  ok(/PASS for every register entry; fact check: all 3 submitted factual statements located in the sealed bundle\./.test(appD), 'the certification gate carries the fact check');
+  ok(/Fact check fact check: all 3 submitted factual statements located in the sealed bundle\./.test(T), 'the controls table carries the fact check');
+  ok(/Rejected readings None\./.test(T), 'the controls table rejects no reading when no contradiction was recorded');
+  ok(/The server did not record which model wrote the AI sections of this run\./.test(T) && !/Not run: nothing in this review is AI-written/.test(T), 'an AI-written run with no recorded model never claims nothing was AI-written');
   const g7 = T.slice(T.lastIndexOf('APPENDIX G. INFERENCE REGISTER'));
-  ok(/it is one passage, not two/.test(g7) && !/Passage A \(PDF 2\): "i was wrong"/.test(g7), 'Appendix G prints a passage quoted twice once');
-  ok(!/Passage A \(not relocated\): "Multiple currencies/.test(g7) && /The record \(p\. 3\): Multiple currencies/.test(g7), 'Appendix G never prints the engine\'s description as a quotation');
-  ok(/Only one passage is quoted for this entry/.test(g7) && /What explains the passage, and whether it matters/.test(g7), 'a one-passage entry under a two-place rule says only one passage is quoted');
+  ok(!/Passage A \(not located\): "Multiple currencies/.test(g7) && /The record \(p\. 3\): Multiple currencies/.test(g7), 'Appendix G never prints the engine\'s description as a quotation');
   ok(/regional financial systems/.test(T) && !/regional \? ?nancial/.test(T), 'the fi ligature prints as fi, never as ?');
   ok(!/\b(?:CRITICAL|HIGH|MODERATE|MEDIUM|LOW)\b/.test(T.replace(/Constitution v[\d.]+[^.]*\./g, '')), 'no severity band word prints in the empty-register review');
 }

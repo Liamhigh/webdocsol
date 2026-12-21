@@ -548,6 +548,19 @@ marked.
   section titles printed as [AI] observations (refused in the Worker and at render time), and the
   "fi" ligature printed as "?". Two engine misreadings (a predicted thought read as an admission;
   a complaint letter read as coercion) are recorded for the founder, not changed.
+- 21 December 2026: **founder ruling 23, the master implementation prompt v2**
+  ([`MASTER-IMPLEMENTATION-PROMPT.md`](./MASTER-IMPLEMENTATION-PROMPT.md), verbatim, with a
+  clause-by-clause map of what this repository does and does not do).
+  - The review now follows "a finding does not require a contradiction": a verbatim passage
+    located at its page is a [D] documented statement.
+  - Section 6 is "DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED". Section 7 is "Not
+    found, rejected, or not read in the sealed bundle" and keeps every rejected reading and
+    every passage that was not located.
+  - Section 0 carries the founder's one line, what the seal fixes, the fact-check line, the
+    governing Constitution seals and hashes, and the model with where it ran. Appendix A lists
+    each repeat.
+  - The remaining clauses, and four conflicts with older rules, are recorded in that file, not
+    changed (PR #453).
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -915,7 +928,49 @@ and in `ENGINE.md` §12.12–§12.15.
    band prints (ruling 2, §15.2: severity was not answered on 21 December and the band ban stood);
    the word "perjury" stays out ("a false statement under oath"); "verified" is not said of a
    finding (ruling 17): a quotation's presence is PASS, which means the words are in the bundle,
-   not that they are true. `ENGINE.md` §13.8.
+   not that they are true. `ENGINE.md` §13.8. *(Its [D] rule is amended by ruling 23 the same
+   day: a finding does not require a contradiction.)*
+23. **Master implementation prompt v2: the AI is the filter, the engine is the checker,
+   identifiable humans review, the court decides (2026-12-21).**
+   - **The text.** Founder direction for the website, the Android app, the Fraud Firewall, the
+     forensic reports and every coding assistant, recorded verbatim in
+     [`MASTER-IMPLEMENTATION-PROMPT.md`](./MASTER-IMPLEMENTATION-PROMPT.md). It replaces that
+     day's version 1, whose "can never be changed afterwards" was inaccurate. Version 2 §2
+     reads: "Subsequent alteration produces a different fingerprint and fails verification
+     against the sealed original."
+   - **Binding now on the review** (`buildHumanReport`, test-locked in
+     `tests/preliminary-review.test.mjs`):
+     - A finding does not require a contradiction. One verbatim passage located in the sealed
+       bundle at its page is a [D] documented statement.
+     - A [D] documented contradiction keeps ruling 22's rules: two different located passages,
+       on two different pages, with a non-blank contradiction field. A contradiction that fails
+       a rule keeps its located passages as a documented statement, and the rejected reading is
+       kept with its reason.
+     - Only an entry with no located passage is [I]. The engine's reading of a statement prints
+       beside it, marked [I].
+     - Every passage that was not located stays in Section 7, "Not found, rejected, or not read
+       in the sealed bundle", with its proposed text, the stage and the closest match.
+     - "fact check: all N submitted factual statements located in the sealed bundle" counts
+       only the quotations actually checked. When some fail it prints "L of N".
+     - Section 6's title is the founder's: "DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE
+       VERIFIED". "Verified" is said of presence only, never of a finding (ruling 17 stands).
+     - Section 0 states the principle in one line and says what the seal fixes, in the
+       founder's words. It records the governing Constitution versions, seals and hashes, and
+       discloses that the narrator was given the compacted v6.1 directives. It names the model
+       and where it ran.
+     - An account name is "the account identified as" that name.
+   - **Not yet done.** The AI reading the whole bundle, extracting single-statement findings
+     itself, and being checked by the engine on every name, date and amount; per-page text
+     hashes; email and chat metadata; a human-review history; STRUCTURAL INSPECTION
+     UNAVAILABLE; durable scheduling for large bundles. That file's map gives the state of
+     each.
+   - **Conflicts disclosed, not resolved.** The prompt directs that conflicts be disclosed,
+     not legacy documents silently rewritten. Each of these waits for a founder decision:
+     - the detectors deciding contradictions (rulings 3 and 16);
+     - the existing vocabulary gates (`CLAUDE.md` non-negotiable 3). The prompt forbids
+       adding such gates. Whether the existing ones are removed is open, and none was
+       loosened;
+     - the narrator reading the compacted v6.1 rather than v8.0.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 
