@@ -46,7 +46,15 @@ ok(reportIds && reportIds.join(',') === workerIds.join(','), 'forensic-report.js
 ok(pageIds && pageIds.join(',') === workerIds.join(','), 'seal-document.html section ids equal the worker contract, in order');
 const writerIds = idsFromArrayLiteral(html, 'VO_HUMAN_WRITER_SECTIONS') || [];
 const workerWriter = (worker.match(/\{\s*id:\s*['"]([a-z_]+)['"][^}]*writer:\s*true/g) || []).map(s => s.replace(/.*id:\s*['"]([a-z_]+)['"].*/, '$1'));
-ok(writerIds.length === 9 && writerIds.join(',') === workerWriter.join(','), 'the page asks the worker for exactly the writer sections (' + writerIds.join(',') + ')');
+// four_pillars is retired from the Preliminary Documentary Review (founder
+// direction, 21 December 2026: show without accusing). The worker keeps
+// serving it with its gate; the page and the builder no longer ask for it.
+ok(writerIds.length === 8 && writerIds.join(',') === workerWriter.filter(id => id !== 'four_pillars').join(','), 'the page asks the worker for exactly the writer sections less the retired four_pillars (' + writerIds.join(',') + ')');
+ok(workerWriter.includes('four_pillars') && /HUMAN_PILLAR_CLAIM_RE/.test(worker), 'the worker still serves four_pillars with its pillar gate intact');
+{
+  const builderWriter = idsFromArrayLiteral(report.slice(report.indexOf('async function buildHumanReport(')), 'VO_WRITER_SECTIONS') || [];
+  ok(builderWriter.join(',') === writerIds.join(','), 'the builder certifies against the same eight writer sections the page asks for');
+}
 for (const id of workerIds) ok(new RegExp("'" + id + "'").test(report), 'builder references section ' + id);
 
 // ---- the builder sits after buildNarrative and is exported ------------------
@@ -60,8 +68,8 @@ ok(/scrubNarrative\(sec\.text,/.test(bodyBH) && /voGatePasses\(scrub\)/.test(bod
   'every AI section passes the render-time §15.2 gate (scrubNarrative + voGatePasses)');
 ok(/sec\.provenance === 'ai'/.test(bodyBH), 'only a genuine AI telling (provenance ai) can print as AI-written');
 ok(/nothing here is machine-written/.test(bodyBH), 'a deterministic fallback is labelled as NOT machine-written');
-ok(/COURT-READY NARRATIVE REPORT/.test(bodyBH) && !/VERUM OMNIS FORENSIC REPORT/.test(bodyBH),
-  'the document is titled as a narrative report, never as the constitutional forensic report');
+ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(bodyBH) && !/VERUM OMNIS FORENSIC REPORT/.test(bodyBH),
+  'the document is titled as a preliminary documentary review, never as the constitutional forensic report');
 ok(/The verdict on any named person is reserved for the court\./.test(bodyBH), 'verdict reservation sentence is printed');
 ok(/sealed under SHA-512 and ' \+ anchorPhrase\(data\) \+ '/.test(bodyBH) && /function anchorPhrase/.test(report), 'certification sentence is printed');
 ok(/independent model assessments recorded in the technical report are advisory only; they do not determine whether a finding is correct, true or legally established/.test(bodyBH),
@@ -69,27 +77,31 @@ ok(/independent model assessments recorded in the technical report are advisory 
 ok(/f\.source === 'ai'\) return false/.test(bodyBH), 'AI candidates never enter the sealed findings list');
 ok(/No account on record/.test(bodyBH) && /No oath language was found/.test(bodyBH) && /None identified/.test(bodyBH),
   'empty sections state their emptiness instead of being omitted (PD6)');
-for (const fn of ['secEvidenceIndex', 'secMatrix', 'secOffenceMatrix']) {
-  ok(new RegExp(fn + '\\(ctx, data\\)').test(bodyBH), 'engine section ' + fn + ' renders as a contract section');
+// The Preliminary Documentary Review shows without accusing (founder
+// direction, 21 December 2026): the contradictions matrix and the candidate
+// offence matrix are not part of it; candidate law stays in Appendix C.
+for (const fn of ['secMatrix', 'secOffenceMatrix', 'secActions']) {
+  ok(!new RegExp(fn + '\\(').test(bodyBH), 'engine section ' + fn + ' is not part of the preliminary review');
 }
-// Engine sections that live UNDER a contract heading render through
-// engineUnder, so the PDF carries exactly fifteen numbered sections.
+// Engine sections that live UNDER a review heading render through
+// engineUnder, so the PDF carries exactly the numbered sections 0-13 and
+// Appendices A-G.
 // (The seal explainer, "How any change to this record is detected", is gone
 // from both reports since 5 October 2026: a user manual, PD20 and §15.2.)
-for (const fn of ['secStatutoryAnchoring', 'secActions', 'secEvidenceAppendix', 'secUnreadPages', 'secOcrProvenance']) {
+for (const fn of ['secStatutoryAnchoring', 'secEvidenceIndex', 'secDocumentsInBundle', 'secMonetaryFigures', 'secExtractionGaps', 'secEvidenceAppendix', 'secUnreadPages', 'secOcrProvenance']) {
   ok(new RegExp('engineUnder\\(' + fn + '\\)').test(bodyBH) && !new RegExp(fn + '\\(ctx, data\\)').test(bodyBH),
     'engine section ' + fn + ' renders under its contract heading (engineUnder)');
 }
 ok(!/secSealExplainer|HOW ANY CHANGE TO THIS RECORD IS DETECTED/.test(bodyBH), 'the court-ready narrative carries no "how any change is detected" explainer (a user manual, PD20)');
 ok(/function engineUnder\(fn, o\)/.test(bodyBH) && /ctx\.subHeading\(t, \{ keepWith: [^}]*toc: true \}\)/.test(bodyBH),
   'engineUnder demotes the engine heading to a sub-heading and restores ctx.heading');
-ok(/headerTitle: 'Verum Omnis Court-Ready Narrative'/.test(bodyBH), 'every body page is headed as the narrative, never "Forensic Report"');
+ok(/headerTitle: 'Verum Omnis Preliminary Documentary Review'/.test(bodyBH), 'every body page is headed as the preliminary review, never "Forensic Report"');
 ok(/headerTitle: \(ctxOpts && ctxOpts\.headerTitle\) \|\| 'Verum Omnis Forensic Report'/.test(report) && /san\(ctx\.headerTitle\)/.test(report),
   'makeCtx keeps the forensic header by default and draws the title it is given');
 ok(/sec\.reason === 'not_applicable'/.test(bodyBH) && /the AI narrator was not asked to write it/.test(bodyBH),
   'a section nothing in the record engages says so instead of "not generated"');
 ok(!/\(ptOk \? '' : ''\)/.test(bodyBH), 'no dead no-op in the plain-terms line');
-ok(/page-anchored and cited as \[F#\] in this narrative/.test(bodyBH), 'the findings count distinguishes the sealed total from the page-anchored subset');
+ok(/page-anchored and cited as \[F#\] in this review/.test(bodyBH), 'the findings count distinguishes the sealed total from the page-anchored subset');
 // cover/seal hooks: options with the old defaults intact
 ok(/data\.coverTitle \|\| 'FORENSIC EVIDENCE REPORT'/.test(report), 'drawCover keeps its default title when no coverTitle is given');
 ok(/sealOpts\.tag \|\| 'FORENSIC REPORT'/.test(report), 'seal() keeps its default footer tag when no tag is given');
@@ -114,7 +126,8 @@ ok(/VerumReport\.buildHumanReport\(/.test(html), 'the seal flow calls buildHuman
 ok(/window\._voHumanReportPack = null/.test(html), 'the human-report pack is reset');
 ok(/VoSealGuard\.isSealed\(window\._voHumanReportPack\.bytes\)/.test(html), 'the human-report download is seal-guarded');
 ok(/downloadHumanReport/.test(html), 'the human-report download button is wired');
-ok(/-court-ready-narrative-sealed\.pdf/.test(html), 'the human report is named as a sealed narrative');
+ok(/-preliminary-review-sealed\.pdf/.test(html) && !/-court-ready-narrative-sealed\.pdf/.test(html), 'the human report is named as a sealed preliminary review');
+ok(/court-ready-narrative\|preliminary-review\|/.test(html), 'both the older narrative and the review file names are recognised as this platform\'s own output');
 ok(!/hrOpt && hrOpt\.checked/.test(html) && /if \(isAiReviewEnabled\(\) && reportFraudResult && !reportFraudResult\.scanFailed &&/.test(html), 'the step runs in forensic mode with no separate switch');
 ok(/function isAiReviewEnabled\(\) \{\s*return sealMode === 'forensic';\s*\}/.test(html), 'isAiReviewEnabled is the sealing mode itself');
 ok(!/gps/i.test(html.slice(html.indexOf('async function aiHumanReport('), html.indexOf('async function aiClassifyDocument('))),
@@ -353,12 +366,12 @@ ok(report.indexOf('.replace(/\\b(?:pp?|pgs?)\\.(?=\\s*\\d)/gi') >= 0, 'the share
       const bytes = await R.buildHumanReport({ ...opts, humanSections: sections });
       const pdf = await g.PDFLib.PDFDocument.load(bytes);
       const cover = (await E.extractPageText(bytes, 0, pdf)).join(' ').replace(/\s+/g, ' ');
-      const sentence = count + ' of 9 narrative sections were drafted by an AI narrator and passed the §15.2 gates; the remaining sections print the deterministic record of the sealed technical report and its findings JSON.';
-      ok(cover.includes(sentence) && !/\b(?:undefined|NaN|null) of 9 narrative sections/.test(cover),
+      const sentence = count + ' of 8 explanatory sections were drafted by an AI narrator and passed the engine\'s anchor and §15.2 gates; the rest is the deterministic record.';
+      ok(cover.includes(sentence) && !/\b(?:undefined|NaN|null) of 8 explanatory sections/.test(cover),
         label + ': the built cover states the exact printed section count and deterministic remainder');
       const coverPage = drawn[0].page;
       const provenance = drawn.filter(x => x.page === coverPage && x.options.y >= 74 && x.options.y <= 150);
-      ok(provenance.some(x => x.text.startsWith(count + ' of 9 narrative sections')) &&
+      ok(provenance.some(x => x.text.startsWith(count + ' of 8 explanatory sections')) &&
         provenance.every(x => x.options.x >= 40 && x.options.x + x.options.font.widthOfTextAtSize(x.text, x.options.size) <= coverPage.getWidth() - 40),
         label + ': the cover provenance including the count fits within the page');
     }

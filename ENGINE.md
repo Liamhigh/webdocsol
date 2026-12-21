@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   90 registered suites — the 55-suite audited baseline of 15 November 2026 plus 34 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; many exist solely to stop the regressions in §4 and §12.
+   91 registered suites — the 55-suite audited baseline of 15 November 2026 plus 36 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite and 1 preliminary-review suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**90 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 34 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; recount assertions after any test change).
+**91 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 36 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite and 1 preliminary-review suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -920,7 +920,8 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
-| `human-report.test.mjs` | 118 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
+| `preliminary-review.test.mjs` | 39 | **The Preliminary Forensic Documentary Review** (§13.8): the register's hard rules ([D] only on two different relocated quotations on two different pages; same page, self-comparison, unrelocated, one-sided and OCR-weighted contradictions move to the inference register with their reason), duplicate control, the not-found classification, the 0–13 / A–G order read back from the rendered PDF, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
+| `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
 | `zip-intake.test.mjs` | 25 | **WhatsApp chat exports unpacked on-device** (§12.6a): the page's ZIP reader against real archives (stored, deflated, data-descriptor, folder, macOS cruft, encrypted, garbage), expansion into typed Files, only evidence types admitted, documents inside a voice-note export named for a separate seal, the panel note, the .zip picker entry, the 25-note batch, the home-page copy and locally served photos |
@@ -3675,6 +3676,11 @@ type is a decision for the founder, not a side effect of this fix.
 
 ## 13. The court-ready narrative (the "human report")
 
+> Since 21 December 2026 this document prints as the **Preliminary Forensic Documentary Review**
+> (§13.8, AGENTS.md founder ruling 22): sections 0–13 and Appendices A–G, a [D]-only contradiction
+> register checked against the sealed page text, and no Four Pillars or Offence Matrix. The section
+> contract, the worker endpoint and the gates described below are unchanged.
+
 **What it is.** A sealed companion PDF written by an AI narrator *from* the sealed technical
 report and its findings JSON — the Statement-of-Case-class covering document that AGENTS.md
 founder ruling 9 sanctions (the "Founder rulings" list; recorded in #164). It adds no findings, it is advisory, it is never titled "Forensic Report",
@@ -3878,6 +3884,71 @@ against the same gate. `tests/worker.test.mjs` pins the deferral (`Constitution 
 rulebook`), that the score ban still reaches the model through the injected Constitution, that the
 court-history ban and the `[AI]` observation line are present, and that the prompt no longer announces
 an unanchored sentence as deleted.
+
+### 13.8 The Preliminary Forensic Documentary Review (founder ruling, 21 December 2026)
+
+**What changed.** The document `buildHumanReport` produces is now titled *Verum Omnis —
+Preliminary Forensic Documentary Review*, with the Greensky Preliminary Forensic Report as the
+founder's template and the AI Paralegal Protocol companion as doctrine: the human seals the
+documents, the AI paralegal explains them, the engine checks the AI, the human takes
+responsibility, and the court reserves the verdict. The worker contract, the writer calls and both
+gates are unchanged. The printed layout and the register in front of the prose are new.
+
+**Layout (sections 0–13, Appendices A–G).** 0 Document status and use (controlling qualification;
+controls table: Source SHA-512 PASS for the uploaded compilation only, findings by tag,
+source/context check, Independence PENDING, peer/legal review NOT PERFORMED, OpenTimestamps state,
+detached manifest, final submission gate CLOSED) · 1 Reading convention ("PDF 60", quotations,
+order is documentary materiality, [D]/[I]/[E], presence PASS is not truth) · 2 Contents · 3
+Executive summary (principal conclusion, the `executive_summary` draft, principal findings table of
+[D] entries only, financial and digital position, what is not established, required next steps) · 4
+Scope, source identity (filename, pages, bytes, SHA-512, SHA-256, Source Seal ID) and limitations · 5
+Methodology and corpus control (Ingest → Scan → Classify → Verify → Report → Seal; ingest record;
+verification interpretation; the AI as paralegal and the engine as check; severity approach: no
+band) · 6 Provisional contradiction register (per entry: ID, status PROVISIONAL, rules triggered,
+Claim A and Counter-material B with PDF page and Source Seal, analysis with the gated plain-terms
+sentence, "no legal breach is inferred", required resolution from `hintFor`, severity justification,
+and a Source / Presence / Context / Independence / Overall row; then the `critical_evidence` draft) ·
+7 Not-found and extraction register (AI-raised and engine quotations not relocated: closest page,
+share of the quotation's words in the closest window, a proposed quotation in normalised text, and
+"likely an OCR or paraphrase difference" at 70% or more, else "not present in the sealed bundle";
+examination limits; extraction gaps; unread and OCR pages) · 8 Financial / numerical reconciliation
+(reconciled: none; financial entries; monetary figures) · 9 Chronology · 10 Missing documents
+register (COMPLETENESS entries) · 11 Matters resolved, limited or not established (B9 candidates
+DECLINED on the full record; the `counter_narratives` draft) · 12 Preservation and further
+examination · 13 Conclusion ("The record contains D-01: PDF a against PDF b … The explanation for
+each belongs to the court."; verdict reservation). Appendix A corpus map and duplicate control
+(documents in the bundle, evidence index, verbatim quotations) · B rule coverage and the triple-
+verification log per entry · C legal references (the `legal_framework` draft, law-lane result, the
+disclaimer, Statutory Anchoring; UNCHECKED when the lanes did not run) · D QA exceptions and the
+certification gate (each contradiction moved out of the register with its reason; certification) ·
+E glossary · F detached SHA-512 manifest and the provenance record · G inference register:
+each [I] entry as a question for the court, then sworn-context and coercion-pattern statements with
+their drafts.
+
+**The register (`voPreliminaryRegister`).** Engine findings only (`isEngineFinding`); AI candidates
+never enter it. COMPLETENESS and EXAMINATION_LIMIT are [E]. A CONTRADICTION is [D] only when every
+hard rule holds: both sides quoted (the evidence split, else two anchor quotes); quote A ≠ quote B and
+neither contains the other (no self-comparison); both relocated in the sealed page text
+(`voPrelimLocate`, normalised, ten characters minimum); a page for side A and a different page for
+side B; not OCR- or secondary-weighted (`isReducedWeight`); a non-blank contradiction field
+(`narrativeMeaning`). Otherwise it is a contextual contradiction, [I], with each failed rule as its
+reason, and it is listed in Appendix D. TENSION and BEHAVIORAL are [I]. Two findings that quote the
+same pair of passages are one entry (duplicate control). Without the sealed page text nothing can be
+relocated, so the register is empty and says why. `tests/preliminary-review.test.mjs` pins each rule
+and reads the rendered review back.
+
+**Counting.** The certification gate (Appendix D) and the provenance record (Appendix F) print
+before the inference appendix renders the `sworn_statements` and `coercive_conduct` drafts, so those
+two are counted first with drawing muted and then drawn without being counted again; the totals are
+the same as when every section printed in order.
+
+**What did not change.** The sealed technical report and its §15.4 template; the worker's sections,
+prompt and gates (`four_pillars` is still served with the pillar gate; the page no longer asks for
+it, so eight writer sections are certified); no severity band; "perjury" only in candidate law; no
+finding called verified. The engine's masthead pattern (`VO_SECONDARY_REPORT_MASTHEAD_RE`) gained
+`PRELIMINARY (FORENSIC) DOCUMENTARY REVIEW` and the page's own-output name pattern gained
+`preliminary-review`, so a review uploaded inside a later bundle is excluded as this platform's own
+output, never read as evidence.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
