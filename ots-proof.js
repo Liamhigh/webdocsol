@@ -459,6 +459,245 @@
     return { status: 'offline', error: lastError || 'all calendars unreachable' };
   }
 
+  // ---------------------- receipt-aware upgrade (tree) ----------------------
+  //
+  // A calendar receipt does not put the pending attestation on the file digest
+  // itself: the calendar appends a nonce, hashes, and merkle-joins it with
+  // other submissions first, so the attestation sits at the end of a chain of
+  // operations. The calendar indexes the upgraded proof by the message at that
+  // point (the "commitment"), not by the file digest. Asking it about the file
+  // digest returns nothing, ever. The reference clients replay the chain, ask
+  // each pending calendar for its commitment, and graft the answer onto the
+  // receipt at the same node. That is what upgradeReceipt does.
+
+  var MAX_TREE_ITEMS = 4096;
+  var MAX_TREE_DEPTH = 256;
+
+  // Parse a serialized Timestamp (no file header) into a tree, replaying the
+  // operations to know every node's message. Throws on anything malformed or
+  // on an operation it cannot compute.
+  async function parseTimestampTree(bytes, startPos, message) {
+    var pos = startPos, items = 0;
+    function read(n) {
+      if (!Number.isSafeInteger(n) || n < 0 || pos + n > bytes.length) throw new Error('truncated proof');
+      var v = bytes.slice(pos, pos + n);
+      pos += n;
+      return v;
+    }
+    function variable() {
+      var value = 0, factor = 1, b, count = 0;
+      do {
+        b = read(1)[0];
+        value += (b & 127) * factor;
+        if (!Number.isSafeInteger(value) || ++count > 8) throw new Error('invalid varuint');
+        factor *= 128;
+      } while (b & 128);
+      return value;
+    }
+    function varbytes(max) {
+      var len = variable();
+      if (len > max) throw new Error('oversized field');
+      return read(len);
+    }
+    async function node(msg, depth) {
+      if (depth > MAX_TREE_DEPTH) throw new Error('proof too deep');
+      var n = { message: msg, attestations: [], ops: [] };
+      var more;
+      do {
+        if (++items > MAX_TREE_ITEMS) throw new Error('too many operations');
+        var tag = read(1)[0];
+        more = tag === 0xff;
+        if (more) tag = read(1)[0];
+        if (tag === 0x00) {
+          n.attestations.push({ tag: read(8), payload: varbytes(8192) });
+        } else {
+          var arg = null, next;
+          if (tag === OP.APPEND || tag === OP.PREPEND) {
+            arg = varbytes(4096);
+            if (msg.length + arg.length > 8192) throw new Error('oversized message');
+            next = new Uint8Array(msg.length + arg.length);
+            if (tag === OP.APPEND) { next.set(msg); next.set(arg, msg.length); }
+            else { next.set(arg); next.set(msg, arg.length); }
+          } else if (tag === OP.REVERSE) {
+            next = msg.slice().reverse();
+          } else if (tag === OP.HEXLIFY) {
+            if (msg.length > 4096) throw new Error('oversized message');
+            next = utf8Encode(bytesToHex(msg));
+          } else if (tag === OP.SHA256 || tag === OP.SHA1) {
+            next = new Uint8Array(await global.crypto.subtle.digest(tag === OP.SHA256 ? 'SHA-256' : 'SHA-1', msg));
+          } else {
+            throw new Error('unsupported proof operation 0x' + tag.toString(16));
+          }
+          n.ops.push({ op: tag, arg: arg, child: await node(next, depth + 1) });
+        }
+      } while (more);
+      return n;
+    }
+    var root = await node(message, 0);
+    return { root: root, end: pos };
+  }
+
+  function serializeTimestampTree(n) {
+    var parts = [];
+    var total = n.attestations.length + n.ops.length;
+    if (total === 0) throw new Error('empty timestamp node');
+    var k = 0;
+    function sep() { k++; if (k < total) parts.push(Uint8Array.from([0xff])); }
+    for (var i = 0; i < n.attestations.length; i++) {
+      sep();
+      parts.push(Uint8Array.from([0x00]), n.attestations[i].tag, writeVarbytes(n.attestations[i].payload));
+    }
+    for (i = 0; i < n.ops.length; i++) {
+      sep();
+      parts.push(Uint8Array.from([n.ops[i].op]));
+      if (n.ops[i].arg) parts.push(writeVarbytes(n.ops[i].arg));
+      parts.push(serializeTimestampTree(n.ops[i].child));
+    }
+    return concatArrays(parts);
+  }
+
+  function collectPending(n, out) {
+    for (var i = 0; i < n.attestations.length; i++) {
+      var a = n.attestations[i];
+      if (!tagEquals(a.tag, Uint8Array.from(TAG_PENDING))) continue;
+      try {
+        // payload = varbytes(uri)
+        var value = 0, shift = 1, p = 0, b;
+        do { b = a.payload[p++]; value += (b & 0x7f) * shift; shift *= 128; } while (b & 0x80);
+        if (p + value !== a.payload.length) continue;
+        var uri = new TextDecoder().decode(a.payload.slice(p));
+        out.push({ node: n, uri: uri });
+      } catch (e) { /* unreadable URI: skip that attestation */ }
+    }
+    for (i = 0; i < n.ops.length; i++) collectPending(n.ops[i].child, out);
+    return out;
+  }
+
+  // Merge a fragment tree (for the same message) into a node. Attestations
+  // already present are kept once; an operation branch already present with
+  // the same op and argument is merged recursively.
+  function mergeTree(into, from) {
+    for (var i = 0; i < from.attestations.length; i++) {
+      var a = from.attestations[i], dup = false;
+      for (var j = 0; j < into.attestations.length; j++) {
+        if (tagEquals(into.attestations[j].tag, a.tag) && tagEquals(into.attestations[j].payload, a.payload)) { dup = true; break; }
+      }
+      if (!dup) into.attestations.push(a);
+    }
+    for (i = 0; i < from.ops.length; i++) {
+      var o = from.ops[i], match = null;
+      for (j = 0; j < into.ops.length; j++) {
+        var x = into.ops[j];
+        if (x.op === o.op && ((!x.arg && !o.arg) || (x.arg && o.arg && tagEquals(x.arg, o.arg)))) { match = x; break; }
+      }
+      if (match) mergeTree(match.child, o.child);
+      else into.ops.push(o);
+    }
+  }
+
+  /**
+   * Upgrade a whole .ots receipt in the browser, the way the reference
+   * client does: replay its operations to each pending attestation, ask that
+   * attestation's calendar (and any extra calendars given) for the commitment
+   * reached there, and graft every answer onto the receipt at that node.
+   * Resolution:
+   *   - the merged receipt carries a Bitcoin attestation -> {status:'confirmed', otsBytes, summary, calendar}
+   *   - a calendar was reached but none has a Bitcoin proof yet -> {status:'pending'}
+   *   - no calendar could be reached                        -> {status:'offline', error}
+   * 'confirmed' here means the calendar's proof contains a block attestation
+   * for this receipt's own path; whether that block is really on the chain is
+   * checked separately by fetchChainConfirmation.
+   * @param {Uint8Array} otsBytes
+   * @param {string[]} [extraCalendars] calendars to ask besides the ones the receipt names
+   */
+  async function upgradeReceipt(otsBytes, extraCalendars) {
+    var bytes = otsBytes instanceof Uint8Array ? otsBytes : new Uint8Array(otsBytes);
+    if (bytes.length > 1048576) throw new Error('receipt is larger than 1 MB');
+    if (!tagEquals(bytes.slice(0, HEADER_MAGIC.length), Uint8Array.from(HEADER_MAGIC))) {
+      throw new Error('not an OpenTimestamps proof file');
+    }
+    var pos = HEADER_MAGIC.length;
+    if (bytes[pos] !== MAJOR_VERSION || bytes[pos + 1] !== OP.SHA256) {
+      throw new Error('only version-1 SHA-256 receipts can be upgraded here');
+    }
+    pos += 2;
+    var digest = bytes.slice(pos, pos + 32);
+    if (digest.length !== 32) throw new Error('truncated proof');
+    pos += 32;
+    var parsed = await parseTimestampTree(bytes, pos, digest);
+    if (parsed.end !== bytes.length) throw new Error('trailing bytes after timestamp');
+    var root = parsed.root;
+
+    var pending = collectPending(root, []);
+    var extras = [], seenExtra = {};
+    (Array.isArray(extraCalendars) ? extraCalendars : []).forEach(function (u) {
+      var n = normalizeCalendarUrl(u);
+      if (n && !seenExtra[n]) { seenExtra[n] = true; extras.push(n); }
+    });
+    // Each pending attestation is asked at its own calendar first. Where the
+    // receipt names no calendar at all, the extras are asked about the bare
+    // digest (the legacy receipts this site built before calendar fragments).
+    var asks = [], seenAsk = {};
+    function addAsk(node, url) {
+      var u = normalizeCalendarUrl(url);
+      if (!u) return;
+      try { validateAttestationUri(u); } catch (e) { return; }
+      var key = u + '|' + bytesToHex(node.message);
+      if (seenAsk[key]) return;
+      seenAsk[key] = true;
+      asks.push({ node: node, url: u });
+    }
+    pending.forEach(function (p) { addAsk(p.node, p.uri); });
+    if (!pending.length) extras.forEach(function (u) { addAsk(root, u); });
+    if (!asks.length) return { status: 'offline', error: 'the receipt names no calendar to ask' };
+
+    var reached = false, lastError = null, answeredBy = null;
+    for (var i = 0; i < asks.length; i++) {
+      var ask = asks[i];
+      var url = ask.url + '/timestamp/' + bytesToHex(ask.node.message);
+      var res;
+      try {
+        var ctrl = new AbortController();
+        var timer = setTimeout(function () { ctrl.abort(); }, 15000);
+        try {
+          res = await fetch(url, {
+            method: 'GET',
+            headers: { 'Accept': 'application/vnd.opentimestamps.v1' },
+            credentials: 'omit',
+            signal: ctrl.signal
+          });
+        } finally { clearTimeout(timer); }
+      } catch (e) {
+        lastError = (e && e.message) ? e.message : String(e);
+        continue;
+      }
+      if (res.status === 404) { reached = true; continue; }
+      if (!res.ok) { lastError = 'HTTP ' + res.status + ' from ' + ask.url; continue; }
+      var body;
+      try { body = new Uint8Array(await res.arrayBuffer()); } catch (e2) { lastError = String(e2 && e2.message || e2); continue; }
+      reached = true;
+      if (!body.length || body.length > 65536) { lastError = 'unusable timestamp body from ' + ask.url; continue; }
+      var frag;
+      try {
+        frag = await parseTimestampTree(body, 0, ask.node.message);
+        if (frag.end !== body.length) throw new Error('trailing bytes in calendar answer');
+      } catch (e3) {
+        lastError = (e3 && e3.message) ? e3.message : String(e3);
+        continue;
+      }
+      mergeTree(ask.node, frag.root);
+      if (!answeredBy) answeredBy = ask.url;
+    }
+
+    var out = concatArrays([bytes.slice(0, HEADER_MAGIC.length + 2), digest, serializeTimestampTree(root)]);
+    var summary = parseSummary(out);
+    if (summary.valid && summary.complete && summary.bitcoin.length > 0) {
+      return { status: 'confirmed', otsBytes: out, summary: summary, calendar: answeredBy };
+    }
+    if (reached) return { status: 'pending' };
+    return { status: 'offline', error: lastError || 'all calendars unreachable' };
+  }
+
   async function fetchUpgradedCandidates(digestHex, calendarUrls, excludeCalendar) {
     var excluded = normalizeCalendarUrl(excludeCalendar), seen = {}, urls = [];
     var list = Array.isArray(calendarUrls) ? calendarUrls : [calendarUrls];
@@ -633,6 +872,7 @@
     buildFileFromFragment: buildFileFromFragment,
     fetchUpgraded: fetchUpgraded,
     fetchUpgradedCandidates: fetchUpgradedCandidates,
+    upgradeReceipt: upgradeReceipt,
     parseSummary: parseSummary,
     fetchChainConfirmation: fetchChainConfirmation,
     download: download,

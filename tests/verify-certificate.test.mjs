@@ -391,12 +391,12 @@ function stubPdfLib() {
   const page = read('verify.html');
   ok(page.indexOf('Upgrade it at opentimestamps.org') < 0,
     'a pending receipt no longer sends the person to another website');
-  ok(page.indexOf('window.VoOts.fetchUpgraded(receiptDigest, pollUrls)') > 0,
+  ok(page.indexOf('window.VoOts.upgradeReceipt(buf, OTS_ANCHOR_CALENDARS)') > 0,
     'the page polls the calendars itself to upgrade the receipt');
-  ok(page.indexOf('if (sum.calendars && sum.calendars.length) pollUrls = pollUrls.concat(sum.calendars);') > 0,
-    'it asks the calendars the receipt itself names first');
-  ok(page.indexOf('pollUrls = pollUrls.concat(OTS_ANCHOR_CALENDARS);') > 0,
-    'and falls back to the calendars the platform knows');
+  ok(page.indexOf('window.VoOts.fetchUpgraded(receiptDigest') < 0,
+    'it asks the calendars the receipt itself names for the receipt\'s commitment, never for the bare file digest');
+  ok(/connect-src[^;]*https:\/\/alice\.btc\.calendar\.opentimestamps\.org/.test(page),
+    'and the browser is allowed to reach the calendars real receipts name');
   ok(page.indexOf('buf = upgraded.otsBytes;') > 0 && page.indexOf('sum = upgraded.summary;') > 0,
     'the upgraded proof replaces the pending one, so the download button carries the bigger file');
   ok(page.indexOf("'Receipt upgraded here and accepted: Bitcoin block #'") > 0,

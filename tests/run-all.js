@@ -10,6 +10,7 @@ const suites = [
   'forensic-engine.test.js',
   'ots-proof.test.js',
   'ots-chain-confirmation.test.mjs',
+  'ots-upgrade-receipt.test.mjs',
   'worker.test.mjs',
   'page-boot.test.mjs',
   'engine-perf.test.mjs',

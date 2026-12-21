@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   89 registered suites — the 55-suite audited baseline of 15 November 2026 plus 33 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; many exist solely to stop the regressions in §4 and §12.
+   90 registered suites — the 55-suite audited baseline of 15 November 2026 plus 34 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**89 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 33 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; recount assertions after any test change).
+**90 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 34 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -951,6 +951,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `inline-scripts.test.mjs` | 51 | Inline copies byte-identical to source |
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
+| `ots-upgrade-receipt.test.mjs` | 23 | An uploaded pending `.ots` is upgraded at the commitment its own calendar operations reach, not the bare file digest; the answer is grafted after the pending attestation; `verify.html`'s `connect-src` allows the calendars real receipts name |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
 | `engine-parts.test.mjs` | 17 | Engine parts (§12.50): `forensic-engine-page.js` equals the byte-for-byte join of the `src/engine/` parts in manifest order; every part listed once, none empty, none split mid-line, none over 64 KB; every registered detector defined in exactly one detector part; parts not served |
 | `mode-disclosure.test.mjs` | 30 | Sealing modes (§12.51): the cards are named Air-gapped and Cloud-assisted; every size the forensic-report panel discloses equals the page constant that enforces it and agrees with the Worker caps; providers named; GPS, device and sealer identity never sent; no switch on the cards |
@@ -4287,3 +4288,32 @@ switches; the mode card is the disclosure) and chose to name the modes rather th
 No engine, report or Worker code changed. The audit's kid-indexed public key ring was
 reconsidered on the same day and stays deferred: it is useful only with a second key, and the
 key rotation waits on the founder (5 October 2026 ruling, `AGENTS.md`, Open today).
+
+### 12.52 An uploaded pending `.ots` is upgraded at its commitment, and the page may reach its calendar (21 December 2026)
+
+The founder uploaded the small (272-byte, pending) receipt of seal `VO-880FA81F9129` on
+`verify.html` and was told "still pending and the OpenTimestamps calendars could not be reached
+from this device", while opentimestamps.org upgraded the same receipt to Bitcoin block 980996.
+Two defects, both in the page, neither in the seal:
+
+- **The page could not reach the calendar.** The receipt's pending attestation names
+  `https://alice.btc.calendar.opentimestamps.org` (the `a.pool` aggregator hands submissions to
+  it), but `verify.html`'s `connect-src` listed only the pool aggregators, so the browser
+  blocked every request and the page fell into its "offline" branch. `connect-src` now also
+  lists the four public calendars (`alice`/`bob.btc.calendar.opentimestamps.org`,
+  `finney.calendar.eternitywall.com`, `btc.calendar.catallaxy.com`).
+- **It asked about the wrong message.** A calendar receipt's pending attestation sits after the
+  calendar's own operations (nonce append, sha256, merkle joins); the calendar files the
+  upgraded proof under the commitment reached there. `fetchUpgraded` asked about the bare file
+  digest and spliced the answer directly after it. `VoOts.upgradeReceipt` (in `ots-proof.js`,
+  re-spliced into `seal-document.html`) replays the receipt's operations, asks each pending
+  attestation's own calendar for its commitment, and grafts the answer after that attestation,
+  as the reference clients do. Replayed on the founder's two receipts with the calendar's answer
+  taken from the opentimestamps.org file, the result is byte-identical to that file. The
+  two-explorer chain check (`fetchChainConfirmation`) is unchanged and still decides
+  "confirmed".
+
+Not changed: the automatic anchor check when a sealed PDF is loaded still asks the pool
+aggregators about the delivered-file digest (it has no receipt to replay); whether that path can
+ever return an upgraded proof was not checked here and stays open. Pinned in
+`tests/ots-upgrade-receipt.test.mjs` (synthetic receipt, no matter data).
