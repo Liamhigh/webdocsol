@@ -93,9 +93,25 @@ const names = (e) => e.map((x) => x.name);
     anchorCertBytes: priv
   }));
   const n = names(e);
-  ok(!n.some((x) => /private|do-not-share/i.test(x)), 'private certificate excluded by name');
+  ok(!n.includes('record-seal-certificate-PRIVATE-do-not-share.pdf'), 'private certificate excluded by its own download name');
   ok(!e.some((x) => Buffer.from(x.bytes).equals(Buffer.from(priv))), 'private certificate excluded by bytes whatever its name or slot');
   ok(n.includes('record-findings.json'), 'other extras still included');
+}
+{
+  // A legitimate document whose name merely contains "private" is kept.
+  const legit = u8('%PDF-1.7 private contract, sealed');
+  const e = B.collectEntries(Object.assign({}, base, {
+    sealedBytes: legit, sealedName: 'private-contract-sealed.pdf',
+    extraFiles: [{ name: 'do-not-share-notes-sealed.pdf', bytes: u8('%PDF-1.7 notes') }]
+  }));
+  const n = names(e);
+  ok(n.includes('private-contract-sealed.pdf'), 'a sealed PDF named with "private" is still bundled');
+  ok(n.includes('do-not-share-notes-sealed.pdf'), 'an extra named with "do-not-share" is still bundled');
+  ok(e.find((x) => x.name === 'private-contract-sealed.pdf') && Buffer.from(e.find((x) => x.name === 'private-contract-sealed.pdf').bytes).equals(Buffer.from(legit)), 'its bytes are kept');
+  // ...but the private certificate is still dropped by its bytes even under such a name.
+  const e2 = B.collectEntries(Object.assign({}, base, { sealedBytes: priv, sealedName: 'private-contract-sealed.pdf' }));
+  ok(!e2.some((x) => Buffer.from(x.bytes).equals(Buffer.from(priv))), 'private certificate bytes dropped even under a "private" document name');
+  ok(typeof B.sameBytes === 'function' && B.sameBytes(priv, priv) && !B.sameBytes(priv, cert), 'sameBytes exported for the page-level private-certificate check');
 }
 
 const plainZip = await B.buildBundle(B.collectEntries(base), '');
@@ -146,13 +162,28 @@ const sepSrc = seal.slice(seal.indexOf('function voSeparateShareFiles'), seal.in
 ok(addSrc.length > 0 && prepSrc.length > 0 && sepSrc.length > 0, 'share button, bundle preparation and separate-share code located');
 
 ok(/privateCertBytes: window\._voSealCertPrivate/.test(prepSrc), 'bundle preparation passes the private certificate so it can be excluded');
-ok(/private certificate in bundle/.test(prepSrc), 'a bundle naming a private certificate is refused');
+ok(/private certificate in bundle/.test(prepSrc), 'a bundle holding the private certificate is refused');
+ok(/B\.sameBytes\(entries\[i\]\.bytes, privBytes\)/.test(prepSrc) && /=== privName\) throw/.test(prepSrc), 'page refuses the private certificate by its bytes or its own download name');
+ok(!/private\|do-not-share/i.test(prepSrc + sepSrc + bundleSrc), 'no loose "private|do-not-share" filename filter remains');
+ok(/if \(!bytes \|\| isPrivate\(name, bytes\)\) return;/.test(sepSrc), 'separate share never adds the private certificate (by bytes)');
 ok(!/_voSealCertPrivate/.test(sepSrc.replace(/privateCertBytes: L\.privateCertBytes/g, '')) || /isPrivate\(name, bytes\)/.test(sepSrc), 'separate share checks for the private certificate');
-ok(/if \(!bytes \|\| isPrivate\(name, bytes\)\) return;/.test(sepSrc), 'separate share never adds the private certificate (name and bytes)');
 ok(/var L = b && !b\.encrypted \? b\.loose : null;/.test(sepSrc), 'separate share returns no files for an encrypted bundle');
 ok(!/SealCertPrivate[^\n]*add\(/.test(sepSrc), 'separate share does not add the private certificate');
-ok(/loose: \(password && encryptedBytes\) \? null : \{/.test(prepSrc), 'no loose files are kept when password protection was applied');
-ok(/encrypted: !!\(password && encryptedBytes\)/.test(prepSrc), 'bundle records whether password protection was applied');
+ok(/loose: zipLocked \? null : \{/.test(prepSrc), 'no loose files are kept when a password was chosen');
+ok(/encrypted: zipLocked,/.test(prepSrc), 'bundle records whether a password was chosen');
+ok(/var pw = password \? String\(password\) : '';/.test(prepSrc) && /var zipLocked = !!pw;/.test(prepSrc), 'the ZIP is locked whenever a password was chosen, even if the input PDF was already encrypted');
+ok(/bundle not password-locked/.test(prepSrc), 'a chosen password with an unlocked ZIP is refused');
+ok(/var docBytes = docProtected \? window\._voShareBytes : sealedBytes;/.test(prepSrc) && /sealedBytes: docBytes,/.test(prepSrc), 'with password protection the bundle carries the protected file offered for sending, not the unprotected copy');
+ok(/var docProtected = !!\(encryptedBytes && window\._voShareBytes\);/.test(prepSrc), 'protected bytes come from the send copy set by the results page');
+{
+  const shareAt = addSrc.indexOf('shared = navigator.share(');
+  const saveAt = addSrc.indexOf('voShareBundleDownload(b);');
+  ok(saveAt !== -1 && shareAt > saveAt && !/await /.test(addSrc.slice(saveAt, shareAt)), 'share order: the ZIP is saved to the device BEFORE navigator.share, in the same tap');
+}
+{
+  const readme = B.readmeText('VO-X', ['a-sealed.pdf'], false, true);
+  ok(/https:\/\/verumglobal\.foundation\/verify\b/.test(readme) && !/verify\.html/.test(readme), 'README verify link is /verify, matching the sealed footer');
+}
 ok(/if \(!b\.encrypted && b\.loose && canWebShare/.test(addSrc), '"Share files separately" is offered only when no password is set');
 ok(/if \(!b \|\| b\.encrypted \|\| !b\.loose\) \{ sep\.style\.display = 'none'; return; \}/.test(addSrc), 'tapping separate share with a password set does nothing and hides the button');
 ok(/sep\.textContent = 'Share files separately'/.test(addSrc) && /sep\.style\.display = 'none';/.test(addSrc), 'separate-share button exists and starts hidden');
@@ -166,6 +197,7 @@ ok(/pw = '';/.test(prepSrc), 'the password reference is cleared after building t
 ok(!/console\.(log|warn|error)\([^)]*password/i.test(prepSrc + addSrc + sepSrc + bundleSrc), 'the password is never logged');
 ok(!/localStorage|sessionStorage|indexedDB/.test(bundleSrc + prepSrc), 'the password is never stored');
 ok(!/does not prove (the )?truth|does not verify (the )?(truth|authenticity)/i.test(bundleSrc + prepSrc + addSrc + sepSrc), 'no wording says a seal does not prove truth or authenticity');
+ok(/\} else if \(password && window\._voSealedAsIs && sealedBytes && sealedBytes\.length\) \{/.test(seal), 'an already-encrypted input sealed as-is with a chosen password is still offered for sharing, so the ZIP lock applies');
 ok(/if \(window\._voShareBytes\) voPrepareShareBundle\(/.test(seal), 'the ZIP is prepared when the results appear');
 
 console.log('\n[seal-share-zip] PASS=' + pass + ' FAIL=' + fail);

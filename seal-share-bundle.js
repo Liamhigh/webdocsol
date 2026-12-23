@@ -23,7 +23,11 @@
   'use strict';
 
   var VERIFY_URL = 'https://verumglobal.foundation/verify';
-  var PRIVATE_NAME_RE = /private|do-not-share/i;
+  // The PRIVATE certificate is recognised by its own download name only
+  // ("<base>-seal-certificate-PRIVATE-do-not-share.pdf"), never by a loose
+  // "private" match, so a document legitimately named e.g.
+  // "private-contract-sealed.pdf" is still bundled. Its bytes are excluded too.
+  var PRIVATE_CERT_NAME_RE = /-seal-certificate-private-do-not-share\.pdf$/i;
 
   function toBytes(b) {
     if (!b) return null;
@@ -60,7 +64,7 @@
       var b = toBytes(bytes);
       if (!b || !b.length) return;
       var n = safeName(name, fallback);
-      if (PRIVATE_NAME_RE.test(n)) return;
+      if (PRIVATE_CERT_NAME_RE.test(n)) return;
       if (priv && sameBytes(b, priv)) return;
       if (used[n.toLowerCase()]) return;
       used[n.toLowerCase()] = true;
@@ -256,6 +260,7 @@
     buildPlainZip: buildPlainZip,
     buildBundle: buildBundle,
     inspectZip: inspectZip,
+    sameBytes: sameBytes,
     VERIFY_URL: VERIFY_URL
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VoSealShareBundle;
