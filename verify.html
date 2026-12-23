@@ -739,6 +739,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voLastDeliveredBytes = null;
     voLaterAnchor = null;
     voPrintedSealTime = null;
+    voOlderLaterAnchor = null;
+    try { renderOlderLaterAnchor(null); } catch (e) {}
     voCustodyOts = null;
     voCustodyAnchor = null;
     var upBoxReset = document.getElementById('otsUploadBox');
@@ -2396,6 +2398,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       checkedAtUtc: r.verifiedAtUtc || new Date().toISOString(),
       location: loc,
       verificationAnchor: voCustodyAnchor || null,
+      laterFileAnchor: voOlderLaterAnchor || null,
       ots: {
         digest: digest || null,
         state: state,
@@ -2782,6 +2785,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         await maybeLaterAnchor(view, sealId, deliveredBytes, generation);
         if (generation !== otsCheckGeneration) return;
       }
+      await maybeOlderSealLaterAnchor(view, sealId, deliveredBytes, generation);
+      if (generation !== otsCheckGeneration) return;
       reportOtsAnchorOutcome(view.state, pageCount);
     } catch (e) {
       if (generation !== otsCheckGeneration) return;
@@ -2803,7 +2808,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         var t = '';
         for (var i = 0; i < tc.items.length; i++) t += tc.items[i].str + ' ';
         var m = t.match(/VERUM OMNIS SEALED ORIGINAL\s*\|\s*Seal:\s*VO-[0-9A-F]+\s*\|\s*SHA-512:\s*[0-9a-fA-F.]+\s*\|\s*(\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2}\s+[A-Za-z_\/+\-0-9]+)/);
-        return m ? m[1].replace(/\s+/g, ' ') : null;
+        if (m) return m[1].replace(/\s+/g, ' ');
+        // Android sealer footer: "Seal: VO-... | SHA-512: ... | SHA-256: ... |
+        // 2026-12-23 09:52:59 UTC | 1/2". Returned exactly as printed.
+        var a = t.match(/Seal:\s*VO-[0-9A-F]{12}\s*\|\s*SHA-512:\s*[0-9a-fA-F.]+\s*\|\s*SHA-256:\s*[0-9a-fA-F.]+\s*\|\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+UTC)\s*\|\s*\d+\/\d+/);
+        return a ? a[1].replace(/\s+/g, ' ') : null;
       } finally { try { doc.destroy(); } catch (e) {} }
     } catch (e) { return null; }
   }
@@ -2846,6 +2855,94 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+
+  // Older seals without the OTS:DELIVERED-FILE-SHA256 marker: offer a later
+  // anchor of the SHA-256 of the exact delivered file. It is shown in its own
+  // block, labelled as a later anchor of this file's bytes made at the
+  // submission time, and kept separate from the seal time and from the seal's
+  // own (legacy) anchor digest. Only the digest goes to the calendars.
+  var voOlderLaterAnchor = null;
+
+  function olderLaterBox() {
+    var box = document.getElementById('olderLaterAnchorBox');
+    if (!box && otsAnchorBox && otsAnchorBox.parentNode) {
+      box = document.createElement('div');
+      box.id = 'olderLaterAnchorBox';
+      box.className = otsAnchorBox.className;
+      box.style.display = 'none';
+      otsAnchorBox.parentNode.insertBefore(box, otsAnchorBox.nextSibling);
+    }
+    return box;
+  }
+
+  function renderOlderLaterAnchor(rec) {
+    var box = olderLaterBox();
+    if (!box) return;
+    if (!rec) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    var html = '<h3>LATER ANCHOR OF THIS FILE\'S BYTES</h3>';
+    if (rec.ok) {
+      html += otsRow('Status', '<span class="custody-badge seal_found">SUBMITTED — later anchor of this file\'s bytes; Bitcoin confirmation outstanding</span>');
+    } else {
+      html += otsRow('Status', '<span class="custody-badge seal_found">NOT SUBMITTED — could not reach the calendars</span>');
+    }
+    html += otsRow('Later Anchor Digest (SHA-256 of this delivered file)', otsEsc(rec.digestHex));
+    if (rec.sealTime) html += otsRow('Seal Time (as printed on the seal)', otsEsc(rec.sealTime));
+    if (rec.ok && rec.submittedAtUtc) html += otsRow('Later Anchor Submitted (UTC)', otsEsc(rec.submittedAtUtc));
+    if (rec.ok && rec.calendar) html += otsRow('Calendar', otsEsc(rec.calendar));
+    html += '<p class="custody-caption">' + (rec.ok
+      ? 'This seal was made without the delivered-file anchor marker, so this is a later anchor of this file\'s bytes, made at the submission time shown above. It records that these exact bytes existed no later than that submission, and no later than its Bitcoin block once confirmed. It is separate from the seal time and does not change it. The anchor status above is for the digest this seal itself recorded.'
+      : 'This seal was made without the delivered-file anchor marker. A later anchor of this file\'s bytes was tried, but the submission did not reach an OpenTimestamps calendar (' + otsEsc(rec.error || 'not submitted') + '), so nothing was submitted. The file was not changed; try again when online.') + '</p>';
+    if (rec.ok && rec.receiptBytes) {
+      voOlderLaterReceipt = { bytes: rec.receiptBytes, filename: rec.filename };
+      html += '<div style="text-align:center;margin-top:14px"><button class="btn btn-primary" onclick="downloadOlderLaterReceipt()">Download later anchor receipt (.ots)</button></div>';
+    }
+    box.innerHTML = html;
+    box.style.display = 'block';
+  }
+  var voOlderLaterReceipt = null;
+  window.downloadOlderLaterReceipt = downloadOlderLaterReceipt;
+  function downloadOlderLaterReceipt() {
+    try {
+      if (!voOlderLaterReceipt || !window.VoOts || typeof window.VoOts.download !== 'function') return;
+      window.VoOts.download(voOlderLaterReceipt.filename, voOlderLaterReceipt.bytes);
+    } catch (e) {}
+  }
+
+  async function maybeOlderSealLaterAnchor(view, sealId, deliveredBytes, generation) {
+    try {
+      var LA = window.VoLaterAnchor;
+      voOlderLaterAnchor = null;
+      renderOlderLaterAnchor(null);
+      if (!LA || !deliveredBytes) return;
+      var bytes = new Uint8Array(deliveredBytes);
+      var det = LA.detectSealedDocument(bytes);
+      if (!det.sealed || det.deliveredFileScheme) return;
+      var elig = LA.eligibility({
+        sealed: det.scheme === 'v2' || det.scheme === 'legacy',
+        verdict: lastVerifyVerdict,
+        deliveredFileScheme: false,
+        allowOlderScheme: true,
+        encrypted: !!(lastSeal && lastSeal.encryptedDeliveryAmbiguous) || hasPdfEncryptionDictionary(bytes),
+        anchorState: 'pending'
+      });
+      if (!elig.eligible) return;
+      var digestHex = await LA.deliveredFileDigestHex(bytes);
+      if (generation !== otsCheckGeneration) return;
+      var sealTime = lastSealTimestamp || await readPrintedSealTime(deliveredBytes);
+      if (generation !== otsCheckGeneration) return;
+      var res = await LA.anchorLater({ bytes: bytes, sealId: det.sealId || sealId, digestHex: digestHex });
+      if (generation !== otsCheckGeneration) return;
+      voOlderLaterAnchor = {
+        ok: !!res.ok, digestHex: digestHex, submittedAtUtc: res.ok ? res.submittedAtUtc : null,
+        calendar: res.ok ? (res.calendar || null) : null, receiptBytes: res.ok ? res.receiptBytes : null,
+        filename: res.ok ? res.filename : null, error: res.ok ? null : (res.error || 'not submitted'),
+        sealTime: sealTime || null
+      };
+      renderOlderLaterAnchor(voOlderLaterAnchor);
+    } catch (e) {
+      console.warn('Later anchor of older seal skipped (verification unaffected):', e && e.message ? e.message : e);
+    }
+  }
 
   async function fillPrintedSealTime(bytes, verdict) {
     var bytesRef = voLastDeliveredBytes;
