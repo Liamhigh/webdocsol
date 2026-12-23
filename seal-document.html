@@ -564,6 +564,7 @@
 <script src="/vendor/pdf-lib.min.js"></script>
 <script src="/vendor/qrcode.min.js"></script>
 <script src="/later-anchor.js?v=1.12.2-20261011"></script>
+<script src="/sealed-bundle-updates.js?v=1.12.2-20261011"></script>
 <script>
 // If either bundle failed to arrive — a dropped request on a phone is enough
 // — pull it from the CDN before the application script runs. Without this a
@@ -25964,6 +25965,313 @@ function initiateStripePayment() {
   }
 }
 
+
+// ==================== ALREADY-SEALED BUNDLE: PASSWORD WRAP / INVESTIGATION UPDATE ====================
+// Founder request (Liam Highcock, 23 December 2026). A document that is already
+// sealed by Verum Omnis is recognised by its VO-SEAL2 self-check (the SHA-512
+// recomputed over the file with the embedded hash restored to its placeholder)
+// and is never sealed again or watermarked again:
+//   - "Password-protect this sealed document": the sealed original is encrypted
+//     AS IS into a .vopw container (AES-256-GCM). Unlocking on the verify page
+//     returns the byte-identical sealed file, so its seal still verifies. The
+//     standard PDF password encryption rewrites the file and would break that.
+//   - "Update this investigation with new documents": the previous bundle is
+//     verified and left untouched. Only the NEW evidence is sealed, carrying the
+//     previous seal ID, sealed-file SHA-512, seal time and document information
+//     (verum-omnis-chain-of-custody.json attachment). In forensic mode the scan
+//     reads the previous bundle, the previous findings if chosen, and the new
+//     evidence; the new forensic report is sealed with the same chain record.
+window._voSbuPrior = null;          // { bytes, name, info } of the already-sealed file on the guard
+window._voSbuPendingNew = [];      // other selected files when a sealed bundle was picked with new documents
+window._voInvestigationUpdate = null; // active update for the next sealing run
+
+function voSbuEsc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function voSbuSame(a, b) { if (!a || !b || a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+function voSbuDownload(bytes, name, mime) {
+  var url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+  var a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+}
+function voSbuCopy(b) { var v = b instanceof Uint8Array ? b : new Uint8Array(b); var c = new Uint8Array(v.length); c.set(v); return c; }
+
+async function offerSealedBundleOptions(fileBytes, fileName) {
+  try {
+    var SB = window.VoSealedBundle;
+    var guardEl = document.getElementById('resealGuard');
+    if (!SB || !guardEl || !fileBytes) return;
+    fileName = fileName || (typeof selectedFile !== 'undefined' && selectedFile && selectedFile.name) || 'sealed-document.pdf';
+    var bytes = voSbuCopy(fileBytes);
+    var info = await SB.inspectSealedBundle(bytes, fileName);
+    if (!info.alreadySealed || info.selfCheck !== 'MATCH') return; // only a verified VO-SEAL2 seal gets these options
+    window._voSbuPrior = { bytes: bytes, name: fileName || info.fileName || 'sealed-document.pdf', info: info };
+    var old = document.getElementById('sbuOptions'); if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'sbuOptions';
+    box.style.cssText = 'margin-top:16px;border-top:1px solid rgba(26,46,82,0.5);padding-top:14px;font-size:13px;line-height:1.7;color:#D5D8DD;';
+    var pending = window._voSbuPendingNew || [];
+    box.innerHTML =
+      '<div style="margin-bottom:10px;">Seal check: <strong style="color:#22c55e;">MATCH</strong> &mdash; this file&#39;s SHA-512 matches its seal ' + voSbuEsc(info.sealId || '') +
+        (info.sealTimeText ? ', sealed ' + voSbuEsc(info.sealTimeText) : '') + '. It can be password-protected or used to update an investigation without being sealed again or watermarked again.</div>' +
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;">' +
+      '<button type="button" id="sbuPwBtn" class="download-btn" onclick="voSbuShowPassword()" style="flex:1;min-width:160px;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">&#128274; Password-protect this sealed document</button>' +
+      '<button type="button" id="sbuUpdBtn" class="download-btn" onclick="voSbuShowUpdate()" style="flex:1;min-width:160px;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">&#128194; Update this investigation with new documents</button>' +
+      '</div>' +
+      (pending.length ? '<div style="margin-top:8px;font-size:12px;color:#8ea3b5;">' + pending.length + ' other selected document' + (pending.length > 1 ? 's were' : ' was') + ' not merged into this sealed bundle. Choose "Update this investigation" to seal ' + (pending.length > 1 ? 'them' : 'it') + ' as new evidence linked to this seal.</div>' : '') +
+      '<div id="sbuPanel"></div>';
+    guardEl.appendChild(box);
+  } catch (e) {
+    console.warn('Already-sealed options skipped (re-seal guard unaffected):', e && e.message ? e.message : e);
+  }
+}
+
+// Before a multi-document selection is merged: if exactly one of the files is a
+// verified already-sealed bundle, stop here instead of merging (merging would
+// rewrite the sealed bundle's bytes). Show the guard for that bundle.
+async function voSbuInterceptMultiSelection() {
+  var SB = window.VoSealedBundle;
+  if (!SB || window._voInvestigationUpdate || selectedFiles.length < 2) return false;
+  var sealedHits = [];
+  for (var i = 0; i < selectedFiles.length; i++) {
+    try {
+      var b = await voReadFileBytes(selectedFiles[i]);
+      var info = await SB.inspectSealedBundle(b, selectedFiles[i].name);
+      if (info.alreadySealed && info.selfCheck === 'MATCH') sealedHits.push({ file: selectedFiles[i], bytes: b, info: info });
+    } catch (e) {}
+  }
+  if (!sealedHits.length) return false;
+  if (sealedHits.length > 1) {
+    alert('More than one selected document is already sealed by Verum Omnis. Update an investigation from one previously sealed bundle at a time, so no sealed bundle is merged, sealed again or watermarked again.');
+    document.getElementById('sealBtn').disabled = false;
+    return true;
+  }
+  var hit = sealedHits[0];
+  window._voSbuPendingNew = selectedFiles.filter(function (f) { return f !== hit.file; });
+  var sha256 = await computeSHA256(hit.bytes);
+  var chain = await detectExistingSeal(hit.bytes);
+  document.getElementById('pipeline').classList.add('visible');
+  showResealGuard(chain.length ? chain : [{ sealId: hit.info.sealId }], sha256);
+  offerLaterAnchorOnGuard(hit.bytes, sha256);
+  await offerSealedBundleOptions(hit.bytes, hit.file.name);
+  document.getElementById('sealBtn').disabled = false;
+  return true;
+}
+
+// ---------- password wrap ----------
+function voSbuShowPassword() {
+  var p = window._voSbuPrior, panel = document.getElementById('sbuPanel');
+  if (!p || !panel) return;
+  var pre1 = (document.getElementById('docPassword') && document.getElementById('passwordToggle') && document.getElementById('passwordToggle').checked) ? document.getElementById('docPassword').value : '';
+  panel.innerHTML =
+    '<div style="background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:16px;margin-top:12px;">' +
+    '<strong style="color:#F8F9FA;">Password-protect the sealed document</strong><br>' +
+    'The sealed original is locked as it is. It is not sealed again and no watermark is added. The download is a <code>.vopw</code> file; the recipient drops it on the verify page, enters the password, and gets back the exact sealed PDF, which verifies normally.' +
+    '<label style="display:block;font-size:11px;color:#4A7EC7;font-family:\'Courier New\',monospace;text-transform:uppercase;margin:10px 0 6px;">Password</label>' +
+    '<input type="password" id="sbuPw1" placeholder="Min 8 characters" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;margin-bottom:8px;font-family:inherit;">' +
+    '<label style="display:block;font-size:11px;color:#4A7EC7;font-family:\'Courier New\',monospace;text-transform:uppercase;margin-bottom:6px;">Confirm password</label>' +
+    '<input type="password" id="sbuPw2" placeholder="Re-enter password" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;font-family:inherit;">' +
+    '<button type="button" class="download-btn" onclick="voSbuDoPassword()" style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">&#128274; Create password-protected copy</button>' +
+    '<div id="sbuPwMsg" style="margin-top:10px;font-size:12px;"></div>' +
+    '</div>';
+  if (pre1) { document.getElementById('sbuPw1').value = pre1; document.getElementById('sbuPw2').value = (document.getElementById('docPasswordConfirm') || {}).value || ''; }
+}
+
+async function voSbuDoPassword() {
+  var p = window._voSbuPrior, msg = document.getElementById('sbuPwMsg');
+  if (!p || !msg) return;
+  var a = document.getElementById('sbuPw1').value || '', b = document.getElementById('sbuPw2').value || '';
+  if (!a || !b) { msg.style.color = '#ef4444'; msg.textContent = 'Type the same password (at least 8 characters) into both boxes.'; return; }
+  if (a.length < 8) { msg.style.color = '#ef4444'; msg.textContent = 'Use at least 8 characters.'; return; }
+  if (a !== b) { msg.style.color = '#ef4444'; msg.textContent = 'The two passwords do not match.'; return; }
+  try {
+    msg.style.color = '#D5D8DD'; msg.textContent = 'Checking the seal and locking the sealed original...';
+    var before = voSbuCopy(p.bytes);
+    var again = await window.VoSealedBundle.inspectSealedBundle(p.bytes, p.name);
+    if (!again.alreadySealed || again.selfCheck !== 'MATCH') throw new Error('The file no longer matches its seal, so it was not wrapped.');
+    var w = await window.VoSealedBundle.wrapSealedPdf(p.bytes, a, { fileName: p.name });
+    if (!voSbuSame(before, p.bytes)) throw new Error('The sealed original changed unexpectedly; nothing was downloaded.');
+    var u = await window.VoSealedBundle.unwrapSealedPdf(w.bytes, a);
+    if (!u.matchesRecordedSha512 || !voSbuSame(u.bytes, p.bytes) || u.sealSelfCheck !== 'MATCH') throw new Error('The locked copy did not unlock to the exact sealed original; nothing was downloaded.');
+    voSbuDownload(w.bytes, w.fileName, 'application/octet-stream');
+    msg.style.color = '#22c55e';
+    msg.innerHTML = '&#10003; Downloaded <strong>' + voSbuEsc(w.fileName) + '</strong>. Inside it is the unchanged sealed file ' + voSbuEsc(again.sealId || '') +
+      ' (sealed-file SHA-512 <code style="word-break:break-all;">' + voSbuEsc(again.sealedFileSha512) + '</code>). It was not sealed again and no watermark was added. Share the password separately.';
+  } catch (e) {
+    msg.style.color = '#ef4444'; msg.textContent = (e && e.message) || 'Could not password-protect this file.';
+  }
+}
+
+// ---------- investigation update ----------
+function voSbuShowUpdate() {
+  var p = window._voSbuPrior, panel = document.getElementById('sbuPanel');
+  if (!p || !panel) return;
+  var pending = window._voSbuPendingNew || [];
+  panel.innerHTML =
+    '<div style="background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:16px;margin-top:12px;">' +
+    '<strong style="color:#F8F9FA;">Update this investigation with new documents</strong><br>' +
+    'The previous sealed bundle ' + voSbuEsc(p.info.sealId || '') + ' stays exactly as it is: it is checked against its seal, not sealed again and not watermarked again. Only the new documents are sealed, and their seal metadata records the previous seal ID, its SHA-512, its seal time and its document information. ' +
+    'With <strong style="color:#F8F9FA;">Seal document with forensic report</strong> chosen above, the scan reads the previous bundle, the previous findings if you add them, and the new evidence; the new forensic report is sealed and linked to the previous seal.' +
+    (pending.length ? '<div style="margin-top:8px;font-size:12px;color:#8ea3b5;">New documents already selected: ' + pending.map(function (f) { return voSbuEsc(f.name); }).join(', ') + '</div>' : '') +
+    '<label style="display:block;font-size:11px;color:#4A7EC7;font-family:\'Courier New\',monospace;text-transform:uppercase;margin:10px 0 6px;">New documents (PDF)</label>' +
+    '<input type="file" id="sbuNewFiles" accept=".pdf,application/pdf" multiple style="width:100%;font-size:13px;color:#D5D8DD;">' +
+    '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:12px;cursor:pointer;">' +
+    '<input type="checkbox" id="sbuIncludeFindings" style="margin-top:3px;" onchange="document.getElementById(\'sbuFindingsWrap\').style.display = this.checked ? \'block\' : \'none\';">' +
+    '<span>Also read the previous findings in the forensic scan</span></label>' +
+    '<div id="sbuFindingsWrap" style="display:none;margin-top:8px;">' +
+    '<label style="display:block;font-size:11px;color:#4A7EC7;font-family:\'Courier New\',monospace;text-transform:uppercase;margin-bottom:6px;">Previous findings (forensic report PDF or findings JSON)</label>' +
+    '<input type="file" id="sbuFindingsFile" accept=".pdf,.json,application/pdf,application/json" style="width:100%;font-size:13px;color:#D5D8DD;">' +
+    '<div style="font-size:12px;color:#8ea3b5;margin-top:6px;">Leave empty if the previous findings are already inside the previous sealed bundle.</div></div>' +
+    '<button type="button" id="sbuUpdGo" class="download-btn" onclick="voSbuStartUpdate()" style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">Seal the new evidence and link it to the previous seal</button>' +
+    '<div id="sbuUpdMsg" style="margin-top:10px;font-size:12px;"></div>' +
+    '</div>';
+}
+
+async function voSbuMergeBytes(list) {
+  var out = await PDFLib.PDFDocument.create();
+  for (var i = 0; i < list.length; i++) {
+    var src = await PDFLib.PDFDocument.load(list[i], { ignoreEncryption: true });
+    var pages = await out.copyPages(src, src.getPageIndices());
+    for (var k = 0; k < pages.length; k++) out.addPage(pages[k]);
+  }
+  return await out.save({ useObjectStreams: false });
+}
+
+async function voSbuStartUpdate() {
+  var SB = window.VoSealedBundle, p = window._voSbuPrior, msg = document.getElementById('sbuUpdMsg');
+  if (!SB || !p || !msg) return;
+  var fail = function (t) { msg.style.color = '#ef4444'; msg.textContent = t; };
+  try {
+    var picked = Array.prototype.slice.call((document.getElementById('sbuNewFiles') || {}).files || []);
+    var newFiles = picked.length ? picked : (window._voSbuPendingNew || []).slice();
+    if (!newFiles.length) return fail('Choose the new documents to add to this investigation.');
+    for (var i = 0; i < newFiles.length; i++) if (!/\.pdf$/i.test(newFiles[i].name)) return fail('New documents must be PDFs: ' + newFiles[i].name);
+    msg.style.color = '#D5D8DD'; msg.textContent = 'Checking the previous sealed bundle against its seal...';
+    var priorBytes = voSbuCopy(p.bytes);
+    var prior = await SB.inspectSealedBundle(priorBytes, p.name);
+    if (!prior.alreadySealed || prior.selfCheck !== 'MATCH') return fail('The previous bundle does not match its seal (' + (prior.reason || 'check failed') + '). Nothing was sealed.');
+
+    var newList = [], newEvidence = [];
+    for (var j = 0; j < newFiles.length; j++) {
+      var nb = await voReadFileBytes(newFiles[j]);
+      var ni = await SB.inspectSealedBundle(nb, newFiles[j].name);
+      if (ni.alreadySealed) return fail('"' + newFiles[j].name + '" is already sealed by Verum Omnis. Already-sealed documents are not sealed again; add only new, unsealed documents here.');
+      if (ni.encrypted) return fail('"' + newFiles[j].name + '" is password-protected. Remove its password first.');
+      newList.push(nb);
+      newEvidence.push({ fileName: newFiles[j].name, sha512: await SB.sha512Hex(nb), bytes: nb.length });
+    }
+    var newBytes = newList.length === 1 ? newList[0] : await voSbuMergeBytes(newList);
+    var newName = newList.length === 1 ? newFiles[0].name : ('new-evidence-' + newList.length + '-docs.pdf');
+
+    var includeFindings = !!(document.getElementById('sbuIncludeFindings') && document.getElementById('sbuIncludeFindings').checked);
+    var findings = null;
+    if (includeFindings) {
+      var ff = ((document.getElementById('sbuFindingsFile') || {}).files || [])[0];
+      if (ff) {
+        var fb = await voReadFileBytes(ff);
+        findings = { fileName: ff.name, bytes: fb, sha512: await SB.sha512Hex(fb), isPdf: fb.length > 4 && fb[0] === 0x25 && fb[1] === 0x50 };
+        var fi = findings.isPdf ? await SB.inspectSealedBundle(fb, ff.name) : null;
+        findings.sealId = fi && fi.sealed ? fi.sealId : null;
+      } else {
+        findings = { fileName: p.name + ' (findings inside the previous bundle)', bytes: null, sha512: null, isPdf: false, insidePrior: true };
+      }
+    }
+
+    var record = SB.buildChainRecord(prior, {
+      priorBytes: priorBytes.length,
+      previousFindings: includeFindings ? { fileName: findings.fileName, sha512: findings.sha512 } : null,
+      newEvidence: newEvidence
+    });
+    var chained = await SB.embedChainRecord(newBytes, record);
+    var scanRequest = SB.buildScanRequest(prior, newEvidence, { includePreviousFindings: includeFindings, previousFindings: findings });
+
+    window._voInvestigationUpdate = {
+      prior: prior, priorBytes: priorBytes, priorSha512: prior.sealedFileSha512,
+      record: record, scanRequest: scanRequest,
+      includePreviousFindings: includeFindings, findings: findings,
+      newEvidence: newEvidence, chainedInputSha512: await SB.sha512Hex(chained)
+    };
+    selectedFiles = [new File([chained], newName, { type: 'application/pdf' })];
+    selectedFile = selectedFiles[0];
+    window._voSbuPendingNew = [];
+    voRenderFiles();
+    document.getElementById('resealGuard').classList.remove('visible');
+    window._voSbuUpdateArmed = true;
+    await startSealing();
+  } catch (e) {
+    console.error('Investigation update error:', e);
+    fail((e && e.message) || 'Could not update this investigation.');
+  }
+}
+
+// Forensic mode: the scan corpus for an update = previous bundle + previous
+// findings (if chosen and supplied as a PDF) + new evidence. Built for reading
+// only; it is never sealed. Returns null when this run is not an update.
+async function voSbuScanCorpus(fileBytes) {
+  var u = window._voInvestigationUpdate;
+  if (!u) return null;
+  var list = [u.priorBytes];
+  if (u.includePreviousFindings && u.findings && u.findings.isPdf && u.findings.bytes) list.push(u.findings.bytes);
+  list.push(fileBytes instanceof Uint8Array ? fileBytes : new Uint8Array(fileBytes));
+  var corpus = await voSbuMergeBytes(list);
+  u.scanCorpusPages = null;
+  return corpus;
+}
+
+// Report documents list for an update, so the new forensic report names every
+// source it read and marks the previous bundle as not sealed again.
+function voSbuReportDocuments(fallback) {
+  var u = window._voInvestigationUpdate;
+  if (!u) return fallback;
+  var docs = [];
+  if (Array.isArray(fallback) && fallback.length) {
+    docs.push(Object.assign({}, fallback[0], { name: (fallback[0].name || 'new-evidence.pdf') + ' (investigation update linked to ' + (u.prior.sealId || 'previous seal') + ')' }));
+    for (var i = 1; i < fallback.length; i++) docs.push(fallback[i]);
+  }
+  docs.push({ name: (u.prior.fileName || 'previous sealed bundle') + ' (previous sealed bundle ' + (u.prior.sealId || '') + ', sealed-file SHA-512 ' + (u.prior.sealedFileSha512 || '') + (u.prior.sealTimeText ? ', sealed ' + u.prior.sealTimeText : '') + '; verified, not sealed again)', pageCount: u.prior.pageCount || null, sha512: u.prior.sealedFileSha512 || null, sealId: u.prior.sealId || null, bytes: u.priorBytes.length });
+  if (u.includePreviousFindings && u.findings) docs.push({ name: 'Previous findings: ' + u.findings.fileName, pageCount: null, sha512: u.findings.sha512 || null, sealId: u.findings.sealId || null, bytes: u.findings.bytes ? u.findings.bytes.length : null });
+  return docs;
+}
+
+// Chain the sealed forensic report to the previous seal: the record goes in
+// before the report is sealed, so the report's own seal covers it.
+async function voSbuChainReport(reportBytes) {
+  var u = window._voInvestigationUpdate;
+  if (!u || !window.VoSealedBundle) return reportBytes;
+  try {
+    var out = await window.VoSealedBundle.embedChainRecord(reportBytes, u.record);
+    u.reportChained = true;
+    return out;
+  }
+  catch (e) { console.warn('Chain record not embedded in the report:', e && e.message); return reportBytes; }
+}
+
+async function voSbuShowUpdateNote() {
+  var u = window._voInvestigationUpdate;
+  if (!u || !window.VoSealedBundle) return;
+  try {
+    var res = document.getElementById('results');
+    var old = document.getElementById('sbuResultNote'); if (old) old.remove();
+    var nowPrior = await window.VoSealedBundle.sha512Hex(u.priorBytes);
+    var unchanged = nowPrior === u.priorSha512;
+    var note = document.createElement('div');
+    note.id = 'sbuResultNote';
+    note.style.cssText = 'background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:16px;margin:16px 0;font-size:13px;line-height:1.7;color:#D5D8DD;';
+    var roles = (u.scanRequest && u.scanRequest.sources || []).map(function (s) { return voSbuEsc(s.role.replace(/-/g, ' ') + ': ' + (s.fileName || '')); }).join('<br>');
+    note.innerHTML = '<strong style="color:#F8F9FA;">Investigation update</strong><br>' +
+      'Previous sealed bundle ' + voSbuEsc(u.prior.sealId || '') + ': seal check ' + voSbuEsc(u.prior.selfCheck) + '. It was not sealed again and not watermarked again; its bytes are ' + (unchanged ? 'unchanged' : 'CHANGED') + '.<br>' +
+      'Previous sealed-file SHA-512: <code style="word-break:break-all;">' + voSbuEsc(u.prior.sealedFileSha512 || '') + '</code>' + (u.prior.sealTimeText ? '<br>Previous seal time: ' + voSbuEsc(u.prior.sealTimeText) : '') + '<br>' +
+      (function () {
+        var hasChainedReport = !!(sealMode === 'forensic' && window._voReportPack && window._voReportPack.bytes && u.reportChained);
+        if (hasChainedReport) return 'The new sealed evidence and the new forensic report carry the chain record <code>verum-omnis-chain-of-custody.json</code> naming the previous seal.';
+        if (sealMode === 'forensic') return 'The new sealed evidence carries the chain record <code>verum-omnis-chain-of-custody.json</code> naming the previous seal. (The forensic report was not produced in this run.)';
+        return 'The new sealed evidence carries the chain record <code>verum-omnis-chain-of-custody.json</code> naming the previous seal.';
+      })() +
+      (sealMode === 'forensic' ? '<br>Scan sources:<br>' + roles : '') +
+      '<br>Keep the previous sealed bundle: it remains the sealed original of the earlier evidence.';
+    res.insertBefore(note, res.firstChild);
+  } catch (e) { console.warn('Update note skipped:', e && e.message); }
+}
+
 // ==================== RE-SEAL GUARD ====================
 // A document that already carries a Verum seal is never sealed again by
 // default (owner report, 7 December 2026: an already-sealed bundle was sealed
@@ -27557,6 +27865,10 @@ async function startSealing() {
   if (_voSealRunActive) return false;
   if (document.getElementById('paymentGate') && document.getElementById('paymentGate').classList.contains('visible')) return false;
   if (selectedAudioFiles.length) return await voWithSealRunLock(voSealAudioBatch);
+  // A normal seal run is not an investigation update: drop any finished update
+  // so its chain record is never written into an unrelated later seal.
+  if (!window._voSbuUpdateArmed) window._voInvestigationUpdate = null;
+  window._voSbuUpdateArmed = false;
   if (!selectedFile && selectedFiles.length === 0) return;
   _voRunEvidenceSnapshot = { textBlocks: null, ocrRescuedPages: [] };
   try {
@@ -27577,6 +27889,10 @@ async function voStartSealingRun() {
   // the whole set and the forensic engine analyses them as a single corpus
   // (cross-document contradictions only surface when read together). A single
   // file is left exactly as-is, preserving password-protected handling.
+  // Already-sealed bundle picked together with new documents: never merge it
+  // (merging rewrites its bytes). Offer the investigation update instead.
+  if (await voSbuInterceptMultiSelection()) return;
+
   if (selectedFiles.length > 1) {
     try {
       var _bundleBytes = await voMergeBundle(selectedFiles);
@@ -27671,6 +27987,10 @@ async function voStartSealingRun() {
         // and the whole scan failed with "runForensicEngine is not defined".
         // Re-fetch any that did not arrive before the scan runs.
         await voEnsureForensicScripts(function(msg){ updateStep('Fraud','processing',msg); });
+        // Investigation update: scan the previous bundle (+ previous findings if
+        // chosen) together with the new evidence. The corpus is read only.
+        var voSealedInputBytes = fileBytes;
+        try { var _sbuCorpus = await voSbuScanCorpus(fileBytes); if (_sbuCorpus) fileBytes = _sbuCorpus; } catch (eSbu) { console.warn('Investigation-update scan corpus unavailable; scanning the new evidence only:', eSbu && eSbu.message); }
         var pdfDocForForensics = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
         _pipelinePageCount = pdfDocForForensics.getPageCount();
         updateStep('Fraud', 'processing', 'Scanning ' + _pipelinePageCount + ' page(s) - 62 contradiction detectors running...');
@@ -27721,6 +28041,11 @@ async function voStartSealingRun() {
             ? 'No findings - ' + (forensicResult.contradictionTypesUsed || 0) + ' of ' + Object.keys(CONTRADICTION_TYPES).length + ' contradiction types triggered'
             : forensicResult.totalFindings + ' findings recorded, stated as fact and anchored to the record');
       }
+      // Investigation update: the scan read the corpus; hashing and sealing use the new evidence only.
+      if (typeof voSealedInputBytes !== 'undefined' && voSealedInputBytes && fileBytes !== voSealedInputBytes) {
+        fileBytes = voSealedInputBytes;
+        try { _pipelinePageCount = (await PDFDocument.load(fileBytes, { ignoreEncryption: true })).getPageCount(); } catch (ePg) {}
+      }
     } else {
       // Seal Only: grab the page count for the Seal Certificate — nothing else.
       try { _pipelinePageCount = (await PDFDocument.load(fileBytes, { ignoreEncryption: true })).getPageCount(); } catch(e) { _pipelinePageCount = 0; }
@@ -27748,7 +28073,8 @@ async function voStartSealingRun() {
     if (_reseal.action === 'block') {
       updateStep(4, 'error', 'Already sealed: ' + _reseal.priorSeals.join(', '));
       showResealGuard(chain, sha256);
-      offerLaterAnchorOnGuard(fileBytes, sha256); // later Bitcoin anchor only; never seals or changes the file
+      offerSealedBundleOptions(fileBytes);
+      offerLaterAnchorOnGuard(fileBytes, sha256);
       return; // STOP — user must verify the existing seal or explicitly confirm a chained re-seal
     }
 
@@ -32480,13 +32806,13 @@ async function runSealingPipeline() {
 
       var reportBytes = await window.VerumReport.build({
         findings: reportFraudResult,
-        documents: [{
+        documents: voSbuReportDocuments([{
           name: selectedFile.name,
           pageCount: _pipelinePageCount || null,
           sha512: sha512,
           sealId: sealId,
           bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null
-        }],
+        }]),
         identity: (function () {
           var ci = voCaseDetails();
           return {
@@ -32527,6 +32853,7 @@ async function runSealingPipeline() {
         is_uint8array: reportBytes instanceof Uint8Array
       });
 
+      reportBytes = await voSbuChainReport(reportBytes);
       var rSha512 = await computeSHA512(reportBytes);
       var rSealId = 'VO-' + rSha512.substring(0, 12).toUpperCase();
       var rMeta = collectSealMetadata();
@@ -32643,7 +32970,7 @@ async function runSealingPipeline() {
           }).length;
           var hBytes = await window.VerumReport.buildHumanReport({
             findings: reportFraudResult,
-            documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }],
+            documents: voSbuReportDocuments([{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }]),
             identity: (function () {
               var ci3 = voCaseDetails();
               return { fullName: document.getElementById('clientName') ? (document.getElementById('clientName').value || '') : '', caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
@@ -32683,6 +33010,7 @@ async function runSealingPipeline() {
               diagnostics: voNarrativeDiagnosticLines(runPacks.humanNarrativeParts, window._voNarrateError)
             }
           });
+          hBytes = await voSbuChainReport(hBytes);
           var hSha512 = await computeSHA512(hBytes);
           var hSealId = 'VO-' + hSha512.substring(0, 12).toUpperCase();
           var hMeta = collectSealMetadata();
@@ -32785,6 +33113,7 @@ async function runSealingPipeline() {
               runPacks.forensicNarrativeStatus = voForensicNarrativeFailureStatus(forensicDraft.parts, forensicDraft.reason);
             } else {
               forensicNarrativeStage = 'sealing';
+              if (window._voInvestigationUpdate) narrativeDocument.bytes = await voSbuChainReport(narrativeDocument.bytes);
               var fnSha512 = await computeSHA512(narrativeDocument.bytes);
               var fnSealId = 'VO-' + fnSha512.substring(0, 12).toUpperCase();
               var fnMeta = collectSealMetadata();
@@ -33657,6 +33986,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     }
   }
 
+  voSbuShowUpdateNote();
   document.getElementById('results').classList.add('visible');
   document.getElementById('results').scrollIntoView({behavior:'smooth'});
 }

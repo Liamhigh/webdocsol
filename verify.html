@@ -309,6 +309,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      so a missing module can never break verification. -->
 <script src="/ots-proof.js?v=1.5.0-20261127-chain"></script>
 <script src="/later-anchor.js?v=1.12.2-20261011"></script>
+<script src="/sealed-bundle-updates.js?v=1.12.2-20261011"></script>
 <!-- Human verification certificate (window.VoVerifyCert): turns the facts this
      page already established into a printable, signable PDF. The model is pure
      and the renderer takes pdf-lib as an argument, so pdf-lib itself is loaded
@@ -356,7 +357,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <p>Drag &amp; drop a sealed PDF (or encrypted .voice file) here, or click to browse</p>
     <p class="hint">Supports VO-DSS sealed documents (.pdf with embedded metadata)</p>
     <p class="hint">The file is required for an integrity verdict and verification receipt.</p>
-    <input type="file" id="fileInput" accept=".pdf,.voice,application/pdf" style="display:none">
+    <input type="file" id="fileInput" accept=".pdf,.voice,.vopw,application/pdf" style="display:none">
   </div>
 
   <!-- GPS-at-verification opt-in for the custody anchor. Lives here (not inside
@@ -755,6 +756,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voUploadedOts = null;
     var lower = file.name.toLowerCase();
     if (lower.endsWith('.voice')) { handleVoiceFile(file); return; }
+    if (lower.endsWith('.vopw')) { handleWrappedSealedFile(file); return; }
+    // A .vopw container renamed without its extension is recognised by its header.
+    try {
+      var headBytes = new Uint8Array(await file.slice(0, 65560).arrayBuffer());
+      if (window.VoSealedBundle && window.VoSealedBundle.isWrappedSealedContainer(headBytes)) { handleWrappedSealedFile(file); return; }
+    } catch (eHead) {}
     if (!lower.endsWith('.pdf')) {
       showError('Please select a PDF file, or a .voice encrypted file.');
       reportVerificationOutcome('VERIFY_ERROR', 0, null);
@@ -1182,6 +1189,70 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       return false;
     } catch (e) { return false; }
+  }
+
+  // ===== .vopw: a password-protected copy of an ALREADY SEALED PDF =====
+  // The sealed original inside was encrypted as it is (AES-256-GCM, header
+  // authenticated), never sealed again or watermarked again. Unlocking returns
+  // the byte-identical sealed file, which is checked against the SHA-512
+  // recorded in the container and then verified exactly like any sealed PDF.
+  function handleWrappedSealedFile(file) {
+    var old = document.getElementById('voicePwdOverlay');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'voicePwdOverlay';
+    box.style.cssText = 'background:rgba(15,52,96,0.15);border:1px solid rgba(212,168,67,0.4);border-radius:12px;padding:20px;margin:16px 0;';
+    box.innerHTML =
+      '<div style="font-size:15px;color:#D4A843;font-weight:600;margin-bottom:8px;">&#128274; Password-protected sealed document</div>' +
+      '<div style="font-size:13px;color:#94a3b8;line-height:1.6;margin-bottom:12px;">This file holds a sealed Verum Omnis document, locked with a password and otherwise unchanged: it was not sealed again and no watermark was added. Enter the password the sender gave you. Unlocking happens on your device; nothing is uploaded.</div>' +
+      '<input type="password" id="vopwPwdInput" placeholder="Document password" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;margin-bottom:10px;">' +
+      '<div id="vopwPwdError" style="display:none;color:#ef4444;font-size:13px;margin-bottom:10px;"></div>' +
+      '<button type="button" id="vopwPwdGo" style="padding:12px 24px;border:none;border-radius:10px;background:#D4A843;color:#0a1628;font-weight:600;font-size:14px;cursor:pointer;">Unlock &amp; Verify</button>';
+    dropZone.parentNode.insertBefore(box, dropZone.nextSibling);
+    var input = box.querySelector('#vopwPwdInput');
+    var errEl = box.querySelector('#vopwPwdError');
+    var go = box.querySelector('#vopwPwdGo');
+    input.focus();
+    async function attempt() {
+      var pwd = input.value;
+      if (!pwd) { errEl.textContent = 'Enter the password.'; errEl.style.display = 'block'; return; }
+      go.disabled = true; go.textContent = 'Unlocking...'; errEl.style.display = 'none';
+      var u;
+      try {
+        if (!window.VoSealedBundle) throw new Error('The unlock module did not load. Reload the page and try again.');
+        var buf = new Uint8Array(await file.arrayBuffer());
+        u = await window.VoSealedBundle.unwrapSealedPdf(buf, pwd);
+      } catch (e) {
+        go.disabled = false; go.textContent = 'Unlock & Verify';
+        errEl.textContent = (e && e.message) || 'Unlocking failed.';
+        errEl.style.display = 'block';
+        return;
+      }
+      if (!u.matchesRecordedSha512) {
+        go.disabled = false; go.textContent = 'Unlock & Verify';
+        errEl.textContent = 'The unlocked file does not match the SHA-512 recorded in this container. It was not verified.';
+        errEl.style.display = 'block';
+        return;
+      }
+      var pdfBytes = u.bytes;
+      var pdfName = (u.header && u.header.innerFileName) || file.name.replace(/.vopw$/i, '.pdf');
+      currentPdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+      var dl = document.createElement('a');
+      dl.href = URL.createObjectURL(currentPdfBlob);
+      dl.download = pdfName;
+      dl.textContent = '⬇ Save unlocked sealed PDF (' + pdfName + ')';
+      dl.style.cssText = 'display:inline-block;margin-top:4px;color:#D4A843;font-size:13px;';
+      var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      box.innerHTML = '<div style="font-size:14px;color:#22c55e;">&#10003; Unlocked. The sealed file inside matches the SHA-512 recorded in the container' +
+        (u.header && u.header.innerSealId ? ' (seal ' + esc(u.header.innerSealId) + (u.header.innerSealTime ? ', sealed ' + esc(u.header.innerSealTime) : '') + ')' : '') +
+        '. Seal self-check: ' + esc(u.sealSelfCheck) + '. Verifying seal...</div>';
+      box.appendChild(dl);
+      spinner.classList.add('visible');
+      voLastFile = { name: pdfName, size: pdfBytes.length };
+      await verifyPdf(pdfBytes.buffer, pdfName);
+    }
+    go.addEventListener('click', attempt);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') attempt(); });
   }
 
   async function verifyPdf(arrayBuffer, filename, deliveredBytes) {
