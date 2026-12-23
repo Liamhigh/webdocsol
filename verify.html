@@ -488,7 +488,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <div class="qr-display" id="qrBox">
       <p style="font-family:'Courier New',monospace;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#4A7EC7;margin-bottom:12px">QR Code — Scan to Verify</p>
       <canvas id="qrCanvas"></canvas>
-      <p style="font-size:0.8rem;color:#666;margin-top:12px">Contains the seal ID, original SHA-512 fingerprint &amp; verification link. Bitcoin anchor status is displayed on the verification page — recent seals show PENDING until the Bitcoin block confirms (typically 1-2 hours)</p>
+      <p style="font-size:0.8rem;color:#666;margin-top:12px">Contains the seal ID, the SHA-512 of this sealed file as delivered, and the verification link; new codes also carry the sealing time when it is printed on the seal. Bitcoin anchor status is displayed on the verification page — recent seals show PENDING until the Bitcoin block confirms (typically 1-2 hours)</p>
     </div>
 
     <div class="actions" id="actionsBox" style="display:none">
@@ -738,6 +738,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     lastVerifyVerdict = null;
     voLastDeliveredBytes = null;
     voLaterAnchor = null;
+    voPrintedSealTime = null;
+    voCustodyOts = null;
+    voCustodyAnchor = null;
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
     var actionsReset = document.getElementById('humanActionsBox');
@@ -1346,6 +1349,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // prints it only if it exists -- never the current clock dressed as a seal.
     lastSealTimestamp = (meta && meta.timestamp) ? String(meta.timestamp) : null;
     lastHashHex = hashHex;
+    // "Sealed: Unknown" on a sealed document whose footer prints its seal time
+    // (owner phone test, 23 Dec 2026). When the seal metadata carries no time,
+    // read the time printed in the page seal footer; if none is printed the
+    // display stays as it is. Nothing is guessed.
+    if (!lastSealTimestamp && seal && (seal.scheme === 'v2' || seal.scheme === 'legacy')) {
+      fillPrintedSealTime(deliveredBytes, verdict).catch(function () {});
+    }
 
     // Parser honesty: if pdf.js was unavailable or failed, say so openly. Raw
     // byte analysis still proves VO-SEAL2 integrity, but seals living only in
@@ -1449,7 +1459,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       metaHtml += '<div class="meta-card"><h4>Document SHA-512</h4><p>' + voSafeMeta(hashHex) + '</p></div>';
       if (originalHashHex) metaHtml += '<div class="meta-card"><h4>Original Content Hash</h4><p>' + voSafeMeta(originalHashHex) + '</p></div>';
     }
-    metaHtml += '<div class="meta-card"><h4>OTS Digest (Bitcoin)</h4><p>' + (voSafeMeta(meta.otsDigest) || 'N/A') + '</p></div>';
+    metaHtml += '<div class="meta-card"><h4>OTS Digest (Bitcoin)</h4><p id="metaOtsDigest">' + (voSafeMeta(meta.otsDigest) || (meta.otsDigestScheme === 'delivered-file-sha256' ? 'SHA-256 of the delivered file (see OTS Blockchain Anchor)' : 'N/A')) + '</p></div>';
     metaHtml += '<div class="meta-card"><h4>Sender Identity</h4><p>' + (voSafeMeta(meta.sender || meta.identity) || 'N/A') + '</p></div>';
     if (meta.gps) metaHtml += '<div class="meta-card"><h4>GPS Location (device-reported)</h4><p>' + voSafeMeta(meta.gps) + '</p></div>';
     if (meta.device) metaHtml += '<div class="meta-card"><h4>Device</h4><p>' + voSafeMeta(meta.device) + '</p></div>';
@@ -1751,7 +1761,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       identity: meta && (meta.sender || meta.identity) ? (meta.sender || meta.identity) : null,
       gps: meta && meta.gps ? meta.gps : null,
       device: meta && meta.device ? meta.device : null,
-      timestamp: meta && meta.timestamp ? meta.timestamp : null,
+      timestamp: (meta && meta.timestamp) ? meta.timestamp : (voPrintedSealTime || null),
+      sha512Of: 'delivered-sealed-file',
       version: meta && meta.version ? meta.version : null
     };
     // Remove nulls
@@ -1868,7 +1879,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         clearTimeout(to);
         if (res.ok) {
           var d = await res.arrayBuffer();
-          if (d.byteLength > 0) { accepted.push(url); return { success: true, accepted: accepted }; }
+          if (d.byteLength > 0) { accepted.push(url); return { success: true, accepted: accepted, proof: new Uint8Array(d), calendar: url, submittedAtUtc: new Date().toISOString() }; }
         }
       } catch (e) { console.warn('Custody calendar failed:', url, e.message); }
     }
@@ -2058,6 +2069,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
                 : 'NONE_EMBEDDED'
         }
       };
+      // The verification event's own OpenTimestamps receipt: the calendar reply
+      // for the custody digest, assembled into a detached .ots. Kept on this
+      // device only; the custody digest is the only thing sent to a calendar.
+      voCustodyOts = null;
+      voCustodyAnchor = null;
+      if (ots.success && ots.proof && window.VoOts && typeof window.VoOts.buildFileFromFragment === 'function') {
+        try {
+          var cReceipt = window.VoOts.buildFileFromFragment(custodyDigest, ots.proof);
+          var cSum = window.VoOts.parseSummary(cReceipt);
+          if (cSum && cSum.valid && String(cSum.digestHex).toLowerCase() === custodyDigest) {
+            var cCal = typeof window.VoOts.normalizeCalendarUrl === 'function' ? window.VoOts.normalizeCalendarUrl(ots.calendar) : ots.calendar;
+            voCustodyOts = { bytes: cReceipt, filename: 'vo-verification-' + custodyDigest.substring(0, 12) + '.ots', digest: custodyDigest };
+            voCustodyAnchor = { digest: custodyDigest, state: 'submitted', submittedAtUtc: ots.submittedAtUtc || null, calendar: cCal || null,
+              blockHeight: null, blockTime: null, blockHash: null, verifiedAtUtc: verifiedAtUtc, location: locationBlock };
+            receipt.ots.receipt = voCustodyOts.filename;
+            receipt.ots.submittedAtUtc = ots.submittedAtUtc || null;
+            receipt.ots.calendar = cCal || null;
+          }
+        } catch (ce) { console.debug('Verification .ots not built:', ce && ce.message ? ce.message : ce); }
+      } else if (ots.success) {
+        voCustodyAnchor = { digest: custodyDigest, state: 'submitted', submittedAtUtc: ots.submittedAtUtc || null, calendar: null,
+          blockHeight: null, blockTime: null, blockHash: null, verifiedAtUtc: verifiedAtUtc, location: locationBlock };
+      } else {
+        voCustodyAnchor = { digest: custodyDigest, state: 'offline', submittedAtUtc: null, calendar: null,
+          blockHeight: null, blockTime: null, blockHash: null, verifiedAtUtc: verifiedAtUtc, location: locationBlock };
+      }
+      renderCustodyOtsActions();
       currentCustodyReceipt = receipt;
       var nameBase = sealId !== 'NONE' ? sealId : docSha512.substring(0, 12);
       currentCustodyFilename = 'vo-custody-' + nameBase + '-' + custodyFileStamp(verifiedAtUtc) + '.json';
@@ -2185,6 +2223,100 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     } catch (e) { console.warn('Password request failed:', e); }
   }
 
+
+  var voCustodyOts = null;       // { bytes, filename, digest } verification-event .ots
+  var voCustodyAnchor = null;    // verification-event anchor state, separate from the document's seal anchor
+
+  function renderCustodyOtsActions() {
+    var host = document.getElementById('custodyOtsActions');
+    if (!host) {
+      var box = document.getElementById('custodyBox');
+      if (!box) return;
+      host = document.createElement('div');
+      host.id = 'custodyOtsActions';
+      host.style.cssText = 'text-align:center;margin-top:12px';
+      box.appendChild(host);
+    }
+    var html = '';
+    if (voCustodyOts) {
+      html += '<button class="btn btn-outline" id="custodyOtsBtn" onclick="downloadCustodyOts()">Download verification receipt (.ots)</button> ';
+    }
+    if (voCustodyAnchor && voCustodyAnchor.digest) {
+      html += '<input type="file" id="custodyOtsInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleCustodyOtsUpload(this)">' +
+        '<button class="btn btn-outline" id="custodyOtsUploadBtn" onclick="document.getElementById(\'custodyOtsInput\').click()">Upload the verification .ots to check its Bitcoin anchor</button>';
+    }
+    html += '<p class="custody-caption" id="custodyOtsNote" style="display:none"></p>';
+    host.innerHTML = html;
+    if (voCustodyAnchor && voCustodyAnchor.state === 'confirmed') {
+      var n = document.getElementById('custodyOtsNote');
+      if (n) { n.style.display = 'block'; n.textContent = 'Verification anchor CONFIRMED — Bitcoin block #' + voCustodyAnchor.blockHeight + (voCustodyAnchor.blockTime ? ', mined ' + voCustodyAnchor.blockTime : '') + '.'; }
+    }
+  }
+
+  function downloadCustodyOts() {
+    try {
+      if (!voCustodyOts || !window.VoOts || typeof window.VoOts.download !== 'function') return;
+      window.VoOts.download(voCustodyOts.filename, voCustodyOts.bytes);
+    } catch (e) { console.warn('Verification .ots download failed:', e); }
+  }
+  window.downloadCustodyOts = downloadCustodyOts;
+
+  // Upgrade and confirm the verification event's own receipt. It is tied to the
+  // custody digest of THIS verification, never to the document's seal digest.
+  async function handleCustodyOtsUpload(input) {
+    var note = document.getElementById('custodyOtsNote');
+    function say(m) { if (note) { note.style.display = 'block'; note.textContent = m; } }
+    try {
+      var f = input && input.files && input.files[0];
+      if (!f) return;
+      if (!voCustodyAnchor || !voCustodyAnchor.digest) throw new Error('verify a document first');
+      var O = window.VoOts;
+      if (!O || typeof O.parseSummary !== 'function') throw new Error('the OpenTimestamps module is not loaded');
+      var buf = new Uint8Array(await f.arrayBuffer());
+      if (!buf.length || buf.length > 1048576) throw new Error('the receipt is empty or larger than 1 MB');
+      var sum = O.parseSummary(buf);
+      if (!sum || !sum.valid) throw new Error('not a valid OpenTimestamps receipt');
+      if (String(sum.digestHex || '').toLowerCase() !== voCustodyAnchor.digest) {
+        throw new Error('this receipt is not for this verification record — its digest is not this verification\'s custody digest');
+      }
+      if ((!sum.bitcoin || !sum.bitcoin.length) && typeof O.upgradeReceipt === 'function') {
+        say('Asking the OpenTimestamps calendars whether Bitcoin has confirmed this verification — this can take a few seconds.');
+        var up = await O.upgradeReceipt(buf, OTS_ANCHOR_CALENDARS);
+        if (up && up.status === 'confirmed' && up.otsBytes) { buf = up.otsBytes; sum = up.summary || O.parseSummary(buf); }
+        else if (up && up.status === 'pending') {
+          voCustodyAnchor.state = 'submitted';
+          say('SUBMITTED — still pending: Bitcoin has not confirmed this verification yet. Keep the receipt and check again later.');
+          return;
+        } else {
+          say('The OpenTimestamps calendars could not be reached from this device. The receipt stays valid; try again when online.');
+          return;
+        }
+      }
+      if (!sum.bitcoin || !sum.bitcoin.length) { say('No Bitcoin attestation yet.'); return; }
+      var height = sum.bitcoin[0].height;
+      var chain = typeof O.fetchChainConfirmation === 'function' ? await O.fetchChainConfirmation(buf, voCustodyAnchor.digest, height) : null;
+      var checked = !!(chain && chain.status === 'confirmed');
+      voCustodyAnchor.blockHeight = height;
+      voCustodyAnchor.blockTime = checked && chain.time ? chain.time : null;
+      voCustodyAnchor.blockHash = checked && chain.hash ? String(chain.hash).toLowerCase() : null;
+      voCustodyAnchor.state = checked ? 'confirmed' : 'attested';
+      voCustodyOts = { bytes: buf, filename: 'vo-verification-' + voCustodyAnchor.digest.substring(0, 12) + (checked ? '-confirmed' : '') + '.ots', digest: voCustodyAnchor.digest };
+      var otsEl = document.getElementById('custodyOts');
+      if (otsEl && checked) { otsEl.textContent = 'CONFIRMED — Bitcoin block #' + height; }
+      renderCustodyOtsActions();
+      var n2 = document.getElementById('custodyOtsNote');
+      if (n2) {
+        n2.style.display = 'block';
+        n2.textContent = checked
+          ? 'Verification anchor CONFIRMED — Bitcoin block #' + height + (voCustodyAnchor.blockTime ? ', mined ' + voCustodyAnchor.blockTime : '') + ', path re-checked against two independent Bitcoin explorers. Download the certificate again to include it.'
+          : 'The receipt names Bitcoin block #' + height + ', but the chain could not be re-checked from this device, so it is not shown as confirmed.';
+      }
+    } catch (e) {
+      say(e && e.message ? e.message : String(e));
+    }
+  }
+  window.handleCustodyOtsUpload = handleCustodyOtsUpload;
+
   function downloadCustodyReceipt() {
     try {
       if (!currentCustodyReceipt) return;
@@ -2215,7 +2347,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   var lastSealTimestamp = null;     // the seal's own recorded time, when the file states one
   var lastVerifyVerdict = null;     // the integrity verdict of the current check
   var voLastDeliveredBytes = null;  // exact delivered bytes of the current check (read only)
-  var voLaterAnchor = null;         // { digestHex, submittedAtUtc, calendar, sealTime } after a later anchor
+  var voLaterAnchor = null;
+  var voPrintedSealTime = null;     // seal time read from the printed page footer, when present         // { digestHex, submittedAtUtc, calendar, sealTime } after a later anchor
 
   function voLoadPdfLib() {
     if (window.PDFLib) return Promise.resolve(window.PDFLib);
@@ -2259,9 +2392,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       fileSize: voLastFile && voLastFile.size ? voLastFile.size : null,
       sha512: r.docSha512 || lastHashHex || '',
       sealId: r.sealId || (lastSeal && lastSeal.sealId) || '',
-      sealedAt: lastSealTimestamp || (later && later.sealTime) || null,
+      sealedAt: lastSealTimestamp || voPrintedSealTime || (later && later.sealTime) || null,
       checkedAtUtc: r.verifiedAtUtc || new Date().toISOString(),
       location: loc,
+      verificationAnchor: voCustodyAnchor || null,
       ots: {
         digest: digest || null,
         state: state,
@@ -2271,6 +2405,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         acceptedAtUtc: acceptedAtUtc,
         submittedAtUtc: later ? later.submittedAtUtc : null,
         submittedCalendar: later ? later.calendar : null,
+
         source: up ? ('uploaded receipt: ' + (up.name || '.ots')) : view.source
       }
     };
@@ -2711,6 +2846,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+
+  async function fillPrintedSealTime(bytes, verdict) {
+    var bytesRef = voLastDeliveredBytes;
+    var printed = await readPrintedSealTime(bytes);
+    if (!printed || bytesRef !== voLastDeliveredBytes || lastSealTimestamp) return;
+    voPrintedSealTime = printed;
+    var el = document.getElementById('timestamp');
+    if (el && /^Sealed: Unknown\s*$/.test(el.textContent || '')) {
+      el.textContent = 'Sealed: ' + printed + ' (as printed on the seal)';
+    }
+    // Redraw the verify-page QR so a new payload carries the printed seal time.
+    try { if (parsedMeta && lastHashHex && verdict === 'MATCH') showQrCode(parsedMeta, lastHashHex); } catch (e) {}
+  }
+
   function otsEsc(s) {
     return String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, function(c) {
       return c === '&' ? '&amp;' : (c === '<' ? '&lt;' : (c === '>' ? '&gt;' : '&quot;'));
@@ -2729,6 +2878,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!otsAnchorBox) return;
     // The certificate is built from this exact view, so keep the last one.
     voLastAnchorView = view;
+    // Keep the details card's OTS digest equal to the digest the anchor box shows.
+    try {
+      var metaOts = document.getElementById('metaOtsDigest');
+      if (metaOts && view && typeof view.digestHex === 'string' && /^[0-9a-f]{64}$/i.test(view.digestHex)) {
+        metaOts.textContent = view.digestHex.toLowerCase();
+      }
+    } catch (eMo) {}
     // Offer the upgraded-receipt path only when there is a digest to match it
     // against; a confirmation without one could not be tied to this file.
     // Offered on every check, including the ones where no digest could be
@@ -3035,6 +3191,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       gps: intake.gps,
       verificationHint: (typeof obj.verificationHint === 'string' && obj.verificationHint.trim()) ? obj.verificationHint.trim() : null,
       issuer: (typeof obj.issuer === 'string' && obj.issuer.trim()) ? obj.issuer.trim() : null,
+      // Verify-page QR payloads: sealing time and which bytes sha512 covers.
+      timestamp: (typeof obj.timestamp === 'string' && obj.timestamp.trim()) ? obj.timestamp.trim() : null,
+      sha512Of: (typeof obj.sha512Of === 'string' && obj.sha512Of.trim()) ? obj.sha512Of.trim() : null,
+      fromVerifyPageQr: obj.v === 'VO-DSS-1.2' && typeof obj.url === 'string',
       title: (typeof obj.title === 'string' && obj.title.trim()) ? obj.title.trim() : null
     };
     return { ok: true, payload: {
@@ -3151,7 +3311,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (meta.sealId) html += row('Seal ID', meta.sealId);
     var hashRef = (typeof meta.sha512 === 'string' && meta.sha512) ? meta.sha512 :
                   ((typeof meta.originalHash === 'string' && meta.originalHash) ? meta.originalHash : null);
-    if (hashRef) html += row('Original Content SHA-512', hashRef);
+    if (hashRef && (meta.sha512Of === 'delivered-sealed-file' || meta.fromVerifyPageQr)) {
+      html += row('SHA-512 (sealed file as delivered)', hashRef);
+    } else if (hashRef) html += row('Original Content SHA-512', hashRef);
     else if (payload.h) {
       html += row('Original Content SHA-512 (first 32 hex)', payload.h + '…');
       html += '<p class="qr-seal-note">This link carries the first 32 characters of the fingerprint, not the whole ' +
@@ -3198,7 +3360,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // embedded hash, then appended-comment/footer metadata hashes. When the
   // payload carries the full 128-hex hash the comparison is over the full
   // hash; otherwise over the h= prefix. Returns { html, summary } — pure.
-  function buildQrCrossChecks(payload, meta, seal) {
+  function buildQrCrossChecks(payload, meta, seal, deliveredSha512) {
     var out = { html: '', summary: '' };
     if (!payload) return out;
     var qMeta = payload.meta || {};
@@ -3231,7 +3393,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       else if (seal && seal.scheme === 'legacy' && seal.embeddedHash) ref = seal.embeddedHash;
       else if (seal && seal.scheme === 'sealcert' && seal.embeddedHash) ref = seal.embeddedHash;
       else if (meta && (meta.originalHash || meta.sha512)) ref = meta.originalHash || meta.sha512;
-      if (ref) {
+      // A verify-page QR carries the SHA-512 of the sealed file as delivered,
+      // not the original-content hash. Compare it with the uploaded file's own
+      // SHA-512 instead of reporting a false mismatch.
+      var delivered = typeof deliveredSha512 === 'string' && /^[0-9a-fA-F]{128}$/.test(deliveredSha512) ? deliveredSha512.toLowerCase() : null;
+      var qrIsDelivered = !!(expectedHash && delivered && (qMeta.sha512Of === 'delivered-sealed-file' ||
+        (qMeta.fromVerifyPageQr && expectedHash === delivered)));
+      if (qrIsDelivered) {
+        if (expectedHash === delivered) {
+          blocks.push({ cls: 'match', label: 'Match — Sealed file SHA-512', text: 'QR hash matches the SHA-512 of the uploaded sealed file as delivered.' });
+          msgs.push('✓ QR hash matches the uploaded sealed file.');
+        } else {
+          blocks.push({ cls: 'mismatch', label: 'Mismatch — Sealed file SHA-512', text: 'The scanned QR hash does not match the uploaded sealed file — you may have uploaded a different document.' });
+          msgs.push('⚠ WARNING: the scanned QR hash does not match the uploaded sealed file.');
+        }
+      } else if (ref) {
         var fullCompare = !!(expectedHash && /^[0-9a-fA-F]{128}$/.test(ref));
         var same = fullCompare ? (ref.toLowerCase() === expectedHash)
                                : (prefix ? ref.substring(0, 32).toLowerCase() === prefix : false);
@@ -3327,7 +3503,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function crossCheckQrPayload(meta, seal, hashHex) {
     if (!qrPayload) return;
     try {
-      var res = buildQrCrossChecks(qrPayload, meta, seal);
+      var res = buildQrCrossChecks(qrPayload, meta, seal, hashHex || lastHashHex);
       var blocksHost = document.getElementById('qrCrossBlocks');
       if (blocksHost) blocksHost.innerHTML = res.html;
       var note = document.getElementById('qrParamNote');
