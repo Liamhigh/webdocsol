@@ -6277,7 +6277,7 @@ function voPrelimNotFound(quote, pageNorms) {
 // three states are printed apart and never merged into one.
 var VO_AI_STATE_TEXT = 'ENGINE-ACCEPTED — CONSTITUTIONAL REVIEW PENDING';
 var VO_AI_SECTION6_CAP = 60;
-function voAiReadingView(air) {
+function voAiReadingView(air, quoteSources) {
   var v = { asked: !!air, ran: !!(air && air.ran), reason: (air && air.reason) || '', statements: [], standing: [], explained: [], open: [],
     rejected: [], byId: {}, submitted: 0, located: 0, coverage: (air && air.coverage) || {}, models: (air && Array.isArray(air.models)) ? air.models : [] };
   if (!v.ran) return v;
@@ -6288,6 +6288,11 @@ function voAiReadingView(air) {
   v.statements.forEach(function (x) { v.byId[x.id] = x; });
   (Array.isArray(air.pairs) ? air.pairs : []).forEach(function (p) {
     var o = p.antithesis && p.antithesis.outcome;
+    // A pair is set aside only on an explanation the reader can see.
+    if (o === 'EXPLAINED' && !voAiPrintable(p.antithesis.text, [p.pageA, p.pageB], quoteSources)) {
+      o = 'UNCLEAR';
+      p = Object.assign({}, p, { antithesis: { outcome: o, text: '', withheld: p.antithesis.withheld || 'the §15.2 language gate refused its wording', integritySignal: p.antithesis.integritySignal } });
+    }
     (o === 'REMAINS' ? v.standing : o === 'EXPLAINED' ? v.explained : v.open).push(p);
   });
   return v;
@@ -6581,14 +6586,14 @@ async function buildHumanReport(opts) {
       for (var fq = 0; fq < fcq.length; fq++) { fcSub++; if (voPrelimLocate(fcq[fq], pageNorms).length) fcLoc++; }
     }
   }
-  var air = voAiReadingView(opts.aiReading), airN = air.located;
+  var air = voAiReadingView(opts.aiReading, data.quoteSources), airN = air.located;
   if (reg.presenceChecked) { fcSub += air.submitted; fcLoc += air.located; }
   // With AI statements located, a sentence about an empty register is about the
   // detectors only.
   function det(t) { return airN ? 'Engine detectors: ' + t : t; }
   function aiSide(id) { var x = air.byId[id]; return '(' + x.id + ', PDF ' + x.page + '; Source Seal ' + srcSeal + '): ' + quoteOf(x.quote, 600); }
   function aiStatementEntry(x) {
-    ctx.para(x.id + '  PDF ' + x.page + (x.speaker ? ', ' + san(x.speaker) + ' (as the page names it)' : '') + ': ' + quoteOf(x.quote, 600), { size: 10, after: 2 });
+    ctx.para(x.id + '  PDF ' + x.page + (x.speaker ? ', ' + 'attributed by the AI to the name or account "' + san(x.speaker) + '", which stands beside the passage' : '') + ': ' + quoteOf(x.quote, 600), { size: 10, after: 2 });
     if (x.fragment) ctx.para('The quotation starts inside a sentence. In context: ' + quoteOf(x.context, 900), { size: 9, color: GRAY, indent: 14, after: 2 });
     var notes = [], said = voAiPrintable(x.reading, [x.page], data.quoteSources);
     if (said) notes.push('AI\'s reading [I]: ' + said);
@@ -6596,7 +6601,7 @@ async function buildHumanReport(opts) {
     else if (x.reading) notes.push('The AI\'s reading is withheld by the §15.2 language gate.');
     if (x.integritySignal) notes.push('Integrity signal [E]: the AI suggested that the document may have been altered. That is a signal, not a finding. This entry does not establish alteration; examine the original. Any result from the file\'s own structure is in the sealed technical report.');
     if (x.pageCorrectedFrom !== undefined) notes.push('The AI gave ' + (x.pageCorrectedFrom ? 'PDF ' + x.pageCorrectedFrom : 'no page') + '; the engine located the words at PDF ' + x.page + '.');
-    if (x.speakerRejected) notes.push('The AI named a speaker that is not on this page, so none is given.');
+    if (x.speakerRejected) notes.push('The AI named a speaker whose name does not stand beside the passage, so none is given.');
     if (x.contextLimited) notes.push('Context LIMITED: the page was read by OCR; check the words against the page image.');
     for (var an = 0; an < notes.length; an++) ctx.para(notes[an], { size: 9, indent: 14, after: 2 });
     ctx.gap(3);
@@ -6609,6 +6614,8 @@ async function buildHumanReport(opts) {
     ctx.para('AI\'s reading [I]: ' + (said || 'the AI read the two statements as unable to stand together' + (p.readingWithheld ? '; its own wording is withheld because ' + san(p.readingWithheld) : '') + '.'), { size: 9.5, after: 3 });
     var anti = voAiPrintable(p.antithesis.text, [p.pageA, p.pageB], data.quoteSources);
     ctx.para('Antithesis pass: ' + ({ REMAINS: 'no explanation was found in the text around the two passages.', EXPLAINED: 'the text around the passages offers an explanation under which both can stand.', UNCLEAR: 'the text supplied was not enough to say.', NOT_RUN: 'not completed.' })[p.antithesis.outcome] + (anti ? ' ' + anti : ''), { size: 9.5, after: 3 });
+    if (!anti && p.antithesis.withheld) ctx.para('The antithesis pass gave a reply that is withheld: ' + san(p.antithesis.withheld) + '.', { size: 9, color: GRAY, after: 3 });
+    if (p.integritySignal || p.antithesis.integritySignal) ctx.para('Integrity signal [E]: the AI suggested that a document may have been altered. That is a signal, not a finding. Examine the originals.', { size: 9, after: 3 });
     if (p.contextLimited) ctx.para('Context LIMITED: a page was read by OCR; check the words against the page image.', { size: 9, color: GRAY, after: 3 });
   }
   var factCheckLine = !reg.presenceChecked
@@ -6878,15 +6885,19 @@ async function buildHumanReport(opts) {
     if (nf.closest) line += ' Closest match PDF ' + nf.closest.page + ', ' + nf.closest.similarity + '% of its words; proposed quotation (normalised text, check the page): "' + capText(nf.closest.window, 220, '...') + '".';
     return line;
   }
+  function closestOf(q) {
+    var nf = pageNorms.length ? voPrelimNotFound(q, pageNorms) : null;
+    return nf && nf.closest ? ' Closest match PDF ' + nf.closest.page + ', ' + nf.closest.similarity + '% of its words: "' + capText(nf.closest.window, 220, '...') + '".' : '';
+  }
   var NF_CAP = 60;
   if (air.asked) {
     ctx.subHeading('AI statements not located');
     var airRs = air.rejected.filter(function (x) { return x.kind === 'statement'; }), airRp = air.rejected.filter(function (x) { return x.kind === 'contradiction'; });
-    for (var ar1 = 0; ar1 < airRs.length; ar1++) ctx.bullet('Proposed (' + (airRs[ar1].page ? 'PDF ' + airRs[ar1].page : 'no page given') + '): ' + quoteOf(airRs[ar1].quote, 300) + ' — rejected at the ' + airRs[ar1].stage + ': ' + airRs[ar1].reason + '.', { size: 9 });
+    for (var ar1 = 0; ar1 < airRs.length; ar1++) ctx.bullet('Proposed (' + (airRs[ar1].page ? 'PDF ' + airRs[ar1].page : 'no page given') + '): ' + quoteOf(airRs[ar1].quote, 300) + ' — rejected at the ' + airRs[ar1].stage + ': ' + airRs[ar1].reason + '.' + closestOf(airRs[ar1].quote), { size: 9 });
     if (!airRs.length) ctx.para(!air.ran ? 'The AI reading did not run.' : air.submitted ? 'Every statement the AI put forward was located.' : 'The AI put forward no statement.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
     if (airRp.length) {
       ctx.subHeading('AI contradictions rejected by the engine');
-      for (var ar2 = 0; ar2 < airRp.length; ar2++) ctx.bullet(san(airRp[ar2].a || '?') + ' against ' + san(airRp[ar2].b || '?') + ' — rejected at the ' + airRp[ar2].stage + ': ' + airRp[ar2].reason + '.', { size: 9 });
+      for (var ar2 = 0; ar2 < airRp.length; ar2++) ctx.bullet(san(airRp[ar2].a || '?') + ' against ' + san(airRp[ar2].b || '?') + ' — rejected at the ' + airRp[ar2].stage + ': ' + airRp[ar2].reason + '.' + (voAiPrintable(airRp[ar2].proposed, [1], data.quoteSources) ? ' Proposed reading, not accepted: "' + san(airRp[ar2].proposed) + '"' : ''), { size: 9 });
     }
     if (air.explained.length) {
       ctx.subHeading('AI contradictions the antithesis pass explained');
@@ -6897,9 +6908,9 @@ async function buildHumanReport(opts) {
       ctx.para('The antithesis pass was not completed or could not say for these pairs, so none of them is counted as a contradiction.', { size: 9.5, after: 4 });
       for (var ao = 0; ao < air.open.length; ao++) aiPairEntry(air.open[ao]);
     }
-    if (air.ran) {
+    if (air.ran || (air.coverage.pagesNotRead || []).length) {
       ctx.subHeading('Pages the AI did not read in full');
-      ctx.para('Not read: ' + ((air.coverage.pagesNotRead || []).length ? pageRanges(air.coverage.pagesNotRead) : 'none') + '. Read in part: ' + ((air.coverage.pagesPartlyRead || []).length ? pageRanges(air.coverage.pagesPartlyRead) : 'none') + '. Appendix H gives the full coverage record.', { size: 9.5, after: 6 });
+      ctx.para('Not read: ' + ((air.coverage.pagesNotRead || []).length ? pageRanges(air.coverage.pagesNotRead) : 'none') + '. Read in part: ' + ((air.coverage.pagesPartlyRead || []).length ? pageRanges(air.coverage.pagesPartlyRead) : 'none') + '.' + (air.ran ? ' Appendix H gives the full coverage record.' : ''), { size: 9.5, after: 6 });
     }
   }
   ctx.subHeading('AI-raised quotations');

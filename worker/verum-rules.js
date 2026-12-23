@@ -1948,7 +1948,8 @@ __name(readRequestInput, "readRequestInput");
 async function handleAiRead(request, env2) {
   const gate = await reserveAiUsage(request, env2, "read");
   if (gate) return gate;
-  const body = await readBodyText(request, MAX_READ_BODY);
+  const body = await readBoundedBodyText(request, MAX_READ_BODY);
+  if (body.unreadable) return err(400, "invalid_json", "Request body is not valid JSON.");
   if (body.tooBig) return err(413, "body_too_large", "Request body exceeds the 160 KB limit.");
   let data;
   try {

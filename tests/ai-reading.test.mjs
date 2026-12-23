@@ -216,8 +216,33 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const N = await textOf(await build({ ran: false, reason: 'the AI service did not answer' }));
   ok(/AI reading of the bundle NOT RUN: the AI service did not answer/.test(N) && !/APPENDIX H/.test(N), 'a reading that did not run is stated');
 }
+// ---- the review of 23 December 2026: faults the first version let through ----------
+{
+  const far = ['Mr Botha signed for the company. ' + 'The parties then met to discuss the works and the plans for the site. '.repeat(6) + 'The money was never paid to anyone at all.'];
+  const say = (reading, speaker) => E.voConfirmAiStatements([{ quote: 'The money was never paid to anyone at all.', page: 1, speaker, reading }], far, {}).statements[0];
+  ok(say('', 'Mr Botha').speaker === '' && say('', 'Mr Botha').speakerRejected === 'Mr Botha', 'a name elsewhere on the page is not taken as the speaker of the passage');
+  ok(say('The page says "I stole the money" about the payment.').reading === '' && /quotation marks/.test(say('The page says "I stole the money" about the payment.').readingWithheld), 'invented words in quotation marks withhold the reading');
+  ok(say('The page says \u201cnever paid to anyone.\u201d of the money.').reading !== '' && say("The company's money and the parties' plans are described.").reading !== '', 'words the page carries, and apostrophes, pass');
+  ok(say('The page may be altered.').integritySignal === true && say('The terms may be modified by agreement.').integritySignal === false, '"may be altered" is a signal; a contract term about modification is not');
+  const mk = () => [{ id: 'RC-01', a: 'R-001', b: 'R-002', pageA: 1, pageB: 1, antithesis: { outcome: 'NOT_RUN', text: '' } }];
+  const anti = (explanation) => E.voApplyAntithesis(mk(), [{ id: 'RC-01', outcome: 'EXPLAINED', explanation }], far)[0].antithesis;
+  ok(anti('').outcome === 'UNCLEAR' && anti('Both concern invoice 9931.').outcome === 'UNCLEAR' && anti('Both concern the same works.').outcome === 'EXPLAINED', 'a contradiction is set aside only on an explanation the engine accepts');
+  ok(anti('The page was tampered with.').integritySignal === true, 'a forgery suggestion in the antithesis pass stays a signal');
+  const letters = (n) => String(n).split('').map(d => 'abcdefghij'[d]).join('');
+  const big = Array.from({ length: 1005 }, (_, i) => 'Statement about item ' + letters(i) + ' in the record');
+  const all = E.voConfirmAiStatements(big.map((quote, i) => ({ quote, page: i + 1 })), big, {}).statements;
+  ok(all.length === 1005 && new Set(all.map(s => s.id)).size === 1005, 'ids never repeat past 999 statements');
+  const pr = E.voConfirmAiPairs(Array.from({ length: 120 }, (_, i) => ({ a: all[i].id, b: all[i + 880].id })), all, big).pairs;
+  ok(pr.length === 120 && new Set(pr.map(p => p.id)).size === 120 && pr.every(p => p.pageA < p.pageB), 'pair ids never repeat past 99, and sides stay in page order past R-999');
+  const T = await textOf(await build({ ...reading, pairs: [{ ...reading.pairs[0], antithesis: { outcome: 'EXPLAINED', text: 'The buyer is guilty of fraud.', withheld: '' } }] }));
+  ok(/AI contradictions not tested/.test(T) && !/antithesis pass explained/.test(T) && !/guilty of fraud/.test(T), 'an explanation the language gate refuses does not set a contradiction aside');
+  const none = await textOf(await build({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2, 3] } }));
+  ok(/Pages the AI did not read in full Not read: 1-3/.test(none), 'when no window is answered the review still names the unread pages');
+  const only = await textOf(await build({ ...reading, statements: [], pairs: [], rejected: [{ kind: 'statement', quote: 'The deposit of R100,000 was paid in cash on 3 March 2025.', page: 1, stage: 'presence check', reason: 'the quotation is not in the sealed bundle' }] }));
+  ok(/paid in cash/.test(only) && /Closest match PDF \d/.test(only), 'a rejected quotation prints with its closest match, even when nothing was located');
+}
 // The review is built on the AI's reading alone; the detectors' findings are not touched.
-ok(/reportFraudResult\.findings\.length > 0 \|\| \(aiReading && aiReading\.located > 0\)/.test(html), 'the review is produced when only the AI found something');
+ok(/reportFraudResult\.findings\.length > 0 \|\| \(aiReading && aiReading\.submitted > 0\)/.test(html), 'the review is produced when only the AI put something forward, located or not');
 ok(!/findings[^;\n]*(?:push|concat)\([^;\n]*aiReading/.test(html), 'AI entries are never merged into the detectors\' findings');
 
 done('ai-reading');
