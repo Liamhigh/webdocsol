@@ -12,14 +12,21 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (c) pass++; else { fail++; console.error('  FAIL: ' + n); } };
 const read = (p) => readFileSync(p, 'utf8');
+async function readZipEntry(zipBytes, name, password) {
+  const reader = new ctx.zip.ZipReader(new ctx.zip.Uint8ArrayReader(zipBytes), { useWebWorkers: false });
+  try {
+    const entries = await reader.getEntries();
+    const entry = entries.find((x) => x.filename === name);
+    if (!entry) throw new Error('ZIP entry not found: ' + name);
+    return await entry.getData(new ctx.zip.Uint8ArrayWriter(), password ? { password } : {});
+  } finally {
+    await reader.close();
+  }
+}
 
 console.log('======================================================');
 console.log('RUN  seal-share-zip.test.mjs');
@@ -78,8 +85,11 @@ const names = (e) => e.map((x) => x.name);
   ok(B.bundleName('VO-TESTTESTTEST') === 'VO-TESTTESTTEST-sealed-bundle.zip', 'bundle name is <SealID>-sealed-bundle.zip');
   const readme = new TextDecoder().decode(e.find((x) => x.name === 'README.txt').bytes);
   ok(/https:\/\/verumglobal\.foundation\/verify/.test(readme), 'README points to the verify page');
-  ok(/A seal proves the truth of the record/.test(readme), 'README keeps the Alibi Lock seal wording');
-  ok(!/does not prove|does not verify/i.test(readme), 'README never says a seal does not prove truth or authenticity');
+  ok(/record-sealed\.pdf/.test(readme), 'README names the actual delivered document');
+  ok(/Upload the \.ots receipt/.test(readme) && /record-VO-TESTTESTTEST\.ots/.test(readme), 'README tells recipients to attach the named .ots receipt with the Hub upload button');
+  ok(/A seal is tamper-evident/.test(readme) && /does not prove the truth/.test(readme) && /sealed again/.test(readme), 'README limits the seal claim and explains self-check limits');
+  ok(/Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later/.test(readme) &&
+    /pending or absent proof does not establish/.test(readme), 'README distinguishes a confirmed timestamp from pending or absent proof');
 }
 {
   // Private certificate smuggled in under other slots: excluded by bytes and by name.
@@ -113,19 +123,80 @@ const names = (e) => e.map((x) => x.name);
   ok(!e2.some((x) => Buffer.from(x.bytes).equals(Buffer.from(priv))), 'private certificate bytes dropped even under a "private" document name');
   ok(typeof B.sameBytes === 'function' && B.sameBytes(priv, priv) && !B.sameBytes(priv, cert), 'sameBytes exported for the page-level private-certificate check');
 }
+{
+  const voiceName = 'voice-note-sealed.voice';
+  const voice = B.collectEntries(Object.assign({}, base, {
+    sealedName: voiceName,
+    documentFormat: 'voice',
+    documentPasswordProtected: true,
+    extraFiles: [{ name: 'report.pdf', bytes: u8('%PDF-1.7 report') }]
+  }));
+  const voiceReadme = new TextDecoder().decode(voice.find((x) => x.name === 'README.txt').bytes);
+  ok(/voice-note-sealed\.voice/.test(voiceReadme) && /enter the sender-provided password/.test(voiceReadme) &&
+    /checks the seal of the resulting PDF/.test(voiceReadme) && !/recorded in the container/.test(voiceReadme),
+    'README gives .voice-specific decryption and verification steps using its actual filename');
+
+  const protectedName = 'case-delivery.pdf';
+  const protectedPdf = B.collectEntries(Object.assign({}, base, {
+    sealedName: protectedName,
+    documentFormat: 'pdf',
+    documentPasswordProtected: true
+  }));
+  const protectedReadme = new TextDecoder().decode(protectedPdf.find((x) => x.name === 'README.txt').bytes);
+  ok(/case-delivery\.pdf/.test(protectedReadme) && /cannot inspect its embedded seal metadata/.test(protectedReadme) &&
+    /exact encrypted file bytes/.test(protectedReadme), 'README explains password-protected PDF receipt checks without claiming embedded seal inspection');
+
+  const noReceipt = B.collectEntries(Object.assign({}, base, { otsBytes: null, otsName: null }));
+  const noReceiptReadme = new TextDecoder().decode(noReceipt.find((x) => x.name === 'README.txt').bytes);
+  ok(!/Upload the \.ots receipt/.test(noReceiptReadme) && /No detached \.ots receipt is included/.test(noReceiptReadme),
+    'README only gives receipt-upload steps when the receipt survived entry filtering');
+  ok(/Without a verified\s+OpenTimestamps proof, a confirmed timestamp is not established/.test(noReceiptReadme),
+    'README does not imply timestamp confirmation when the detached proof is absent');
+
+  const extraOtsOnly = B.collectEntries(Object.assign({}, base, {
+    otsBytes: ots,
+    otsName: 'unrelated.ots',
+    extraFiles: [{ name: 'unrelated.ots', bytes: u8('not the receipt') }]
+  }));
+  const extraOtsReadme = new TextDecoder().decode(extraOtsOnly.find((x) => x.name === 'README.txt').bytes);
+  ok(!/Upload the \.ots receipt/.test(extraOtsReadme), 'a receipt discarded by duplicate-name filtering is not reported as included');
+  const collidingCert = B.collectEntries(Object.assign({}, base, {
+    certificateName: 'record-sealed.pdf'
+  }));
+  ok(collidingCert.length === 4 && !collidingCert.some((x) => x.name === 'record-seal-certificate.pdf'),
+    'a certificate discarded by duplicate-name filtering is not reported as included');
+
+  const explicitUnprotected = B.collectEntries(Object.assign({}, base, {
+    sealedName: 'document-protected.pdf',
+    documentFormat: 'pdf',
+    documentPasswordProtected: false
+  }));
+  const explicitReadme = new TextDecoder().decode(explicitUnprotected.find((x) => x.name === 'README.txt').bytes);
+  ok(/The Hub recomputes the file fingerprint/.test(explicitReadme) &&
+    !/This password-protected PDF may require/.test(explicitReadme),
+  'explicit send-protection metadata takes precedence over a suggestive filename suffix');
+}
 
 const plainZip = await B.buildBundle(B.collectEntries(base), '');
 {
   const info = B.inspectZip(plainZip);
   ok(info.length === 5, 'plain ZIP has 5 entries: ' + JSON.stringify(info.map((i) => i.name)));
   ok(info.every((i) => !i.encrypted && !i.aes), 'without a password no entry is encrypted');
-  const dir = mkdtempSync(join(tmpdir(), 'vo-zip-'));
-  const zp = join(dir, 'b.zip');
-  writeFileSync(zp, Buffer.from(plainZip));
-  execFileSync('unzip', ['-o', '-q', zp, '-d', join(dir, 'x')]);
-  const files = readdirSync(join(dir, 'x'));
-  ok(files.includes('record-VO-TESTTESTTEST.ots') && files.includes('record-sealed.pdf'), 'unzip extracts the plain ZIP: ' + JSON.stringify(files));
-  ok(readFileSync(join(dir, 'x', 'record-sealed.pdf')).equals(Buffer.from(sealed)), 'extracted sealed PDF bytes are exact');
+  const extractedDocument = await readZipEntry(plainZip, 'record-sealed.pdf');
+  const extractedReadme = await readZipEntry(plainZip, 'README.txt');
+  ok(Buffer.from(extractedDocument).equals(Buffer.from(sealed)), 'vendored Node ZIP reader extracts exact plain document bytes');
+  ok(/Upload the \.ots receipt/.test(new TextDecoder().decode(extractedReadme)), 'vendored Node ZIP reader extracts the README');
+  const source = new Uint8Array(sealed);
+  const borrowed = B.collectEntries(Object.assign({}, base, { sealedBytes: source, borrowBytes: true }));
+  ok(borrowed[0].bytes === source, 'plain preparation borrows the input bytes instead of cloning them');
+  const parts = B.buildPlainZipParts(borrowed);
+  ok(parts.includes(source), 'plain ZIP parts contain the original input without a flattened archive');
+  const file = new File(parts, 'bundle.zip', { type: 'application/zip' });
+  source[0] ^= 0xff;
+  const fileBytes = new Uint8Array(await file.arrayBuffer());
+  ok(Buffer.from(await readZipEntry(fileBytes, 'record-sealed.pdf')).equals(Buffer.from(sealed)),
+    'prepared File snapshots the exact input bytes');
+  ok(Buffer.from(fileBytes).equals(Buffer.from(plainZip)), 'parts-based File is byte-identical to the deterministic plain ZIP');
 }
 
 const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { passwordProtected: true })), PW);
@@ -136,23 +207,17 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   ok(info.every((i) => i.aeVersion === 2), 'WinZip AE-2 format');
   ok(!Buffer.from(encZip).includes(Buffer.from(PW)), 'the password is not written into the ZIP');
   ok(!info.some((i) => /private|do-not-share/i.test(i.name)), 'encrypted ZIP names no private certificate');
-  const dir = mkdtempSync(join(tmpdir(), 'vo-zip-enc-'));
-  const zp = join(dir, 'e.zip');
-  writeFileSync(zp, Buffer.from(encZip));
-  let wrong = false;
-  try { execFileSync('7z', ['x', '-y', '-pWrong', '-o' + join(dir, 'w'), zp], { stdio: 'pipe' }); } catch (e) { wrong = true; }
-  ok(wrong, '7-Zip refuses a wrong password');
-  let none = false;
-  try { execFileSync('7z', ['x', '-y', '-p', '-o' + join(dir, 'n'), zp], { stdio: 'pipe' }); } catch (e) { none = true; }
-  const noneFiles = existsSync(join(dir, 'n')) ? readdirSync(join(dir, 'n')).filter((f) => { try { return readFileSync(join(dir, 'n', f)).length > 0; } catch { return false; } }) : [];
-  ok(none || noneFiles.length === 0, 'the encrypted ZIP cannot be opened without the password');
-  execFileSync('7z', ['x', '-y', '-p' + PW, '-o' + join(dir, 'r'), zp], { stdio: 'pipe' });
-  const right = readdirSync(join(dir, 'r'));
-  ok(right.includes('record-sealed.pdf') && right.includes('record-VO-TESTTESTTEST.ots'), '7-Zip opens it with the right password: ' + JSON.stringify(right));
-  ok(readFileSync(join(dir, 'r', 'record-sealed.pdf')).equals(Buffer.from(sealed)), 'decrypted sealed PDF bytes are exact');
-  const readme = readFileSync(join(dir, 'r', 'README.txt'), 'utf8');
-  ok(!readme.includes(PW), 'the password is not written into the README');
-  ok(/AES-256/.test(readme), 'README of a protected bundle says it is AES-256 encrypted');
+  let wrongPasswordRejected = false;
+  try {
+    await readZipEntry(encZip, 'record-sealed.pdf', 'Wrong-password');
+  } catch (e) {
+    wrongPasswordRejected = true;
+  }
+  ok(wrongPasswordRejected, 'vendored Node ZIP reader rejects a wrong password');
+  const decryptedDocument = await readZipEntry(encZip, 'record-sealed.pdf', PW);
+  const decryptedReadme = new TextDecoder().decode(await readZipEntry(encZip, 'README.txt', PW));
+  ok(Buffer.from(decryptedDocument).equals(Buffer.from(sealed)), 'vendored Node ZIP reader decrypts exact document bytes with the right password');
+  ok(!decryptedReadme.includes(PW) && /AES-256/.test(decryptedReadme), 'encrypted README omits the password and discloses AES-256');
 }
 
 // ---- seal page wiring ----------------------------------------------------------
@@ -175,14 +240,19 @@ ok(/var pw = password \? String\(password\) : '';/.test(prepSrc) && /var zipLock
 ok(/bundle not password-locked/.test(prepSrc), 'a chosen password with an unlocked ZIP is refused');
 ok(/var docBytes = docProtected \? window\._voShareBytes : sealedBytes;/.test(prepSrc) && /sealedBytes: docBytes,/.test(prepSrc), 'with password protection the bundle carries the protected file offered for sending, not the unprotected copy');
 ok(/var docProtected = !!\(encryptedBytes && window\._voShareBytes\);/.test(prepSrc), 'protected bytes come from the send copy set by the results page');
+ok(/documentFormat:/.test(prepSrc) && /documentPasswordProtected:/.test(prepSrc),
+  'page supplies actual document format and password-protection state to README generation');
+ok(/borrowBytes: !zipLocked/.test(prepSrc) && /B\.buildPlainZipParts\(entries\)/.test(prepSrc) &&
+  /new File\(zipParts, name/.test(prepSrc), 'plain preparation makes the File directly from borrowed ZIP parts');
 {
   const shareAt = addSrc.indexOf('shared = navigator.share(');
   const saveAt = addSrc.indexOf('voShareBundleDownload(b);');
   ok(saveAt !== -1 && shareAt > saveAt && !/await /.test(addSrc.slice(saveAt, shareAt)), 'share order: the ZIP is saved to the device BEFORE navigator.share, in the same tap');
 }
 {
-  const readme = B.readmeText('VO-X', ['a-sealed.pdf'], false, true);
+  const readme = B.readmeText('VO-X', ['a-sealed.pdf', 'receipt.ots'], false, true);
   ok(/https:\/\/verumglobal\.foundation\/verify\b/.test(readme) && !/verify\.html/.test(readme), 'README verify link is /verify, matching the sealed footer');
+  ok(/Upload the \.ots receipt/.test(readme) && /receipt\.ots/.test(readme), 'direct README generation gives the receipt upload instruction and actual filename');
 }
 ok(/if \(!b\.encrypted && b\.loose && canWebShare/.test(addSrc), '"Share files separately" is offered only when no password is set');
 ok(/if \(!b \|\| b\.encrypted \|\| !b\.loose\) \{ sep\.style\.display = 'none'; return; \}/.test(addSrc), 'tapping separate share with a password set does nothing and hides the button');
@@ -196,8 +266,16 @@ ok(/id = 'downloadShareBundle'|dl\.id = 'downloadShareBundle'/.test(addSrc), 'Do
 ok(/pw = '';/.test(prepSrc), 'the password reference is cleared after building the bundle');
 ok(!/console\.(log|warn|error)\([^)]*password/i.test(prepSrc + addSrc + sepSrc + bundleSrc), 'the password is never logged');
 ok(!/localStorage|sessionStorage|indexedDB/.test(bundleSrc + prepSrc), 'the password is never stored');
-ok(!/does not prove (the )?truth|does not verify (the )?(truth|authenticity)/i.test(bundleSrc + prepSrc + addSrc + sepSrc), 'no wording says a seal does not prove truth or authenticity');
-ok(/\} else if \(password && window\._voSealedAsIs && sealedBytes && sealedBytes\.length\) \{/.test(seal), 'an already-encrypted input sealed as-is with a chosen password is still offered for sharing, so the ZIP lock applies');
+ok(/does not prove the truth/.test(bundleSrc), 'README does not present a seal as proof that the record is true');
+ok(/if \(!window\.VoSealGuard \|\| !window\.VoSealGuard\.isSealed\(sealedBytes\)\) throw new Error\('unsealed document'\);/.test(prepSrc),
+  'bundle preparation refuses documents that fail the seal guard');
+ok(!/\} else if \(password && window\._voSealedAsIs && sealedBytes && sealedBytes\.length\) \{/.test(seal),
+  'an already-encrypted as-is input is no longer offered by an unguarded share branch');
+ok(/function archiveContains\(name, value\)/.test(prepSrc) && /if \(!archiveContains\(docName, docBytes\)\)/.test(prepSrc),
+  'page confirms the exact delivered document entry survived archive filtering');
+ok(/hasCertificate: certificateOk/.test(prepSrc) && /otsOk = otsOk && archiveContains\(oBtn\.getAttribute\('download'\), window\._voOtsReceiptBytes\)/.test(prepSrc) &&
+  /anchorOk = anchorOk && archiveContains\(aBtn\.getAttribute\('download'\), window\._voAnchorCert\.bytes\)/.test(prepSrc),
+  'page reports certificate, OTS and anchor only when the exact named bytes are in the archive');
 ok(/if \(window\._voShareBytes\) voPrepareShareBundle\(/.test(seal), 'the ZIP is prepared when the results appear');
 
 console.log('\n[seal-share-zip] PASS=' + pass + ' FAIL=' + fail);

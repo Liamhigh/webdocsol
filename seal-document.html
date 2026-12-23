@@ -33357,19 +33357,22 @@ window._voShareBundleSeq = 0;
 function voShareBundleDownload(b) {
   try {
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([b.bytes], { type: 'application/zip' }));
+    if (!b.url) b.url = voMakeObjectURL(b.file);
+    a.href = b.url;
     a.download = b.name;
     document.body.appendChild(a); a.click(); a.remove();
   } catch (e) {}
 }
 
 function voShareBundleNoteText(b) {
-  var list = 'the sealed PDF, the shareable seal certificate, the .ots receipt' +
+  var list = 'the sealed document' +
+    (b && b.hasCertificate ? ', the shareable seal certificate' : '') +
+    (b && b.hasOts ? ', the .ots receipt' : '') +
     (b && b.hasAnchor ? ', the anchor certificate' : '') + ' and a README on how to verify';
   if (b && b.encrypted) {
     return 'Share sends ONE ZIP (' + b.name + ') with ' + list + '. The PRIVATE certificate is never included. ' +
       '\uD83D\uDD12 The ZIP is locked with the password you chose when sealing (AES-256). The recipient needs that password, sent separately. ' +
-      'Some phone file apps cannot open AES-encrypted ZIPs; 7-Zip, ZArchiver or WinZip can.';
+      'Filenames remain visible without the password. Some phone file apps cannot open AES-encrypted ZIPs; 7-Zip, ZArchiver or WinZip can.';
   }
   return 'Share sends ONE ZIP (' + (b ? b.name : 'sealed bundle') + ') with ' + list + '. The PRIVATE certificate is never included. Attach the ZIP to WhatsApp or email.';
 }
@@ -33381,6 +33384,7 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
   var hint0 = document.getElementById('shareHint');
   try {
     if (!B) throw new Error('bundle module missing');
+    if (!window.VoSealGuard || !window.VoSealGuard.isSealed(sealedBytes)) throw new Error('unsealed document');
     var sBtn = document.getElementById('downloadSealedPdf');
     var cBtn = document.getElementById('downloadSealCertificate');
     var oBtn = document.getElementById('downloadOts');
@@ -33421,14 +33425,27 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
       otsName: otsOk ? oBtn.getAttribute('download') : null,
       anchorCertBytes: anchorOk ? window._voAnchorCert.bytes : null,
       anchorCertName: anchorOk ? aBtn.getAttribute('download') : null,
-      passwordProtected: zipLocked
+      passwordProtected: zipLocked,
+      borrowBytes: !zipLocked,
+      documentFormat: /\.voice$/i.test(docName) ? 'voice' : 'pdf',
+      documentPasswordProtected: docProtected || !!window._voSealedAsIs
     });
-    if (!entries.length) throw new Error('nothing sealed to bundle');
-    var bytes = await B.buildBundle(entries, pw);
+    function archiveContains(name, value) {
+      var safe = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
+      return !!(safe && value && entries.some(function (entry) {
+        return entry.name === safe && B.sameBytes(entry.bytes, value);
+      }));
+    }
+    if (!archiveContains(docName, docBytes)) throw new Error('sealed document missing from bundle');
+    var certificateOk = !!(window._voSealCert && cBtn &&
+      archiveContains(cBtn.getAttribute('download'), window._voSealCert.bytes));
+    otsOk = otsOk && archiveContains(oBtn.getAttribute('download'), window._voOtsReceiptBytes);
+    anchorOk = anchorOk && archiveContains(aBtn.getAttribute('download'), window._voAnchorCert.bytes);
+    var zipParts = zipLocked ? [await B.buildBundle(entries, pw)] : B.buildPlainZipParts(entries);
     pw = '';
     if (mySeq !== window._voShareBundleSeq) return; // a newer run replaced this one
     var name = B.bundleName(sealId);
-    var info = B.inspectZip(bytes);
+    var info = zipLocked ? B.inspectZip(zipParts[0]) : [];
     // Defence in depth: refuse a bundle that holds the PRIVATE certificate
     // (by its bytes, or by its own download name), whatever else is named.
     var privBtn = document.getElementById('downloadSealCertificatePrivate');
@@ -33441,8 +33458,9 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
     // A password was chosen: never hand over an unlocked ZIP.
     if (zipLocked && !(info.length && info.every(function (x) { return x.encrypted && x.aes; }))) throw new Error('bundle not password-locked');
     window._voShareBundle = {
-      seq: mySeq, state: 'ready', name: name, bytes: bytes, encrypted: zipLocked,
-      hasAnchor: anchorOk, entryNames: entries.map(function (e) { return e.name; }),
+      seq: mySeq, state: 'ready', name: name, encrypted: zipLocked,
+      hasCertificate: certificateOk,
+      hasOts: otsOk, hasAnchor: anchorOk, entryNames: entries.map(function (e) { return e.name; }),
       // For "Share files separately" (devices such as Android Chrome that
       // cannot share a ZIP): only the sealed PDF, the shareable certificate and
       // the .ots receipt, and only when no password was set.
@@ -33455,7 +33473,7 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
         otsBytes: otsOk ? window._voOtsReceiptBytes : null,
         otsName: (otsOk && oBtn.getAttribute('download')) || (base + '-' + sealId + '.ots')
       },
-      file: new File([bytes], name, { type: 'application/zip' })
+      file: new File(zipParts, name, { type: 'application/zip' })
     };
     var dl = document.getElementById('downloadShareBundle');
     if (dl) { dl.style.display = ''; dl.textContent = '\u2B07 Download bundle (ZIP' + (window._voShareBundle.encrypted ? ', password-locked' : '') + ')'; }
@@ -33515,6 +33533,8 @@ function addShareButton() {
   if (dlOld) dlOld.remove();
   var sepOld = document.getElementById('shareFilesSeparately');
   if (sepOld) sepOld.remove();
+  var individualOld = document.getElementById('shareIndividualFiles');
+  if (individualOld) individualOld.remove();
   if (!window._voShareBytes) return;
   var grid = document.getElementById('downloadGrid');
   if (!grid) return;
@@ -33541,6 +33561,8 @@ function addShareButton() {
   sep.className = 'download-btn';
   sep.textContent = 'Share files separately';
   sep.style.display = 'none';
+  var individual = document.createElement('div');
+  individual.id = 'shareIndividualFiles';
 
   var hint = document.createElement('div');
   hint.id = 'shareHint';
@@ -33567,14 +33589,14 @@ function addShareButton() {
       return;
     }
     var attachNote = 'Saved to Downloads. Attach it in WhatsApp or email.' +
-      (b.encrypted ? ' It is locked with your sealing password; send the password separately.' : '');
+      (b.encrypted ? ' It is locked with your sealing password; send the password separately. Filenames remain visible without the password.' : '');
     // The device cannot share the ZIP: save it, and (no password only) offer
     // to share the loose files through the share sheet instead.
-    function zipRefused(prefix) {
-      fallbackDownload((prefix || '') + attachNote, b);
+    function zipRefused(prefix, alreadySaved) {
+      fallbackDownload((prefix || '') + attachNote, alreadySaved ? null : b);
       if (!b.encrypted && b.loose && canWebShare && typeof navigator.share === 'function') {
         sep.style.display = '';
-        hint.textContent += ' Or tap "Share files separately" to send the sealed PDF, the shareable certificate and the .ots receipt one by one.';
+        hint.textContent += ' Or tap "Share files separately" to send available files.';
       } else {
         sep.style.display = 'none';
       }
@@ -33598,12 +33620,12 @@ function addShareButton() {
         text: window._voShareText || 'This document is sealed with Verum Omnis. Verify it at https://verumglobal.foundation/verify'
       });
     } catch (eSync) {
-      zipRefused('Sharing didn’t work on this device. ');
+      zipRefused('Sharing didn’t work on this device. ', true);
       return;
     }
     if (shared && shared.catch) shared.catch(function (err) {
       if (err && err.name === 'AbortError') return;
-      zipRefused('Sharing didn’t work on this device. ');
+      zipRefused('Sharing didn’t work on this device. ', true);
     });
   });
 
@@ -33613,11 +33635,38 @@ function addShareButton() {
     if (!b || b.encrypted || !b.loose) { sep.style.display = 'none'; return; }
     var built = voSeparateShareFiles(b);
     var files = built.files;
+    individual.replaceChildren();
     if (!files.length) return;
     if (navigator.canShare) {
-      try {
-        if (!navigator.canShare({ files: files })) files = files.filter(function (f) { try { return navigator.canShare({ files: [f] }); } catch (e) { return false; } });
-      } catch (e2) {}
+      var groupOk = false;
+      try { groupOk = navigator.canShare({ files: files }); } catch (e2) {}
+      if (!groupOk) {
+        files = files.filter(function (f) { try { return navigator.canShare({ files: [f] }); } catch (e) { return false; } });
+        if (files.length) {
+          try { groupOk = navigator.canShare({ files: files }); } catch (e3) {}
+        }
+        if (files.length && !groupOk) {
+          files.forEach(function (file) {
+            var one = document.createElement('button');
+            one.type = 'button';
+            one.className = 'download-btn';
+            one.textContent = 'Share ' + file.name;
+            one.addEventListener('click', function () {
+              if (ready() !== b || b.encrypted) return;
+              try {
+                var result = navigator.share({ files: [file], title: file.name });
+                if (result && result.catch) result.catch(function () {
+                  hint.textContent = 'Sharing didn’t work. Attach the saved ZIP in WhatsApp or email.';
+                });
+              } catch (e) { hint.textContent = 'Sharing didn’t work. Attach the saved ZIP in WhatsApp or email.'; }
+            });
+            individual.appendChild(one);
+          });
+          hint.textContent = 'This device needs a separate tap for each file. Choose a file below.' +
+            (built.otsRenamed ? ' Rename the .ots.txt receipt to end in .ots after receiving it.' : '');
+          return;
+        }
+      }
     }
     if (!files.length) { hint.style.color = '#D4A843'; hint.textContent = 'This browser can’t share these files. Attach the saved ZIP in WhatsApp or email.'; return; }
     var sharedSep = null;
@@ -33647,10 +33696,11 @@ function addShareButton() {
     voShareBundleDownload(b);
     hint.style.color = '#8ea3b5';
     hint.textContent = 'Downloaded ' + b.name + '. Attach it to WhatsApp or email.' +
-      (b.encrypted ? ' It is locked with your sealing password; send the password separately.' : '');
+      (b.encrypted ? ' It is locked with your sealing password; send the password separately. Filenames remain visible without the password.' : '');
   });
 
   grid.insertBefore(sep, grid.firstChild);
+  grid.insertBefore(individual, grid.firstChild);
   grid.insertBefore(dl, grid.firstChild);
   grid.insertBefore(btn, grid.firstChild);
   grid.parentNode.insertBefore(hint, grid.nextSibling);
@@ -33679,6 +33729,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   window._voShareName = null;
   window._voShareType = null;
   window._voOtsReceiptBytes = null;
+  ++window._voShareBundleSeq;
   window._voShareBundle = null;
   document.getElementById('sha256Display').textContent = sha256;
   document.getElementById('sha512Display').textContent = sha512;
@@ -34105,15 +34156,6 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
         '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + password + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password separately from the document.</strong>';
     el.parentNode.insertBefore(banner, el.nextSibling);
-  } else if (password && window._voSealedAsIs && sealedBytes && sealedBytes.length) {
-    // Input PDF was already password-protected and was sealed as-is: it keeps
-    // its own password. Offer it as the document to send; the ZIP bundle is
-    // locked with the password chosen on this run.
-    window._voShareBytes = sealedBytes;
-    window._voShareName = base + '-sealed.pdf';
-    window._voShareType = 'application/pdf';
-    window._voShareText =
-      'This document is sealed with Verum Omnis and is password-protected. Please request the password from the sender; it is sent separately, never with the document. The seal certificate can be checked at https://verumglobal.foundation/verify';
   } else if (window.VoSealGuard.isSealed(sealedBytes)) {
     // No password: the sealed PDF itself is the thing to share. SEAL GUARD
     // (VO-SG): only ever share a genuinely sealed document.
@@ -34254,11 +34296,14 @@ function resetSealing() {
   window._voSealCertPrivateFailed = false;
   window._voAnchorCert = null;
   window._voOtsReceiptBytes = null;
+  ++window._voShareBundleSeq;
   window._voShareBundle = null;
   var oldBundleBtnR = document.getElementById('downloadShareBundle');
   if (oldBundleBtnR) oldBundleBtnR.remove();
   var oldSepBtnR = document.getElementById('shareFilesSeparately');
   if (oldSepBtnR) oldSepBtnR.remove();
+  var individualR = document.getElementById('shareIndividualFiles');
+  if (individualR) individualR.remove();
   var anchorBtnR = document.getElementById('downloadAnchorCert');
   if (anchorBtnR) anchorBtnR.style.display = 'none';
   var otsNoteR = document.getElementById('otsReceiptNote');

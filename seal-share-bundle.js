@@ -29,12 +29,12 @@
   // "private-contract-sealed.pdf" is still bundled. Its bytes are excluded too.
   var PRIVATE_CERT_NAME_RE = /-seal-certificate-private-do-not-share\.pdf$/i;
 
-  function toBytes(b) {
+  function toBytes(b, borrow) {
     if (!b) return null;
-    var v = b instanceof Uint8Array ? b : new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset || 0, (b.byteOffset || 0) + b.byteLength) : b);
-    var c = new Uint8Array(v.length);
-    c.set(v);
-    return c;
+    var v = b instanceof Uint8Array ? b : b.buffer
+      ? new Uint8Array(b.buffer, b.byteOffset || 0, b.byteLength)
+      : new Uint8Array(b);
+    return borrow ? v : new Uint8Array(v);
   }
   function sameBytes(a, b) {
     if (!a || !b) return false;
@@ -61,17 +61,19 @@
     var used = {};
     var priv = input.privateCertBytes || null;
     function add(name, bytes, fallback) {
-      var b = toBytes(bytes);
-      if (!b || !b.length) return;
+      var b = toBytes(bytes, input.borrowBytes === true);
+      if (!b || !b.length) return null;
       var n = safeName(name, fallback);
-      if (PRIVATE_CERT_NAME_RE.test(n)) return;
-      if (priv && sameBytes(b, priv)) return;
-      if (used[n.toLowerCase()]) return;
+      if (PRIVATE_CERT_NAME_RE.test(n)) return null;
+      if (priv && sameBytes(b, priv)) return null;
+      if (used[n.toLowerCase()]) return null;
       used[n.toLowerCase()] = true;
-      entries.push({ name: n, bytes: b });
+      var entry = { name: n, bytes: b };
+      entries.push(entry);
+      return entry;
     }
     var sealId = input.sealId || 'VO-sealed';
-    add(input.sealedName || (sealId + '-sealed.pdf'), input.sealedBytes, sealId + '-sealed.pdf');
+    var documentEntry = add(input.sealedName || (sealId + '-sealed.pdf'), input.sealedBytes, sealId + '-sealed.pdf');
     add(input.certificateName || (baseName(input.sealedName) + '-seal-certificate.pdf'), input.certificateBytes, sealId + '-seal-certificate.pdf');
     var extras = input.extraFiles || [];
     for (var i = 0; i < extras.length; i++) {
@@ -79,21 +81,37 @@
       // Findings JSON and other extras keep their download names.
       add(extras[i].name, extras[i].bytes, 'extra-' + (i + 1));
     }
+    var otsEntry = null;
     if (input.otsBytes) {
       var on = safeName(input.otsName, sealId + '.ots');
       if (!/\.ots$/i.test(on)) on = baseName(on) + '.ots';
-      add(on, input.otsBytes, sealId + '.ots');
+      otsEntry = add(on, input.otsBytes, sealId + '.ots');
     }
     add(input.anchorCertName || (sealId + '-anchor-certificate.pdf'), input.anchorCertBytes, sealId + '-anchor-certificate.pdf');
     if (entries.length) {
-      var readme = readmeText(sealId, entries.map(function (e) { return e.name; }), !!input.passwordProtected, !!input.otsBytes);
+      var documentFormat = input.documentFormat === 'voice' || input.documentFormat === 'pdf'
+        ? input.documentFormat
+        : (/\.voice$/i.test(documentEntry && documentEntry.name || '') ? 'voice' : 'pdf');
+      var documentPasswordProtected = typeof input.documentPasswordProtected === 'boolean'
+        ? input.documentPasswordProtected
+        : /(?:protected|encrypted)\.pdf$/i.test(documentEntry && documentEntry.name || '');
+      var readme = readmeText(sealId, entries.map(function (e) { return e.name; }), !!input.passwordProtected, !!otsEntry, documentEntry && documentEntry.name, otsEntry && otsEntry.name, documentFormat, documentPasswordProtected);
       entries.push({ name: 'README.txt', bytes: new TextEncoder().encode(readme) });
     }
     return entries;
   }
 
-  function readmeText(sealId, names, passwordProtected, hasOts) {
+  function readmeText(sealId, names, passwordProtected, hasOts, deliveredName, deliveredOtsName, documentFormat, documentPasswordProtected) {
     var lines = [];
+    names = names || [];
+    var documentName = deliveredName || names[0] || 'sealed document';
+    var otsName = hasOts ? (deliveredOtsName || '') : '';
+    if (hasOts && !otsName) {
+      for (var j = 0; j < names.length; j++) {
+        if (/\.ots$/i.test(names[j])) { otsName = names[j]; break; }
+      }
+    }
+    hasOts = !!hasOts;
     lines.push('VERUM OMNIS - SEALED BUNDLE');
     lines.push('Seal ID: ' + sealId);
     lines.push('');
@@ -112,18 +130,42 @@
     lines.push('HOW TO VERIFY');
     lines.push('1. Unzip this bundle' + (passwordProtected ? ' with the password' : '') + '.');
     lines.push('2. Open ' + VERIFY_URL + ' in any browser. No account is needed.');
-    lines.push('3. Drop the sealed PDF (the file ending in -sealed.pdf) onto the verify page.');
-    lines.push('4. The verify page checks the seal in the PDF: it recomputes the SHA-512');
-    lines.push('   fingerprint and compares it with the seal, so any later change is detected.');
+    lines.push('3. Load the delivered document, ' + documentName + ', in the Verification Hub.');
+    documentFormat = documentFormat === 'voice' || documentFormat === 'pdf'
+      ? documentFormat
+      : (/\.voice$/i.test(documentName) ? 'voice' : 'pdf');
+    if (typeof documentPasswordProtected !== 'boolean') {
+      documentPasswordProtected = /(?:protected|encrypted)\.pdf$/i.test(documentName);
+    }
+    if (documentFormat === 'voice') {
+      lines.push('4. For this .voice file, enter the sender-provided password when prompted. The Hub');
+      lines.push('   decrypts it on your device and checks the seal of the resulting PDF.');
+    } else if (documentPasswordProtected) {
+      lines.push('4. This password-protected PDF may require its PDF password. Until it is unlocked,');
+      lines.push('   the Hub cannot inspect its embedded seal metadata or receipt scheme. If an .ots');
+      lines.push('   receipt is included, the Hub may check it against the exact encrypted file bytes');
+      lines.push('   when the receipt scheme supports that check; this does not inspect the embedded seal.');
+    } else {
+      lines.push('4. The Hub recomputes the file fingerprint and compares it with the embedded seal');
+      lines.push('   record. Comparing the SHA-512 with a fingerprint recorded separately by the sender');
+      lines.push('   can reveal later changes. A self-check cannot prove the record is true or rule out');
+      lines.push('   a changed copy that was sealed again.');
+    }
     if (hasOts) {
-      lines.push('5. To check the Bitcoin anchor, also drop the .ots receipt onto the verify page.');
-      lines.push('   A newly sealed document shows the anchor as pending until Bitcoin confirms it;');
-      lines.push('   the verify page can upgrade a pending receipt to the confirmed one.');
+      lines.push('5. After loading the document, use “Upload the .ots receipt” and select');
+      lines.push('   ' + (otsName || 'the included .ots receipt') + '. Do not drop the receipt as the document.');
+      lines.push('   Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later');
+      lines.push('   than the confirming Bitcoin block. A pending or absent proof does not establish');
+      lines.push('   a confirmed timestamp.');
+    } else {
+      lines.push('5. No detached .ots receipt is included for this upload step. Without a verified');
+      lines.push('   OpenTimestamps proof, a confirmed timestamp is not established; the absence of');
+      lines.push('   this receipt alone does not show whether another proof exists.');
     }
     lines.push('');
-    lines.push('A seal proves the truth of the record: the sealed original is an exact,');
-    lines.push('byte-for-byte copy of the evidence as it existed at the anchored timestamp,');
-    lines.push('and it can never be changed.');
+    lines.push('A seal is tamper-evident: comparison with a separately retained fingerprint can');
+    lines.push('detect later changes. A seal does not prove the truth of the record, and its');
+    lines.push('self-check cannot rule out a changed copy that was sealed again.');
     lines.push('');
     lines.push('The private certificate stays with the sender and is not included in this bundle.');
     lines.push('');
@@ -135,7 +177,7 @@
   }
 
   // Unencrypted, stored (no compression) ZIP: synchronous, deterministic.
-  function buildPlainZip(entries) {
+  function buildPlainZipParts(entries) {
     var enc = new TextEncoder();
     var parts = [], central = [], offset = 0;
     var DOS_TIME = 0, DOS_DATE = 33;
@@ -171,10 +213,15 @@
     ev.setUint32(0, 0x06054b50, true);
     ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
     ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
-    var total = offset + cdSize + 22;
+    return parts.concat(central, [eocd]);
+  }
+
+  function buildPlainZip(entries) {
+    var all = buildPlainZipParts(entries);
+    var total = 0;
+    for (var i = 0; i < all.length; i++) total += all[i].length;
     var out = new Uint8Array(total);
     var p = 0;
-    var all = parts.concat(central, [eocd]);
     for (var k = 0; k < all.length; k++) { out.set(all[k], p); p += all[k].length; }
     return out;
   }
@@ -258,6 +305,7 @@
     readmeText: readmeText,
     bundleName: bundleName,
     buildPlainZip: buildPlainZip,
+    buildPlainZipParts: buildPlainZipParts,
     buildBundle: buildBundle,
     inspectZip: inspectZip,
     sameBytes: sameBytes,
