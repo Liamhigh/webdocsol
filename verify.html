@@ -12,8 +12,20 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="vo-verify-build" content="1.5.1-20260721-legacyfix">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://mempool.space https://blockstream.info https://a.pool.opentimestamps.org https://b.pool.opentimestamps.org https://a.pool.eternitywall.com https://alice.btc.calendar.opentimestamps.org https://bob.btc.calendar.opentimestamps.org https://finney.calendar.eternitywall.com https://btc.calendar.catallaxy.com; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com https://mempool.space https://blockstream.info https://a.pool.opentimestamps.org https://b.pool.opentimestamps.org https://a.pool.eternitywall.com https://alice.btc.calendar.opentimestamps.org https://bob.btc.calendar.opentimestamps.org https://finney.calendar.eternitywall.com https://btc.calendar.catallaxy.com; frame-src blob: https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Verify Seal — Verum Omnis</title>
+<meta name="description" content="Verify a sealed PDF on your own device: check its SHA-512 fingerprint, its seal and its OpenTimestamps (Bitcoin) timestamp, then download your verification certificate. Your document never leaves your device. A seal proves the truth of the record.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Verum Omnis">
+<meta property="og:title" content="Verify Seal — Verum Omnis">
+<meta property="og:description" content="Verify a sealed PDF on your own device: check its SHA-512 fingerprint, its seal and its OpenTimestamps (Bitcoin) timestamp, then download your verification certificate. A seal proves the truth of the record.">
+<meta property="og:url" content="https://www.verumglobal.foundation/verify">
+<meta property="og:image" content="https://www.verumglobal.foundation/images/logo-full.png">
+<meta property="og:image:alt" content="Verum Omnis logo">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Verify Seal — Verum Omnis">
+<meta name="twitter:description" content="Verify a sealed PDF on your own device: check its SHA-512 fingerprint, its seal and its OpenTimestamps (Bitcoin) timestamp, then download your verification certificate.">
+<meta name="twitter:image" content="https://www.verumglobal.foundation/images/logo-full.png">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -315,6 +327,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      only when a person actually asks for the certificate (see voLoadPdfLib) --
      verification stays exactly as light as it was for everyone else. -->
 <script src="/verify-certificate.js?v=1.0.0-20261211"></script>
+<script src="/verify-share.js?v=1.0.0-20261223"></script>
 </head>
 <body>
 
@@ -499,33 +512,39 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <!-- Chain of Custody -->
     <div class="chain-of-custody" id="chainBox" style="display:none">
       <h3>Chain of Custody Transfer</h3>
-      <p>Need to transfer this sealed document to another device or person? Use your device's native sharing to securely hand off the document. The recipient can then verify independently on this site.</p>
+      <p>Verified this document in front of someone? Send them the sealed PDF itself, together with your verification certificate and verification .ots, by Quick Share, email, WhatsApp or any app. They can then verify it on their own device and send their own certificate and .ots back to you.</p>
       <div class="chain-flow">
         <div class="chain-step">
-          <div class="step-label">You Have</div>
-          <div class="step-val">Sealed PDF</div>
+          <div class="step-label">Step 1</div>
+          <div class="step-val">Verify</div>
         </div>
         <div class="chain-arrow">&#10132;</div>
         <div class="chain-step">
-          <div class="step-label">Tap Share</div>
-          <div class="step-val">Quick Share / Nearby</div>
+          <div class="step-label">Step 2</div>
+          <div class="step-val">Share the sealed PDF and certificate</div>
         </div>
         <div class="chain-arrow">&#10132;</div>
         <div class="chain-step">
-          <div class="step-label">Recipient Gets</div>
-          <div class="step-val">Same Sealed PDF</div>
+          <div class="step-label">Step 3</div>
+          <div class="step-val">Recipient verifies</div>
         </div>
         <div class="chain-arrow">&#10132;</div>
         <div class="chain-step">
-          <div class="step-label">They Verify</div>
-          <div class="step-val">Scan QR &rarr; Upload</div>
+          <div class="step-label">Step 4</div>
+          <div class="step-val">Recipient sends their certificate back</div>
         </div>
       </div>
       <div style="margin-top:16px">
         <button class="btn btn-blue" id="quickShareBtn" onclick="quickSharePdf()">&#9889; Quick Share PDF</button>
         <button class="btn btn-outline" onclick="shareVerificationLink()">&#128279; Share Link Only</button>
         <button class="btn btn-outline" onclick="goToReport()">&#128202; Submit Report</button>
+        <button class="btn btn-outline" id="sendBackBtn" onclick="sendVerificationBack()">&#8617; Send my verification back</button>
+        <button class="btn btn-outline" id="downloadAllBtn" onclick="downloadAllBundle()">&#11015; Download all</button>
+        <button class="btn btn-outline" id="driveUploadBtn" style="display:none" onclick="uploadToMyDrive()">&#9729; Upload to my Google Drive</button>
       </div>
+      <p class="custody-caption" id="largeBundleNote" style="display:none;color:#D4A843"></p>
+      <p class="custody-caption" id="chainShareNote" style="display:none" role="status"></p>
+      <p class="custody-caption">Received this document? Verify it here, then tap <strong>Send my verification back</strong> to send your certificate and .ots to the sender.</p>
     </div>
   </div>
 
@@ -743,6 +762,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { renderOlderLaterAnchor(null); } catch (e) {}
     voCustodyOts = null;
     voCustodyAnchor = null;
+    voShareGen++;
+    voShareCert = null;
+    voCustodySettled = false;
+    try { voChainNote(''); } catch (e) {}
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
     var actionsReset = document.getElementById('humanActionsBox');
@@ -1381,6 +1404,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     // Show chain of custody
     chainBox.style.display = 'block';
+    try { voInitDriveButton(); } catch (e) {}
+    try { voPrepareShareCertificate(); } catch (e) {}
+    try { voUpdateLargeBundleNote(); } catch (e) {}
 
     // Build verification URL
     var verifyBase = window.location.origin + window.location.pathname;
@@ -1397,6 +1423,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try {
       anchorVerificationEvent(verdict, hashHex, meta).catch(function(ce) {
         console.warn('Custody anchor error (verification unaffected):', ce);
+      }).then(function () {
+        // Custody record (verification time, optional location, verification
+        // .ots) is ready: rebuild the certificate the share buttons attach.
+        voCustodySettled = true;
+        try { voPrepareShareCertificate(); } catch (e) {}
       });
     } catch (ce) {
       console.warn('Custody anchor failed to start (verification unaffected):', ce);
@@ -1773,41 +1804,320 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return JSON.stringify(cleaned);
   }
 
-  // ===== Web Share API / Samsung Quick Share =====
+  // ===== Web Share API / Samsung Quick Share: share the FILES =====
+  // The sealed PDF is shared byte-for-byte as uploaded (currentPdfBlob is the
+  // uploaded bytes), with the verification certificate PDF and the
+  // verification .ots. See verify-share.js.
   function canShare() {
     return typeof navigator !== 'undefined' && navigator.share;
   }
 
-  async function quickSharePdf() {
+  var voShareCert = null;        // { file, gen, settled } prepared verification certificate PDF
+  var voShareGen = 0;            // bumped for every new document
+  var voCustodySettled = false;  // the verification-event anchor attempt has finished
+
+  function voChainNote(msg) {
+    var n = document.getElementById('chainShareNote');
+    if (!n) return;
+    n.textContent = msg || '';
+    n.style.display = msg ? 'block' : 'none';
+  }
+
+  function voShareSealId() {
+    return (parsedMeta && parsedMeta.sealId) ? parsedMeta.sealId
+      : (currentCustodyReceipt && currentCustodyReceipt.sealId) ? currentCustodyReceipt.sealId : '';
+  }
+
+  // Build the certificate ahead of the tap, so the tap can call
+  // navigator.share straight away (browsers refuse a share that comes after
+  // waiting). Rebuilt when the custody record (time, location) is ready.
+  function voPrepareShareCertificate() {
+    var gen = voShareGen;
+    var settledAtStart = voCustodySettled;
+    return (async function () {
+      try {
+        if (!window.VoVerifyCert || typeof window.VoVerifyCert.render !== 'function') throw new Error('certificate module not loaded');
+        if (!window.VoVerifyShare) throw new Error('share module not loaded');
+        var PDFLib = await voLoadPdfLib();
+        var facts = voCertificateFacts();
+        var bytes = await window.VoVerifyCert.render(PDFLib, facts);
+        if (gen !== voShareGen) return null;
+        var file = new File([bytes], window.VoVerifyShare.certificateName(facts.sealId, 'sender'), { type: 'application/pdf' });
+        voShareCert = { file: file, gen: gen, settled: settledAtStart || voCustodySettled };
+        try { voUpdateLargeBundleNote(); } catch (e) {}
+        return file;
+      } catch (e) {
+        console.warn('Share certificate not prepared:', e && e.message ? e.message : e);
+        if (gen === voShareGen) voShareCert = { file: null, gen: gen, settled: settledAtStart || voCustodySettled, failed: true };
+        return null;
+      }
+    })();
+  }
+
+  function voSharePdfFile() {
+    if (!currentPdfBlob) return null;
+    var name = window.VoVerifyShare.sealedPdfName(voLastFile && voLastFile.name, voShareSealId());
+    return new File([currentPdfBlob], name, { type: 'application/pdf' });
+  }
+
+  function voShareOtsFile() {
+    if (!voCustodyOts || !voCustodyOts.bytes) return null;
+    return new File([voCustodyOts.bytes], voCustodyOts.filename, { type: 'application/octet-stream' });
+  }
+
+  function voDownloadFile(file) {
+    var url = URL.createObjectURL(file);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  }
+
+  function voCopyLink(url) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).catch(function () {}); return; }
+    } catch (e) {}
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
+  // Shared by both buttons. Never awaits before navigator.share.
+  function voShareBundle(role) {
+    var S = window.VoVerifyShare;
+    var url = currentVerifyUrl || window.location.href;
+    if (!S) { fallbackShare(url); return; }
     if (!currentPdfBlob) {
-      fallbackShare(currentVerifyUrl || window.location.href);
+      voChainNote('Verify the sealed document first.');
       return;
     }
-    var fileName = (parsedMeta && parsedMeta.sealId ? parsedMeta.sealId : 'sealed-document') + '.pdf';
-    var file = new File([currentPdfBlob], fileName, { type: 'application/pdf' });
-    var shareData = {
-      title: 'Verum Omnis Sealed Document',
-      text: 'Sealed document from verumglobal.foundation — recipient scans QR code inside to verify authenticity. Chain of custody transfer.',
-      files: [file]
+    var gpsWanted = !!(gpsOptInEl && gpsOptInEl.checked);
+    if (!voShareCert || voShareCert.gen !== voShareGen || (!voShareCert.settled && (voCustodySettled || gpsWanted))) {
+      // Not prepared yet (or prepared before the custody record was ready):
+      // prepare now and ask for one more tap, so the share stays inside a tap.
+      voPrepareShareCertificate();
+      voChainNote('Preparing your verification certificate. Tap the button again in a moment.');
+      return;
+    }
+    var parts = {
+      pdf: role === 'recipient' ? null : voSharePdfFile(),
+      certificate: voShareCert.file
+        ? (role === 'recipient'
+          ? new File([voShareCert.file], S.certificateName(voShareSealId(), 'recipient'), { type: 'application/pdf' })
+          : voShareCert.file)
+        : null,
+      ots: voShareOtsFile(),
+      otsPending: !voCustodySettled
     };
-    if (canShare() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share(shareData);
-      } catch (e) {
-        if (e.name !== 'AbortError') {
-          fallbackShare(currentVerifyUrl || window.location.href);
+    var plan = S.planShare(navigator, parts, role);
+    var info = { certificate: !!parts.certificate, ots: plan.ots, otsName: plan.otsName };
+    var sealId = voShareSealId();
+    var text;
+    if (role === 'recipient') {
+      var r = currentCustodyReceipt || {};
+      var loc = r.location && r.location.captured && r.location.gps ? r.location.gps : null;
+      info.verifiedAtUtc = r.verifiedAtUtc || null;
+      info.location = loc;
+      text = S.recipientText(sealId, url, info);
+    } else {
+      text = S.senderText(sealId, url, info);
+    }
+    var note = S.describePlan(plan, role);
+    if (plan.mode === 'files') {
+      var data = {
+        title: (role === 'recipient' ? 'Verification of sealed document ' : 'Sealed document ') + (sealId || '') +
+          (role === 'recipient' ? '' : ' with verification certificate'),
+        text: text,
+        files: plan.files
+      };
+      var p;
+      try { p = navigator.share(data); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).then(function () {
+        voChainNote('Shared: ' + plan.files.map(function (f) { return f.name; }).join(', ') + '. ' + note);
+      }, function (e) {
+        if (e && e.name === 'AbortError') { voChainNote('Share cancelled.'); return; }
+        voDownloadAll(plan, parts, url, role, 'The share sheet could not be opened. ');
+      });
+      return;
+    }
+    voDownloadAll(plan, parts, url, role, '');
+  }
+
+  function voDownloadAll(plan, parts, url, role, prefix) {
+    var got = [];
+    if (role !== 'recipient' && parts.pdf) { voDownloadFile(parts.pdf); got.push(parts.pdf.name); }
+    if (parts.certificate) { voDownloadFile(parts.certificate); got.push(parts.certificate.name); }
+    if (parts.ots) { voDownloadFile(parts.ots); got.push(parts.ots.name); }
+    voCopyLink(url);
+    voChainNote((prefix || '') + 'This browser cannot share files directly, so these were downloaded: ' + (got.join(', ') || 'nothing') +
+      '. Verify link copied: ' + url + '. Attach the downloaded files to your email, WhatsApp or other message. ' +
+      (parts.ots ? '' : (parts.otsPending ? 'The verification .ots is not ready yet (the OpenTimestamps calendars have not answered). ' : '')) +
+      ((plan.omitted && plan.omitted.length) ? 'Not available: ' + plan.omitted.join(', ') + '.' : ''));
+  }
+
+  // Large bundles (sealed PDF + certificate + .ots over about 20 MB): suggest
+  // the sender's own cloud storage through the share sheet. No server.
+  function voUpdateLargeBundleNote() {
+    var n = document.getElementById('largeBundleNote');
+    if (!n || !window.VoVerifyShare) return;
+    var files = [currentPdfBlob, voShareCert && voShareCert.gen === voShareGen ? voShareCert.file : null,
+      voCustodyOts && voCustodyOts.bytes ? { size: voCustodyOts.bytes.length || voCustodyOts.bytes.byteLength || 0 } : null];
+    var msg = window.VoVerifyShare.largeBundleNote(files);
+    n.textContent = msg;
+    n.style.display = msg ? 'block' : 'none';
+  }
+  window.voUpdateLargeBundleNote = voUpdateLargeBundleNote;
+
+  // Download the sealed PDF (exact uploaded bytes), the verification
+  // certificate and the verification .ots, so the sender can upload them to
+  // their own cloud storage or attach them anywhere.
+  function downloadAllBundle() {
+    if (!currentPdfBlob) { voChainNote('Verify the sealed document first.'); return; }
+    var cert = voShareCert && voShareCert.gen === voShareGen ? voShareCert.file : null;
+    var parts = { pdf: voSharePdfFile(), certificate: cert, ots: voShareOtsFile(), otsPending: !voCustodySettled };
+    if (!cert && !(voShareCert && voShareCert.gen === voShareGen && voShareCert.failed)) {
+      voPrepareShareCertificate().then(function () { downloadAllBundle(); });
+      voChainNote('Preparing your verification certificate\u2026');
+      return;
+    }
+    var got = [];
+    [parts.pdf, parts.certificate, parts.ots].forEach(function (f) {
+      if (f) { voDownloadFile(f); got.push(f.name); }
+    });
+    var big = window.VoVerifyShare && window.VoVerifyShare.isLargeBundle([parts.pdf, parts.certificate, parts.ots]);
+    voChainNote('Downloaded: ' + got.join(', ') + '. ' +
+      (parts.ots ? '' : (parts.otsPending ? 'The verification .ots is not ready yet (the OpenTimestamps calendars have not answered). ' : '')) +
+      (parts.certificate ? '' : 'The verification certificate could not be built. ') +
+      (big ? 'Too big for email? Upload these files to your Google Drive (or any cloud storage) and send the recipient the link. The recipient should download the original file and verify it on this site.'
+           : 'Attach these files to your email, WhatsApp or other message, or upload them to your cloud storage and send the link.'));
+  }
+  window.downloadAllBundle = downloadAllBundle;
+
+  // ===== "Upload to my Google Drive" =====
+  // Browser-only: Google Identity Services token client, scope drive.file.
+  // The files go from this device straight to the user's own Drive.
+  var voDriveToken = null;       // { token, expiresAt }
+  var voGisPromise = null;
+
+  function voDriveClientId() {
+    return window.VoVerifyShare ? String(window.VoVerifyShare.VO_GOOGLE_CLIENT_ID || '').trim() : '';
+  }
+
+  function voInitDriveButton() {
+    var b = document.getElementById('driveUploadBtn');
+    if (b) b.style.display = voDriveClientId() ? '' : 'none';
+    if (voDriveClientId()) voLoadGis().catch(function () {});
+  }
+
+  function voLoadGis() {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve(window.google);
+    if (voGisPromise) return voGisPromise;
+    voGisPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = function () {
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) resolve(window.google);
+        else reject(new Error('Google sign-in did not initialise'));
+      };
+      s.onerror = function () { voGisPromise = null; reject(new Error('Google sign-in could not be loaded')); };
+      document.head.appendChild(s);
+    });
+    return voGisPromise;
+  }
+
+  function voDriveAccessToken() {
+    if (voDriveToken && voDriveToken.expiresAt > Date.now() + 60000) return Promise.resolve(voDriveToken.token);
+    return voLoadGis().then(function (g) {
+      return new Promise(function (resolve, reject) {
+        var client = g.accounts.oauth2.initTokenClient({
+          client_id: voDriveClientId(),
+          scope: window.VoVerifyShare.DRIVE_SCOPE,
+          callback: function (resp) {
+            if (resp && resp.access_token) {
+              voDriveToken = { token: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 };
+              resolve(resp.access_token);
+            } else {
+              reject(new Error('Google Drive access was not granted' + (resp && resp.error ? ' (' + resp.error + ')' : '')));
+            }
+          },
+          error_callback: function (err) {
+            reject(new Error('Google sign-in was closed or blocked' + (err && err.type ? ' (' + err.type + ')' : '')));
+          }
+        });
+        client.requestAccessToken({ prompt: '' });
+      });
+    });
+  }
+
+  async function uploadToMyDrive() {
+    var S = window.VoVerifyShare;
+    if (!S || !voDriveClientId()) { voChainNote('Drive upload is not set up yet. Use Quick Share PDF and choose Drive in the share sheet.'); return; }
+    if (!currentPdfBlob) { voChainNote('Verify the sealed document first.'); return; }
+    var cert = voShareCert && voShareCert.gen === voShareGen ? voShareCert.file : null;
+    if (!cert && !(voShareCert && voShareCert.gen === voShareGen && voShareCert.failed)) {
+      voPrepareShareCertificate();
+      voChainNote('Preparing your verification certificate. Tap Upload to my Google Drive again in a moment.');
+      return;
+    }
+    var files = [voSharePdfFile(), cert, voShareOtsFile()].filter(Boolean);
+    var sealId = voShareSealId();
+    var btn = document.getElementById('driveUploadBtn');
+    try {
+      if (btn) btn.disabled = true;
+      voChainNote('Connecting to your Google Drive\u2026');
+      var token = await voDriveAccessToken();
+      var res = await S.uploadBundleToDrive({
+        token: token,
+        files: files,
+        folderName: 'Verum Omnis sealed ' + (sealId || 'document') + ' ' + new Date().toISOString().slice(0, 10),
+        onProgress: function (i, n, name) { voChainNote('Uploading to your Google Drive (' + (i + 1) + ' of ' + n + '): ' + name); }
+      });
+      var link = res.folderLink;
+      var text = S.driveLinkText(link, sealId);
+      var names = files.map(function (f) { return f.name; }).join(', ');
+      var missing = voShareOtsFile() ? '' : ' The verification .ots was not ready and was not uploaded.';
+      var done = 'Uploaded to your Google Drive: ' + names + '.' + missing + ' Link (anyone with the link can view and download): ' + link +
+        (res.pdfWebContentLink ? ' Direct download of the sealed PDF: ' + res.pdfWebContentLink : '') + ' ';
+      if (canShare()) {
+        try {
+          await navigator.share({ title: 'Sealed document ' + (sealId || '') + ' on Google Drive', text: text });
+          voChainNote(done + 'Link shared.');
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') { voChainNote(done + 'Share cancelled; the link is ready to copy.'); return; }
         }
       }
-    } else {
-      fallbackShare(currentVerifyUrl || window.location.href);
+      voCopyLink(text);
+      voChainNote(done + 'Link copied.');
+    } catch (e) {
+      voChainNote('Drive upload did not finish: ' + (e && e.message ? e.message : e) + '. You can use Quick Share PDF and choose Drive in the share sheet, or Download all.');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
+  window.uploadToMyDrive = uploadToMyDrive;
+
+  function quickSharePdf() { voShareBundle('sender'); }
   window.quickSharePdf = quickSharePdf;
+
+  function sendVerificationBack() { voShareBundle('recipient'); }
+  window.sendVerificationBack = sendVerificationBack;
 
   function shareVerificationLink() {
     var url = currentVerifyUrl || window.location.href;
+    var sealId = voShareSealId();
+    var text = 'Verify sealed document' + (sealId ? ' ' + sealId : '') + ' at';
     if (canShare()) {
-      navigator.share({ title: 'Verify Verum Omnis Seal', text: 'Verify this sealed document at', url: url }).catch(function() {});
+      navigator.share({ title: 'Verify Verum Omnis Seal' + (sealId ? ' ' + sealId : ''), text: text, url: url }).catch(function() {});
     } else {
       fallbackShare(url);
     }
@@ -1815,12 +2125,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   window.shareVerificationLink = shareVerificationLink;
 
   function fallbackShare(url) {
-    var ta = document.createElement('textarea');
-    ta.value = url;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
+    voCopyLink(url);
     alert('Link copied to clipboard: ' + url);
   }
 
