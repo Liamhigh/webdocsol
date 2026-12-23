@@ -13,7 +13,7 @@ var VO_AI_READ_MIN_QUOTE = 12;
 var VO_AI_CONTEXT_CHARS = 140;
 // Wording in the AI's OWN reading that says a document was forged or altered.
 // It is a signal, never a statement of fact (step 3, gate b).
-var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified))\b/i;
+var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified)|(?:may|might|could)\s+be\s+(?:altered|edited))\b/i;
 
 // The page text as a string the quote can be searched in, with a map back to the
 // source's own characters. Only what a PDF text layer and a model write
@@ -95,6 +95,19 @@ function voAiFigureNotIn(words, sourceText, pages) {
 function voAiClean(v, max) {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
+// The first passage the AI's own words put in quotation marks that the cited text
+// does not carry, or ''. Spacing, capitals and closing punctuation are free.
+function voAiQuotedNotIn(words, sourceText) {
+  var w = voAiFold(words).text, src = voAiFold(sourceText).text.toLowerCase(), m;
+  var re = /"([^"]+)"|(?:^|[\s(])'([^']+)'(?=[\s.,;:)!?]|$)/g;
+  while ((m = re.exec(w)) !== null) {
+    var q = (m[1] || m[2] || '').replace(/[\s.,;:]+$/, '').trim();
+    if (!/[A-Za-z0-9]/.test(q)) continue;
+    var hit = voAiLocateOn({ text: src, at: [], end: [], source: '' }, q.toLowerCase());
+    if (!hit || hit.cut) return q;
+  }
+  return '';
+}
 // The AI's explanation of confirmed text: printable, withheld with a reason, or
 // an integrity signal. The confirmed quotation stands whichever it is.
 function voAiReading(words, sourceText, pages) {
@@ -103,7 +116,14 @@ function voAiReading(words, sourceText, pages) {
   if (VO_AI_INTEGRITY_RE.test(text)) return { text: '', withheld: 'it suggests a document was forged or altered, which stays a signal', signal: true, proposed: text };
   var bad = voAiFigureNotIn(text, sourceText, pages);
   if (bad) return { text: '', withheld: 'it states "' + bad + '", which is not on the cited page', signal: false, proposed: text };
+  if (voAiQuotedNotIn(text, sourceText)) return { text: '', withheld: 'it puts words in quotation marks that are not on the cited page', signal: false, proposed: text };
   return { text: text, withheld: '', signal: false };
+}
+// R-001, RC-01: padded for reading, never cut, so no two entries share an id.
+function voAiId(prefix, n, width) {
+  var s = String(n);
+  while (s.length < width) s = '0' + s;
+  return prefix + s;
 }
 
 // Gate (a) for the AI's statements. proposals: [{ quote, page, speaker, reading }].
@@ -137,7 +157,9 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
     var speaker = voAiClean(p.speaker, 80);
-    var speakerAt = speaker ? voAiLocateOn(voAiFold(pages[page - 1].toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
+    // The name must stand beside the passage. Elsewhere on the page it may belong
+    // to somebody else's words.
+    var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var reading = voAiReading(p.reading, pages[page - 1], [page]);
     out.statements.push({
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
@@ -150,7 +172,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     });
   });
   out.statements.sort(function (a, b) { return a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
-  out.statements.forEach(function (s, n) { s.id = 'R-' + ('00' + (n + 1)).slice(-3); });
+  out.statements.forEach(function (s, n) { s.id = voAiId('R-', n + 1, 3); });
   return out;
 }
 
@@ -158,8 +180,8 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
 // pairs: [{ a, b, reading }] by statement id. The engine checks that both sides
 // are confirmed, different and on different pages. It does not judge the pairing.
 function voConfirmAiPairs(pairs, statements, pageTexts) {
-  var byId = {}, out = { pairs: [], rejected: [], duplicates: 0 }, seen = {};
-  (statements || []).forEach(function (s) { byId[s.id] = s; });
+  var byId = {}, order = {}, out = { pairs: [], rejected: [], duplicates: 0 }, seen = {};
+  (statements || []).forEach(function (s, n) { byId[s.id] = s; order[s.id] = n; });
   (Array.isArray(pairs) ? pairs : []).forEach(function (raw) {
     var p = raw && typeof raw === 'object' ? raw : {};
     var a = byId[p.a], b = byId[p.b];
@@ -168,7 +190,7 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     }
     if (!a || !b) return reject('a side is not a statement the engine located');
     if (a.id === b.id) return reject('the two sides are the same statement');
-    if (a.id > b.id) { var t = a; a = b; b = t; }
+    if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
     if (fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
     if (a.page === b.page) return reject('both sides stand on the same page (p. ' + a.page + ')');
@@ -180,7 +202,7 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
       readingProposed: reading.proposed || '', integritySignal: reading.signal,
       contextLimited: a.contextLimited || b.contextLimited, antithesis: { outcome: 'NOT_RUN', text: '' }, state: VO_AI_READ_STATE });
   });
-  out.pairs.forEach(function (p, n) { p.id = 'RC-' + ('0' + (n + 1)).slice(-2); });
+  out.pairs.forEach(function (p, n) { p.id = voAiId('RC-', n + 1, 2); });
   return out;
 }
 
@@ -194,7 +216,10 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
     var r = byId[p.id], o = r && String(r.outcome || '').toUpperCase();
     if (o !== 'REMAINS' && o !== 'EXPLAINED' && o !== 'UNCLEAR') return;
     var said = voAiReading(r.explanation, pageTexts[p.pageA - 1] + '\n' + pageTexts[p.pageB - 1], [p.pageA, p.pageB]);
-    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld };
+    // "Explained" sets a contradiction aside, so it needs an explanation the
+    // engine can print. Without one the pair stays open.
+    if (o === 'EXPLAINED' && !said.text) o = 'UNCLEAR';
+    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal };
   });
   return pairs;
 }
