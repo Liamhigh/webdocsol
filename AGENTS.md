@@ -566,6 +566,9 @@ marked.
   away; the engine confirms every quotation, page, figure and speaker before any of it prints
   (`/api/v1/ai/read`, `src/engine/32-ai-confirmation.js`, `ENGINE.md` §13.9). The detectors, the
   Findings JSON and the sealed technical report are unchanged. Not yet run against a live model.
+- 24 December 2026: **founder ruling 25, Hybrid Protocol v2.** Each run makes the Forensic Report
+  (four parts: what happened, what the documents say, where they contradict, what is missing) and
+  the Ledger (the former stand-alone review). `ENGINE.md` §13.10.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -997,6 +1000,17 @@ and in `ENGINE.md` §12.12–§12.15.
    - **Open with the founder.** The detectors still run and print apart, as the engine's own
      record: retiring them would undo rulings 3 and 16, which the protocol does not name. The AI
      is still given the compacted v6.1.
+25. **Hybrid Protocol v2 and what the report is for (2026-12-24).** v2 replaces v1. In the founder's
+   words: "The report must explain what the sealed record shows happened: clear chronology,
+   anchored quotes, side-by-side contradictions where the record cannot both be true, and what is
+   missing. No verdict. End with 'The verdict on any named person is reserved for the court.'"
+   - Two documents: the short Report and the complete Ledger. No "pending human review" stands in
+     front of a finding in the Report. The Ledger keeps the review status and the closed gate.
+   - A contradiction is [D] only with "these cannot both be true because ...". Otherwise it is kept
+     as [I] context with the reason. No finding is ever deleted; only an unsupported line is
+     removed, and it is listed.
+   - Anchors name the source as the page gives it, and never a guessed field. No percentages.
+     Anchoring is stated only as it is. `ENGINE.md` §13.10.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

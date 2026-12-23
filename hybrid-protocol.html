@@ -348,9 +348,9 @@
     <h2><span class="secno">01</span>The five steps</h2>
     <hr class="gold-rule">
     <ol class="vsteps">
-      <li><strong>The human collects and seals the documents.</strong> The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps) carries integrity and time. Authenticity never rests on the AI.</li>
+      <li><strong>The human collects and seals the documents.</strong> The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps when an OpenTimestamps (.ots) receipt exists; otherwise the record states "Anchoring: not performed") carries integrity and time. Authenticity never rests on the AI.</li>
       <li><strong>The AI reads under the Constitution and does the paralegal work:</strong> extraction, chronologies, contradiction mapping, statute mapping. Every statement anchored to quoted text and page. No narrative without evidence (Prime Directive 2).</li>
-      <li><strong>The deterministic engine double-checks the AI's work.</strong> Two gates, both mandatory. <strong>(a) The anti-hallucination gate:</strong> every quotation, date, figure and page reference the AI produced is relocated in the sealed source and verified against it; anything the AI states that cannot be relocated in the sealed record never enters the report. This is Prime Directive 2 enforced mechanically &mdash; no anchor, no sentence. <strong>(b) The forgery-claim gate:</strong> when the AI suggests a document may be forged, altered, or suspicious, that suggestion remains a signal until the engine verifies it at the source &mdash; metadata, internal file structure, and visual forensics on the document itself. Tampering is stated as established fact only when the file's own structure proves alteration; otherwise the output records the integrity signal and directs examination of the original. The engine is the calibration, not the test.</li>
+      <li><strong>The deterministic engine double-checks the AI's work.</strong> Two gates, both mandatory. <strong>(a) The anti-hallucination gate:</strong> every quotation, date, figure and page reference the AI produced is relocated in the sealed source and verified against it; anything the AI states that cannot be relocated in the sealed record never enters the report. This is Prime Directive 2 enforced mechanically &mdash; no anchor, no sentence. Where a line cannot be relocated, only that unsupported line is removed, and it is listed in the rejection ledger with its reason; the finding it belongs to is kept and re-tiered or flagged. <strong>(b) The forgery-claim gate:</strong> when the AI suggests a document may be forged, altered, or suspicious, that suggestion remains a signal until the engine verifies it at the source &mdash; metadata, internal file structure, and visual forensics on the document itself. Tampering is stated as established fact only when the file's own structure proves alteration; otherwise the output records the integrity signal and directs examination of the original. The engine is the calibration, not the test.</li>
       <li><strong>The human reviews and takes responsibility.</strong> The human is the investigator of record; the AI is the instrument.</li>
       <li><strong>The court receives findings and reserves the verdict</strong> (Prime Directive 16). Findings are stated as fact; the verdict on any named person belongs to the court.</li>
     </ol>
@@ -398,8 +398,13 @@
         <li><strong>Constitutionally verified:</strong> the finding has passed review under the Constitution.</li>
         <li><strong>Legally material:</strong> a question for lawyers and the court.</li>
       </ul>
-      <p>A finding that has passed only the engine is marked <span class="mono">ENGINE-ACCEPTED &mdash; CONSTITUTIONAL REVIEW PENDING</span>. No court has endorsed Verum Omnis, its engine or its method.</p>
+      <p>In the Ledger, a finding that has passed only the engine is marked <span class="mono">ENGINE-ACCEPTED &mdash; CONSTITUTIONAL REVIEW PENDING</span>. No court has endorsed Verum Omnis, its engine or its method.</p>
     </div>
+    <h3>What you receive</h3>
+    <p><strong>The Report</strong> explains what the sealed record shows happened, in four parts: the story in order of date; what the documents actually say, each passage with its source and PDF page; where the record contradicts itself, side by side; and what the record does not show.</p>
+    <p><strong>The Ledger</strong> is the complete record behind it. It keeps every finding, every entry and every rejected line, with the reason.</p>
+    <p>A contradiction counts only when two passages are set side by side with the sentence &ldquo;these cannot both be true because&hellip;&rdquo;. Where both can be true, the entry is kept as context with the reason. No finding is deleted.</p>
+    <p>Every report ends with the same line: &ldquo;The verdict on any named person is reserved for the court.&rdquo;</p>
     <div class="callout" style="margin-top:22px;">
       <div class="lbl">Scope &amp; neutrality</div>
       <p>Verum Omnis never accuses or issues verdicts. The seal proves integrity and time. Findings are stated as fact; the verdict on any named person belongs to the court.</p>

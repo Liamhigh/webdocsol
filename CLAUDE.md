@@ -16,6 +16,7 @@ founder rulings and dated history. Then, by area:
   map of what this repository does and does not do yet, and the conflicts with older rules
 - How the AI and the engine divide the work (ruling 24, 23 December 2026: the AI reads and raises
   contradictions, the engine confirms every passage before it prints) → `ENGINE.md` §13.9
+- What the report is for, and the Report and Ledger split (ruling 25, 24 December 2026) → `ENGINE.md` §13.10
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`

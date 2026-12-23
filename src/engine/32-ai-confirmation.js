@@ -151,6 +151,30 @@ function voAiId(prefix, n, width) {
   return prefix + s;
 }
 
+// What the AI says about the source of a passage: sender, recipient, date,
+// subject, type, author, clause. A field is kept only when the page carries the
+// words; one it does not carry is named in `notFound`, never filled in.
+var VO_AI_DOC_FIELDS = ['type', 'author', 'sender', 'recipient', 'date', 'subject', 'clause'];
+function voAiDocumentOn(raw, pageText) {
+  var d = raw && typeof raw === 'object' ? raw : {}, page = voAiFold(String(pageText || '').toLowerCase()), out = {}, notFound = [];
+  VO_AI_DOC_FIELDS.forEach(function (k) {
+    var v = voAiClean(d[k], 160);
+    if (!v) return;
+    var hit = voAiLocateOn(page, voAiFold(v).text.trim().toLowerCase());
+    if (hit && !hit.cut) out[k] = v; else notFound.push(k);
+  });
+  return { fields: out, notFound: notFound };
+}
+// The date of the event: the page's own words, whether they stand inside the
+// quotation, and whether day and month could be read either way.
+function voAiDateOn(raw, quote, pageText) {
+  var v = voAiClean(raw, 40), key = v ? voDateSortKey(v) : null, m;
+  var on = function (text) { var h = voAiLocateOn(voAiFold(String(text).toLowerCase()), voAiFold(v).text.trim().toLowerCase()); return !!h && !h.cut; };
+  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false };
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}$/.exec(v);
+  return { date: v, dateKey: key, dateInQuote: on(quote), dateAmbiguous: !!m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2] };
+}
+
 // Gate (a) for the AI's statements. proposals: [{ quote, page, speaker, reading }].
 // opts: { excludedPages, ocrPages }. Returns { statements, rejected, duplicates }.
 function voConfirmAiStatements(proposals, pageTexts, opts) {
@@ -185,7 +209,10 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
+    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]);
     out.statements.push({
+      document: src.fields, documentNotFound: src.notFound, background: p.background === true,
+      date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
       speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled ? speaker : '', speakerRejected: speaker && !named ? speaker : '',
@@ -221,8 +248,10 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
     var reading = voAiReading(p.reading, [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
-    out.pairs.push({ a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
-      readingProposed: reading.proposed || '', integritySignal: reading.signal,
+    // Why both cannot be true: the [D] test needs it, and it passes the same checks.
+    var because = voAiReading(voAiClean(p.because, 400).replace(/^(?:these|both|the two)\b[^.]{0,40}?\bbecause\s+/i, ''), [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
+    out.pairs.push({ because: because.text, becauseWithheld: because.withheld, a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
+      readingProposed: reading.proposed || '', integritySignal: reading.signal || because.signal,
       contextLimited: a.contextLimited || b.contextLimited, antithesis: { outcome: 'NOT_RUN', text: '' }, state: VO_AI_READ_STATE });
   });
   out.pairs.forEach(function (p, n) { p.id = voAiId('RC-', n + 1, 2); });
