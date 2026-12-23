@@ -154,5 +154,104 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(!/PDFDocument|drawText|save\(/.test(la), 'later-anchor.js contains no PDF writing or watermarking code');
 }
 
+
+// ---------------------------------------------------------------------------
+// Verify-page behaviour added after the owner's phone test (23 Dec 2026).
+// ---------------------------------------------------------------------------
+{
+  const v = read('verify.html');
+  const grab = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b); return v.slice(i + a.length, j); };
+  const pure = new Function(grab('__QR_PURE_START__', '__QR_PURE_END__') + grab('__QR_PURE2_START__', '__QR_PURE2_END__') +
+    '\nreturn { parseQrPayloadText, buildQrSealCardHtml, buildQrCrossChecks };')();
+
+  // 1. Sealed time from the printed footer, never guessed
+  ok(/if \(!lastSealTimestamp && seal && \(seal\.scheme === 'v2' \|\| seal\.scheme === 'legacy'\)\) \{\s*fillPrintedSealTime\(/.test(v),
+    'sealed time: footer read only when the seal metadata has no time');
+  ok(/var printed = await readPrintedSealTime\(bytes\);\s*if \(!printed \|\| bytesRef !== voLastDeliveredBytes \|\| lastSealTimestamp\) return;/.test(v),
+    'sealed time: nothing is written when the footer prints no time, and a stale read is ignored');
+  ok(/el\.textContent = 'Sealed: ' \+ printed \+ ' \(as printed on the seal\)';/.test(v) && /\/\^Sealed: Unknown\\s\*\$\/\.test/.test(v),
+    'sealed time: only an "Unknown" display is replaced, and it is labelled as printed on the seal');
+  ok(/sealedAt: lastSealTimestamp \|\| voPrintedSealTime \|\|/.test(v), 'certificate SEALED uses the metadata time, else the printed footer time');
+  const footerRe = /VERUM OMNIS SEALED ORIGINAL\\s\*\\\|\\s\*Seal:\\s\*VO-\[0-9A-F\]\+\\s\*\\\|\\s\*SHA-512:\\s\*\[0-9a-fA-F\.\]\+\\s\*\\\|\\s\*\(\\d\{2\}/;
+  ok(footerRe.test(v), 'sealed time: read from the seal footer line only');
+
+  // 2. OTS digest card matches the anchor box
+  ok(/var metaOts = document\.getElementById\('metaOtsDigest'\);\s*if \(metaOts && view && typeof view\.digestHex === 'string'/.test(v),
+    'OTS digest card is updated from the anchor view digest');
+  ok(/id="metaOtsDigest"/.test(v) && !/OTS Digest \(Bitcoin\)<\/h4><p>' \+ \(voSafeMeta\(meta\.otsDigest\) \|\| 'N\/A'\)/.test(v),
+    'OTS digest card no longer prints N/A for a delivered-file seal');
+
+  // 3. QR payloads
+  const delivered = 'fc50b04d7c294e1f661b66afe4e18b42c01a7d182ea203e723e57907b8a16143225a00ccdd5a8618a85cdda8873f9a6f35b388589d94515c0c01141465c4e78d';
+  const orig = '7f2c6814f2ae5d085763fe0c9536423f04675a5a309709341b77b0b1601df0f4d94c0f54f1567e629264b6ec74c0c3dcc1e1aa08b5aa5e05201c1ade92d82f65';
+  ok(/sha512Of: 'delivered-sealed-file',/.test(v) && /timestamp: \(meta && meta\.timestamp\) \? meta\.timestamp : \(voPrintedSealTime \|\| null\),/.test(v),
+    'new verify-page QR payload carries sha512Of and the sealing time when known');
+  const oldP = pure.parseQrPayloadText(JSON.stringify({ v: 'VO-DSS-1.2', url: 'https://www.verumglobal.foundation/verify.html', sealId: 'VO-7F2C6814F2AE', sha512: delivered, version: 'VO-SEAL2' }));
+  ok(oldP && oldP.ok && oldP.payload.meta.sealId === 'VO-7F2C6814F2AE', 'old verify-page QR JSON (no time, no sha512Of) still parses');
+  const oldCard = pure.buildQrSealCardHtml(oldP.payload);
+  ok(/SHA-512 \(sealed file as delivered\)/.test(oldCard) && !/Original Content SHA-512/.test(oldCard), 'old verify-page QR hash is labelled as the delivered sealed file');
+  const newP = pure.parseQrPayloadText(JSON.stringify({ v: 'VO-DSS-1.2', url: 'https://www.verumglobal.foundation/verify.html', sealId: 'VO-7F2C6814F2AE', sha512: delivered, timestamp: '18/12/2026 09:52:59 Africa/Johannesburg', sha512Of: 'delivered-sealed-file', version: 'VO-SEAL2' }));
+  ok(newP && newP.ok && newP.payload.meta.timestamp === '18/12/2026 09:52:59 Africa/Johannesburg', 'new verify-page QR JSON keeps its sealing time');
+  ok(/18\/12\/2026 09:52:59 Africa\/Johannesburg/.test(pure.buildQrSealCardHtml(newP.payload)), 'new verify-page QR sealing time is shown');
+  const sealV2 = { scheme: 'v2', sealId: 'VO-7F2C6814F2AE', origHash: orig };
+  const crossOld = pure.buildQrCrossChecks(oldP.payload, {}, sealV2, delivered);
+  ok(/Match — Sealed file SHA-512/.test(crossOld.html) && !/Mismatch/.test(crossOld.html), 'old verify-page QR cross-check compares against the delivered file, no false mismatch');
+  const crossWrong = pure.buildQrCrossChecks(oldP.payload, {}, sealV2, orig);
+  ok(/Mismatch/.test(crossWrong.html) && !/Match — Sealed file SHA-512/.test(crossWrong.html), 'a verify-page QR for another file is still reported as a mismatch');
+  const legacy = pure.parseQrPayloadText(JSON.stringify({ scheme: 'verum-omnis-seal', sealId: 'VO-7F2C6814F2AE', sha512: orig }));
+  const legacyCross = pure.buildQrCrossChecks(legacy.payload, {}, sealV2, delivered);
+  ok(/Match — Original content hash/.test(legacyCross.html), 'legacy JSON is still compared with the original content hash');
+  ok(!/original SHA-512 fingerprint &amp; verification link/.test(v), 'verify-page QR caption no longer calls the delivered-file hash the original');
+
+  // 5. verification .ots digest equals the custody digest
+  ok(/ots\.proof && window\.VoOts && typeof window\.VoOts\.buildFileFromFragment === 'function'/.test(v) &&
+     /window\.VoOts\.buildFileFromFragment\(custodyDigest, ots\.proof\)/.test(v), 'verification .ots is built from the custody digest and the calendar reply');
+  ok(/proof: new Uint8Array\(d\)/.test(v), 'the custody submission keeps the calendar reply');
+  ok(/String\(sum\.digestHex \|\| ''\)\.toLowerCase\(\) !== voCustodyAnchor\.digest/.test(v), 'an uploaded verification .ots must match this verification custody digest');
+  const digest = '96d48e6cfe17854d5e9a605c347f512fbb93b48c1f49c8681bcd80e6d125f640';
+  const frag = new Uint8Array(Buffer.from('8AheLs21/VN/3wjwEHb/O1ML1IFw5SSRfKMfUdoI8SDCecpmUb2pm/hFkgCY0RVEJWTCcV7p49/xu69E9HWazwjxBGsrzAjwCDonMQBDPoOMAIPf4w0u+QyOLi1odHRwczovL2FsaWNlLmJ0Yy5jYWxlbmRhci5vcGVudGltZXN0YW1wcy5vcmc=', 'base64'));
+  const rec = OTS.buildFileFromFragment(digest, frag);
+  const rs = OTS.parseSummary(rec);
+  ok(rs.valid && String(rs.digestHex).toLowerCase() === digest, 'a verification receipt assembled this way carries exactly the custody digest');
+
+  // 6. OFFLINE fallback
+  const base = { sealed: true, verdict: 'MATCH', deliveredFileScheme: true, encrypted: false };
+  ok(LA.eligibility(Object.assign({ anchorState: 'offline' }, base)).eligible === true, 'OFFLINE: matched sealed delivered-file document is eligible');
+  ok(LA.eligibility(Object.assign({ anchorState: 'offline' }, base, { verdict: 'TAMPERED' })).eligible === false, 'OFFLINE: unmatched file is not anchored');
+  ok(LA.eligibility(Object.assign({ anchorState: 'offline' }, base, { sealed: false })).eligible === false, 'OFFLINE: unsealed file is not anchored');
+  ok(LA.eligibility({ sealed: true, verdict: 'MATCH', deliveredFileScheme: true, anchorState: 'confirmed' }).eligible === false, 'confirmed anchor is not resubmitted');
+  ok(/if \(view\.state === 'pending' \|\| view\.state === 'offline'\) \{\s*await maybeLaterAnchor/.test(v), 'verify page tries the later anchor on pending or offline');
+  ok(/if \(!res\.ok\) \{\s*view\.laterAnchorError = res\.error \|\| 'not submitted';\s*renderOtsAnchorBlock\(view, sealId\);\s*return;/.test(v),
+    'a failed later submission leaves the state as it was (OFFLINE stays OFFLINE, never SUBMITTED)');
+  ok(/Could not reach the calendars: the later anchor submission did not reach an OpenTimestamps calendar/.test(v), 'failed OFFLINE fallback says it could not reach the calendars');
+  const failed = await LA.anchorLater({ bytes: new Uint8Array(Buffer.from('%PDF-1.7 offline-test')), fetch: async () => { throw new Error('offline'); } });
+  ok(failed.ok === false && failed.state !== 'submitted', 'anchorLater reports failure, not SUBMITTED, when no calendar is reached');
+}
+
+// 4. certificate rows
+{
+  const m = VC.buildModel({
+    verdict: 'MATCH', fileName: 'x.pdf', fileSize: 10, sha512: 'c'.repeat(128), sealId: 'VO-DB329B5ECF89',
+    sealedAt: '23/12/2026 14:09:43 Africa/Johannesburg', checkedAtUtc: '2026-12-23T13:54:37.673Z',
+    ots: { digest: '4aa63656f86ee3ef055c3f6b8f0a776eb6db42c0879fd7bcb5d7b66c00e048ad', state: 'submitted', submittedAtUtc: '2026-12-23T13:54:39.903Z' },
+    verificationAnchor: { digest: '96d48e6cfe17854d5e9a605c347f512fbb93b48c1f49c8681bcd80e6d125f640', state: 'submitted',
+      submittedAtUtc: '2026-12-23T13:54:38.896Z', verifiedAtUtc: '2026-12-23T13:54:37.673Z',
+      location: { captured: true, gps: '-30.123456,30.654321', accuracyM: 12 } }
+  });
+  const labels = m.rows.map(r => r.label);
+  const txt = (l) => { const r = m.rows.find(x => x.label === l); return r ? r.lines.join(' ') : ''; };
+  ok(txt('SEALED') === '23/12/2026 14:09:43 Africa/Johannesburg', 'certificate has the SEALED row');
+  ok(labels.includes('BITCOIN ANCHOR') && labels.includes('VERIFICATION ANCHOR'), 'document anchor and verification anchor are separate rows');
+  ok(labels.indexOf('VERIFICATION ANCHOR') > labels.indexOf('BITCOIN ANCHOR'), 'verification anchor rows follow the document anchor');
+  ok(/^SUBMITTED/.test(txt('VERIFICATION ANCHOR')), 'verification anchor shows SUBMITTED');
+  ok(/separate from the document seal anchor/.test(txt('VERIFICATION ANCHOR NOTE')), 'certificate says the verification anchor is separate from the seal anchor');
+  ok(/not independent proof of presence/.test(txt('VERIFICATION LOCATION (DEVICE-REPORTED)')), 'device-reported location is shown as reported, not as proof');
+  const c = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), ots: { state: 'pending' },
+    verificationAnchor: { digest: 'a'.repeat(64), state: 'confirmed', blockHeight: 980700 } });
+  ok(/CONFIRMED — Bitcoin block #980700/.test(c.rows.find(r => r.label === 'VERIFICATION ANCHOR').lines.join(' ')), 'confirmed verification anchor names its block');
+  const n = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), ots: { state: 'pending' } });
+  ok(!n.rows.some(r => /^VERIFICATION/.test(r.label)), 'no verification rows when there is no verification anchor');
+}
+
 console.log('\n[later-anchor] PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);
