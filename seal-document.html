@@ -33377,7 +33377,7 @@ function voShareBundleNoteText(b) {
   return 'Share sends ONE ZIP (' + (b ? b.name : 'sealed bundle') + ') with ' + list + '. The PRIVATE certificate is never included. Attach the ZIP to WhatsApp or email.';
 }
 
-async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks) {
+async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks, sealTime) {
   var B = window.VoSealShareBundle;
   var mySeq = ++window._voShareBundleSeq;
   window._voShareBundle = { seq: mySeq, state: 'building' };
@@ -33428,7 +33428,9 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
       passwordProtected: zipLocked,
       borrowBytes: !zipLocked,
       documentFormat: /\.voice$/i.test(docName) ? 'voice' : 'pdf',
-      documentPasswordProtected: docProtected || !!window._voSealedAsIs
+      documentPasswordProtected: docProtected || !!window._voSealedAsIs,
+      // Seal time from the seal record, so the ZIP entries carry it as their date.
+      sealTime: typeof sealTime === 'number' ? sealTime : null
     });
     function archiveContains(name, value) {
       var safe = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
@@ -34257,7 +34259,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     }
   }
 
-  if (window._voShareBytes) voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks);
+  if (window._voShareBytes) voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks, meta && meta.t);
 
   voSbuShowUpdateNote();
   document.getElementById('results').classList.add('visible');

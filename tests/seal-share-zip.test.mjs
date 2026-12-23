@@ -10,7 +10,10 @@
  * password was set, "Share files separately" offers the loose sealed PDF,
  * shareable certificate and .ots (as .ots.txt).
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import vm from 'node:vm';
 
 let pass = 0, fail = 0;
@@ -179,7 +182,8 @@ const names = (e) => e.map((x) => x.name);
   'explicit send-protection metadata takes precedence over a suggestive filename suffix');
 }
 
-const plainZip = await B.buildBundle(B.collectEntries(base), '');
+const FIXED_STAMP = new Date(2026, 11, 23, 22, 0, 18);
+const plainZip = await B.buildBundle(B.collectEntries(base), '', FIXED_STAMP);
 {
   const info = B.inspectZip(plainZip);
   ok(info.length === 5, 'plain ZIP has 5 entries: ' + JSON.stringify(info.map((i) => i.name)));
@@ -191,7 +195,7 @@ const plainZip = await B.buildBundle(B.collectEntries(base), '');
   const source = new Uint8Array(sealed);
   const borrowed = B.collectEntries(Object.assign({}, base, { sealedBytes: source, borrowBytes: true }));
   ok(borrowed[0].bytes === source, 'plain preparation borrows the input bytes instead of cloning them');
-  const parts = B.buildPlainZipParts(borrowed);
+  const parts = B.buildPlainZipParts(borrowed, FIXED_STAMP);
   ok(parts.includes(source), 'plain ZIP parts contain the original input without a flattened archive');
   const file = new File(parts, 'bundle.zip', { type: 'application/zip' });
   source[0] ^= 0xff;
@@ -220,6 +224,91 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   const decryptedReadme = new TextDecoder().decode(await readZipEntry(encZip, 'README.txt', PW));
   ok(Buffer.from(decryptedDocument).equals(Buffer.from(sealed)), 'vendored Node ZIP reader decrypts exact document bytes with the right password');
   ok(!decryptedReadme.includes(PW) && /AES-256/.test(decryptedReadme), 'encrypted README omits the password and discloses AES-256');
+}
+
+
+// ---- entry dates (founder report, 23 December 2026: every entry showed 1980-01-01 00:00) ----
+{
+  const pad = (n) => String(n).padStart(2, '0');
+  const localStamp = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const sealTime = new Date(2026, 11, 23, 22, 0, 18, 537).getTime(); // seal VO-6AB34363A676, 23/12/2026 22:00:18 SAST
+  const dir = mkdtempSync(join(tmpdir(), 'vo-zip-dates-'));
+  const save = (name, bytes) => { const f = join(dir, name); writeFileSync(f, Buffer.from(bytes)); return f; };
+  const unzipDates = (f, pw) => execFileSync('unzip', pw ? ['-l', '-P', pw, f] : ['-l', f], { encoding: 'utf8' })
+    .split('\n').map((l) => l.match(/^\s*\d+\s+(\d{4}-\d\d-\d\d \d\d:\d\d)\s+/)).filter(Boolean).map((m) => m[1]);
+  // Walk local and central headers: [{ where, name, date, time, extras: {id: Buffer} }]
+  const headers = (bytes) => {
+    const b = Buffer.from(bytes), out = [];
+    const extras = (buf) => { const m = {}; let e = 0; while (e + 4 <= buf.length) { const id = buf.readUInt16LE(e), size = buf.readUInt16LE(e + 2); m[id] = buf.subarray(e + 4, e + 4 + size); e += 4 + size; } return m; };
+    let eocd0 = b.length - 22;
+    while (eocd0 >= 0 && b.readUInt32LE(eocd0) !== 0x06054b50) eocd0--;
+    const count0 = b.readUInt16LE(eocd0 + 10);
+    let cp = b.readUInt32LE(eocd0 + 16);
+    // Local headers are read through the central directory offsets, because an
+    // AES entry with a data descriptor leaves its local compressed size at 0.
+    for (let n = 0; n < count0; n++) {
+      const nl0 = b.readUInt16LE(cp + 28), xl0 = b.readUInt16LE(cp + 30), cl0 = b.readUInt16LE(cp + 32);
+      const p = b.readUInt32LE(cp + 42);
+      const nl = b.readUInt16LE(p + 26), xl = b.readUInt16LE(p + 28);
+      out.push({ where: 'local', name: b.subarray(p + 30, p + 30 + nl).toString(), time: b.readUInt16LE(p + 10), date: b.readUInt16LE(p + 12), extras: extras(b.subarray(p + 30 + nl, p + 30 + nl + xl)), signatureOk: b.readUInt32LE(p) === 0x04034b50 });
+      cp += 46 + nl0 + xl0 + cl0;
+    }
+    let eocd = b.length - 22;
+    while (eocd >= 0 && b.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+    const count = b.readUInt16LE(eocd + 10);
+    let p = b.readUInt32LE(eocd + 16);
+    for (let n = 0; n < count; n++) {
+      const nl = b.readUInt16LE(p + 28), xl = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32);
+      const off = b.readUInt32LE(p + 42);
+      out.push({ where: 'central', name: b.subarray(p + 46, p + 46 + nl).toString(), time: b.readUInt16LE(p + 12), date: b.readUInt16LE(p + 14), extras: extras(b.subarray(p + 46 + nl, p + 46 + nl + xl)), offsetOk: b.readUInt32LE(off) === 0x04034b50 });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  };
+  const utMtime = (h) => { const x = h.extras[0x5455]; return x && x.length >= 5 && (x[0] & 1) ? x.readUInt32LE(1) : null; };
+  const dosOf = (d) => ({ date: ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1) });
+  const sealDos = dosOf(new Date(sealTime)), sealUnix = Math.floor(sealTime / 1000);
+
+  const plainSeal = await B.buildBundle(B.collectEntries(Object.assign({}, base, { sealTime })), '');
+  const encSeal = await B.buildBundle(B.collectEntries(Object.assign({}, base, { sealTime, passwordProtected: true })), PW);
+  for (const [label, bytes, pw] of [['plain', plainSeal, null], ['password-locked', encSeal, PW]]) {
+    const dates = unzipDates(save(label + '.zip', bytes), pw);
+    ok(dates.length === 5 && dates.every((d) => d === localStamp(new Date(sealTime))),
+      label + ' ZIP: unzip -l shows the seal date and time ' + localStamp(new Date(sealTime)) + ' for every entry: ' + JSON.stringify(dates));
+    ok(dates.every((d) => !d.startsWith('1980')), label + ' ZIP: no entry shows 1980');
+    const hs = headers(bytes);
+    ok(hs.length === 10, label + ' ZIP: 5 local and 5 central headers read: ' + hs.length);
+    ok(hs.every((h) => h.date === sealDos.date && h.time === sealDos.time), label + ' ZIP: DOS date/time in every local and central header is the seal time in local time');
+    ok(hs.every((h) => utMtime(h) === sealUnix), label + ' ZIP: extended timestamp extra field 0x5455 (UTC mtime = seal time) present in every local and central header');
+    ok(hs.filter((h) => h.where === 'central').every((h) => h.offsetOk), label + ' ZIP: central directory offsets point at the local headers');
+    if (pw) {
+      ok(hs.every((h) => h.extras[0x9901] && h.extras[0x9901].length === 7 && h.extras[0x9901].subarray(2, 4).toString() === 'AE' && h.extras[0x9901][4] === 3),
+        'password-locked ZIP: AES extra field 0x9901 stays valid (AE-2, AES-256) beside 0x5455');
+    }
+  }
+  const plainReadme = new TextDecoder().decode(await readZipEntry(plainSeal, 'README.txt'));
+  ok(/A seal proves the truth of the record/.test(plainReadme) && !/does not prove|does not verify/i.test(plainReadme), 'README keeps the Alibi Lock wording');
+
+  // No seal time supplied: the time the bundle is built.
+  const before = Math.floor(Date.now() / 1000) - 2;
+  const plainNow = await B.buildBundle(B.collectEntries(base), '');
+  const encNow = await B.buildBundle(B.collectEntries(Object.assign({}, base, { passwordProtected: true })), PW);
+  const after = Math.floor(Date.now() / 1000) + 2;
+  for (const [label, bytes] of [['plain', plainNow], ['password-locked', encNow]]) {
+    const hs = headers(bytes);
+    ok(hs.every((h) => utMtime(h) !== null && utMtime(h) >= before && utMtime(h) <= after), label + ' ZIP without a seal time: entry dates are the build time');
+    ok(hs.every((h) => h.date !== 33 || h.time !== 0), label + ' ZIP without a seal time: no entry is dated 1980-01-01');
+  }
+
+  // 7-Zip still opens the locked ZIP with the password and restores the seal time.
+  const encPath = save('locked-7z.zip', encSeal);
+  let wrong = false;
+  try { execFileSync('7z', ['x', '-y', '-pWrong-password', '-o' + join(dir, 'w'), encPath], { stdio: 'pipe' }); } catch (e) { wrong = true; }
+  ok(wrong, '7-Zip refuses a wrong password on the locked ZIP');
+  execFileSync('7z', ['x', '-y', '-p' + PW, '-o' + join(dir, 'r'), encPath], { stdio: 'pipe' });
+  const right = readdirSync(join(dir, 'r'));
+  ok(right.includes('record-sealed.pdf') && right.includes('record-VO-TESTTESTTEST.ots') && right.includes('README.txt'), '7-Zip extracts the locked ZIP with the password: ' + JSON.stringify(right));
+  ok(readFileSync(join(dir, 'r', 'record-sealed.pdf')).equals(Buffer.from(sealed)), '7-Zip decrypted sealed PDF bytes are exact');
 }
 
 // ---- seal page wiring ----------------------------------------------------------
@@ -279,6 +368,7 @@ ok(/hasCertificate: certificateOk/.test(prepSrc) && /otsOk = otsOk && archiveCon
   /anchorOk = anchorOk && archiveContains\(aBtn\.getAttribute\('download'\), window\._voAnchorCert\.bytes\)/.test(prepSrc),
   'page reports certificate, OTS and anchor only when the exact named bytes are in the archive');
 ok(/if \(window\._voShareBytes\) voPrepareShareBundle\(/.test(seal), 'the ZIP is prepared when the results appear');
+ok(/sealTime: typeof sealTime === 'number' \? sealTime : null/.test(prepSrc) && /runPacks, meta && meta\.t\);/.test(seal), 'page passes the seal time from the seal record (meta.t) to the ZIP bundle');
 
 console.log('\n[seal-share-zip] PASS=' + pass + ' FAIL=' + fail);
 if (fail > 0) { console.log('[seal-share-zip] FAILURES'); process.exit(1); }
