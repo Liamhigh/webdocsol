@@ -58,6 +58,13 @@
   function collectEntries(input) {
     input = input || {};
     var entries = [];
+    // ZIP entry date/time: the seal time from the seal record (meta.t, ms since
+    // epoch) when the page supplies it; otherwise the time the ZIP is built.
+    var st = input.sealTime;
+    if (st !== undefined && st !== null && st !== '') {
+      var sd = st instanceof Date ? st : new Date(typeof st === 'string' && !/^\d+$/.test(st) ? st : Number(st));
+      if (!isNaN(sd.getTime())) entries.sealTime = sd.getTime();
+    }
     var used = {};
     var priv = input.privateCertBytes || null;
     function add(name, bytes, fallback) {
@@ -174,11 +181,41 @@
     return safeName(sealId, 'verum-omnis') + '-sealed-bundle.zip';
   }
 
-  // Unencrypted, stored (no compression) ZIP: synchronous, deterministic.
-  function buildPlainZipParts(entries) {
+  // Entry date/time (founder report, 23 December 2026: every entry showed
+  // 1980-01-01 00:00). DOS date/time is the local wall-clock time of the device
+  // (SAST for Liam); the extended timestamp extra field 0x5455 carries the same
+  // moment as UTC seconds, in both the local and the central headers.
+  function entryDate(entries, explicit) {
+    var t = explicit !== undefined && explicit !== null ? explicit : (entries && entries.sealTime);
+    var d = t === undefined || t === null ? new Date() : (t instanceof Date ? t : new Date(t));
+    if (isNaN(d.getTime())) d = new Date();
+    if (d.getFullYear() < 1980) d = new Date(1980, 0, 1, 0, 0, 0);
+    return d;
+  }
+  function dosDateTime(d) {
+    var y = Math.min(d.getFullYear(), 2107);
+    return {
+      time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+      date: ((y - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+    };
+  }
+  function extendedTimestampExtra(d) {
+    var x = new Uint8Array(9);
+    var v = new DataView(x.buffer);
+    v.setUint16(0, 0x5455, true); v.setUint16(2, 5, true);
+    x[4] = 0x01; // modification time present
+    v.setUint32(5, Math.floor(d.getTime() / 1000) >>> 0, true);
+    return x;
+  }
+
+  // Unencrypted, stored (no compression) ZIP: synchronous; entry dates come
+  // from the seal time, or from the build time when no seal time is known.
+  function buildPlainZipParts(entries, modifiedAt) {
     var enc = new TextEncoder();
     var parts = [], central = [], offset = 0;
-    var DOS_TIME = 0, DOS_DATE = 33;
+    var when = entryDate(entries, modifiedAt);
+    var dos = dosDateTime(when), DOS_TIME = dos.time, DOS_DATE = dos.date;
+    var xt = extendedTimestampExtra(when);
     for (var i = 0; i < entries.length; i++) {
       var nameBytes = enc.encode(entries[i].name);
       var data = entries[i].bytes;
@@ -188,21 +225,22 @@
       lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
       lv.setUint16(8, 0, true); lv.setUint16(10, DOS_TIME, true); lv.setUint16(12, DOS_DATE, true);
       lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
-      lv.setUint16(26, nameBytes.length, true); lv.setUint16(28, 0, true);
+      lv.setUint16(26, nameBytes.length, true); lv.setUint16(28, xt.length, true);
       lh.set(nameBytes, 30);
-      parts.push(lh, data);
-      var ch = new Uint8Array(46 + nameBytes.length);
+      parts.push(lh, xt, data);
+      var ch = new Uint8Array(46 + nameBytes.length + xt.length);
       var cv = new DataView(ch.buffer);
       cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
       cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, DOS_TIME, true);
       cv.setUint16(14, DOS_DATE, true); cv.setUint32(16, crc, true);
       cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
-      cv.setUint16(28, nameBytes.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+      cv.setUint16(28, nameBytes.length, true); cv.setUint16(30, xt.length, true); cv.setUint16(32, 0, true);
       cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true);
       cv.setUint32(42, offset, true);
       ch.set(nameBytes, 46);
+      ch.set(xt, 46 + nameBytes.length);
       central.push(ch);
-      offset += lh.length + data.length;
+      offset += lh.length + xt.length + data.length;
     }
     var cdSize = 0;
     for (var c2 = 0; c2 < central.length; c2++) cdSize += central[c2].length;
@@ -214,8 +252,8 @@
     return parts.concat(central, [eocd]);
   }
 
-  function buildPlainZip(entries) {
-    var all = buildPlainZipParts(entries);
+  function buildPlainZip(entries, modifiedAt) {
+    var all = buildPlainZipParts(entries, modifiedAt);
     var total = 0;
     for (var i = 0; i < all.length; i++) total += all[i].length;
     var out = new Uint8Array(total);
@@ -240,7 +278,7 @@
   }
 
   // AES-256 encrypted ZIP (WinZip AE-2) through the vendored zip.js.
-  async function buildEncryptedZip(entries, password) {
+  async function buildEncryptedZip(entries, password, modifiedAt) {
     var zip = root.zip;
     if (!zip || !zip.ZipWriter) throw new Error('ZIP encryption library not loaded');
     zip.configure({ useWebWorkers: false });
@@ -249,7 +287,11 @@
       await writer.add(entries[i].name, new zip.Uint8ArrayReader(entries[i].bytes), {
         password: password,
         encryptionStrength: 3,      // AES-256
-        useWebWorkers: false
+        useWebWorkers: false,
+        // Seal time (or build time) instead of any placeholder; zip.js writes
+        // the DOS local time and the 0x5455 UTC extra field beside the AES field.
+        lastModDate: entryDate(entries, modifiedAt),
+        extendedTimestamp: true
       });
     }
     return await writer.close();
@@ -257,9 +299,9 @@
 
   // entries: output of collectEntries. password: string or empty.
   // Resolves to Uint8Array of the ZIP.
-  async function buildBundle(entries, password) {
-    if (password) return await buildEncryptedZip(entries, password);
-    return buildPlainZip(entries);
+  async function buildBundle(entries, password, modifiedAt) {
+    if (password) return await buildEncryptedZip(entries, password, modifiedAt);
+    return buildPlainZip(entries, modifiedAt);
   }
 
   // Inspect a ZIP's central directory: [{ name, encrypted, aes, aeVersion, strength }]
