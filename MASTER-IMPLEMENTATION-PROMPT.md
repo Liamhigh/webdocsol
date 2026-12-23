@@ -333,18 +333,18 @@ Status values:
 | 2. OpenTimestamps states kept distinct; no invented seal IDs | Shipped | The review prints NOT PERFORMED, SUBMITTED or ANCHORED. A missing seal prints as "not recorded". |
 | 2. What the seal fixes | Shipped (PR #453) | Section 0 of the review states it in the founder's words. |
 | 3. The AI reads the Constitution first | Partly | The narrator's prompt opens with the Constitution, but with the compacted v6.1 directives (`VO_CONSTITUTION_V6`), not the v8.0 text. The review discloses this in Section 0 (PR #453). |
-| 3. The AI reads the whole sealed bundle | Not yet | The narrator is sent up to about 196,000 characters of page-tagged text (`MAX_HUMAN_RECORD`). On the 451-page Greensky bundle that was 9 pages. The review says how many pages were sent. |
+| 3. The AI reads the whole sealed bundle | Partly (ruling 24) | The AI reading takes every readable page in windows, up to 48 windows (about 1.1 million characters) and a time budget, and the review names any page it did not reach. The narrator, a separate call, is sent up to about 196,000 characters of page-tagged text (`MAX_HUMAN_RECORD`). On the 451-page Greensky bundle that was 9 pages. The review says how many pages were sent. |
 | 3. Do not alter Constitution v8.0 | Shipped | `tests/constitution-lock.test.mjs` locks the site copies. |
 | 3. Record the governing Constitution version and hash | Partly | The review records the v8.0 and v6.1 seals and hashes (PR #453), and the findings JSON carries a `constitution` block. Other artifacts are not checked here. |
-| 3. No keyword lists, vocabulary policing or semantic gates deciding contradictions | Conflict, disclosed below | The engine's detectors decide contradictions in code, and the language gates police vocabulary. |
-| 4. A finding does not require a contradiction | Partly (PR #453) | In the review, a verbatim passage located at its page is a [D] documented statement. Only an entry with no located passage is [I]. Findings still come from the engine's detectors; neither the AI nor the engine yet extracts single statements on its own. |
+| 3. No keyword lists, vocabulary policing or semantic gates deciding contradictions | Partly (ruling 24); conflict disclosed below | The AI now raises contradictions and the engine confirms the passages. The engine's detectors still run and print apart, and the language gates police vocabulary. |
+| 4. A finding does not require a contradiction | Partly (PR #453) | In the review, a verbatim passage located at its page is a [D] documented statement. Only an entry with no located passage is [I]. Since ruling 24 the AI extracts single statements itself, and each prints only once the engine has located it. |
 | 5. Exact statement, sealed page, [D]/[I]/[E] labels | Shipped (PR #453) | Each [D] entry prints the exact passage, its PDF page and the source seal. The engine's reading of a statement prints apart from it, marked [I]. |
 | 5. Person or entity, originating document within a compilation, email and chat metadata, affidavit details | Not yet | The review names compilation pages ("PDF N"), not the original exhibit. It does not print the speaker, sender, recipients, message ID, timestamp or the paragraph sworn. |
 | 5. "The account identified as X" | Shipped (PR #453) | Stated in Section 1, the reading convention. |
 | 6. Duplicates recorded, not silently dropped | Shipped (PR #453) | A finding that quotes the same pair of passages is listed in Appendix A, with the entry it repeats. |
 | 6. No pre-filtering before AI coverage is accounted for | Not yet | The page picks which pages to send to the narrator. It discloses the count but keeps no per-page ledger of what was left out and why. |
 | 7. The engine checks quotations and pages | Shipped | The Worker's anchor gate checks the narrator's citations. The review locates every register quotation in the sealed page text. |
-| 7. The engine checks speaker, account, name, date and amount | Partly | A date, amount or number in an `[AI]` sentence that the sealed text does not contain deletes the sentence (ruling 19). Names, speakers and accounts are not checked. |
+| 7. The engine checks speaker, account, name, date and amount | Partly | A date, amount or number in an `[AI]` sentence that the sealed text does not contain deletes the sentence (ruling 19). In the AI reading (ruling 24) a speaker the page does not carry is left off, and a reading with a figure the page does not carry is withheld. In narrative prose, names, speakers and accounts are not checked. |
 | 7. "Not found, rejected, or not read" ledger | Partly (PR #453) | Section 7 now carries that title. It keeps each quotation that was not located (with its proposed text, the stage and the closest match), each rejected contradiction reading with its rule, and the unread pages. Narrative sentences the gates removed are counted, not kept with their text. |
 | 7. Never rewrite a verified quotation | Partly | Quotations print verbatim. A long one is shortened with an ellipsis at 360 characters, and Section 1 says so. |
 | 7. STRUCTURAL INSPECTION UNAVAILABLE | Not yet | The review does not yet print it. The revision-chain scanner is designed, not shipped (`ENHANCEMENT-PLAN.md`). |
@@ -366,8 +366,8 @@ Status values:
 ## Conflicts disclosed
 
 The prompt directs that conflicts with legacy documents be disclosed, not that the sealed
-instrument be silently rewritten. These are the conflicts in this repository. None is resolved
-by this record, and each needs a founder decision before code changes.
+instrument be silently rewritten. These are the conflicts in this repository. Conflict 1 was
+answered by founder ruling 24; each of the others needs a founder decision before code changes.
 
 1. **The engine decides what counts as a contradiction.**
    - Founder ruling 3 (14 August 2026) holds that the 62 contradiction types across the
@@ -375,8 +375,12 @@ by this record, and each needs a founder decision before code changes.
    - Ruling 16 has a wrong finding fixed by a detector guard.
    - §7 of this prompt says the engine does not invent findings or decide what counts as a
      contradiction: the AI proposes and the engine checks.
-   - Today the detectors propose and the AI explains. Reversing that rebuilds the analysis
+   - On 21 December the detectors proposed and the AI explained. Reversing that rebuilds the analysis
      pipeline.
+   - **Answered on 23 December 2026 (founder ruling 24, `AGENTS.md`):** the AI is the
+     contradiction engine and the forensic engine confirms. The review now works that way
+     (`ENGINE.md` §13.9). Whether the detectors, which still run and print apart, are retired
+     is open: rulings 3 and 16 stand until the founder says otherwise.
 
 2. **Vocabulary gates.** `CLAUDE.md` non-negotiable 3 forbids loosening the §15.2 language
    gate, the court-language ban, PD2 anchoring, the four-pillars gate and the seal guard. §3 of

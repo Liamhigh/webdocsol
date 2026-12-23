@@ -28,6 +28,7 @@
     "29-fact-index.js",
     "30-cross-document.js",
     "31-page-extraction.js",
+    "32-ai-confirmation.js",
     "32-wellformedness-gate.js",
     "33-main-engine.js",
     "34-export-and-rule-packages.js"

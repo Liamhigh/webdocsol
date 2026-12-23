@@ -346,6 +346,7 @@ POST /api/v1/ai/assess            — AI review of candidate findings (forensic 
 POST /api/v1/ai/verify-findings   — bounded DeepSeek + Mistral assessments (forensic mode)
 POST /api/v1/ai/verify-law        — bounded legal-citation checks (forensic mode)
 POST /api/v1/ai/sweep             — Brain 9 sweep of the sealed text: anchored recommendations, never findings (forensic mode)
+POST /api/v1/ai/read              — the AI's reading of the sealed text: proposals the engine confirms in the browser (forensic mode)
 POST /api/v1/ai/narrate           — AI narrative (forensic mode)
 POST /api/v1/ai/human-report      — court-ready narrative, one gated section per call (forensic mode)
 POST /api/v1/ai/transcribe        — voice-note transcription, a machine reading aid, never evidence (forensic mode)
