@@ -11,7 +11,9 @@ export const PAGES = [
   "preview-index",
   "seal-document",
   "verify",
-  "verify-data"
+  "verify-data",
+  "privacy",
+  "terms"
 ];
 export const CHAIN_HEADER = "X-VO-Chain";
 export function chainHeaders(request) {
