@@ -12091,11 +12091,7 @@ var VO_AI_READ_MIN_QUOTE = 12;
 var VO_AI_CONTEXT_CHARS = 140;
 // Wording in the AI's OWN reading that says a document was forged or altered.
 // It is a signal, never a statement of fact (step 3, gate b).
-var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified))\b/i;
-// "The page may be altered" is about a document; "the rent may be altered by
-// agreement" is a term. The wording counts only where a document, or a part of
-// one, is what may have been changed, and not where the text grants permission.
-var VO_AI_ALTERED_RE = /\b(?:documents?|pages?|files?|images?|photos?|photographs?|pictures?|screenshots?|scans?|pdfs?|signatures?|stamps?|cop(?:y|ies)|records?|messages?|emails?|dates?|metadata|text|wording|entr(?:y|ies))\b[^.;:]{0,60}?\b(?:may|might|could)\s+(?:be|have\s+been)\s+(?:altered|edited|modified|changed)\b(?!\s+(?:only|by\s+(?:written\s+|mutual\s+)?(?:agreement|consent|notice)|in\s+writing|with\s+(?:the\s+)?(?:written\s+|prior\s+)*consent|by\s+the\s+(?:parties|landlord|lessor|court)))/i;
+var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified)|(?:may|might|could)\s+be\s+(?:altered|edited)(?!\s+(?:only\s+)?by\s+(?:the\s+parties|(?:written\s+|mutual\s+)?agreement))|(?:may|might|could)\s+have\s+been\s+changed)\b/i;
 
 // The page text as a string the quote can be searched in, with a map back to the
 // source's own characters. Only what a PDF text layer and a model write
@@ -12186,10 +12182,11 @@ function voAiClean(v, max) {
 function voAiQuotedNotIn(words, sources) {
   var w = voAiFold(String(words || '').replace(/[\u00ab\u00bb\u201f\u301d-\u301f\uff02]/g, '"').replace(/[\u2039\u203a\u201a\u201b]/g, "'")).text;
   var folded = sources.map(function (t) { return { text: voAiFold(t).text.toLowerCase(), at: [], end: [], source: '' }; });
-  var found = [], m, re = /(?:^|[\s(])'(?=[^\s'])((?:(?![\s(]'[^\s]).)*)'(?=[\s.,;:)!?]|$)/g;
+  var found = [], m, re = /(?:^|[\s(.,;:-])'(?=[^\s'])((?:(?![\s(]'[^\s]).)*)'(?=[\s.,;:)!?-]|$)/g;
   // A quotation left open runs to the end of the AI's text.
   w = w.replace(/"([^"]*)(?:"|$)/g, function (all, q) { found.push(q); return ' | '; });
-  while ((m = re.exec(w)) !== null) found.push(m[1]);
+  w = w.replace(re, function (all, q) { found.push(q); return ' | '; });
+  if ((m = /(?:^|[\s(.,;:-])'(?=[^\s'\d])(.+)$/.exec(w)) !== null) found.push(m[1]);
   for (var i = 0; i < found.length; i++) {
     var q = found[i].replace(/^[\s']+|[\s.,;:!?']+$/g, '').toLowerCase();
     if (!/[a-z0-9]/.test(q)) continue;
@@ -12205,20 +12202,21 @@ function voAiSpeakerLabelled(speaker, before, quote) {
   var name = voAiFold(speaker).text.trim().toLowerCase();
   if (!name) return false;
   function labels(text) {
-    text = text.replace(/\s*(?:\([^()]{0,40}\)\s*)?:["'\s]*$/, function (all) { return all.indexOf(':') >= 0 ? '\u0000' : all; });
+    text = text.replace(/\s*(?:\([^()]{0,40}\)\s*)?:["'\s\u0001]*$/, function (all) { return all.indexOf(':') >= 0 ? '\u0000' : all; });
     if (text.slice(-1 - name.length) !== name + '\u0000') return false;
     // The label opens a line, a sentence or follows a timestamp: "Dear Mr Botha:" is not one.
-    return /(?:^|[\d\].!?-]|[ap]m)\s*$/.test(text.slice(0, -1 - name.length));
+    return /(?:^|[\d\].!?\u0001-]|[ap]m)\s*$/.test(text.slice(0, -1 - name.length));
   }
   var q = voAiFold(quote).text.toLowerCase(), colon = q.indexOf(':', name.length);
-  return labels(voAiFold(before).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
+  // A line break is a boundary too; folding would lose it.
+  return labels(voAiFold(String(before).replace(/\s*\n\s*/g, ' \u0001')).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
 }
 // The AI's explanation of confirmed text: printable, withheld with a reason, or
 // an integrity signal. The confirmed quotation stands whichever it is.
 function voAiReading(words, sources, pages) {
   var text = voAiClean(words, 400);
   if (!text) return { text: '', withheld: '', signal: false };
-  if (VO_AI_INTEGRITY_RE.test(text) || VO_AI_ALTERED_RE.test(text)) return { text: '', withheld: 'it suggests a document was forged or altered, which stays a signal', signal: true, proposed: text };
+  if (VO_AI_INTEGRITY_RE.test(text)) return { text: '', withheld: 'it suggests a document was forged or altered, which stays a signal', signal: true, proposed: text };
   var bad = voAiFigureNotIn(text, sources.join('\n'), pages);
   if (bad) return { text: '', withheld: 'it states "' + bad + '", which is not on the cited page', signal: false, proposed: text };
   if (voAiQuotedNotIn(text, sources)) return { text: '', withheld: 'it puts words in quotation marks that are not on the cited page', signal: false, proposed: text };

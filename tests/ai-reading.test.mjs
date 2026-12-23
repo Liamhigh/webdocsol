@@ -138,7 +138,7 @@ const html = read('seal-document.html');
 const src = html.slice(html.indexOf('var AI_READ_WINDOW_CHARS'), html.indexOf('// ==================== BRAIN 9 (R&D) SWEEP OF THE SEALED TEXT'));
 const pageRun = (api, over = '') => {
   const c = { window: {}, Date, Promise, voAiErrorMessage: () => 'HTTP 500', aiApiPost: api, ...E };
-  vm.createContext(c); vm.runInContext(src + over + ';this.run=aiParalegalRead;this.win=voBuildReadWindows;this.plan=voReadComparisonPlan;this.wanted=voReviewHasContent;', c); return c;
+  vm.createContext(c); vm.runInContext(src + over + ';this.run=aiParalegalRead;this.win=voBuildReadWindows;this.plan=voReadComparisonPlan;this.wanted=voReviewHasContent;this.unread=voUnreadCoverage;', c); return c;
 };
 const model = async (payload) => {
   if (payload.mode === 'read') {
@@ -249,21 +249,24 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(who('[2025/03/03, 10:15] Thandi M: ' + Q, Q, 'Thandi M') === 'Thandi M||' && who('Hello all. 03/03/2025 10:15 - Thandi M: ' + Q, Q, 'Thandi M') === 'Thandi M||', 'a chat label confirms the speaker');
   ok(who('10:15 am Thandi M: ' + Q, 'Thandi M: ' + Q, 'Thandi M') === 'Thandi M||' && who('Mr Botha (Seller): ' + Q, Q, 'Mr Botha') === 'Mr Botha||', 'a label inside the quotation, or with a role in brackets, confirms it');
   ok(who('Dear Mr Botha: ' + Q, Q, 'Mr Botha') === '|Mr Botha|' && who('Ms Dlamini told Mr Botha: ' + Q, Q, 'Mr Botha') === '|Mr Botha|' && who('Mr Botha was present. ' + Q, Q, 'Mr Botha') === '|Mr Botha|', 'a person addressed, told or merely near is not confirmed as the speaker');
+  ok(who('no full stop here\nThandi M:\n' + Q, Q, 'Thandi M') === 'Thandi M||' && who('a letter to Mr\nBotha: ' + Q, Q, 'Mr Botha') === '|Mr Botha|', 'a label on its own line confirms the speaker');
   ok(who('Thandi M: Hello. Sipho K: ' + Q, Q, 'Thandi M') === '|Thandi M|', 'the label of an earlier message is not the label of this one');
   const src2 = 'The parties\' money was held. "It wasn\'t paid," the agent said. Is it closed? ' + Q;
   const said = (reading) => one(src2, Q, { reading }).reading !== '';
   ok(!said("The page says 'he didn't pay the buyer's money' plainly.") && !said('The page says \u2018he didn\u2019t pay a cent\u2019 plainly.') && !said('The page says \u00abI stole it\u00bb plainly.') && !said('The page says \u2039I stole it\u203a plainly.') && !said('The page says "I stole it all'), 'invented words are caught with an apostrophe inside, in guillemets, or left open');
   ok(said("The page says 'It wasn't paid' of the money.") && said('The page says \u00abthe agent said\u00bb.') && said('The page asks "Is it closed?!"') && said("The parties' money and the agent's words are both recorded."), 'words the page carries pass in the same marks, and plain apostrophes are not quotations');
+  ok(!said("The page says:'I stole it'-plainly.") && !said("The page says 'I stole it all") && said("The page says 'It wasn't paid' - plainly."), 'a single-quoted passage is caught against a dash or colon, and when left open');
   const two = ['The money was', 'never paid at all.'];
   const cross = (explanation) => E.voApplyAntithesis([{ id: 'RC-01', pageA: 1, pageB: 2, antithesis: { outcome: 'NOT_RUN', text: '' } }], [{ id: 'RC-01', outcome: 'EXPLAINED', explanation }], two)[0].antithesis.outcome;
   ok(cross('The text says "was never paid" of it.') === 'UNCLEAR' && cross('The text says "never paid" of it.') === 'EXPLAINED', 'words that meet only where two pages are joined are on neither page');
   const sig = (reading) => one(src2, Q, { reading }).integritySignal;
-  ok(['The page may be altered.', 'The date could have been changed.', 'The signature on the letter might be modified.', 'The screenshot may have been edited.'].every(sig), 'a document that may have been changed is a signal');
-  ok(!['The rent may be altered by agreement.', 'The terms may be modified in writing.', 'The document may be altered only by the parties.', 'The payment date may be changed by written agreement.'].some(sig), 'a term that may be changed is not a signal');
+  ok(['The page may be altered.', 'The date could have been changed.', 'It could be altered.', 'The screenshot may have been edited.'].every(sig), 'wording that something may have been altered is a signal, whatever it is said of');
+  ok(!['The rent may be altered by agreement.', 'The terms may be modified in writing.', 'The document may be altered only by the parties.', 'The payment date may be changed by notice.'].some(sig), 'a term that may be changed is not a signal');
   const c = pageRun(async () => { throw new Error('down'); });
   const down = await c.run(pages, { excludedPages: [4], ocrPages: [] });
   ok(down.ran === false && c.wanted([], down) === true && c.wanted([], reading) === true && c.wanted([{}], null) === true, 'the review is produced when the AI service is down and pages went unread');
   ok(c.wanted([], null) === false && c.wanted([], { submitted: 0, coverage: { pagesNotRead: [] } }) === false, 'with no finding, no proposal and no unread page there is nothing to review');
+  ok(c.wanted([], { submitted: 0, coverage: { pagesPartlyRead: [2] } }) && c.wanted([], { submitted: 0, coverage: { pagesWithoutText: [3] } }) && c.unread(pages, [4]).pagesNotRead.join() === '1,2,3,5' && c.wanted([], { ran: false, coverage: c.unread(pages, [4]) }), 'pages read in part, pages without text and a reading that failed outright are reviewed too');
   const D = await textOf(await build(down));
   ok(/Not read: 1-3, 5/.test(D) && /AI reading of the bundle NOT RUN/.test(D), 'that review names the unread pages');
   ok(/Speaker NOT CONFIRMED: the AI attributes these words to "Ms Dlamini"/.test(await textOf(await build(reading))), 'an unconfirmed speaker prints as not confirmed');
