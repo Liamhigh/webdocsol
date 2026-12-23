@@ -6593,7 +6593,7 @@ async function buildHumanReport(opts) {
   function det(t) { return airN ? 'Engine detectors: ' + t : t; }
   function aiSide(id) { var x = air.byId[id]; return '(' + x.id + ', PDF ' + x.page + '; Source Seal ' + srcSeal + '): ' + quoteOf(x.quote, 600); }
   function aiStatementEntry(x) {
-    ctx.para(x.id + '  PDF ' + x.page + (x.speaker ? ', ' + 'attributed by the AI to the name or account "' + san(x.speaker) + '", which stands beside the passage' : '') + ': ' + quoteOf(x.quote, 600), { size: 10, after: 2 });
+    ctx.para(x.id + '  PDF ' + x.page + (x.speaker ? ', ' + 'under the label "' + san(x.speaker) + ':" on the page' : '') + ': ' + quoteOf(x.quote, 600), { size: 10, after: 2 });
     if (x.fragment) ctx.para('The quotation starts inside a sentence. In context: ' + quoteOf(x.context, 900), { size: 9, color: GRAY, indent: 14, after: 2 });
     var notes = [], said = voAiPrintable(x.reading, [x.page], data.quoteSources);
     if (said) notes.push('AI\'s reading [I]: ' + said);
@@ -6601,7 +6601,8 @@ async function buildHumanReport(opts) {
     else if (x.reading) notes.push('The AI\'s reading is withheld by the §15.2 language gate.');
     if (x.integritySignal) notes.push('Integrity signal [E]: the AI suggested that the document may have been altered. That is a signal, not a finding. This entry does not establish alteration; examine the original. Any result from the file\'s own structure is in the sealed technical report.');
     if (x.pageCorrectedFrom !== undefined) notes.push('The AI gave ' + (x.pageCorrectedFrom ? 'PDF ' + x.pageCorrectedFrom : 'no page') + '; the engine located the words at PDF ' + x.page + '.');
-    if (x.speakerRejected) notes.push('The AI named a speaker whose name does not stand beside the passage, so none is given.');
+    if (x.speakerUnconfirmed) notes.push('Speaker NOT CONFIRMED: the AI attributes these words to "' + san(x.speakerUnconfirmed) + '". The name stands near the passage, but the page does not label the passage with it.');
+    if (x.speakerRejected) notes.push('The AI named a speaker whose name does not stand near the passage, so none is given.');
     if (x.contextLimited) notes.push('Context LIMITED: the page was read by OCR; check the words against the page image.');
     for (var an = 0; an < notes.length; an++) ctx.para(notes[an], { size: 9, indent: 14, after: 2 });
     ctx.gap(3);
