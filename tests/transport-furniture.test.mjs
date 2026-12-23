@@ -141,6 +141,28 @@ const sealFooter = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: VO-6C263A308CB7  |  SH
   ok(real.some(f => f.severity >= 3), 'CT06 control: the genuine same-asset conflict is still kept');
 }
 
+
+// ---- Seal footer verify pointer (23 Dec 2026, PR #460) --------------------------
+// The footer points the reader to the verify page. Since protocol v3-4 (24 December
+// 2026) it is "verumglobal.foundation/verify.html | Anchoring: not performed | Patent
+// Pending". Files sealed before carry "... | OpenTimestamps | ..." or, for a day,
+// "... | OpenTimestamps: verify at /verify | ...": the stripper knows all three.
+{
+  const sealHtml = fs.readFileSync(new URL('../seal-document.html', import.meta.url),'utf8');
+  const report = fs.readFileSync(new URL('../forensic-report.js', import.meta.url),'utf8');
+  const NOW = 'verumglobal.foundation/verify.html  |  Anchoring: not performed  |  Patent Pending';
+  ok(sealHtml.includes("var siteTxt = '" + NOW + "';") && report.includes("['" + NOW + "'"), 'the document footer and the report footer both point to the verify page');
+  const E = require('../forensic-engine-page.js');
+  for (const line of [NOW, 'verumglobal.foundation  |  OpenTimestamps  |  Patent Pending', 'verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending']) {
+    const s = E.voStripSealFurniture('Clause 3 applies. PRIVATE SEAL — FREE TIER ' + line + ' Clause 4 applies.');
+    ok(!/verumglobal\.foundation|OpenTimestamps|verify at|Anchoring|Patent\s+Pending/i.test(s), 'the footer line is stripped as seal furniture: ' + JSON.stringify(s));
+    ok(/Clause 3 applies\./.test(s) && /Clause 4 applies\./.test(s), 'the text around the footer line is kept');
+  }
+  ok(/verify at \/verify/.test(E.voStripSealFurniture('Please verify at /verify before relying on the copy.')), 'the words "verify at /verify" outside a footer are not stripped');
+  const band = (site) => 'PRIVATE SEAL — FREE TIER ' + site + ' VERUM OMNIS SEALED ORIGINAL | Seal: VO-EFEFEFEFEFEF | SHA-512: cdcdcdcdcdcdcdcd... | 23/12/2026 12:00:05 Africa/Johannesburg | 2/9';
+  ok(E.voIsFooterOnlyPage(band('verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending')), 'a page that holds only that footer is still a footer-only page (review of PR #460)');
+}
+
 console.log('\n[transport-furniture] PASS=' + pass + ' FAIL=' + fail);
 if (fail) process.exit(1);
 console.log('[transport-furniture] ALL GREEN');
