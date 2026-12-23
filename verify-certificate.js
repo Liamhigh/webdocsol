@@ -137,6 +137,39 @@
     // When the anchor evidence was attached, which is not the moment the file
     // was checked. Only printed when it actually happened in this session.
     if (ots.acceptedAtUtc) row('ANCHOR RECEIPT ACCEPTED (UTC)', ots.acceptedAtUtc);
+    // The verification EVENT has its own OpenTimestamps anchor, separate from
+    // the document's seal anchor above. Its rows are labelled VERIFICATION so
+    // the two anchors are never read as one.
+    var va = opts.verificationAnchor || null;
+    if (va && va.digest) {
+      var vaState = String(va.state || '');
+      var vaBlock = typeof va.blockHeight === 'number' && isFinite(va.blockHeight);
+      row('VERIFICATION TIME (UTC)', va.verifiedAtUtc || null);
+      row('VERIFICATION CUSTODY DIGEST (SHA-256)', [String(va.digest)]);
+      row('VERIFICATION ANCHOR', vaState === 'confirmed' && vaBlock
+        ? 'CONFIRMED — Bitcoin block #' + va.blockHeight + ', path re-checked against two independent explorers'
+        : vaState === 'attested' && vaBlock
+          ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + va.blockHeight + ', not independently re-checked from this device'
+          : vaState === 'submitted'
+            ? 'SUBMITTED — an OpenTimestamps calendar accepted the verification custody digest' +
+              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) : '') + '; Bitcoin confirmation outstanding'
+            : vaState === 'offline'
+              ? 'not submitted — the calendars could not be reached when this verification ran'
+              : 'not established by this check');
+      if (vaState === 'submitted' && va.submittedAtUtc) row('VERIFICATION ANCHOR SUBMITTED (UTC)', String(va.submittedAtUtc));
+      if (vaBlock && (vaState === 'confirmed' || vaState === 'attested')) {
+        if (va.blockTime && vaState === 'confirmed') row('VERIFICATION ANCHOR BLOCK TIME (UTC)', va.blockTime);
+      }
+      var loc = va.location;
+      if (loc && loc.captured && loc.gps) {
+        row('VERIFICATION LOCATION (DEVICE-REPORTED)', String(loc.gps).replace(',', ', ') +
+          (loc.accuracyM != null && isFinite(loc.accuracyM) ? '  (+/- ' + Math.round(loc.accuracyM) + ' m)' : '') +
+          ' — reported by the verifying device; not independent proof of presence');
+      }
+      row('VERIFICATION ANCHOR NOTE',
+        'This anchors the verification event record (custody digest), not the document. ' +
+        'It is separate from the document seal anchor above. A confirmed Bitcoin block proves the verification record existed no later than that block.');
+    }
     if (hasBlock) {
       row('PROOF OF EXISTENCE',
         'This fingerprint is fixed to Bitcoin block #' + ots.blockHeight +
