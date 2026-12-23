@@ -281,7 +281,11 @@
     if (facts.anchorState === 'confirmed' || facts.anchorState === 'calendar' || facts.anchorState === 'chain-unavailable') {
       return { eligible: false, reason: 'already anchored in Bitcoin' };
     }
-    if (facts.anchorState !== 'pending') return { eligible: false, reason: 'anchor status not established' };
+    // 'offline': the calendars' 404 replies carry no CORS header, so a browser
+    // reports "no attestation" as a failed request. Allow the attempt only for
+    // the same matched, already-sealed file; if the submission also fails the
+    // page keeps the honest OFFLINE state and never says SUBMITTED.
+    if (facts.anchorState !== 'pending' && facts.anchorState !== 'offline') return { eligible: false, reason: 'anchor status not established' };
     return { eligible: true, reason: 'sealed file with no Bitcoin attestation yet' };
   }
 

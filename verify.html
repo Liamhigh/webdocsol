@@ -2778,7 +2778,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       // a matched, already-sealed delivered-file document with no Bitcoin
       // attestation is submitted now. The file is only read, never re-sealed
       // or re-watermarked; only its SHA-256 goes to the calendars.
-      if (view.state === 'pending') {
+      if (view.state === 'pending' || view.state === 'offline') {
         await maybeLaterAnchor(view, sealId, deliveredBytes, generation);
         if (generation !== otsCheckGeneration) return;
       }
@@ -2959,8 +2959,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (view.sealTimePrinted) html += otsRow('Seal Time (as printed on the seal)', otsEsc(view.sealTimePrinted));
       if (view.submittedAtUtc) html += otsRow('Anchor Submitted (UTC)', otsEsc(view.submittedAtUtc));
       if (view.submittedCalendar) html += otsRow('Calendar', otsEsc(view.submittedCalendar));
-    } else if (view.state === 'pending' && view.laterAnchorError) {
-      html += '<p class="custody-caption">This sealed file has no Bitcoin attestation yet, and the later anchor submission did not reach a calendar (' + otsEsc(view.laterAnchorError) + '). The file was not changed; try again when online.</p>';
+    } else if ((view.state === 'pending' || view.state === 'offline') && view.laterAnchorError) {
+      html += '<p class="custody-caption">' + (view.state === 'offline' ? 'Could not reach the calendars: the later anchor submission did not reach an OpenTimestamps calendar (' + otsEsc(view.laterAnchorError) + '), so this digest was not submitted.' : 'This sealed file has no Bitcoin attestation yet, and the later anchor submission did not reach a calendar (' + otsEsc(view.laterAnchorError) + ').') + ' The file was not changed; try again when online.</p>';
     }
     if (caption) html += '<p class="custody-caption">' + caption + '</p>';
     if (view.otsBytes && (view.state === 'confirmed' || view.state === 'calendar' || view.state === 'chain-unavailable' || view.state === 'pending' || view.state === 'submitted')) {
