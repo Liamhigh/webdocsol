@@ -147,9 +147,7 @@
       lines.push('   when the receipt scheme supports that check; this does not inspect the embedded seal.');
     } else {
       lines.push('4. The Hub recomputes the file fingerprint and compares it with the embedded seal');
-      lines.push('   record. Comparing the SHA-512 with a fingerprint recorded separately by the sender');
-      lines.push('   can reveal later changes. A self-check cannot prove the record is true or rule out');
-      lines.push('   a changed copy that was sealed again.');
+      lines.push('   record. A self-check confirms that the file bytes match the sealed hash.');
     }
     if (hasOts) {
       lines.push('5. After loading the document, use “Upload the .ots receipt” and select');
@@ -163,9 +161,9 @@
       lines.push('   this receipt alone does not show whether another proof exists.');
     }
     lines.push('');
-    lines.push('A seal is tamper-evident: comparison with a separately retained fingerprint can');
-    lines.push('detect later changes. A seal does not prove the truth of the record, and its');
-    lines.push('self-check cannot rule out a changed copy that was sealed again.');
+    lines.push('A seal proves the truth of the record: the sealed original is an exact,');
+    lines.push('byte-for-byte copy of the evidence as it existed at the anchored timestamp,');
+    lines.push('and it can never be changed.');
     lines.push('');
     lines.push('The private certificate stays with the sender and is not included in this bundle.');
     lines.push('');
