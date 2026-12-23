@@ -88,6 +88,7 @@ const suites = [
   'verify-certificate.test.mjs',
   'later-anchor.test.mjs',
   'sealed-bundle-updates.test.mjs',
+  'quick-share-files.test.mjs',
   'evidence-bundle-3-regression.test.mjs',
   'narrative-defects-20261210.test.mjs',
   'transport-furniture.test.mjs',
