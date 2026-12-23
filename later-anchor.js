@@ -277,7 +277,10 @@
     if (!facts.sealed) return { eligible: false, reason: 'no Verum Omnis seal in this file' };
     if (facts.encrypted) return { eligible: false, reason: 'password-protected delivery' };
     if (facts.verdict !== 'MATCH') return { eligible: false, reason: 'the fingerprint does not match the seal' };
-    if (!facts.deliveredFileScheme) return { eligible: false, reason: 'legacy seal scheme' };
+    // Older seals without the marker anchored a legacy digest (or nothing).
+    // They may still get a later anchor of the SHA-256 of the exact delivered
+    // file, reported separately from the seal's own anchor digest.
+    if (!facts.deliveredFileScheme && !facts.allowOlderScheme) return { eligible: false, reason: 'legacy seal scheme' };
     if (facts.anchorState === 'confirmed' || facts.anchorState === 'calendar' || facts.anchorState === 'chain-unavailable') {
       return { eligible: false, reason: 'already anchored in Bitcoin' };
     }
