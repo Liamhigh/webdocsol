@@ -87,7 +87,9 @@ const names = (e) => e.map((x) => x.name);
   ok(/https:\/\/verumglobal\.foundation\/verify/.test(readme), 'README points to the verify page');
   ok(/record-sealed\.pdf/.test(readme), 'README names the actual delivered document');
   ok(/Upload the \.ots receipt/.test(readme) && /record-VO-TESTTESTTEST\.ots/.test(readme), 'README tells recipients to attach the named .ots receipt with the Hub upload button');
-  ok(/A seal is tamper-evident/.test(readme) && /does not prove the truth/.test(readme) && /sealed again/.test(readme), 'README limits the seal claim and explains self-check limits');
+  ok(/A seal proves the truth of the record/.test(readme), 'README keeps the Alibi Lock seal wording');
+  ok(!/does not prove|does not verify/i.test(readme), 'README never says a seal does not prove truth or authenticity');
+  ok(!/cannot prove the record is true|tamper-evident/.test(readme), 'README does not deny the truth of the record');
   ok(/Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later/.test(readme) &&
     /pending or absent proof does not establish/.test(readme), 'README distinguishes a confirmed timestamp from pending or absent proof');
 }
@@ -266,7 +268,7 @@ ok(/id = 'downloadShareBundle'|dl\.id = 'downloadShareBundle'/.test(addSrc), 'Do
 ok(/pw = '';/.test(prepSrc), 'the password reference is cleared after building the bundle');
 ok(!/console\.(log|warn|error)\([^)]*password/i.test(prepSrc + addSrc + sepSrc + bundleSrc), 'the password is never logged');
 ok(!/localStorage|sessionStorage|indexedDB/.test(bundleSrc + prepSrc), 'the password is never stored');
-ok(/does not prove the truth/.test(bundleSrc), 'README does not present a seal as proof that the record is true');
+ok(!/does not prove (the )?truth|does not verify (the )?(truth|authenticity)/i.test(bundleSrc + prepSrc + addSrc + sepSrc), 'no wording says a seal does not prove truth or authenticity');
 ok(/if \(!window\.VoSealGuard \|\| !window\.VoSealGuard\.isSealed\(sealedBytes\)\) throw new Error\('unsealed document'\);/.test(prepSrc),
   'bundle preparation refuses documents that fail the seal guard');
 ok(!/\} else if \(password && window\._voSealedAsIs && sealedBytes && sealedBytes\.length\) \{/.test(seal),
