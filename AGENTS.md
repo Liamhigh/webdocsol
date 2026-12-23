@@ -988,6 +988,11 @@ and in `ENGINE.md` §12.12–§12.15.
      Engine-accepted, constitutionally verified and legally material are never merged. The label
      is `ENGINE-ACCEPTED — CONSTITUTIONAL REVIEW PENDING`, never "fully verified". No court
      endorsement is claimed.
+   - **The seal, in the founder's words** (23 December 2026): what is sealed on the record can
+     never be changed; a re-sealed alteration is a different fingerprint that comes after, and
+     cannot be backdated. `hybrid-protocol.html` says it with the mechanism beside it (a changed
+     byte changes the fingerprint; comparison with the anchored original exposes it). It is said
+     of the record, not of every copy of the file.
    - **Built** in the Preliminary Review: `ENGINE.md` §13.9, `tests/ai-reading.test.mjs`.
    - **Open with the founder.** The detectors still run and print apart, as the engine's own
      record: retiring them would undo rulings 3 and 16, which the protocol does not name. The AI
