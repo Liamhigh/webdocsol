@@ -93,7 +93,22 @@
     row('DOCUMENT', opts.fileName || 'unnamed file');
     row('DOCUMENT SIZE', humanBytes(opts.fileSize));
     row('FILE SHA-512 (THE BYTES YOU SUPPLIED)', splitHash(opts.sha512));
-    row('SEALED', opts.sealedAt || null);
+    // The seal time and the anchor submission time are two different facts from
+    // two different clocks, so they are printed as two separate rows. A file
+    // sealed offline and anchored later has a submission time after its seal
+    // time; neither row is ever merged into the other.
+    var submittedLater = !!ots.submittedAtUtc;
+    row('SEALED', opts.sealedAt || (submittedLater ? 'not recorded in the seal metadata read by this check' : null));
+    if (submittedLater) {
+      row('ANCHOR SUBMITTED (UTC)', [
+        String(ots.submittedAtUtc),
+        'When this digest was accepted by an OpenTimestamps calendar' +
+          (ots.submittedCalendar ? ' (' + String(ots.submittedCalendar) + ')' : '') +
+          '. This is the submitting device\'s clock at submission, which can be later than the seal time ' +
+          'when a file sealed offline is anchored afterwards. A Bitcoin block, once confirmed, proves the ' +
+          'fingerprint existed no later than that block.'
+      ]);
+    }
     row('CHECKED (UTC)', opts.checkedAtUtc || null);
     if (opts.location && isFinite(opts.location.lat) && isFinite(opts.location.lon)) {
       row('CHECKED AT (DEVICE-REPORTED LOCATION)',
@@ -106,8 +121,12 @@
       : attested
         ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + ots.blockHeight +
           ', not independently re-checked from this device'
+        : anchorState === 'submitted'
+          ? 'SUBMITTED — an OpenTimestamps calendar accepted this digest' +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) : '') +
+            '; Bitcoin confirmation outstanding (typically within 1-2 hours of submission)'
         : anchorState === 'pending'
-          ? 'PENDING — submitted to OpenTimestamps; confirmation typically within 1-2 hours'
+          ? 'PENDING — the calendars hold no Bitcoin attestation for this digest yet; pending, or not submitted'
           : anchorState === 'offline'
             ? 'unknown — the calendars could not be reached from this device; upload the .ots receipt if you have it'
             : 'not established by this check');
@@ -152,6 +171,12 @@
         : confirmed
         ? 'The fingerprint was submitted to OpenTimestamps and is anchored in Bitcoin block #' + ots.blockHeight +
           '. That block proves the fingerprint existed no later than its block time.'
+        : anchorState === 'submitted'
+          ? 'An OpenTimestamps calendar accepted this fingerprint' +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (UTC)' : '') +
+            '; the Bitcoin confirmation was outstanding when this certificate was made. Once confirmed, ' +
+            'the Bitcoin block proves the fingerprint existed no later than that block\'s time. The seal ' +
+            'time and the anchor submission time are separate facts, printed in separate rows above.'
         : anchorState === 'pending'
           ? 'The fingerprint was submitted to OpenTimestamps; the Bitcoin confirmation was pending when this ' +
             'certificate was made. Once confirmed, the Bitcoin block proves the fingerprint existed no later than ' +
