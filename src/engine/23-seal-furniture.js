@@ -30,7 +30,7 @@ var VO_SEAL_FURNITURE_RES = [
   /SHA-?512\s+Hash\s+of\s+Source\s+Document\s*:\s*[0-9a-f]{64,}(?:\.{2,3})?/gi,
   /Scan\s+the\s+QR\s+to\s+retrieve\s+the\s+full\s+hash\s+string\.?/gi,
   /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,300}?\|\s*[0-9a-f]{6,}\s+\d{1,4}\s*\/\s*\d{1,4}(?![\d\/])/gi,
-  /verumglobal\.foundation\s*\|\s*OpenTimestamps\s*\|\s*Patent\s+Pending/gi,
+  /verumglobal\.foundation\s*\|\s*(?:OpenTimestamps|OpenTimestamps\s*:\s*verify\s+at\s+\/verify)\s*\|\s*Patent\s+Pending/gi,
   /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+UTC\b/g,
   // the brand line as OCR renders it (E read as 3, I as 1 or l, O as 0), through to the page marker, the tier line or the zone name
   /V[E3]RUM\s*[O0]MN[I1l]S\s*S[E3]AL[E3]D\s*[O0]R[I1l]G[I1l]NAL[\s\S]{0,230}?(?:\|\s*\d{1,4}\s*\/\s*\d{1,4}(?![\/\d])|Patent\s+Pending|Johannesburg)/gi,

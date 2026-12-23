@@ -5784,7 +5784,7 @@ async function seal(reportBytes, sealOpts) {
     var l1Size = 6.8;
     while (l1Size > 3.5 && courier.widthOfTextAtSize(line1, l1Size) > (pageW - 32)) l1Size -= 0.2;
     pg.drawText(line1, { x: 16, y: fh - 14, size: l1Size, font: courier, color: GOLD });
-    var line2 = ts + '  |  verumglobal.foundation  |  OpenTimestamps  |  Patent Pending';
+    var line2 = ts + '  |  verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending';
     var l2Size = 6.2;
     while (l2Size > 3.5 && helv.widthOfTextAtSize(line2, l2Size) > footMax) l2Size -= 0.2;
     pg.drawText(line2, { x: 16, y: fh - 25, size: l2Size, font: helv, color: FOOT_TXT });

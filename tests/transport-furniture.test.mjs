@@ -141,6 +141,80 @@ const sealFooter = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: VO-6C263A308CB7  |  SH
   ok(real.some(f => f.severity >= 3), 'CT06 control: the genuine same-asset conflict is still kept');
 }
 
+
+// ---- Seal footer verify pointer (23 Dec 2026) --------------------------------
+// The footer is stamped at sealing and stays the same forever, even after the
+// .ots receipt is confirmed, so it names no anchor state and points to the
+// verify page: "verumglobal.foundation | OpenTimestamps: verify at /verify |
+// Patent Pending". Older seals keep "... | OpenTimestamps | ...", so the
+// seal-furniture stripper must recognise both. Kept in this registered suite so
+// the documented suite count does not change.
+{
+  // uses the fs import at the top of this file
+  const sealHtml = fs.readFileSync(new URL('../seal-document.html', import.meta.url),'utf8');
+  const report = fs.readFileSync(new URL('../forensic-report.js', import.meta.url),'utf8');
+  const NEW = 'OpenTimestamps: verify at /verify';
+
+  ok(sealHtml.includes("var siteTxt = 'verumglobal.foundation  |  " + NEW + "  |  Patent Pending';"),
+    'the document footer stamps "' + NEW + '"');
+  ok(!/siteTxt = 'verumglobal\.foundation  \|  OpenTimestamps  \|  Patent Pending'/.test(sealHtml),
+    'the document footer no longer stamps the bare "OpenTimestamps" line');
+
+  const reportNew = "var line2 = ts + '  |  verumglobal.foundation  |  " + NEW + "  |  Patent Pending';";
+  const reportOld = "var line2 = ts + '  |  verumglobal.foundation  |  OpenTimestamps  |  Patent Pending';";
+  ok(report.includes(reportNew) && !report.includes(reportOld), 'the forensic report footer stamps "' + NEW + '"');
+  ok(sealHtml.includes(reportNew) && !sealHtml.includes(reportOld),
+    'the inline copy of the forensic report in seal-document.html carries the same footer line');
+  for (const [name, s] of [['seal-document.html', sealHtml], ['forensic-report.js', report]]) {
+    ok(!/anchoring: pending/i.test(s), name + ' carries no "anchoring: pending" footer wording');
+  }
+  const siteLine = sealHtml.match(/var siteTxt = '([^']*)';/);
+  ok(siteLine && !/pending/i.test(siteLine[1].replace(/Patent\s+Pending/i, '')), 'the footer names no anchor state (the existing "Patent Pending" notice is not an anchor status)');
+
+  const E = require('../forensic-engine-page.js');
+  const oldLine = 'verumglobal.foundation  |  OpenTimestamps  |  Patent Pending';
+  const newLine = 'verumglobal.foundation  |  ' + NEW + '  |  Patent Pending';
+  for (const [name, line] of [['old', oldLine], ['new', newLine]]) {
+    const s = E.voStripSealFurniture('Clause 3 applies. PRIVATE SEAL — FREE TIER ' + line + ' Clause 4 applies.');
+    ok(!/verumglobal\.foundation|OpenTimestamps|verify at|Patent\s+Pending/i.test(s),
+      'the ' + name + ' footer line is stripped as seal furniture: ' + JSON.stringify(s));
+    ok(/Clause 3 applies\./.test(s) && /Clause 4 applies\./.test(s), 'the text around the ' + name + ' footer line is kept');
+  }
+  const engineSrc = fs.readFileSync(new URL('../forensic-engine-page.js', import.meta.url),'utf8');
+  const partSrc = fs.readFileSync(new URL('../src/engine/23-seal-furniture.js', import.meta.url),'utf8');
+  const re = String.raw`/verumglobal\.foundation\s*\|\s*(?:OpenTimestamps|OpenTimestamps\s*:\s*verify\s+at\s+\/verify)\s*\|\s*Patent\s+Pending/gi`;
+  ok(engineSrc.includes(re) && partSrc.includes(re) && sealHtml.includes(re),
+    'the furniture pattern accepting the old and the new line is in the engine source, the built engine and its inline copy');
+  ok(!/anchoring\\s\*:\\s\*pending/.test(partSrc), 'the furniture pattern no longer carries the dropped "pending" variant');
+  ok(/verify at \/verify/.test(E.voStripSealFurniture('Please verify at /verify before relying on the copy.')),
+    'the words "verify at /verify" outside a footer are not stripped');
+
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  const helv = await pdf.embedFont(StandardFonts.Helvetica);
+  const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  for (const [label, pageW, pageH] of [['A4', 595.28, 841.89], ['Letter', 612, 792]]) {
+    const fs0 = Math.min(pageW, pageH) * 0.018;
+    let size = fs0 * 0.75;
+    while (size > 3.5 && helv.widthOfTextAtSize(newLine, size) > pageW * 0.5) size -= 0.2;
+    const left = pageW * 0.03 + helvBold.widthOfTextAtSize('PRIVATE SEAL — FREE TIER', fs0 * 0.8) + fs0 * 0.75;
+    const right = pageW - pageW * 0.03 - helv.widthOfTextAtSize(newLine, size);
+    ok(helv.widthOfTextAtSize(newLine, size) <= pageW * 0.5 && right >= left,
+      label + ': the document footer line fits on one row without meeting the left label (size ' + size.toFixed(1) + ' pt, gap ' + (right - left).toFixed(1) + ' pt)');
+    ok(Math.abs(size - fs0 * 0.75) < 1e-9, label + ': the new line fits at the full footer size, not shrunk');
+  }
+  {
+    const pageW = 595.28;
+    const line = '23/12/2026 17:46:38 Africa/Johannesburg  |  verumglobal.foundation  |  ' + NEW + '  |  Patent Pending';
+    const tagW = helvBold.widthOfTextAtSize('FORENSIC REPORT', 6.2);
+    const footMax = pageW - 32 - tagW - 8;
+    let size = 6.2;
+    while (size > 3.5 && helv.widthOfTextAtSize(line, size) > footMax) size -= 0.2;
+    ok(helv.widthOfTextAtSize(line, size) <= footMax && size === 6.2, 'A4: the report footer line fits on one row at full size (size ' + size.toFixed(1) + ' pt)');
+  }
+
+}
+
 console.log('\n[transport-furniture] PASS=' + pass + ' FAIL=' + fail);
 if (fail) process.exit(1);
 console.log('[transport-furniture] ALL GREEN');
