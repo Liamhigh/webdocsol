@@ -8185,6 +8185,21 @@ function voRecordChronology(statements, events) {
   return rows.sort(function (a, b) { return a.key - b.key || a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
 }
 
+// Pages whose text repeats an earlier page, as ranges: "12-14 repeats 3-5".
+// Spacing and capitals are ignored; a page with little text is never matched.
+function voDuplicatePages(pageTexts) {
+  var seen = {}, out = [];
+  (pageTexts || []).forEach(function (t, i) {
+    var k = String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (k.length < 80) return;
+    if (!seen[k]) { seen[k] = i + 1; return; }
+    var last = out[out.length - 1];
+    if (last && last.to === i && last.ofTo === seen[k] - 1) { last.to = i + 1; last.ofTo = seen[k]; }
+    else out.push({ from: i + 1, to: i + 1, ofFrom: seen[k], ofTo: seen[k] });
+  });
+  return out;
+}
+
 async function buildRecordReport(opts) {
   opts = opts || {};
   var fr = opts.findings || { findings: [] };
@@ -8215,7 +8230,7 @@ async function buildRecordReport(opts) {
   function n(k, one, many) { return k + ' ' + (k === 1 ? one : (many || one + 's')); }
   var it = { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 };
 
-  var air = voAiReadingView(opts.aiReading, qs), cov = air.coverage || {};
+  var air = voAiReadingView(opts.aiReading, qs), airN = air.located, cov = air.coverage || {};
   var reg = voPreliminaryRegister(fr, { pageTexts: opts.quoteSources, ocrPages: opts.ocrPages, humanFindings: opts.humanFindings || [] });
   var ledger = opts.ledgerSealId ? 'the Ledger (seal ' + san(opts.ledgerSealId) + ')' : 'the Ledger (the Preliminary Documentary Review)';
   var pairs = air.standing.concat(air.explained, air.open).map(function (p) { return { p: p, t: voAiPairTier(p, qs) }; });
@@ -8339,9 +8354,37 @@ async function buildRecordReport(opts) {
   if ((cov.pagesExcluded || []).length) gaps.push('Pages left out as an earlier analysis, a template or a seal page: ' + pageRanges(cov.pagesExcluded) + '.');
   if ((cov.comparisonsRun | 0) < (cov.comparisonsPlanned | 0)) gaps.push('Not every statement was compared with every other: ' + (cov.comparisonsRun | 0) + ' of ' + (cov.comparisonsPlanned | 0) + ' comparisons were completed.');
   var cut = air.rejected.filter(function (x) { return x.kind === 'statement'; }).length;
-  if (cut) gaps.push(n(cut, 'line') + ' the AI put forward ' + (cut === 1 ? 'was' : 'were') + ' not in the sealed bundle and ' + (cut === 1 ? 'was' : 'were') + ' removed. ' + ledger.charAt(0).toUpperCase() + ledger.slice(1) + ' lists ' + (cut === 1 ? 'it' : 'each one') + ' with the reason.');
+  if (cut) gaps.push(n(cut, 'line') + ' the AI put forward ' + (cut === 1 ? 'was' : 'were') + ' not in the sealed bundle and ' + (cut === 1 ? 'was' : 'were') + ' removed. The tables list ' + (cut === 1 ? 'it' : 'each one') + ' with the reason.');
   gaps.forEach(function (g) { ctx.bullet(g, { size: 10 }); });
   if (!gaps.length) ctx.para('No unread page was recorded.', { size: 10.5, after: 6 });
+  // ---- Tables ---------------------------------------------------------------
+  ctx.newBodyPage();
+  ctx.heading('TABLES');
+  ctx.subHeading('Money stated in the passages');
+  var money = [];
+  air.statements.forEach(function (x) { var f = extractMoney(x.quote); if (f.length) money.push({ f: f.slice(0, 6).join('; '), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' }); });
+  if (money.length) ctx.table([{ key: 'f', title: 'Figure', w: 110 }, { key: 'w', title: 'As the record states it', w: 326 }, { key: 'p', title: 'PDF page', w: 68 }], money, { size: 9 });
+  ctx.para((money.length ? 'These are the figures the passages state. ' : 'No passage above states an amount of money. ') + 'No account was reconciled: the engine holds no ledger or receipt beyond the bundle.', { size: 9.5, after: 8 });
+  ctx.subHeading('Repeated pages');
+  var dup = voDuplicatePages(opts.quoteSources);
+  function rng(a, b) { return a === b ? String(a) : a + '-' + b; }
+  if (dup.length) ctx.table([{ key: 'a', title: 'PDF pages', w: 252 }, { key: 'b', title: 'Same text as PDF pages', w: 252 }], dup.map(function (d) { return { a: rng(d.from, d.to), b: rng(d.ofFrom, d.ofTo) }; }), { size: 9 });
+  else ctx.para('No page repeats the text of another.', { size: 9.5, after: 8 });
+  if (air.ran) {
+    ctx.gap(6);
+    ctx.subHeading('Lines removed or readings not accepted');
+    if (air.rejected.length) ctx.table([{ key: 'l', title: 'Line or pair', w: 266 }, { key: 's', title: 'Stage', w: 84 }, { key: 'r', title: 'Reason', w: 154 }], air.rejected.map(function (x) {
+      return { l: x.kind === 'statement' ? q(x.quote, 200) + (x.page ? ' (given as PDF page ' + x.page + ')' : '') : san((x.a || '?') + ' against ' + (x.b || '?')), s: san(x.stage || ''), r: san(x.reason || '') };
+    }), { size: 8.5 });
+    else ctx.para('None.', { size: 9.5, after: 8 });
+    ctx.gap(6);
+    ctx.subHeading('Where the engine located each passage');
+    if (airN) ctx.table([{ key: 'i', title: 'Passage', w: 80 }, { key: 'g', title: 'Page the AI gave', w: 130 }, { key: 'l', title: 'Page where located', w: 130 }, { key: 'r', title: 'Result', w: 164 }], air.statements.map(function (x) {
+      var moved = x.pageCorrectedFrom !== undefined;
+      return { i: x.id, g: moved ? (x.pageCorrectedFrom ? String(x.pageCorrectedFrom) : 'none') : String(x.page), l: String(x.page), r: (moved ? 'Located, page corrected' : 'Located') + (x.contextLimited ? '; OCR page' : '') };
+    }), { size: 8.5 });
+    else ctx.para('No passage was located.', { size: 9.5, after: 8 });
+  }
   ctx.gap(8);
   ctx.subHeading('How this was checked');
   ctx.para('The AI read the sealed text and explained it. The engine located every quotation above at its page. It does not judge meaning, so a wrong pairing of two real passages is possible. ' + ledger.charAt(0).toUpperCase() + ledger.slice(1) + ' holds the complete record: every entry, every rejected line and the review status of each. Anchoring: ' + (data.ots && data.ots.confirmed ? 'confirmed in a Bitcoin block through OpenTimestamps' : data.ots && data.ots.submitted ? 'OpenTimestamps receipt held, Bitcoin confirmation outstanding' : 'not performed') + '.', { size: 10, after: 14 });
@@ -8609,7 +8652,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
-  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voAnchorLine: voAnchorLine, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
+  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voAnchorLine: voAnchorLine, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 

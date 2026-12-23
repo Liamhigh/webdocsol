@@ -294,7 +294,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const rows = R._voRecordChronology(got, [{ key: 20250304, date: '4 March 2025', page: 1, evidence: 'I paid the full deposit' }, { key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }]);
   ok(rows.length === 3 && rows[0].key === 20240101 && rows.filter(r => r.page === 1).length === 1, 'one chronology, in date order, each event once');
   const make = (air, extra = {}) => R.buildRecordReport({ findings: { findings: [], totalFindings: 0 }, aiReading: air, documents: [{ name: 'a.pdf', pageCount: 2, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }], generatedAt: '2026-12-24T10:00:00Z', quoteSources: mail, ledgerSealId: 'VO-CDCDCDCDCDCD', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) }, ...extra });
-  const air = (p) => ({ ran: true, statements: got, pairs: [p], rejected: [{ kind: 'statement', quote: 'x', page: 1, reason: 'the quotation is not in the sealed bundle' }], coverage: { pagesTotal: 2, pagesRead: [1, 2], comparisonsPlanned: 1, comparisonsRun: 1 } });
+  const air = (p) => ({ ran: true, statements: got, pairs: [p], rejected: [{ kind: 'statement', quote: 'x', page: 1, stage: 'presence check', reason: 'the quotation is not in the sealed bundle' }], coverage: { pagesTotal: 2, pagesRead: [1, 2], comparisonsPlanned: 1, comparisonsRun: 1 } });
   const T = await textOf(await make(air(pair('one says the deposit was paid and the other says it was never received'))));
   const order = ['1. WHAT HAPPENED', '2. WHAT THE DOCUMENTS ACTUALLY SAY', '3. WHERE THE RECORD CONTRADICTS ITSELF', '4. WHAT THE RECORD DOES NOT SHOW'].map(h => T.indexOf(h));
   ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'the Report tells it in the founder\'s four parts, in order');
@@ -305,6 +305,10 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(!/\d\s?%/.test(T), 'no percentage prints');
   ok(/Anchoring: not performed/.test(T) && /VO-CDCDCDCDCDCD/.test(T) && /1 line the AI put forward was not in the sealed bundle/.test(T), 'anchoring is stated as it is, and the Ledger and the removed line are named');
   ok(/Background terms/.test(T) && /Clause 9/.test(T), 'background clauses are kept in one table');
+  const tb = T.slice(T.lastIndexOf('TABLES'));
+  ok(/Money stated in the passages/.test(tb) && /Repeated pages No page repeats/.test(tb) && /presence check the quotation is not in the sealed bundle/.test(tb.replace(/\s+/g, ' ')) && /R-001 1 1 Located/.test(tb), 'the Report carries the compact tables of protocol v2 section 9');
+  const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';
+  ok(JSON.stringify(R._voDuplicatePages([long + 'one', long + 'two', 'short', long + 'ONE', long + 'two', 'short'])) === JSON.stringify([{ from: 4, to: 5, ofFrom: 1, ofTo: 2 }]), 'repeated pages are mapped as ranges, and near-empty pages are never matched');
   const I = await textOf(await make(air(pair('one was paid', 'EXPLAINED', 'They concern different deposits.'))));
   ok(/No pair of passages met the test/.test(I) && /both can be true: They concern different deposits/.test(I), 'a pair that can be explained is listed as context, never dropped');
   const N = await textOf(await make({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2] } }, { findings: { findings: [], timeline: { events: [{ key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }] } } }));
