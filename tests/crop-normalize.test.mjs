@@ -89,12 +89,109 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
   const clickBody = shareSrc.slice(clickAt, shareAt);
   ok(clickAt !== -1 && shareAt > clickAt && !/await /.test(clickBody),
     'share is still called synchronously in the click handler (no await before it)');
-  ok(/zipRefused\(''\)/.test(shareSrc) && /fallbackDownload\(\(prefix \|\| ''\) \+ attachNote, b\)/.test(shareSrc) && /Saved to Downloads\. Attach it in WhatsApp or email\./.test(shareSrc),
+  ok(/zipRefused\(''\)/.test(shareSrc) && /fallbackDownload\(\(prefix \|\| ''\) \+ attachNote, alreadySaved \? null : b\)/.test(shareSrc) && /Saved to Downloads\. Attach it in WhatsApp or email\./.test(shareSrc),
     'when the device cannot share the ZIP, it is downloaded with a note to attach it');
   ok(/dl\.id = 'downloadShareBundle'/.test(shareSrc) && /Download bundle \(ZIP/.test(shareSrc),
     'a separate Download bundle (ZIP) option exists');
   ok(/grid\.insertBefore\(dl, grid\.firstChild\);\s*grid\.insertBefore\(btn, grid\.firstChild\);/.test(shareSrc),
     'Share stays the first button, Download bundle (ZIP) directly below it');
+}
+
+{
+  const prep = html.slice(html.indexOf('async function voPrepareShareBundle'), html.indexOf('// Loose files for'));
+  const results = html.slice(html.indexOf('function showResults('), html.indexOf('function resetSealing()'));
+  const reset = html.slice(html.indexOf('function resetSealing()'));
+  ok(/VoSealGuard\.isSealed\(sealedBytes\)/.test(prep), 'ZIP preparation refuses unsealed source bytes');
+  ok(!/else if \(password && window\._voSealedAsIs/.test(results), 'as-is encrypted input cannot bypass the seal guard for sharing');
+  ok(/\+\+window\._voShareBundleSeq;\s*window\._voShareBundle = null;/.test(reset), 'reset invalidates in-flight ZIP preparation');
+  ok(/\+\+window\._voShareBundleSeq;\s*window\._voShareBundle = null;/.test(results), 'new results invalidate an older ZIP build');
+  const download = html.slice(html.indexOf('function voShareBundleDownload'), html.indexOf('function voShareBundleNoteText'));
+  ok(/if \(!b\.url\) b\.url = voMakeObjectURL\(b\.file\)/.test(download), 'ZIP downloads reuse the registered file URL');
+  const note = html.slice(html.indexOf('function voShareBundleNoteText'), html.indexOf('async function voPrepareShareBundle'));
+  ok(/hasCertificate/.test(note) && /hasOts/.test(note), 'bundle description only lists included certificate and receipt');
+  ok(/Filenames remain visible without the password/.test(note), 'password-locked bundle warning discloses visible filenames');
+}
+
+{
+  const start = html.indexOf('function addShareButton()');
+  const end = html.indexOf('// Page-level byte formatter', start);
+  const elements = {};
+  function makeElement(tag) {
+    return {
+      tag, style: {}, children: [], events: {},
+      addEventListener(type, fn) { this.events[type] = fn; },
+      appendChild(el) { this.children.push(el); if (el.id) elements[el.id] = el; },
+      insertBefore(el) { this.appendChild(el); },
+      replaceChildren() { this.children = []; },
+      remove() {},
+      click() { if (this.events.click) this.events.click(); }
+    };
+  }
+  const grid = makeElement('div');
+  grid.parentNode = makeElement('div');
+  elements.downloadGrid = grid;
+  const doc = { createElement: makeElement, getElementById: (id) => elements[id] || null };
+  const bundle = { state: 'ready', encrypted: false, loose: {}, file: { name: 'bundle.zip' }, name: 'bundle.zip' };
+  const win = { _voShareBytes: new Uint8Array([1]), _voShareBundle: bundle };
+  let downloads = 0, calls = [];
+  const nav = { canShare: ({ files }) => files.length === 1, share: (arg) => { calls.push(arg.files); throw new Error('share failed'); } };
+  const files = [{ name: 'a.pdf' }, { name: 'b.pdf' }];
+  const add = new Function('document', 'window', 'navigator', 'voShareBundleDownload', 'voSeparateShareFiles', html.slice(start, end) + '\nreturn addShareButton;')
+    (doc, win, nav, () => { downloads++; }, () => ({ files, otsRenamed: false }));
+  add();
+  elements.shareSealedBtn.click();
+  ok(downloads === 1, 'synchronous share failure does not download the ZIP twice');
+  nav.share = () => Promise.reject(new Error('share failed'));
+  elements.shareSealedBtn.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  ok(downloads === 2, 'asynchronous share rejection does not download the ZIP twice');
+  nav.share = (arg) => { calls.push(arg.files); throw new Error('share failed'); };
+  elements.shareFilesSeparately.click();
+  ok(calls.length === 1 && elements.shareIndividualFiles.children.length === 2, 'rejected group exposes individual share actions without retrying the group');
+  elements.shareIndividualFiles.children[0].click();
+  ok(calls.length === 2 && calls[1].length === 1 && calls[1][0].name === 'a.pdf', 'an individual action shares exactly its file on a fresh tap');
+  nav.canShare = ({ files }) => { if (files.length > 1) throw new Error('group unsupported'); return true; };
+  elements.shareFilesSeparately.click();
+  ok(calls.length === 2 && elements.shareIndividualFiles.children.length === 2, 'a thrown group check also exposes individual actions');
+  win._voShareBundle = null;
+  elements.shareIndividualFiles.children[1].click();
+  ok(calls.length === 2, 'individual actions cannot share a stale run after reset');
+}
+
+{
+  const src = html.slice(html.indexOf('async function voPrepareShareBundle'), html.indexOf('// Loose files for'));
+  let finish, collected = 0, collectedInput;
+  const B = {
+    collectEntries(input) { collected++; collectedInput = input; return [{ name: 'test-sealed.pdf', bytes: new Uint8Array([1]) }]; },
+    sameBytes(a, b) { return String(a) === String(b); },
+    buildBundle() { return new Promise((resolve) => { finish = resolve; }); }
+  };
+  const win = { VoSealShareBundle: B, VoSealGuard: { isSealed: () => true }, _voShareBundleSeq: 0 };
+  const doc = { getElementById: () => null };
+  const prepare = new Function('window', 'document', 'console', src + '\nreturn voPrepareShareBundle;')(win, doc, { warn() {} });
+  const pending = prepare(1, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(collectedInput.documentFormat === 'pdf' && collectedInput.documentPasswordProtected === false,
+    'README receives actual document format and protection state, independently of ZIP password');
+  ++win._voShareBundleSeq;
+  win._voShareBundle = null;
+  finish(new Uint8Array([1]));
+  await pending;
+  ok(win._voShareBundle === null, 'a completed old ZIP build cannot restore state after reset');
+  win.VoSealGuard.isSealed = () => false;
+  await prepare(2, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(collected === 1 && win._voShareBundle.state === 'failed', 'unsealed bytes cannot enter ZIP collection');
+  win.VoSealGuard.isSealed = () => true;
+  B.collectEntries = () => [{ name: 'other.pdf', bytes: new Uint8Array([1]) }];
+  await prepare(3, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(win._voShareBundle.state === 'failed', 'a bundle missing the sealed document is refused');
+  B.collectEntries = () => [{ name: 'test-sealed.pdf', bytes: new Uint8Array([1]) }];
+  B.buildBundle = async () => new Uint8Array([1]);
+  B.buildPlainZipParts = () => [new Uint8Array([1])];
+  B.bundleName = () => 'bundle.zip';
+  B.inspectZip = () => [];
+  await prepare(4, 'VO-X', 'test', new Uint8Array([1]), '', null, {});
+  ok(win._voShareBundle.state === 'ready' && !win._voShareBundle.hasCertificate && !win._voShareBundle.hasOts,
+    'a bundle without optional certificate and receipt is ready without claiming either');
 }
 
 // ---- the bundle archive is a valid, deterministic ZIP ----
