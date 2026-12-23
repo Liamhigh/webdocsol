@@ -110,6 +110,21 @@
       ]);
     }
     row('CHECKED (UTC)', opts.checkedAtUtc || null);
+    // Older seal without the delivered-file marker: a later anchor of this
+    // file's bytes, in its own rows, separate from the seal time and from the
+    // seal's own anchor digest above.
+    var lfa = opts.laterFileAnchor || null;
+    if (lfa && lfa.digestHex) {
+      row('LATER ANCHOR OF THIS FILE\'S BYTES (SHA-256)', splitHash(lfa.digestHex));
+      if (lfa.ok) {
+        row('LATER ANCHOR STATUS', 'SUBMITTED: accepted by an OpenTimestamps calendar; Bitcoin confirmation outstanding');
+        if (lfa.submittedAtUtc) row('LATER ANCHOR SUBMITTED (UTC)', String(lfa.submittedAtUtc) +
+          (lfa.calendar ? ' (' + String(lfa.calendar) + ')' : ''));
+      } else {
+        row('LATER ANCHOR STATUS', 'NOT SUBMITTED: the OpenTimestamps calendars could not be reached');
+      }
+      row('LATER ANCHOR NOTE', 'This seal was made without the delivered-file anchor marker. This row records a later anchor of this file\'s bytes, made at the submission time above. It is separate from the seal time and from the seal anchor digest, and it does not change the seal time.');
+    }
     if (opts.location && isFinite(opts.location.lat) && isFinite(opts.location.lon)) {
       row('CHECKED AT (DEVICE-REPORTED LOCATION)',
         opts.location.lat.toFixed(6) + ', ' + opts.location.lon.toFixed(6) +

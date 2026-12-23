@@ -253,5 +253,44 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(!n.rows.some(r => /^VERIFICATION/.test(r.label)), 'no verification rows when there is no verification anchor');
 }
 
+
+// 6. Android footer time, older seals without the marker, download argument order
+{
+  const v = read('verify.html');
+  const m = v.match(/var a = t\.match\((\/Seal:[^\n]*?\/)\);/);
+  ok(!!m, 'verify.html has an Android footer pattern');
+  if (m) {
+    const re = vm.runInNewContext(m[1]);
+    const android = 'PRIVATE SEAL -- FREE TIER Seal: VO-934A235D9745 | SHA-512: 934a235d97456c6d... | SHA-256: 1f9540d69a7a56bc... | 2026-12-23 09:52:59 UTC | 1/2';
+    const hit = android.match(re);
+    ok(hit && hit[1] === '2026-12-23 09:52:59 UTC', 'Android footer seal time is read exactly as printed');
+    ok(!'Seal: VO-934A235D9745 | SHA-512: 934a... | SHA-256: 1f95... | time unknown | 1/2'.match(re), 'no seal time is guessed when the Android footer prints none');
+    ok(!'some other document 2026-12-23 09:52:59 UTC'.match(re), 'a bare date outside the seal footer is not taken as the seal time');
+  }
+  const base = { sealed: true, verdict: 'MATCH', deliveredFileScheme: false, encrypted: false, anchorState: 'pending' };
+  ok(LA.eligibility(base).eligible === false, 'older seal without marker is not eligible on the delivered-file path');
+  ok(LA.eligibility(Object.assign({}, base, { allowOlderScheme: true })).eligible === true, 'older matched seal without marker is eligible for a later anchor of its bytes');
+  ok(LA.eligibility(Object.assign({}, base, { allowOlderScheme: true, verdict: 'MISMATCH' })).eligible === false, 'older seal that does not match is not anchored');
+  ok(LA.eligibility(Object.assign({}, base, { allowOlderScheme: true, encrypted: true })).eligible === false, 'encrypted older seal is not anchored');
+  ok(/maybeOlderSealLaterAnchor\(view, sealId, deliveredBytes, generation\)/.test(v), 'verify.html tries the later anchor for older seals');
+  ok(/digestHex = await LA\.deliveredFileDigestHex\(bytes\)/.test(v), 'older-seal later anchor uses the SHA-256 of the exact delivered file');
+  ok(/later anchor of this file\\'s bytes, made at the submission time/.test(v), 'older-seal later anchor is labelled as a later anchor of this file\'s bytes');
+  ok(/separate from the seal time and does not change it/.test(v), 'older-seal later anchor is kept separate from the seal time');
+  ok(/NOT SUBMITTED — could not reach the calendars/.test(v), 'failed older-seal later anchor is shown as not submitted');
+  ok(/window\.downloadOlderLaterReceipt = downloadOlderLaterReceipt/.test(v), 'later anchor receipt download is reachable from the button');
+  ok(/VoOts\.download\(voOlderLaterReceipt\.filename, voOlderLaterReceipt\.bytes\)/.test(v), 'later anchor receipt download passes filename then bytes');
+  const c = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), sealedAt: '2026-12-23 09:52:59 UTC', ots: { state: 'offline' },
+    laterFileAnchor: { ok: true, digestHex: '5b25cca66289521a36c09173ef227b93681f5860a45ea45bb13031e127b97d0f', submittedAtUtc: '2026-12-23T14:24:39.071Z' } });
+  const labels = c.rows.map(r => r.label);
+  const txt = (l) => { const r = c.rows.find(x => x.label === l); return r ? r.lines.join(' ') : ''; };
+  ok(txt('SEALED') === '2026-12-23 09:52:59 UTC', 'certificate keeps the Android seal time as printed');
+  ok(labels.includes('LATER ANCHOR OF THIS FILE\'S BYTES (SHA-256)') && labels.includes('LATER ANCHOR SUBMITTED (UTC)'), 'certificate has separate later-anchor rows for older seals');
+  ok(labels.indexOf('LATER ANCHOR SUBMITTED (UTC)') > labels.indexOf('SEALED'), 'later anchor rows are separate from the SEALED row');
+  ok(/separate from the seal time/.test(txt('LATER ANCHOR NOTE')), 'certificate says the later anchor is separate from the seal time');
+  const f = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), ots: { state: 'offline' },
+    laterFileAnchor: { ok: false, digestHex: 'a'.repeat(64) } });
+  ok(/NOT SUBMITTED/.test(f.rows.find(r => r.label === 'LATER ANCHOR STATUS').lines.join(' ')), 'certificate shows a failed later anchor as not submitted');
+}
+
 console.log('\n[later-anchor] PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);
