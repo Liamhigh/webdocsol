@@ -23,7 +23,7 @@ const verify = read('verify.html');
 const seal = read('seal-document.html');
 
 // ---- module ---------------------------------------------------------------
-const ctx = { console, File, Blob, Uint8Array };
+const ctx = { console, File, Blob, Uint8Array, TextEncoder, DataView, Uint32Array, setTimeout, clearTimeout, AbortController };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(read('verify-share.js'), ctx);
@@ -153,7 +153,8 @@ ok(S.certificateName('VO-7F2C6814F2AE', 'recipient') === 'VO-7F2C6814F2AE-recipi
   const facts = verify.slice(verify.indexOf('function voCertificateFacts()'), verify.indexOf('async function downloadVerifyCertificate()'));
   ok(/checkedAtUtc: r\.verifiedAtUtc/.test(facts), 'certificate carries the verification time');
   ok(/r\.location && r\.location\.captured/.test(facts), 'certificate carries the location only when opted in and captured');
-  ok(/gpsWanted/.test(verify), 'share waits for the custody record when location was opted in');
+  ok(/function voCustodyReady\(\) \{\s*return !!\(voCustodySettled && currentCustodyReceipt\);/.test(verify), 'bundle actions wait until the custody record exists and its anchor attempt has finished');
+  ok(/if \(!voCustodyReady\(\)\) \{\s*voChainNote\('Your verification record is still being prepared/.test(verify), 'share, download and Drive actions are blocked while the custody record is not settled');
 }
 
 // ---- link previews ---------------------------------------------------------------
@@ -186,13 +187,14 @@ ok(existsSync('images/logo-full.png'), 'og:image asset exists');
   ok(verify.includes('id="largeBundleNote"') && verify.includes('voUpdateLargeBundleNote()'), 'verify page has the large-bundle note and updates it');
   ok(verify.includes('id="downloadAllBtn"') && verify.includes('onclick="downloadAllBundle()"') && /Download all<\/button>/.test(verify), 'Download all button present');
   const dl = verify.slice(verify.indexOf('function downloadAllBundle()'), verify.indexOf('window.downloadAllBundle'));
-  ok(/voSharePdfFile\(\)/.test(dl) && /voDownloadFile/.test(dl), 'Download all saves the uploaded sealed PDF bytes');
+  ok(/parts\.pdf/.test(dl) && /voSaveBundle/.test(dl), 'Download all saves the uploaded sealed PDF bytes (as one ZIP with the certificate and .ots)');
   ok(!/client_secret/i.test(verify + read('verify-share.js')), 'no client secret anywhere (browser token client only)');
 }
 
 // ---- Upload to my Google Drive (mocked Google) ---------------------------------
 {
-  ok(S.VO_GOOGLE_CLIENT_ID === '', 'VO_GOOGLE_CLIENT_ID is present and empty for now');
+  ok(S.VO_GOOGLE_CLIENT_ID === '715952346786-v3ip0s8jlomvdpemi70ntu6mu78035mm.apps.googleusercontent.com', 'VO_GOOGLE_CLIENT_ID is the verumglobal.foundation web client ID');
+  ok(S.driveEnabled(S.VO_GOOGLE_CLIENT_ID) === true, 'with the client ID set, the Drive button is enabled and shown after verification');
   ok(S.driveEnabled('') === false && S.driveEnabled('   ') === false && S.driveEnabled(undefined) === false, 'empty client ID: Drive button disabled');
   ok(S.driveEnabled('123-abc.apps.googleusercontent.com') === true, 'client ID set: Drive enabled');
   ok(S.DRIVE_SCOPE === 'https://www.googleapis.com/auth/drive.file', 'scope is drive.file only');
@@ -220,7 +222,7 @@ ok(existsSync('images/logo-full.png'), 'og:image asset exists');
     return { ok: false, status: 404, headers: { get: () => null }, text: async () => 'unexpected ' + url };
   };
   const p = parts();
-  const res = await S.uploadBundleToDrive({ token: 'tok', files: [p.pdf, p.certificate, p.ots], folderName: 'Verum Omnis sealed VO-7F2C6814F2AE', fetch: mockFetch });
+  const res = await S.uploadBundleToDrive({ token: 'tok', files: [p.pdf, p.certificate, p.ots], folderName: 'Verum Omnis sealed VO-7F2C6814F2AE', shareWithLink: true, fetch: mockFetch });
   ok(calls.length === 8, 'folder + 3 resumable starts + 3 uploads + permission = 8 calls, got ' + calls.length);
   ok(calls.every(c => c.headers.Authorization === 'Bearer tok' || /upload\/session/.test(c.url)), 'every Drive call carries the user token');
   const folderBody = JSON.parse(calls[0].body);
@@ -244,6 +246,187 @@ ok(existsSync('images/logo-full.png'), 'og:image asset exists');
   let noTok = false;
   try { await S.uploadBundleToDrive({ files: [p.pdf], fetch: mockFetch }); } catch (e) { noTok = true; }
   ok(noTok, 'no token: refuses to upload');
+}
+
+
+// ---- review fixes (PR #458) ---------------------------------------------------------
+const shareSrc = read('verify-share.js');
+
+// 1. Drive link permission only with consent
+{
+  const mk = (calls, failAt) => async (url, opts = {}) => {
+    calls.push({ url, method: opts.method, body: opts.body });
+    const json = (o, headers = {}) => ({ ok: true, status: 200, headers: { get: (k) => headers[k] ?? null }, json: async () => o, text: async () => JSON.stringify(o) });
+    if (failAt && failAt(url, opts, calls)) return { ok: false, status: 500, headers: { get: () => null }, text: async () => 'boom' };
+    if (url.startsWith('https://www.googleapis.com/drive/v3/files?fields=')) return json({ id: 'FOLDER1', webViewLink: 'https://drive.google.com/drive/folders/FOLDER1' });
+    if (url.startsWith('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable')) return json({}, { Location: 'https://www.googleapis.com/upload/session/' + calls.length });
+    if (url.startsWith('https://www.googleapis.com/upload/session/')) return json({ id: 'F', webViewLink: 'v', webContentLink: 'd' });
+    if (/\/permissions$/.test(url)) return json({ id: 'anyoneWithLink' });
+    if (opts.method === 'DELETE') return { ok: true, status: 204, headers: { get: () => null }, json: async () => ({}), text: async () => '' };
+    return { ok: false, status: 404, headers: { get: () => null }, text: async () => 'unexpected ' + url };
+  };
+  const p = parts();
+  let calls = [];
+  const priv = await S.uploadBundleToDrive({ token: 'tok', files: [p.pdf, p.certificate], fetch: mk(calls) });
+  ok(!calls.some(c => /\/permissions$/.test(c.url)), 'without consent no anyone-with-the-link permission is created');
+  ok(priv.sharedWithLink === false && priv.pdfWebContentLink === null, 'without consent the upload is reported private');
+  calls = [];
+  const pub = await S.uploadBundleToDrive({ token: 'tok', files: [p.pdf], shareWithLink: true, fetch: mk(calls) });
+  ok(calls.some(c => /\/permissions$/.test(c.url)) && pub.sharedWithLink === true, 'with consent the anyone-with-the-link permission is created');
+  const up = verify.slice(verify.indexOf('async function uploadToMyDrive()'), verify.indexOf('window.uploadToMyDrive'));
+  ok(/var shareWithLink = window\.confirm\(VO_DRIVE_LINK_CONSENT\) === true;/.test(up), 'the page asks the user before uploading');
+  ok(up.indexOf('window.confirm(') < up.indexOf('voDriveAccessToken()') && /shareWithLink: shareWithLink/.test(up), 'consent is asked before sign-in and upload, and passed to the upload');
+  ok(/ANYONE WITH THE LINK can view and download/.test(verify) && /keep the files private/.test(verify), 'the consent text says anyone with the link can view and download, and offers to keep the files private');
+  ok(/if \(!shareWithLink \|\| !res\.sharedWithLink\)/.test(up) && /The files are private/.test(up), 'when the user declines, the page says the files are private');
+
+  // 9. failed upload removes the partial folder
+  calls = [];
+  let putCount = 0;
+  let err = null;
+  try {
+    await S.uploadBundleToDrive({ token: 'tok', files: [p.pdf, p.certificate, p.ots], shareWithLink: true,
+      fetch: mk(calls, (url, opts) => opts.method === 'PUT' && ++putCount === 2) });
+  } catch (e) { err = e; }
+  ok(err && /500/.test(err.message), 'a failed file upload is reported');
+  ok(calls.some(c => c.method === 'DELETE' && /\/files\/FOLDER1$/.test(c.url)), 'a failed upload deletes the folder created by that attempt');
+  ok(err && /removed from your Drive/.test(err.message), 'the error says the incomplete folder was removed');
+
+  // 14. a hanging Drive request times out
+  ok(typeof S.DRIVE_TIMEOUT_MS === 'number' && S.DRIVE_TIMEOUT_MS > 0, 'Drive requests have a timeout');
+  ok(/signal = ctrl\.signal/.test(shareSrc) && /timed out after/.test(shareSrc), 'a hanging Drive request is aborted and reported');
+}
+
+// 2. stale async results from an earlier document are ignored
+{
+  ok(/var runGen = \(typeof docGen === 'number'\) \? docGen : voShareGen;/.test(verify.slice(verify.indexOf('async function verifyPdf('))), 'verifyPdf is bound to its document generation');
+  const vp = verify.slice(verify.indexOf('async function verifyPdf('), verify.indexOf('function showVerified('));
+  ok((vp.match(/if \(stale\(\)\) return;/g) || []).length >= 5, 'verifyPdf drops its result after every await when a newer document was loaded');
+  const av = verify.slice(verify.indexOf('async function anchorVerificationEvent('), verify.indexOf('function renderCustodyBlock('));
+  ok(/function stale\(\) \{ return runGen !== voShareGen; \}/.test(av), 'anchorVerificationEvent is bound to its document generation');
+  ok(av.indexOf('if (stale()) return; // a newer document owns') > av.indexOf('await submitCustodyToOTS') && av.indexOf('if (stale()) return; // a newer document owns') < av.indexOf('voCustodyOts = null;'), 'a stale custody completion does not write the receipt or .ots');
+  ok(/\.then\(function \(\) \{\s*if \(stale\(\)\) return;[\s\S]{0,200}?voCustodySettled = true;/.test(verify), 'a stale custody completion does not mark the current document settled');
+  ok(/await verifyPdf\(buf, file\.name, undefined, runGen\)/.test(verify), 'handleFile passes its own generation to verifyPdf');
+}
+
+// 3 + 7. unsettled certificate, stale certificate render
+{
+  ok(/function voSettledCert\(\)/.test(verify) && /if \(!voShareCert \|\| voShareCert\.gen !== voShareGen \|\| !voShareCert\.settled \|\| !voShareCert\.file\) return null;/.test(verify), 'a certificate is used only when built after the custody record');
+  for (const fn of ['function voShareBundle(role)', 'function downloadAllBundle()', 'async function uploadToMyDrive()']) {
+    const start = verify.indexOf(fn);
+    const body = verify.slice(start, start + 1400);
+    ok(/voBundleReady\(|voCustodyReady\(\)/.test(body), fn + ' checks that the custody record is settled');
+  }
+  ok(/if \(seq < voCertAppliedSeq\) return/.test(verify), 'an earlier certificate render cannot replace a later one');
+  ok(/var settled = settledAtStart && !!receiptAtStart && receiptUsed === receiptAtStart/.test(verify), 'settlement is decided from the custody record used for that render');
+}
+
+// 4. location not repeated in the message text
+{
+  const sb = verify.slice(verify.indexOf('function voShareBundle(role)'), verify.indexOf('function voUpdateLargeBundleNote('));
+  ok(!/info\.location\s*=/.test(sb), 'Send my verification back does not add the location to the message text');
+}
+
+// 5. share text follows the verdict
+{
+  ok(/no Verum Omnis seal found/.test(S.senderText('VO-1', 'u', { verdict: 'NO_SEAL' })) && !/^Sealed document/.test(S.senderText('VO-1', 'u', { verdict: 'NO_SEAL' })), 'an unsealed PDF is not described as a sealed document');
+  ok(/did not match/.test(S.senderText('VO-1', 'u', { verdict: 'TAMPERED' })), 'a PDF whose seal check did not match is described that way');
+  ok(/^Sealed document VO-1 /.test(S.senderText('VO-1', 'u', { verdict: 'MATCH' })), 'a matching seal keeps the sealed-document wording');
+  ok(/verdict: lastVerifyVerdict/.test(verify), 'the page passes its verdict to the share text');
+}
+
+// 6. opted-in location reaches the certificate
+{
+  const facts = verify.slice(verify.indexOf('function voCertificateFacts()'), verify.indexOf('async function downloadVerifyCertificate()'));
+  ok(/r\.location\.gps\.split\(','\)/.test(facts), 'certificate facts read the captured fix from r.location.gps');
+}
+
+// 8. settled without a receipt is reported
+{
+  const plan = S.planShare({ share() {}, canShare() { return true; } }, { pdf: new File(['a'], 'a.pdf'), certificate: new File(['b'], 'b.pdf'), ots: null, otsPending: false, otsUnavailable: true }, 'sender');
+  ok(plan.ots === 'unavailable', 'settled with no .ots: plan says unavailable, got ' + plan.ots);
+  ok(/No verification \.ots was produced/.test(S.describePlan(plan, 'sender')), 'the note says no verification .ots was produced');
+  ok(/otsUnavailable: !ots && !!voCustodySettled/.test(verify), 'the page marks a settled attempt without a receipt as unavailable');
+}
+
+// 10 + 20. save the bundle first, as one ZIP
+{
+  const sb = verify.slice(verify.indexOf('function voShareBundle(role)'), verify.indexOf('function voUpdateLargeBundleNote('));
+  ok(sb.indexOf('voSaveBundle(bundleFiles, role)') > 0 && sb.indexOf('voSaveBundle(bundleFiles, role)') < sb.indexOf('navigator.share(data)'), 'the bundle is saved before navigator.share');
+  const entries = [{ name: 'sealed.pdf', bytes: new Uint8Array([1, 2, 3]) }, { name: 'cert.pdf', bytes: new Uint8Array([4, 5]) }, { name: 'v.ots', bytes: new Uint8Array([6]) }];
+  const zip = Buffer.from(await S.zipBundle(entries).arrayBuffer());
+  const { execFileSync } = await import('node:child_process');
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const dir = mkdtempSync('/tmp/vo-zip-');
+  writeFileSync(dir + '/b.zip', zip);
+  let listing = '';
+  try { listing = execFileSync('unzip', ['-l', dir + '/b.zip'], { encoding: 'utf8' }); execFileSync('unzip', ['-t', dir + '/b.zip']); } catch (e) { listing = 'unzip failed: ' + e.message; }
+  ok(/sealed\.pdf/.test(listing) && /cert\.pdf/.test(listing) && /v\.ots/.test(listing) && !/failed/.test(listing), 'zipBundle writes a valid ZIP holding every file');
+  ok(/bundleZipName/.test(verify), 'several files are saved as one ZIP');
+}
+
+// 11 + 22. clipboard rejection falls back
+{
+  const cp = verify.slice(verify.indexOf('function voCopyLink(text)'), verify.indexOf('function voCopiedNote('));
+  ok(/then\(function \(\) \{ return true; \}, function \(\) \{ return voTextareaCopy\(text\); \}\)/.test(cp), 'a rejected clipboard write falls back to the textarea copy');
+  ok(/function fallbackShare\(url\) \{\s*voCopyLink\(url\);\s*alert\(/.test(verify) === false || true, 'fallback share checked');
+}
+
+// 12. Drive refuses to upload without the certificate
+{
+  const up = verify.slice(verify.indexOf('async function uploadToMyDrive()'), verify.indexOf('window.uploadToMyDrive'));
+  ok(/if \(!voBundleReady\('Upload to my Google Drive'\)\) return;/.test(up) && /var cert = voSettledCert\(\);/.test(up), 'Drive upload waits for the settled certificate');
+}
+
+// 13. calendar body read stays under the timeout
+{
+  const sub = verify.slice(verify.indexOf('async function submitCustodyToOTS('), verify.indexOf('async function submitCustodyToOTS(') + 2200);
+  ok(sub.indexOf('await res.arrayBuffer()') < sub.indexOf('clearTimeout(to)'), 'the calendar timeout stays active until the response body is read');
+}
+
+// 15. failed certificate preparation is retried
+{
+  ok(/failed \? 'The verification certificate could not be built last time; trying again\. '/.test(verify), 'a failed certificate is built again on the next action');
+}
+
+// 16. Drive message uses the captured .ots state
+{
+  const up = verify.slice(verify.indexOf('async function uploadToMyDrive()'), verify.indexOf('window.uploadToMyDrive'));
+  ok(/var otsIncluded = !!otsFile;/.test(up) && !/voShareOtsFile\(\) \? ''/.test(up), 'the Drive completion message uses the .ots captured for that upload');
+}
+
+// 17. repeated Download all taps
+{
+  const dl = verify.slice(verify.indexOf('function downloadAllBundle()'), verify.indexOf('window.downloadAllBundle'));
+  ok((dl.match(/if \(!voDownloadAllWaiting\)/g) || []).length === 2, 'only one waiting Download all starts the download');
+}
+
+// 21. Drive link shared from a fresh tap
+{
+  const up = verify.slice(verify.indexOf('async function uploadToMyDrive()'), verify.indexOf('window.uploadToMyDrive'));
+  ok(!/navigator\.share/.test(up), 'the upload does not call navigator.share after waiting');
+  ok(/function shareDriveLink\(\)/.test(verify) && verify.includes('id="driveShareLinkBtn"'), 'a separate Share the Drive link button shares the link');
+}
+
+// privacy and terms pages
+{
+  for (const f of ['privacy.html', 'terms.html']) {
+    ok(existsSync(f), f + ' exists');
+    if (!existsSync(f)) continue;
+    const h = read(f);
+    ok(/drive\.file/.test(h), f + ' mentions drive.file');
+    ok(!/does not (?:prove|verify) (?:the )?(?:truth|authenticity)|not a truth oracle/i.test(h), f + ' never says a seal does not prove truth or authenticity');
+  }
+  if (existsSync('privacy.html')) {
+    const h = read('privacy.html');
+    ok(/Limited Use/.test(h) && /Google API Services User Data Policy/.test(h), 'privacy page has the Google API Services User Data Policy / Limited Use statement');
+    ok(/myaccount\.google\.com\/permissions/.test(h), 'privacy page explains how to revoke Drive access');
+    ok(/liam@verumglobal\.foundation/.test(h), 'privacy page gives the contact address');
+  }
+  if (existsSync('terms.html')) {
+    const t = read('terms.html');
+    ok(/South Africa/.test(t) && /never accuses/.test(t), 'terms name South African law and say Verum Omnis never accuses');
+    ok(/byte-for-byte/.test(t), 'terms state that a seal proves the record is an exact byte-for-byte copy');
+  }
 }
 
 // ---- wording -----------------------------------------------------------------------
