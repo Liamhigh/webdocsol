@@ -2343,7 +2343,7 @@ function voPageNumbersNote(front) {
 function voAnchoringLine(state, opts) {
   var early = voEarlierSources(opts).length, all = early && early === voSources(opts).length;
   if (!early) return state;
-  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + (early === 1 ? 'The file sealed before this run has its' : 'The files sealed before this run have their') + ' own OpenTimestamps receipt' + (early === 1 ? '' : 's') + ', not checked in this run';
+  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + 'Sealed before this run: ' + (early === 1 ? 'its OpenTimestamps receipt, if it has one, was' : 'their OpenTimestamps receipts, if they have any, were') + ' not checked here';
 }
 function voSealedSources(ctx, sources) {
   var early = sources.filter(function (s) { return s.before; }), fresh = sources.filter(function (s) { return !s.before; }), first = early[0];
@@ -2368,7 +2368,7 @@ function voSealedSources(ctx, sources) {
     ctx.gap(6);
   });
   if (first && fresh.length) ctx.para('The new documents carry the date of their own seal. They are not part of the earlier seal, so nothing added in this run can pass as part of the original bundle.', { size: 10, after: 6 });
-  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check the OpenTimestamps receipt that was given with it.', { size: 10, after: 6 });
+  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check its OpenTimestamps receipt, if it was given one.', { size: 10, after: 6 });
   if (first) ctx.para('Pages are counted in the sealed file as it stands, with its seal page. A report made when that file was first sealed counted the document without it, so its page numbers can be one lower.', { size: 10, after: 6 });
 }
 function drawCover(ctx, data, omitGps, deferProvenance) {
@@ -33925,8 +33925,8 @@ async function runSealingPipeline() {
   // digest and calendar status live in the receipt and anchor certificate; they
   // were not embedded in the already-sealed QR. Password-protected deliveries
   // timestamp the encrypted bytes the recipient actually receives.
-  // A file sealed before has the receipt it was given then: a new one would only
-  // carry a later date.
+  // A file sealed before is not timestamped again: a new receipt would only carry a
+  // later date.
   if (keptAsIs) otsResult = { success: false, kept: true, error: '' };
   else {
     updateStep(3, 'processing', 'Contacting a.pool.opentimestamps.org...');
@@ -33937,7 +33937,7 @@ async function runSealingPipeline() {
   meta.otsDigest = otsDigestHex;
   meta.otsStatus = !!otsResult.success;
   meta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME;
-  updateStep(3, otsResult.success || keptAsIs ? 'complete' : 'error', keptAsIs ? 'Its own OpenTimestamps receipt dates it' : otsResult.success ? 'Submitted delivered-file digest' : otsResult.error);
+  updateStep(3, otsResult.success || keptAsIs ? 'complete' : 'error', keptAsIs ? 'Sealed before this run: no new timestamp' : otsResult.success ? 'Submitted delivered-file digest' : otsResult.error);
 
   // How many pages the seal put in front of the document it was given.
   var sealFront = keptAsIs ? 0 : (window._voSealFrontPages | 0);
@@ -35210,7 +35210,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   document.getElementById('verifyLink').href = keptAsIs ? 'https://verumglobal.foundation/verify.html' : verifyUrl;
 
   const el = document.getElementById('otsStatus');
-  if (keptAsIs) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; Sealed before this run. The OpenTimestamps receipt it was given then is the one that dates it.'; }
+  if (keptAsIs) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; Sealed before this run, so no new timestamp was asked for. If it was given an OpenTimestamps receipt then, that receipt dates it.'; }
   else if (otsResult && otsResult.success) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; OpenTimestamps proof received — Bitcoin confirmation pending (~1-2 hours)'; }
   else { el.className = 'ots-status error'; el.innerHTML = '&#9888; Calendar servers temporarily unavailable — SHA-256 recorded for retry.'; }
 
@@ -35636,7 +35636,7 @@ function voShowKeptSeals(kept, keptAsIs) {
   note.className = 'ots-status complete';
   note.style.cssText = 'display:block;line-height:1.7;text-align:left;';
   voKeptSealLines(kept).concat(keptAsIs
-    ? (sealMode === 'forensic' ? ['The reports below are about that sealed file, and they name its seal.'] : ['There was nothing new to seal. To have it read, choose "Seal document with forensic report". To add evidence, put the new documents in with it.'])
+    ? (sealMode === 'forensic' ? [kept.length > 1 ? 'The reports below are about those sealed files, and they name each seal.' : 'The reports below are about that sealed file, and they name its seal.'] : ['There was nothing new to seal. To have it read, choose "Seal document with forensic report". To add evidence, put the new documents in with it.'])
     : ['The new documents were sealed on their own, with today\'s date.' + (sealMode === 'forensic' ? ' The reports cover all of the files and name each seal.' : '')],
   ['The check compares a file with the seal inside it. Anyone can repeat it at the Verification Hub (verify.html).']).forEach(function (t) {
     var p = document.createElement('div');

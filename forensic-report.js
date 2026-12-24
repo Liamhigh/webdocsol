@@ -1524,7 +1524,7 @@ function voPageNumbersNote(front) {
 function voAnchoringLine(state, opts) {
   var early = voEarlierSources(opts).length, all = early && early === voSources(opts).length;
   if (!early) return state;
-  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + (early === 1 ? 'The file sealed before this run has its' : 'The files sealed before this run have their') + ' own OpenTimestamps receipt' + (early === 1 ? '' : 's') + ', not checked in this run';
+  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + 'Sealed before this run: ' + (early === 1 ? 'its OpenTimestamps receipt, if it has one, was' : 'their OpenTimestamps receipts, if they have any, were') + ' not checked here';
 }
 function voSealedSources(ctx, sources) {
   var early = sources.filter(function (s) { return s.before; }), fresh = sources.filter(function (s) { return !s.before; }), first = early[0];
@@ -1549,7 +1549,7 @@ function voSealedSources(ctx, sources) {
     ctx.gap(6);
   });
   if (first && fresh.length) ctx.para('The new documents carry the date of their own seal. They are not part of the earlier seal, so nothing added in this run can pass as part of the original bundle.', { size: 10, after: 6 });
-  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check the OpenTimestamps receipt that was given with it.', { size: 10, after: 6 });
+  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check its OpenTimestamps receipt, if it was given one.', { size: 10, after: 6 });
   if (first) ctx.para('Pages are counted in the sealed file as it stands, with its seal page. A report made when that file was first sealed counted the document without it, so its page numbers can be one lower.', { size: 10, after: 6 });
 }
 function drawCover(ctx, data, omitGps, deferProvenance) {
