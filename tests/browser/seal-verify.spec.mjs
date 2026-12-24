@@ -239,6 +239,25 @@ test('the verify page shares the document itself, and its link opens the check i
   expect(first.files.map((f) => f.name)).toEqual(['record-sealed.pdf', `${sealId}-verification-certificate.pdf`]);
   expect(Buffer.from(first.files[0].bytes).equals(sealed), 'the shared document is the verified file').toBeTruthy();
 
+  // Quick Share saved the ZIP already: Download all saves its own copy, and each file can be saved alone.
+  const again = page.waitForEvent('download');
+  await page.locator('#downloadAllBtn').click();
+  expect((await again).suggestedFilename()).toMatch(/-sealed-bundle-\d+\.zip$/);
+  expect((await download(page.locator('#saveEachBox button', { hasText: 'record-sealed.pdf' }))).equals(sealed), 'the file saved alone is the verified file').toBeTruthy();
+
+  // A link of a file on Google Drive becomes a PDF with its QR code, naming the verified file.
+  await page.locator('#driveQrLink').fill('https://example.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view');
+  await page.locator('#driveQrMakeBtn').click();
+  await expect(page.locator('#driveQrError')).toContainText('not a Google Drive link');
+  await page.locator('#driveQrLink').fill('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing');
+  const qrPage = await download(page.locator('#driveQrMakeBtn'));
+  expect(qrPage.includes('(https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view)'), 'the code can also be tapped').toBeTruthy();
+  const qrText = await page.evaluate(async (bytes) => {
+    const pdf = await pdfjsLib.getDocument({ data: Uint8Array.from(bytes) }).promise;
+    return pdf.numPages + ' ' + (await (await pdf.getPage(1)).getTextContent()).items.map((i) => i.str).join(' ');
+  }, Array.from(qrPage));
+  expect(qrText).toMatch(new RegExp(`^1 .*Scan to download the sealed file.*record-sealed\\.pdf.*${sealId}`));
+
   await page.getByRole('button', { name: 'Share Link Only' }).click();
   const link = await page.evaluate(() => window.shares.at(-1).url);
   expect(link).toMatch(/^https:\/\/verumglobal\.foundation\/verify\.html\?h=[0-9a-f]{32}&m=/);

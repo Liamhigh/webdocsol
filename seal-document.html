@@ -548,6 +548,7 @@
       <a href="#" class="download-btn" id="downloadOts" download>&#11015; Download blockchain receipt (.ots) — PENDING</a>
       <a href="#" class="download-btn" id="downloadAnchorCert" download style="display:none;">&#11015; Download Anchor Certificate (PDF)</a>
     </div>
+    <p id="driveQrHint" style="font-size:12px;color:#8ea3b5;margin:6px 0 4px;line-height:1.5;">Too big to send? Put the sealed file on your Google Drive, then <a href="/verify.html#driveQrBox" target="_blank" rel="noopener" style="color:#D4A843;">make a PDF with a QR code for it</a>. Whoever scans the code can download the file.</p>
     <div id="otsReceiptNote" style="display:none;font-size:12px;color:#8ea3b5;margin-top:10px;line-height:1.6;">Pending: the Bitcoin anchor typically confirms within 1–2 hours. Verify this document later on verumglobal.foundation/verify.html to upgrade this receipt to a confirmed proof.</div>
   </div>
 
@@ -25905,10 +25906,9 @@ if (typeof module !== 'undefined' && module.exports) {
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 100);
+    document.body.removeChild(a);
+    // A phone may ask before it saves; the receipt must still be there after the answer.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 600000);
   }
 
   async function fetchChainConfirmation(otsBytes, digestHex, height) {

@@ -319,7 +319,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      parses block attestations, and serves .ots downloads. Same module the seal
      page uses. Plain script, no build step; every use below is typeof-guarded
      so a missing module can never break verification. -->
-<script src="/ots-proof.js?v=1.5.0-20261127-chain"></script>
+<script src="/ots-proof.js?v=1.5.0-20261224-hold"></script>
 <script src="/later-anchor.js?v=1.12.2-20261011"></script>
 <!-- Human verification certificate (window.VoVerifyCert): turns the facts this
      page already established into a printable, signable PDF. The model is pure
@@ -328,6 +328,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      verification stays exactly as light as it was for everyone else. -->
 <script src="/verify-certificate.js?v=1.0.0-20261224"></script>
 <script src="/verify-share.js?v=1.0.0-20261224"></script>
+<script src="/drive-qr.js?v=1.0.1-20261224"></script>
 </head>
 <body>
 
@@ -555,11 +556,34 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button class="btn btn-outline" id="downloadAllBtn" onclick="downloadAllBundle()">&#11015; Download all</button>
         <button class="btn btn-outline" id="driveUploadBtn" style="display:none" onclick="uploadToMyDrive()">&#9729; Upload to my Google Drive</button>
         <button class="btn btn-outline" id="driveShareLinkBtn" style="display:none" onclick="shareDriveLink()">&#128279; Share the Drive link</button>
+        <button class="btn btn-outline" id="driveQrOpenBtn" onclick="voOpenDriveQr()">QR page for a Drive link</button>
       </div>
       <p class="custody-caption" id="largeBundleNote" style="display:none;color:#D4A843"></p>
       <p class="custody-caption" id="chainShareNote" style="display:none;overflow-wrap:anywhere" role="status"></p>
+      <div id="saveEachBox" style="display:none;overflow-wrap:anywhere"></div>
       <p class="custody-caption">Received this document? Verify it here, then tap <strong>Send my verification back</strong> to send your certificate and .ots to the sender.</p>
     </div>
+  </div>
+
+  <!-- A page with a QR code for a file on the person's own Google Drive (drive-qr.js).
+       Works with no document loaded; with one, the page can name its seal too. -->
+  <div class="share-meta" id="driveQrBox">
+    <label class="share-meta-label" for="driveQrLink" style="cursor:default">Send a Google Drive file by QR code</label>
+    <p class="share-meta-note" style="margin:0 0 10px">Paste the link of a file on your Google Drive. You get a one-page PDF with a QR code to print or send. Whoever scans it opens the file on Google Drive and can download it.</p>
+    <p class="share-meta-note" style="margin:10px 0"><strong>First, in Google Drive:</strong> open the file&rsquo;s menu, tap Share, and set it to &ldquo;Anyone with the link&rdquo;. Then anyone who has the PDF can download the file.</p>
+    <input type="text" id="driveQrLink" class="qr-paste-input" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://drive.google.com/file/d/&hellip;">
+    <label class="share-meta-label" for="driveQrNameFile" id="driveQrFileRow" style="display:none;margin:12px 0">
+      <input type="checkbox" id="driveQrNameFile" checked>
+      <span id="driveQrFileText"></span>
+    </label>
+    <p class="share-meta-note" id="driveQrNoFile" style="margin:10px 0">To print the seal number and fingerprint on the page too, first verify the same file at the top of this page.</p>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <button type="button" class="btn btn-primary" id="driveQrMakeBtn" style="margin:0;padding:12px 22px">Make the QR page (PDF)</button>
+      <button type="button" class="btn btn-outline" id="driveQrShareBtn" style="display:none;margin:0;padding:12px 22px">Share the QR page</button>
+    </div>
+    <p class="share-meta-note" id="driveQrNote" style="display:none;margin:10px 0 0;overflow-wrap:anywhere" role="status"></p>
+    <p class="qr-paste-error" id="driveQrError" style="display:none" role="alert"></p>
+    <p class="share-meta-note" style="margin:10px 0 0">The PDF is made on your device. The link is not sent to Verum Omnis, and this page does not open it.</p>
   </div>
 
 </div>
@@ -782,7 +806,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voDownloadAllWaiting = false;
     voDriveLink = null;
     try { voShowDriveLinkButton(false); } catch (e) {}
-    try { voChainNote(''); } catch (e) {}
+    try { voChainNote(''); voShowSaveEach(null); } catch (e) {}
+    try { voDriveQrReset(true); } catch (e) {}
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
     voAsIsFile = null;
@@ -1514,6 +1539,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Show chain of custody
     chainBox.style.display = 'block';
     try { voInitDriveButton(); } catch (e) {}
+    try { voDriveQrFile(); } catch (e) {}
     try { voPrepareShareCertificate(); } catch (e) {}
     try { voUpdateLargeBundleNote(); } catch (e) {}
 
@@ -2095,15 +2121,47 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '';
   }
 
+  // A phone may hold a download back until the person answers "download again?"
+  // or picks a folder. The file must still be there when they do, so no timer
+  // takes it away: only the oldest of more than six saved files is let go. A name
+  // already saved from this page gets a number, so the phone has nothing to ask.
+  var voKeptUrls = [], voSavedNames = {};
   function voDownloadFile(file) {
     var url = URL.createObjectURL(file);
+    voKeptUrls.push(url);
+    if (voKeptUrls.length > 6) URL.revokeObjectURL(voKeptUrls.shift());
+    var times = voSavedNames[file.name] = (voSavedNames[file.name] || 0) + 1;
+    var name = times > 1 ? file.name.replace(/(\.[^.]+)?$/, '-' + times + '$1') : file.name;
     var a = document.createElement('a');
     a.href = url;
-    a.download = file.name;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return name;
+  }
+
+  // The same files one at a time, for a phone that would not save the ZIP.
+  function voShowSaveEach(files) {
+    var box = document.getElementById('saveEachBox');
+    if (!box) return;
+    box.textContent = '';
+    box.style.display = files && files.length > 1 ? 'block' : 'none';
+    if (!files || files.length < 2) return;
+    var p = document.createElement('p');
+    p.className = 'custody-caption';
+    p.textContent = 'If your phone did not save the ZIP, save the files one at a time:';
+    box.appendChild(p);
+    files.forEach(function (f) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-outline';
+      b.style.textTransform = 'none'; // a file name is shown as it is saved
+      b.style.maxWidth = '100%';
+      b.textContent = '\u2B07 ' + f.name;
+      b.addEventListener('click', function () { voDownloadFile(f); });
+      box.appendChild(b);
+    });
   }
 
   // Save files to the device in ONE download: a single file as itself, several
@@ -2113,14 +2171,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function voSaveBundle(files, role) {
     files = (files || []).filter(Boolean);
     if (!files.length) return null;
-    if (files.length === 1) { voDownloadFile(files[0]); return files[0].name; }
+    if (files.length === 1) return voDownloadFile(files[0]);
+    try { voShowSaveEach(files); } catch (e) { console.warn('Separate files not offered:', e); }
     var entries = [];
     for (var i = 0; i < files.length; i++) {
       entries.push({ name: files[i].name, bytes: files[i].voBytes });
     }
     var name = window.VoVerifyShare.bundleZipName(voShareSealId(), role);
-    voDownloadFile(new File([window.VoVerifyShare.zipBundle(entries)], name, { type: 'application/zip' }));
-    return name;
+    return voDownloadFile(new File([window.VoVerifyShare.zipBundle(entries)], name, { type: 'application/zip' }));
   }
 
   function voTextareaCopy(text) {
@@ -2264,7 +2322,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var bundle = [parts.pdf, parts.certificate, parts.ots].filter(Boolean), savedName = null;
     try { savedName = voSaveBundle(bundle, 'sender'); } catch (e) { voChainNote('The bundle could not be saved on this device (' + (e && e.message ? e.message : e) + ').'); return; }
     var big = window.VoVerifyShare.isLargeBundle(bundle);
-    voChainNote('Downloaded: ' + (savedName || 'nothing') + ' (' + bundle.map(function (f) { return f.name; }).join(', ') + '). ' +
+    voChainNote('Sent to your downloads: ' + (savedName || 'nothing') + ' (' + bundle.map(function (f) { return f.name; }).join(', ') + '). ' +
       voOtsMissingNote(parts) +
       (big ? 'Too big for email? Upload these files to your Google Drive (or any cloud storage) and send the recipient the link. The recipient should download the original file and verify it on this site.'
            : 'Attach these files to your email, WhatsApp or other message, or upload them to your cloud storage and send the link.'));
@@ -2384,9 +2442,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var text = S.driveLinkText(link, sealId, verdict);
       voDriveLink = { text: text, gen: gen, title: S.documentPhrase(sealId, verdict) + ' on Google Drive' };
       voShowDriveLinkButton(true);
+      try { voDriveQrReset(); document.getElementById('driveQrLink').value = link; voDriveQrFile(); } catch (e) {}
       voChainNote('Uploaded to your Google Drive: ' + names + '.' + otsNote + ' Link (anyone with the link can view and download): ' + link +
         (res.pdfWebContentLink ? ' Direct download of the sealed PDF: ' + res.pdfWebContentLink : '') +
-        ' Tap "Share the Drive link" to send it, or copy it from here.');
+        ' Tap "Share the Drive link" to send it, tap "QR page for a Drive link" to print it as a QR code, or copy it from here.');
     } catch (e) {
       voChainNote('Drive upload did not finish: ' + (e && e.message ? e.message : e) + '. You can use Quick Share PDF and choose Drive in the share sheet, or Download all.');
     } finally {
@@ -2417,6 +2476,84 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function sendVerificationBack() { voShareBundle('recipient'); }
   window.sendVerificationBack = sendVerificationBack;
+
+  // ===== A page with a QR code for a file on the person's Google Drive =====
+  var voDriveQrPdf = null; // the page made last, for the share button
+
+  // What this page established about the document on screen, or null.
+  function voDriveQrFacts() {
+    if (!currentPdfBlob || !lastHashHex || !voLastFile || !lastVerifyVerdict) return null;
+    return { verdict: lastVerifyVerdict, sealId: voShareSealId(), sha512: lastHashHex, fileName: voLastFile.name, fileSize: voLastFile.size, verifyUrl: currentVerifyUrl || null };
+  }
+
+  // The page that was made belongs to one link and one document.
+  function voDriveQrReset(newDocument) {
+    // The link was for the document that was on the page: it is not kept for the next one.
+    if (newDocument && document.getElementById('driveQrFileRow').style.display !== 'none') document.getElementById('driveQrLink').value = '';
+    voDriveQrPdf = null;
+    ['driveQrShareBtn', 'driveQrNote', 'driveQrError', 'driveQrFileRow'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+    document.getElementById('driveQrNoFile').style.display = 'block';
+  }
+
+  function voDriveQrFile() {
+    var facts = voDriveQrFacts();
+    document.getElementById('driveQrFileRow').style.display = facts ? '' : 'none';
+    document.getElementById('driveQrNoFile').style.display = facts ? 'none' : 'block';
+    if (facts) document.getElementById('driveQrFileText').textContent = 'The link is for the file checked above: ' + facts.fileName + '. Print its details on the page.';
+  }
+
+  function voOpenDriveQr() {
+    document.getElementById('driveQrBox').scrollIntoView({ block: 'center' });
+    document.getElementById('driveQrLink').focus({ preventScroll: true });
+  }
+  window.voOpenDriveQr = voOpenDriveQr;
+
+  async function voMakeDriveQr() {
+    var btn = document.getElementById('driveQrMakeBtn');
+    function show(id, text) { var n = document.getElementById(id); n.textContent = text; n.style.display = text ? 'block' : 'none'; }
+    show('driveQrNote', ''); show('driveQrError', '');
+    document.getElementById('driveQrShareBtn').style.display = 'none';
+    voDriveQrPdf = null;
+    var gen = voShareGen;
+    try {
+      if (!window.VoDriveQr || typeof qrcode !== 'function') throw new Error('part of this page did not load; reload it and try again');
+      var link = window.VoDriveQr.parseDriveLink(document.getElementById('driveQrLink').value);
+      if (!link.ok) { show('driveQrError', link.error); return; }
+      btn.disabled = true;
+      var facts = document.getElementById('driveQrNameFile').checked ? voDriveQrFacts() : null;
+      var bytes = await window.VoDriveQr.render(await voLoadPdfLib(), qrcode, { link: link.url, kind: link.kind, facts: facts });
+      if (gen !== voShareGen) return; // another document was loaded meanwhile
+      voDriveQrPdf = new File([bytes], window.VoDriveQr.pdfName(facts), { type: 'application/pdf' });
+      var saved = voDownloadFile(voDriveQrPdf);
+      var canSend = false;
+      try { canSend = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [voDriveQrPdf] })); } catch (e) {}
+      document.getElementById('driveQrShareBtn').style.display = canSend ? '' : 'none';
+      show('driveQrNote', 'Sent to your downloads: ' + saved + '. Scan the code yourself before you send it, to see that it opens the right file.');
+    } catch (e) {
+      show('driveQrError', 'The QR page could not be made: ' + (e && e.message ? e.message : e));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function voShareDriveQr() {
+    if (!voDriveQrPdf) return;
+    var p;
+    try { p = navigator.share({ files: [voDriveQrPdf], title: 'QR code to download a file' }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      var n = document.getElementById('driveQrNote');
+      n.textContent = 'The share sheet could not be opened. Attach the saved PDF to your message instead.';
+      n.style.display = 'block';
+    });
+  }
+
+  document.getElementById('driveQrMakeBtn').addEventListener('click', voMakeDriveQr);
+  document.getElementById('driveQrShareBtn').addEventListener('click', voShareDriveQr);
+  // A changed link or choice: the page already made is not the one to share.
+  ['driveQrLink', 'driveQrNameFile'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () { voDriveQrReset(); voDriveQrFile(); });
+  });
 
   function shareVerificationLink() {
     var url = currentVerifyUrl || window.location.href;
@@ -2944,15 +3081,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function downloadCustodyReceipt() {
     try {
       if (!currentCustodyReceipt) return;
-      var blob = new Blob([JSON.stringify(currentCustodyReceipt, null, 2)], { type: 'application/json' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = currentCustodyFilename || 'vo-custody-receipt.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function() { URL.revokeObjectURL(url); }, 5000);
+      voDownloadFile(new File([JSON.stringify(currentCustodyReceipt, null, 2)], currentCustodyFilename || 'vo-custody-receipt.json', { type: 'application/json' }));
     } catch (e) { console.warn('Custody receipt download failed:', e); }
   }
   window.downloadCustodyReceipt = downloadCustodyReceipt;
@@ -3057,16 +3186,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var PDFLib = await voLoadPdfLib();
       var facts = voCertificateFacts();
       var bytes = await window.VoVerifyCert.render(PDFLib, facts);
-      var blob = new Blob([bytes], { type: 'application/pdf' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
       var base = (facts.sealId && facts.sealId !== 'NONE') ? facts.sealId : 'unsealed';
-      a.href = url;
-      a.download = base + '-verification-certificate.pdf';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+      voDownloadFile(new File([bytes], base + '-verification-certificate.pdf', { type: 'application/pdf' }));
     } catch (e) {
       console.warn('Certificate download failed:', e);
       alert('The certificate could not be built: ' + (e && e.message ? e.message : e));

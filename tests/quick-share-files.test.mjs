@@ -466,6 +466,19 @@ for (const f of ['verify.html', 'verify-share.js']) {
   p = await page();
   await p.c.t.cert(); p.c.t.all();
   ok(await zipNames(p.log[0][1]) === 3 && Buffer.from(await p.log[0][1].arrayBuffer()).includes(Buffer.from([1, 2, 3, 4])), 'Download all writes the PDF bytes, the certificate and the .ots into one ZIP');
+  { // A phone that asks "download again?" was left with a file already taken away (24 December 2026).
+    const saved = [], gone = [];
+    p = await page();
+    p.c.URL.revokeObjectURL = (u) => gone.push(u);
+    const make = p.c.document.createElement;
+    p.c.document.createElement = (t) => { const a = make(t), c = a.click; a.click = () => { saved.push(a.download); c(); }; return a; };
+    await p.c.t.cert(); p.c.t.share('sender'); p.c.t.all(); p.c.t.all();
+    ok(saved.join() === 'VO-0123456789AB-sealed-bundle.zip,VO-0123456789AB-sealed-bundle-2.zip,VO-0123456789AB-sealed-bundle-3.zip', 'a second copy gets its own name, so the phone has nothing to ask (' + saved + ')');
+    ok(/sealed-bundle-3\.zip/.test(p.notes.at(-1)), 'and the page names the copy it saved');
+    for (let i = 0; i < 5; i++) p.c.t.all();
+    ok(gone.length === 2 && !/setTimeout\([^\n]*revokeObjectURL/.test(verify), 'no timer takes a waiting download away; only the oldest of more than six is let go');
+    ok(!/revokeObjectURL\(url\);\s*\}, \d{1,5}\)/.test(read('ots-proof.js')), 'nor the .ots receipt');
+  }
   p = await page({ fail: true });
   p.c.t.all(); await settle();
   ok(p.c.renders === 1 && !p.log.length && /Tap Download all to try again/.test(p.notes.at(-1)), 'a certificate that cannot be built is not tried again by itself (' + p.c.renders + ')');
@@ -487,6 +500,37 @@ for (const f of ['verify.html', 'verify-share.js']) {
   ok(!d.log.length && /Upload to my Google Drive first/.test(d.notes.at(-1)), 'the Drive link of an earlier document is never offered for the one on the page');
   ok(/driveFetch\(fetchImpl, location, \{[\s\S]{0,220}DRIVE_UPLOAD_TIMEOUT_MS, true\)/.test(read('verify-share.js')) && /json \? await Promise\.race\(\[res\.json\(\), timeout\]\)/.test(read('verify-share.js')), 'a Drive reply that stalls while it is read times out');
   ok(!/voLoadGis\(\)/.test(verify.slice(verify.indexOf('function voInitDriveButton()'), verify.indexOf('function voShowDriveLinkButton('))), 'nothing is loaded from Google until the Drive button is tapped');
+}
+
+// ---- A QR page for a file on the person's own Google Drive (24 December 2026) ----
+{
+  const c = { URL }; c.window = c; vm.createContext(c); vm.runInContext(read('drive-qr.js'), c);
+  const D = c.VoDriveQr, id = '1AbCdEfGhIjKlMnOpQrStUv', file = 'https://drive.google.com/file/d/' + id + '/view';
+  const good = [
+    [file + '?usp=sharing', file], ['http://drive.google.com/file/d/' + id + '/edit', file], ['drive.google.com/file/u/0/d/' + id, file],
+    ['Here is the file: ' + file + '?usp=drive_link Thanks', file], ['https://drive.google.com/uc?export=download&id=' + id, file],
+    ['https://drive.google.com/open?id=' + id, 'https://drive.google.com/open?id=' + id],
+    [file + '?usp=sharing&resourcekey=0-aB_c', file + '?resourcekey=0-aB_c'], ['It is here (' + file + '?resourcekey=0-aB_c).', file + '?resourcekey=0-aB_c'],
+    ['https://drive.google.com/drive/u/1/folders/' + id + '?usp=sharing', 'https://drive.google.com/drive/folders/' + id],
+    ['https://docs.google.com/document/d/' + id + '/edit#heading=h.1', 'https://docs.google.com/document/d/' + id + '/view']
+  ];
+  const wrong = good.filter(([a, b]) => D.parseDriveLink(a).url !== b);
+  ok(!wrong.length, 'every form of a Google Drive link is read and written again from its parts: ' + JSON.stringify(wrong));
+  ok(D.parseDriveLink(good[8][0]).kind === 'folder' && D.parseDriveLink(file).kind === 'file', 'a folder is told from a file');
+  const bad = ['', null, 'https://example.com/file/d/' + id, 'https://evil-drive.google.com/file/d/' + id, 'https://drive.google.com.example.com/file/d/' + id, 'https://example.com/drive.google.com/file/d/' + id,
+    'https://example.com?u=' + file, 'https://drive.google.com@example.com/file/d/' + id, 'https://x@drive.google.com/file/d/' + id, 'javascript:alert(1)//drive.google.com/file/d/' + id,
+    'https://drive.google.com/drive/my-drive', 'https://drive.google.com/', 'https://docs.google.com/forms/d/' + id, 'https://drive.google.com/file/d/short/view'];
+  const let_in = bad.filter((b) => D.parseDriveLink(b).ok || !D.parseDriveLink(b).error);
+  ok(!let_in.length, 'nothing else is accepted, and each refusal says why: ' + JSON.stringify(let_in));
+
+  const text = (o) => JSON.stringify(D.buildModel(o));
+  const facts = { verdict: 'MATCH', sealId: 'VO-0123456789AB', sha512: 'AB'.repeat(64), fileName: 'a-sealed.pdf', fileSize: 2048, verifyUrl: 'https://verumglobal.foundation/verify.html?h=x' };
+  const m = text({ link: file, kind: 'file', facts });
+  ok(m.includes('Scan to download the sealed file') && m.includes('VO-0123456789AB') && m.includes('ab'.repeat(64)) && m.includes('the file matches its seal'), 'a verified file is named with its seal and fingerprint');
+  for (const verdict of ['TAMPERED', 'CERT_DIFFERS', 'NO_SEAL', 'LEGACY']) ok(!/sealed file|file matches/.test(text({ link: file, kind: 'file', facts: { ...facts, verdict } })), verdict + ': the page does not call the file sealed');
+  ok(!/SEAL ID|SHA-512/.test(text({ link: file, kind: 'file' })) && /has not opened the link and does not hold the file/.test(m) && /not a sealed document/.test(m), 'with no file checked nothing is said of a seal, and the page says who chose the link');
+  ok(D.pdfName(null) === 'google-drive-download-page.pdf' && D.pdfName(facts) === 'VO-0123456789AB-download-page.pdf', 'the PDF is named after the seal when there is one');
+  ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read('drive-qr.js')), 'the link is sent nowhere');
 }
 
 console.log('\nRESULT  quick-share-files: ' + pass + ' passed, ' + fail + ' failed');

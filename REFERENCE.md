@@ -58,6 +58,7 @@ stakes, the founder rulings) · [`CLAUDE.md`](./CLAUDE.md) (the non-negotiables)
 | **`ots-proof.js`** | OpenTimestamps proof handling: submit, parse, upgrade, verify the Bitcoin anchor. |
 | **`later-anchor.js`** | `verify.html`: timestamps a file that was sealed with no connection. Sends its SHA-256 only (`ENGINE.md` §13.13). |
 | **`verify-share.js`** | `verify.html`: which files a share holds, what a phone accepts, the wording, the ZIP. |
+| **`drive-qr.js`** | `verify.html`: reads a pasted Google Drive link and makes the one-page PDF with its QR code (`ENGINE.md` §13.16). Uses no network. |
 | **`seal-share-bundle.js`** | `seal-document.html`: the one ZIP to share, AES-256 locked when the seal has a password. Uses `vendor/zipjs/` (zip.js, BSD-3-Clause). |
 | **`scan-awake.js`** | `seal-document.html`: keeps a long run going on a phone that sleeps or loses its connection. Reads no clock and sends nothing (`ENGINE.md` §13.14). |
 | **`pdf-encrypt.js`** | Standard PDF password protection for sealed PDFs: RC4-128, revision 3, chosen so every reader opens it. A read-receipt gate (the recipient must ask for the password), not protection for high-value secrets. Exposed as `window.VOEncryptPDF`; verified by opening the output with pdf.js (`tests/pdf-encrypt.test.mjs`). |
