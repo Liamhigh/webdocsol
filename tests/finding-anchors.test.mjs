@@ -58,6 +58,7 @@ ok(!E.voExtractParties('The document states that Payment was made').some(p => p.
 ok(E.voExtractDates('signed 12 March 2018 and again on 2026-01-04').length === 2, 'two dates extracted');
 ok(E.voDateSortKey('12 March 2018') < E.voDateSortKey('2026-01-04'), '2018 sorts before 2026 across formats');
 ok(E.voDateSortKey('not a date') === null, 'unparseable token yields null key');
+ok(E.voDateSortKey('2025/03/04') === 20250304 && E.voDateSortKey('2025.3.4') === 20250304 && E.voDateSortKey('2025/13/04') === null && E.voDateSortKey('2025/03-04') === null, 'year first with strokes or dots is year, month, day (a WhatsApp export)');
 ok(E.voDateSortKey('04/06/2026') === 20260604, 'numeric date read day-first (SA convention)');
 
 // ---- voAnchorEnrich: full binding on a finding -----------------------------
@@ -95,6 +96,19 @@ const idx2018 = tl.narrative.indexOf('2018');
 const idx2026 = tl.narrative.indexOf('2026');
 ok(idx2018 !== -1 && (idx2026 === -1 || idx2018 < idx2026), 'timeline narrative is chronological (2018 before 2026)');
 ok(/^On /m.test(tl.narrative), 'each timeline line reads "On <date>: …"');
+{
+  // The live scan of 24 December 2026 printed "never received" as "ever received".
+  const long = 'word '.repeat(120);
+  const ev = E.voBuildTimeline([], [
+    'Date: 9 March 2025\nDear Thandi, We never received any deposit from you, and no cash was paid at our office on 4 March 2025. Pay it.',
+    long + 'We never received the deposit of 5 March 2025 ' + long,
+    'The keys were handed over on 6\nMarch 2025 at noon.',
+  ], []).events;
+  const say = (d) => ev.find(e => e.date === d).evidence;
+  ok(say('4 March 2025') === 'We never received any deposit from you, and no cash was paid at our office on 4 March 2025.', 'a dated event is the whole sentence, without the greeting or the next sentence');
+  ok(say('6 March 2025') === 'The keys were handed over on 6 March 2025 at noon.', 'a date that runs over a line break keeps its sentence');
+  ok(/^…(?:word )+We never received the deposit of 5 March 2025(?: word)+…$/.test(say('5 March 2025')), 'a passage with no end in reach is cut between words, and the cut is marked');
+}
 
 // ---- voBuildPersonIndex: descriptive who->pages/findings aggregation --------
 const pidxFindings = [

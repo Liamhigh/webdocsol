@@ -432,6 +432,27 @@ function voAnchorEnrich(findings, textBlocks, secondaryPages) {
 // impossible date (voDateSortKey returns null, e.g. 25/13/2024) is never
 // ordered and never guessed — it stays the CT03 finding it already is. No date
 // is inferred; the event quotes the line the date sits on.
+// The sentence a date stands in, in the page's own words. A long one is cut
+// between words and marked with "…". A window cut by length began inside a word
+// and printed "never received" as "ever received" (live scan, 24 December 2026).
+var VO_DATED_SIDE = 260;
+function voDatedPassage(raw, at, len) {
+  var head = raw.slice(Math.max(0, at - 400), at).split(/\n\s*\n/).pop(), tail = raw.slice(at + len, at + len + 400).split(/\n\s*\n/)[0];
+  var whole = at <= 400 || head.length < 400;
+  var first = voSplitSentences(head + 'X').pop().slice(0, -1), next = voSplitSentences('Word' + tail)[0].slice(4);
+  if (first.length < head.length) whole = true;
+  var stop = (/^[.!?]+/.exec(tail.slice(next.length)) || [''])[0];
+  // The words after "Dear Sipho," start a sentence of their own.
+  first = first.replace(/\s+/g, ' ').replace(/^ /, ''); next = next.replace(/\s+/g, ' ');
+  var greeting = /^.*\b(?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, (?=[A-Z])/.exec(first);
+  if (greeting) { first = first.slice(greeting[0].length); whole = true; }
+  // A date in the heading of a letter or an email ends where the letter begins.
+  var opens = next.search(/ (?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, [A-Z]/);
+  if (opens >= 0) { next = next.slice(0, opens); stop = ''; }
+  if (first.length > VO_DATED_SIDE || !whole) first = '…' + first.slice(-VO_DATED_SIDE).replace(/^\S*\s/, '');
+  if (next.length > VO_DATED_SIDE) next = next.slice(0, VO_DATED_SIDE).replace(/\s\S*$/, '') + '…'; else next += stop;
+  return (first + raw.slice(at, at + len).replace(/\s+/g, ' ') + next).trim();
+}
 function voBuildTimeline(findings, textBlocks, secondaryPages) {
   var events = [];
   var seen = {}; // one event per (calendar date, page), findings first
@@ -475,9 +496,10 @@ function voBuildTimeline(findings, textBlocks, secondaryPages) {
         if (seen[sk]) continue;    // a finding already carries this date on this page
         // Quote the line the date sits on, trimmed, so the event is anchored to
         // the record's own words — never a paraphrase or an inferred fact.
-        var at = raw.indexOf(ds[k]);
-        var snip = raw.slice(Math.max(0, at - 70), at + ds[k].length + 70).replace(/\s+/g, ' ').trim();
-        if (snip.length > 160) snip = snip.slice(0, 157) + '…';
+        // (the date itself may run over a line break).
+        var stands = new RegExp(ds[k].replace(/[^A-Za-z0-9 ]/g, '\\$&').replace(/ /g, '\\s+')).exec(raw);
+        if (!stands) continue;
+        var snip = voDatedPassage(raw, stands.index, stands[0].length);
         // OCR debris around a date is an extraction limit, not a historical
         // event. Keep it out of the chronology until a person reads the image.
         if (voLooksGarbled(snip)) continue;

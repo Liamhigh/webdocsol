@@ -576,6 +576,9 @@ marked.
 - 24 December 2026: **founder ruling 26.** A missing record prints "INDETERMINATE DUE TO CONCEALMENT"
   and what is missing, as the Fraud Firewall does. Hidden text and damaged PDF data become integrity
   indicators. `ENGINE.md` §13.11.
+- 24 December 2026: **the founder settled the seal sentence**: "A seal proves the truth of the record"
+  stays in the Report, with its explanation. The first live scan was read through and six faults in
+  the Report were corrected. `ENGINE.md` §13.11.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

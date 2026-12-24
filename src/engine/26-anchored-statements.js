@@ -567,6 +567,16 @@ function voFragmentCut(n) {
   }
   return -1;
 }
+// A window of the page's text on whole words, marked "…" where it is cut. A
+// window cut by length alone can begin inside a word and lose its sense.
+function voWordWindow(text, from, to) {
+  var s = String(text == null ? '' : text);
+  from = Math.max(0, from); to = Math.min(s.length, to);
+  while (from > 0 && /\S/.test(s.charAt(from - 1)) && /\S/.test(s.charAt(from))) from--;
+  while (to < s.length && /\S/.test(s.charAt(to - 1)) && /\S/.test(s.charAt(to))) to++;
+  var w = s.slice(from, to).replace(/\s+/g, ' ').trim();
+  return (s.slice(0, from).trim() ? '…' : '') + w + (s.slice(to).trim() ? '…' : '');
+}
 function voSentenceAround(text, needle) {
   var s = String(text == null ? '' : text), n = String(needle == null ? '' : needle).replace(/\s+/g, ' ').replace(/^[….\s]+|[….\s]+$/g, '').trim();
   // A quote that starts mid-word ("ication. The contradiction is stark …")
@@ -758,6 +768,8 @@ function voDateSortKey(str) {
     return y * 10000 + mo * 100 + d;
   }
   if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return validKey(m[1], m[2], m[3]);
+  // Year first with strokes or dots is year, month, day: the form a WhatsApp export prints in South Africa.
+  if ((m = s.match(/^(\d{4})([\/.])(\d{1,2})\2(\d{1,2})$/))) return validKey(m[1], m[3], m[4]);
   if ((m = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) { var mo = voMonthOf(m[2].slice(0, 3)); if (mo) return validKey(m[3], mo, m[1]); }
   if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { var mo2 = voMonthOf(m[1].slice(0, 3)); if (mo2) return validKey(m[3], mo2, m[2]); }
   // Slash/dash numeric dates may carry 2-digit years (15/11/17). DOTTED triples

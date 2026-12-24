@@ -76,7 +76,7 @@ ok(testsGuide.includes('| 58 | `evaluation-metrics` | `evaluation-metrics.test.m
 'test guidance records the current 87-suite registry and exact recipient-suite assertions');
 
 const measuredReadmeCounts = [
-  ['forensic-engine', 'forensic-engine.test.js', 504],
+  ['forensic-engine', 'forensic-engine.test.js', 509],
   ['worker', 'worker.test.mjs', 554],
   ['page-boot', 'page-boot.test.mjs', 102],
   ['franchise-lease', 'franchise-lease.test.mjs', 17],
@@ -157,7 +157,7 @@ ok(reference.includes('**90 registered suites**') && reference.includes('QPDF-WA
 const engineDoc = read('ENGINE.md');
 ok(engineDoc.includes('## 2. Contradiction types (CT01–CT62)') && engineDoc.includes('## 3. Detector inventory (64 registered entries)'), 'ENGINE current taxonomy and detector headings agree with source');
 const measuredEngineCounts = [
-  ['forensic-engine.test.js', 504],
+  ['forensic-engine.test.js', 509],
   ['legal-analysis.test.js', 221],
   ['worker.test.mjs', 554],
   ['human-report.test.mjs', 124],
@@ -185,7 +185,7 @@ ok(engineDoc.includes(suiteCount + ' registered suites —') &&
    engineDoc.includes('main detector run-list           ' + runList.length + ' registered entries'),
   'ENGINE operating rules and pipeline agree with the source registries');
 ok(engineDoc.includes('**Findings JSON:** v1.14.0') && engineDoc.includes('report builder v1.3.1'), 'ENGINE header has current findings and report-builder versions');
-ok(engineDoc.includes('**92 registered suites**') && engineDoc.includes('| `ai-reading.test.mjs` | 160 |') && engineDoc.includes('| `preliminary-review.test.mjs` | 96 |') && engineDoc.includes('| `engine-parts.test.mjs` | 17 |') && engineDoc.includes('| `mode-disclosure.test.mjs` | 30 |') && engineDoc.includes('| `sentence-split.test.mjs` | 25 |') && engineDoc.includes('| `font-subsets.test.mjs` | 33 |') && engineDoc.includes('| `covered-text.test.mjs` | 62 |') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
+ok(engineDoc.includes('**92 registered suites**') && engineDoc.includes('| `ai-reading.test.mjs` | 182 |') && engineDoc.includes('| `preliminary-review.test.mjs` | 96 |') && engineDoc.includes('| `engine-parts.test.mjs` | 17 |') && engineDoc.includes('| `mode-disclosure.test.mjs` | 30 |') && engineDoc.includes('| `sentence-split.test.mjs` | 25 |') && engineDoc.includes('| `font-subsets.test.mjs` | 33 |') && engineDoc.includes('| `covered-text.test.mjs` | 62 |') && engineDoc.includes('| `constitution-in-seal.test.mjs` | 28 |') && engineDoc.includes('| `seal-cover.test.mjs` | 54 |') && engineDoc.includes('| `evidence-bundle-3-regression.test.mjs` | 61 |') && engineDoc.includes('| `narrative-defects-20261210.test.mjs` | 38 |'), 'ENGINE test section names the current registry size and lists the newest suites');
 ok(engineDoc.includes('| `verify-first-timer.test.mjs` | 24 |') &&
    engineDoc.includes('| `verify-gps-visibility.test.mjs` | 6 |') &&
    engineDoc.includes('| `verify-receipt-label.test.mjs` | 8 |'),

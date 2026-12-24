@@ -5048,6 +5048,32 @@ function secNarrative(ctx, data, opts) {
 //   para    — everything else, with any block longer than ~3 sentences split
 //             at sentence boundaries into readable paragraphs
 // Separator rows (===, ---) are dropped. Exported as _narrativeBlocks for tests.
+// A summary that says one thing three times in other words is printed once. A
+// sentence goes when nearly all its words, and all its figures and negatives,
+// already stand in the sentences before it, and one of those opens with the same
+// name and holds most of them: "Sipho paid Thandi" does not repeat "Thandi paid
+// Sipho". That one must also stand in its tense: "was responsible" does not repeat
+// "is responsible", while "was paid by Thandi" repeats "Thandi paid". It stays when the next sentence leans on it ("This is ...").
+function voNewSentences(text) {
+  var known = {}, said = [], lower = {};
+  (String(text || '').match(/\b[a-z]+\b/g) || []).forEach(function (w) { lower[w] = true; });
+  function words(t) { return String(t).toLowerCase().match(/[a-z]{4,}|\b(?:no|not|nor)\b|\d[\d,.]*\d|\d/g) || []; }
+  // Past, present, or the word itself for "may", "must" and the like.
+  function tense(t) { return (String(t).toLowerCase().match(/\b(?:is|are|was|were|has|have|had|do|does|did|will|would|may|must|can|could|shall|should)\b/g) || []).map(function (x) { return /^(?:was|were|had|did)$/.test(x) ? 'past' : /^(?:is|are|has|have|do|does)$/.test(x) ? 'present' : x; }); }
+  function opener(t) { return (String(t).match(/\b[A-Z][A-Za-z]+/g) || []).filter(function (w) { return !lower[w.toLowerCase()]; })[0] || ''; }
+  function keep(t, w) { var has = {}; w.forEach(function (x) { known[x] = has[x] = true; }); said.push({ name: opener(t), has: has, tense: tense(t) }); }
+  return String(text || '').split('\n').map(function (line) {
+    var all = splitSentences(line), kept = all.filter(function (t, i) {
+      var bare = t.replace(/\[F\d+\]/g, '').replace(/,?\s*as (?:stated|evidenced|shown) (?:on|by|in)\b/gi, ''), w = words(bare), name = opener(bare);
+      var fresh = w.filter(function (x) { return !known[x]; });
+      if (w.length >= 5 && fresh.length <= w.length * 0.2 && !fresh.some(function (x) { return /\d|^(?:no|not|nor|never|none)$/.test(x); }) &&
+        !/^\s*(?:This|That|These|Those|It|They|He|She|But|However)\b/.test(all[i + 1] || '') && said.some(function (e) { return e.name === name && w.filter(function (x) { return e.has[x]; }).length >= w.length * 0.6 && tense(bare).every(function (x) { return e.tense.indexOf(x) >= 0 || (x === 'past' && !e.tense.length); }); })) return false;
+      keep(bare, w);
+      return true;
+    }).join('');
+    return /[A-Za-z0-9]/.test(kept) ? kept : '';
+  }).join('\n');
+}
 function narrativeBlocks(narr) {
   var out = [];
   // A degraded generation can repeat one sentence until the context closes.
@@ -5096,8 +5122,12 @@ function narrativeBlocks(narr) {
     };
     for (var l = 0; l < lines.length; l++) {
       var m = lines[l].match(/^\s*(?:[-•*]|\d{1,2}[.)])\s+(.*\S)\s*$/);
-      if (m) { flush(); out.push({ kind: 'bullet', text: m[1] }); }
-      else buf.push(lines[l]);
+      if (m) {
+        flush();
+        // A bullet that repeats a sentence already printed says nothing new.
+        var fresh = splitSentences(m[1]).filter(function (t) { var k = saidKey(t); if (k.length < 40) return true; if (saidAlready[k]) return false; saidAlready[k] = true; return true; });
+        if (fresh.length) out.push({ kind: 'bullet', text: fresh.join('').trim() });
+      } else buf.push(lines[l]);
     }
     flush();
   }
@@ -7419,7 +7449,7 @@ async function buildHumanReport(opts) {
     var anti = voAiPrintable(p.antithesis.text, [p.pageA, p.pageB], data.quoteSources);
     var tier = voAiPairTier(p, data.quoteSources);
     ctx.para(tier.tier === 'D' ? '[D] ' + voBecauseLine(tier.because) : 'Held as [I] context: ' + withPeriod(san(tier.reason)), { size: 9.5, font: ctx.f.timesBold, after: 3 });
-    ctx.para('Antithesis pass: ' + ({ REMAINS: 'no explanation was found in the text around the two passages.', EXPLAINED: 'the text around the passages offers an explanation under which both can stand.', UNCLEAR: 'the text supplied was not enough to say.', NOT_RUN: 'not completed.' })[p.antithesis.outcome] + (anti ? ' ' + anti : ''), { size: 9.5, after: 3 });
+    ctx.para('Antithesis pass: ' + ({ REMAINS: 'no explanation was found in the text around the two passages.', EXPLAINED: 'the text around the passages offers an explanation under which both can stand.', UNCLEAR: p.antithesis.unsupported ? 'the AI gave an explanation, but no words of the record carry it.' : 'the text supplied was not enough to say.', NOT_RUN: 'not completed.' })[p.antithesis.outcome] + (anti ? ' ' + anti : '') + (p.antithesis.support ? ' The record says: "' + san(p.antithesis.support) + '"' : ''), { size: 9.5, after: 3 });
     if (!anti && p.antithesis.withheld) ctx.para('The antithesis pass gave a reply that is withheld: ' + san(p.antithesis.withheld) + '.', { size: 9, color: GRAY, after: 3 });
     if (p.integritySignal || p.antithesis.integritySignal) ctx.para('Integrity signal [E]: the AI suggested that a document may have been altered. That is a signal, not a finding. Examine the originals.', { size: 9, after: 3 });
     if (p.contextLimited) ctx.para('Context LIMITED: a page was read by OCR; check the words against the page image.', { size: 9, color: GRAY, after: 3 });
@@ -8187,8 +8217,9 @@ function voAiPairTier(p, quoteSources) {
   function said(t) { return voAiPrintable(t, pp, quoteSources).replace(/\s*\(pp?\. [\d, ]+\)\.?$/, ''); }
   function ctxt(reason) { return { tier: 'I', because: '', reason: reason }; }
   var because = said(p.because);
-  if (o === 'EXPLAINED') return ctxt('both can be true: ' + (said(p.antithesis.text) || 'the text around the passages offers an explanation'));
+  if (o === 'EXPLAINED') return ctxt('both can be true: ' + (said(p.antithesis.text) || 'the text around the passages offers an explanation') + (p.antithesis.support ? '. The record says: "' + san(p.antithesis.support).replace(/[.\s]+$/, '') + '"' : ''));
   if (p.samePage) return ctxt('both passages stand on the same page');
+  if (p.antithesis && p.antithesis.unsupported) return ctxt('the AI gave an explanation, but no words of the record carry it, so it settles nothing either way');
   if (o !== 'REMAINS') return ctxt(o === 'UNCLEAR' ? 'the text supplied does not settle whether both can be true' : 'the search for an ordinary explanation was not completed');
   if (!because) return ctxt(p.becauseWithheld ? 'the reason given for why both cannot be true is withheld because ' + p.becauseWithheld : 'no usable reason was given for why both cannot be true');
   return { tier: 'D', because: because, reason: '' };
@@ -8245,19 +8276,36 @@ function voWhyMaterial(x, byId) {
 // One chronology from the AI's dated statements and the engine's dated events.
 // An event whose words are already in a statement on the same page is that
 // statement, not a second row.
-function voRecordChronology(statements, events) {
+// A clause is a term, not an event: it is dated only when its own words hold the date.
+function voIsEvent(x) { return !!x.dateKey && (!x.contractClause || x.dateInQuote === true); }
+function voRecordChronology(statements, events, pageTexts) {
   function norm(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-  var rows = statements.filter(function (x) { return x.dateKey; }).map(function (x) {
+  // The one person the page gives as its sender or author, printed beside an event the
+  // engine read there. Writing the page is not doing what it describes, so that name
+  // never stands as the event's own person. A page that holds several messages (a chat, a mail thread) gives none.
+  var giver = {};
+  statements.forEach(function (x) {
+    var t = String((pageTexts || [])[x.page - 1] || '');
+    if (!t || (t.match(/\bFrom:/g) || []).length > 1 || /\bwrote:|\d[:.]\d{2}(?:\s*[ap]\.?m\.?)?\]?(?!\s*(?:to|cc|bcc|subject|from|date|sent)\b)\s*(?:[-\u2013]\s*)?[^:\n]{1,60}:\s/i.test(t)) return;
+    ['sender', 'author'].forEach(function (k) {
+      var v = voRoleName(x, k);
+      if (!v || v.slice(-VO_NOT_CONFIRMED.length) === VO_NOT_CONFIRMED) return;
+      if (giver[x.page] === undefined) giver[x.page] = v; else if (giver[x.page] !== v) giver[x.page] = '';
+    });
+  });
+  var rows = statements.filter(voIsEvent).map(function (x) {
     return { key: x.dateKey, date: x.date, page: x.page, id: x.id, quote: x.quote, reading: x.reading, person: voPersonOf(x), near: x.dateInQuote !== true, ambiguous: x.dateAmbiguous === true };
   });
   (events || []).forEach(function (ev) {
     if (!ev || !ev.key || !ev.page) return;
     var t = norm(ev.evidence || ev.what);
     if (!t) return;
+    // The heading of a message is not an event of its own when the message is listed.
+    if (/^(?:From|To|Sent|Date|Subject):/.test(String(ev.evidence || '')) && statements.some(function (x) { return x.page === ev.page && x.documentDateKey === ev.key; })) return;
     var same = rows.some(function (r) { var q = norm(r.quote); return r.page === ev.page && r.key === ev.key && (q.indexOf(t) >= 0 || t.indexOf(q) >= 0); });
-    if (!same) rows.push({ key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || 'not stated in document', near: false, ambiguous: false });
+    if (!same) rows.push({ key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || 'not stated in document' + (giver[ev.page] ? '; the page is from ' + giver[ev.page] : ''), near: false, ambiguous: false });
   });
-  return rows.sort(function (a, b) { return a.key - b.key || a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
+  return rows.sort(function (a, b) { var i = a.id || '~', j = b.id || '~'; return a.key - b.key || a.page - b.page || (i < j ? -1 : i > j ? 1 : a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
 }
 // Pages whose text repeats an earlier page, as ranges: "12-14 repeats 3-5".
 // Spacing and capitals are ignored; a page with little text is never matched.
@@ -8333,7 +8381,8 @@ function voIntegrityIndicators(ri, reg, statements) {
 // and the closed gate. Nothing in front of a finding repeats it.
 function voReleaseMetadata(ctx, any, ots) {
   ctx.gap(10);
-  ctx.heading('RELEASE METADATA', { keepWith: 150, label: 'RELEASE METADATA' });
+  ctx.heading('RELEASE METADATA', { keepWith: 250, // its table and the closing verdict line stay together
+    label: 'RELEASE METADATA' });
   ctx.table([{ key: 'k', title: 'Record', w: 190 }, { key: 'v', title: 'State', w: 314 }], [
     { k: 'Engine-accepted', v: any ? 'Yes: each finding\'s words are at its PDF page in the sealed bundle.' : 'No finding to accept.' },
     { k: 'Constitutionally verified', v: 'Not recorded.' },
@@ -8418,6 +8467,13 @@ async function buildRecordReport(opts) {
   var printed = { full: 0, clause: 0, more: 0 }, wentIn = air.statements.length + regS.length, any = wentIn > 0;
   var anchoring = data.ots && data.ots.confirmed ? 'Anchored: OpenTimestamps receipt held, Bitcoin confirmation recorded' : data.ots && data.ots.submitted ? 'OpenTimestamps receipt held; Bitcoin confirmation outstanding' : 'Anchoring: not performed';
 
+  // A part follows the one before it on the same page while a third of the page is
+  // left, so a line or two carried over does not leave a page empty.
+  function part(title, o) {
+    if (ctx.y - BODY_BOTTOM < (BODY_TOP - BODY_BOTTOM) / 3) ctx.newBodyPage(); else ctx.gap(16);
+    ctx.heading(title, o);
+  }
+
   var cover = drawCover(ctx, data, true, true);
 
   // ---- Status, source, reading convention, synthesis -----------------------
@@ -8455,21 +8511,34 @@ async function buildRecordReport(opts) {
   // The narrator cites the engine's findings as [F3]; the reader sees the Ledger entry.
   var fidTo = {};
   reg.documentary.concat(reg.inference, reg.examination).forEach(function (e) { if (e.fid) fidTo[String(e.fid).replace(/\D/g, '')] = e.id; });
+  // The contradictions of part 3, and what part 4 finds missing. The narrator sees only
+  // the engine's own findings, so its text is used when part 3 has none; the Ledger prints it.
+  var lead = dPairs.slice(0, 6).map(function (x) {
+    var t = voAiPrintable(x.p.reading, [x.p.pageA, x.p.pageB], qs).replace(/\s*\(pp?\. [\d, ]+\)\.?$/, '');
+    return t ? withPeriod(t).replace(/\.$/, '') + ' (' + x.p.id + ', PDF p. ' + x.p.pageA + ' and ' + x.p.pageB + ').' : '';
+  }).filter(Boolean), headed = false;
+  function shortHead() { if (headed) return; headed = true; ctx.gap(6); ctx.subHeading('What the record shows, in short', { keepWith: 40 }); }
+  var absent = reg.examination.filter(voMissingRecord).length + voMissingMediaLines(fr.recordIntegrity || {}).length;
+  if (lead.length || absent) {
+    shortHead();
+    lead.forEach(function (t) { ctx.bullet(t, { size: 10.5 }); });
+    if (dPairs.length > lead.length) ctx.para('Part 3 lists all ' + dPairs.length + ' contradictions.', { size: 10.5, after: 6 });
+    if (absent) ctx.bullet('The documents refer to ' + (absent === 1 ? 'something that was' : absent + ' things that were') + ' not found in the bundle (part 4).', { size: 10.5 });
+    ctx.gap(4);
+  }
   var syn = opts.humanSections && opts.humanSections.executive_summary;
-  if (syn && syn.provenance === 'ai' && syn.text) {
+  if (!lead.length && syn && syn.provenance === 'ai' && syn.text) {
     var scr = scrubNarrative(syn.text, voSectionPageContradictions(syn), qs);
     if (voGatePasses(scr)) {
-      ctx.gap(6);
-      ctx.subHeading('What the record shows, in short', { keepWith: 40 });
-      narrativeBlocks(scr.text.replace(/\[F(\d+)\]/g, function (m, d) { return fidTo[d] ? '(Ledger ' + fidTo[d] + ')' : '(Ledger F' + d + ')'; })).forEach(function (b) { if (b.kind === 'heading') return; if (b.kind === 'bullet') ctx.bullet(b.text, { size: 10.5 }); else ctx.para(b.text, { size: 11, after: 7 }); });
+      shortHead();
+      narrativeBlocks(voNewSentences(scr.text).replace(/\[F(\d+)\]/g, function (m, d) { return fidTo[d] ? '(Ledger ' + fidTo[d] + ')' : '(Ledger F' + d + ')'; })).forEach(function (b) { if (b.kind === 'heading') return; if (b.kind === 'bullet') ctx.bullet(b.text, { size: 10.5 }); else ctx.para(b.text, { size: 11, after: 7 }); });
     }
   }
 
   // ---- Part 1 ----------------------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('1. WHAT HAPPENED');
+  part('1. WHAT HAPPENED');
   ctx.para('The dated events the sealed documents record, in order. This is what the documents say, not whether it is true.', it);
-  var chron = voRecordChronology(air.statements, fr.timeline && fr.timeline.events);
+  var chron = voRecordChronology(air.statements, fr.timeline && fr.timeline.events, opts.quoteSources);
   if (chron.length) {
     ctx.table([{ key: 'd', title: 'Date', w: 84 }, { key: 'w', title: 'What the record states', w: 350 }, { key: 'p', title: 'PDF page', w: 70 }], chron.map(function (r) {
       var said = voAiPrintable(r.reading, [r.page], qs).replace(/\s*\(p\. \d+\)\.?$/, '.');
@@ -8477,7 +8546,7 @@ async function buildRecordReport(opts) {
     }), { size: 9 });
     if (chron.some(function (r) { return r.ambiguous; })) ctx.para('# Read as day first. The page does not say which number is the month.', { size: 8.5, color: GRAY, after: 3 });
   } else ctx.para('No event with a full date was located in the sealed bundle.', { size: 10.5, after: 6 });
-  var undated = air.statements.filter(function (x) { return !x.dateKey; }).length;
+  var undated = air.statements.filter(function (x) { return !x.dateKey && !x.contractClause; }).length;
   if (undated) ctx.para(n(undated, 'finding') + (undated === 1 ? ' carries' : ' carry') + ' no full date and cannot be placed in order. Part 2 lists ' + (undated === 1 ? 'it' : 'them') + ' by page.', { size: 10, after: 6 });
 
   // Section 04.4 of the report instructions: who was told what, and when. [I],
@@ -8494,8 +8563,7 @@ async function buildRecordReport(opts) {
   }
 
   // ---- Part 2 ----------------------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('2. WHAT THE DOCUMENTS SAY');
+  part('2. WHAT THE DOCUMENTS SAY');
   ctx.para('The passages, word for word, in page order. Where a page does not give a sender, author, date or clause, the anchor says so.', it);
   full.slice(0, VO_REPORT_STATEMENT_CAP).forEach(function (x) {
     printed.full++;
@@ -8503,7 +8571,7 @@ async function buildRecordReport(opts) {
     ctx.para(x.id + ' [D]: ' + q(x.quote), { size: 11, after: 2 });
     voAnchorBlock(ctx, x);
     if (x.contractClause) ctx.para(voWhyMaterial(x, air.byId), { size: 9, indent: 14, after: 1 });
-    if (x.fragment) ctx.para('The words start inside a sentence. In full: ' + q(x.context, 900), { size: 9, indent: 14, after: 1 });
+    if (x.fragment) ctx.para('The words start inside a sentence. In context: ' + q(x.context, 900), { size: 9, indent: 14, after: 1 });
     if (x.speakerUnconfirmed) ctx.para('The AI attributes these words to ' + san(x.speakerUnconfirmed) + '. The page does not label them with that name.', { size: 9, indent: 14, after: 1 });
     if (x.pageCorrectedFrom) ctx.para('The AI gave PDF p. ' + x.pageCorrectedFrom + '. The engine located the words at PDF p. ' + x.page + '.', { size: 9, indent: 14, after: 1 });
     if (x.integritySignal) ctx.para('[E] The AI suggested this document may have been altered. That is a signal to examine the original, not a finding.', { size: 9, indent: 14, after: 1 });
@@ -8513,6 +8581,10 @@ async function buildRecordReport(opts) {
   var rest = full.slice(VO_REPORT_STATEMENT_CAP).map(function (x) { return { i: x.id + ' [D]', e: q(x.quote, 400), w: voPersonOf(x), p: String(x.page) }; });
   regS.forEach(function (e) {
     var pp = e.passages.filter(function (p) { return p.pages.length; });
+    // A passage the AI also put forward is printed once.
+    var flat = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+    var twin = pp.length === 1 && air.statements.filter(function (x) { return pp[0].pages.indexOf(x.page) >= 0 && flat(x.quote).length > 20 && flat(pp[0].text).slice(-flat(x.quote).length) === flat(x.quote); })[0];
+    if (twin) { rest.push({ i: e.id + ' [D]', e: 'The same words as ' + twin.id + ', picked out by a fixed rule of the engine as well.', w: voPersonOf(twin), p: String(twin.page) }); return; }
     rest.push({ i: e.id + ' [D]', e: pp.map(function (p) { return q(p.text, 400) + (pp.length > 1 ? ' (PDF p. ' + p.pages.slice(0, 4).join(', ') + ')' : ''); }).join(' '), w: 'not stated in document', p: pp.map(function (p) { return p.pages[0]; }).filter(function (v, i, l) { return l.indexOf(v) === i; }).join(', ') });
   });
   if (rest.length) {
@@ -8523,8 +8595,7 @@ async function buildRecordReport(opts) {
   if (!any) ctx.para('No passage was extracted and located in the sealed bundle.', { size: 10.5, after: 6 });
 
   // ---- Part 3 ----------------------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('3. WHERE THE RECORD CONTRADICTS ITSELF');
+  part('3. WHERE THE RECORD CONTRADICTS ITSELF');
   ctx.para('Each entry sets two passages from different pages side by side and says why both cannot be true. The reason is the AI\'s, given after it looked for an ordinary explanation in the surrounding text and found none. Which passage is right is for the court.', it);
   dPairs.forEach(function (x) {
     var a = air.byId[x.p.a], b = air.byId[x.p.b];
@@ -8556,8 +8627,7 @@ async function buildRecordReport(opts) {
   }
 
   // ---- Part 4 ----------------------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('4. WHAT THE RECORD DOES NOT SHOW');
+  part('4. WHAT THE RECORD DOES NOT SHOW');
   ctx.subHeading('Missing documents');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   var ri = fr.recordIntegrity || {};
@@ -8584,7 +8654,7 @@ async function buildRecordReport(opts) {
   dPairs.forEach(function (x) { asked++; ctx.bullet('Which is right: the passage at PDF p. ' + x.p.pageA + ' or the one at PDF p. ' + x.p.pageB + ' (' + x.p.id + ')?', { size: 10 }); });
   iPairs.forEach(function (x) {
     if (x.p.antithesis.outcome === 'EXPLAINED') return;
-    asked++; ctx.bullet('Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (' + x.p.id + ')? The text read here does not settle it.', { size: 10 });
+    asked++; ctx.bullet((x.p.pageA === x.p.pageB ? 'Can both passages at PDF p. ' + x.p.pageA + ' be true (' : 'Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (') + x.p.id + ')? The text read here does not settle it.', { size: 10 });
   });
   reg.inference.forEach(function (e) { asked++; ctx.bullet(e.id + ' [I] ' + san(e.name) + ' (' + e.location + '): ' + withPeriod(hintFor(e.f)), { size: 10 }); });
   if (!asked) ctx.para('None was recorded in this run.', { size: 10.5, after: 6 });
@@ -8612,8 +8682,7 @@ async function buildRecordReport(opts) {
   ctx.para(VO_VERDICT_LINE, verdict);
 
   // ---- Schedules -------------------------------------------------------------
-  ctx.newBodyPage();
-  ctx.heading('SCHEDULES', { label: 'SCHEDULES' });
+  part('SCHEDULES', { label: 'SCHEDULES' });
   ctx.subHeading('Background clauses');
   if (background.length) {
     ctx.table([{ key: 'i', title: 'Finding', w: 58 }, { key: 'c', title: 'Clause', w: 66 }, { key: 'e', title: 'Effect and quote', w: 240 }, { key: 'w', title: 'Who it names', w: 84 }, { key: 'p', title: 'PDF page', w: 56 }], background.map(function (x) {
@@ -8927,7 +8996,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
-  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
+  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
@@ -16199,7 +16268,7 @@ var DETECTORS = {
     // uppercase/numeric label rejects those OCR fragments. match[2] preserves
     // original case, so the case-sensitive test below is what does the filtering
     // (the /i regex alone would still accept "ure").
-    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in)\s+(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
+    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in|(?:attached|annexed|enclosed)(?:\s+(?:hereto|herewith))?(?:\s+(?:and\s+)?marked)?(?:\s+as)?|marked(?:\s+as)?)\s+["'“‘]?(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
     for (var i = 0; i < textBlocks.length; i++) {
       var match;
       while ((match = appendixRe.exec(textBlocks[i])) !== null) {
@@ -20110,6 +20179,16 @@ function voFragmentCut(n) {
   }
   return -1;
 }
+// A window of the page's text on whole words, marked "…" where it is cut. A
+// window cut by length alone can begin inside a word and lose its sense.
+function voWordWindow(text, from, to) {
+  var s = String(text == null ? '' : text);
+  from = Math.max(0, from); to = Math.min(s.length, to);
+  while (from > 0 && /\S/.test(s.charAt(from - 1)) && /\S/.test(s.charAt(from))) from--;
+  while (to < s.length && /\S/.test(s.charAt(to - 1)) && /\S/.test(s.charAt(to))) to++;
+  var w = s.slice(from, to).replace(/\s+/g, ' ').trim();
+  return (s.slice(0, from).trim() ? '…' : '') + w + (s.slice(to).trim() ? '…' : '');
+}
 function voSentenceAround(text, needle) {
   var s = String(text == null ? '' : text), n = String(needle == null ? '' : needle).replace(/\s+/g, ' ').replace(/^[….\s]+|[….\s]+$/g, '').trim();
   // A quote that starts mid-word ("ication. The contradiction is stark …")
@@ -20301,6 +20380,8 @@ function voDateSortKey(str) {
     return y * 10000 + mo * 100 + d;
   }
   if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return validKey(m[1], m[2], m[3]);
+  // Year first with strokes or dots is year, month, day: the form a WhatsApp export prints in South Africa.
+  if ((m = s.match(/^(\d{4})([\/.])(\d{1,2})\2(\d{1,2})$/))) return validKey(m[1], m[3], m[4]);
   if ((m = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) { var mo = voMonthOf(m[2].slice(0, 3)); if (mo) return validKey(m[3], mo, m[1]); }
   if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { var mo2 = voMonthOf(m[1].slice(0, 3)); if (mo2) return validKey(m[3], mo2, m[2]); }
   // Slash/dash numeric dates may carry 2-digit years (15/11/17). DOTTED triples
@@ -20472,8 +20553,7 @@ function voExtractConductLedger(textBlocks) {
       var snippet = win.replace(/\s+/g, ' ').trim();
       if (snippet.length > 200) {
         var flat = win.replace(/\s+/g, ' ');
-        snippet = flat.slice(Math.max(0, rel - 100), rel + 100).trim();
-        if (snippet.length > 200) snippet = snippet.slice(0, 197) + '...';
+        snippet = voWordWindow(flat, rel - 100, rel + 100);
       }
       // One real-world event cited on two pages (the invoice and the covering
       // letter) is one event: merge by date + kind + amount + stated payee,
@@ -21030,6 +21110,27 @@ function voAnchorEnrich(findings, textBlocks, secondaryPages) {
 // impossible date (voDateSortKey returns null, e.g. 25/13/2024) is never
 // ordered and never guessed — it stays the CT03 finding it already is. No date
 // is inferred; the event quotes the line the date sits on.
+// The sentence a date stands in, in the page's own words. A long one is cut
+// between words and marked with "…". A window cut by length began inside a word
+// and printed "never received" as "ever received" (live scan, 24 December 2026).
+var VO_DATED_SIDE = 260;
+function voDatedPassage(raw, at, len) {
+  var head = raw.slice(Math.max(0, at - 400), at).split(/\n\s*\n/).pop(), tail = raw.slice(at + len, at + len + 400).split(/\n\s*\n/)[0];
+  var whole = at <= 400 || head.length < 400;
+  var first = voSplitSentences(head + 'X').pop().slice(0, -1), next = voSplitSentences('Word' + tail)[0].slice(4);
+  if (first.length < head.length) whole = true;
+  var stop = (/^[.!?]+/.exec(tail.slice(next.length)) || [''])[0];
+  // The words after "Dear Sipho," start a sentence of their own.
+  first = first.replace(/\s+/g, ' ').replace(/^ /, ''); next = next.replace(/\s+/g, ' ');
+  var greeting = /^.*\b(?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, (?=[A-Z])/.exec(first);
+  if (greeting) { first = first.slice(greeting[0].length); whole = true; }
+  // A date in the heading of a letter or an email ends where the letter begins.
+  var opens = next.search(/ (?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, [A-Z]/);
+  if (opens >= 0) { next = next.slice(0, opens); stop = ''; }
+  if (first.length > VO_DATED_SIDE || !whole) first = '…' + first.slice(-VO_DATED_SIDE).replace(/^\S*\s/, '');
+  if (next.length > VO_DATED_SIDE) next = next.slice(0, VO_DATED_SIDE).replace(/\s\S*$/, '') + '…'; else next += stop;
+  return (first + raw.slice(at, at + len).replace(/\s+/g, ' ') + next).trim();
+}
 function voBuildTimeline(findings, textBlocks, secondaryPages) {
   var events = [];
   var seen = {}; // one event per (calendar date, page), findings first
@@ -21073,9 +21174,10 @@ function voBuildTimeline(findings, textBlocks, secondaryPages) {
         if (seen[sk]) continue;    // a finding already carries this date on this page
         // Quote the line the date sits on, trimmed, so the event is anchored to
         // the record's own words — never a paraphrase or an inferred fact.
-        var at = raw.indexOf(ds[k]);
-        var snip = raw.slice(Math.max(0, at - 70), at + ds[k].length + 70).replace(/\s+/g, ' ').trim();
-        if (snip.length > 160) snip = snip.slice(0, 157) + '…';
+        // (the date itself may run over a line break).
+        var stands = new RegExp(ds[k].replace(/[^A-Za-z0-9 ]/g, '\\$&').replace(/ /g, '\\s+')).exec(raw);
+        if (!stands) continue;
+        var snip = voDatedPassage(raw, stands.index, stands[0].length);
         // OCR debris around a date is an extraction limit, not a historical
         // event. Keep it out of the chronology until a person reads the image.
         if (voLooksGarbled(snip)) continue;
@@ -21207,8 +21309,7 @@ var VO_FACT_OWNER_DIR = [
 // a sale or swap page often names who the vessel goes TO without a "from X".
 var VO_FACT_ACQUIRER = new RegExp('(?:sell[s]?|sold|transfer[s]?|transferred|convey[s]?|conveyed|awarded|passes|passed)\\b[\\s\\S]{0,40}?\\bto\\s+' + VO_FACT_NAME, 'i');
 function voFactSnippet(raw, idx, len) {
-  var s = raw.slice(Math.max(0, idx - 90), idx + (len || 0) + 90).replace(/\s+/g, ' ').trim();
-  return s.length > 200 ? s.slice(0, 197) + '…' : s;
+  return voWordWindow(raw, idx - 90, idx + Math.min(len || 0, 60) + 90);
 }
 // The bounds [start,end) of the sentence/clause containing position `pos`,
 // bounded by a real terminator on each side and capped so a run-on with no
@@ -22498,6 +22599,8 @@ function voAiFold(text) {
 // The quote on one page: { quote, context, fragment } in the source's own
 // characters, { cut: true } when it matches only part of a word or a figure
 // ("R100" inside "R100,000"), or null.
+// "Dear Sipho," is not the start of the sentence after it.
+var VO_AI_GREETING_RE = /\b(?:dear|hi|hello|good (?:day|morning|afternoon|evening)|beste|geagte)\b[^.!?:;]{0,60},$/i;
 function voAiLocateOn(folded, needle) {
   var hay = folded.text, from = 0, cut = false, i;
   while (needle && (i = hay.indexOf(needle, from)) >= 0) {
@@ -22510,11 +22613,16 @@ function voAiLocateOn(folded, needle) {
         (/\d/.test(last) && (/^[.,]\d/.test(after) || /^ \d{3}(?!\d)/.test(after)))) { cut = true; continue; }
     var a = folded.at[i], b = folded.end[j - 1];
     var lead = hay.slice(0, i).replace(/\s+$/, '');
+    var c0 = Math.max(0, i - VO_AI_CONTEXT_CHARS), c1 = Math.min(hay.length, j + VO_AI_CONTEXT_CHARS);
+    var from0 = folded.at[c0];
+    while (c0 > 0 && c0 < i && /\S/.test(hay[c0 - 1])) c0++; // the context starts and ends on a whole word
+    while (c1 < hay.length && c1 > j && /\S/.test(hay[c1])) c1--;
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
-      fragment: /[A-Za-z0-9,;]$/.test(lead),
-      before: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], a),
-      context: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], folded.end[Math.min(hay.length, j + VO_AI_CONTEXT_CHARS) - 1]).replace(/\s+/g, ' ').trim()
+      start: a,
+      fragment: /[A-Za-z0-9,;]$/.test(lead) && !VO_AI_GREETING_RE.test(lead.slice(-90)),
+      before: folded.source.slice(from0, a),
+      context: (c0 > 0 ? '… ' : '') + folded.source.slice(folded.at[c0], folded.end[c1 - 1]).replace(/\s+/g, ' ').trim() + (c1 < hay.length ? ' …' : '')
     };
   }
   return cut ? { cut: true } : null;
@@ -22590,6 +22698,14 @@ function voAiSpeakerLabelled(speaker, before, quote) {
   // A line break is a boundary too; folding would lose it.
   return labels(voAiFold(String(before).replace(/\s*\n\s*/g, ' \u0001')).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
 }
+// The line of a chat export a passage stands in: its date and the name before the
+// colon, which the passage may itself begin with. A message can hold several sentences; its label belongs to all of them.
+function voAiChatLine(pageText, at) {
+  var re = /(\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{1,4}),?\s+\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\]?\s*(?:[-\u2013]\s*)?([^:\n]{1,60}):\s/gi, m, last = null;
+  var text = String(pageText || '').slice(0, at);
+  while ((m = re.exec(text)) !== null) last = { date: m[1], name: m[2].trim() };
+  return last;
+}
 // The AI's explanation of confirmed text: printable, withheld with a reason, or
 // an integrity signal. The confirmed quotation stands whichever it is.
 function voAiReading(words, sources, pages) {
@@ -22642,9 +22758,17 @@ function voAiDocumentOn(raw, pageText, speaker) {
 // The date of the event: the page's own words, whether they stand inside the
 // quotation, and whether day and month could be read either way.
 function voAiDateOn(raw, quote, pageText) {
-  var v = voAiClean(raw, 40), key = v ? voDateSortKey(v) : null, m;
+  // A weekday before the date, a time after it and "4th" for "4" do not change the day.
+  var v = voAiClean(raw, 40), m;
+  var bare = v.replace(/^(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|sun|mon|tues?|wed|thurs?|thu|fri|sat)[.,]*\s+/i, '').replace(/,?\s+(?:at\s+)?\d{1,2}[:h]\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/i, '').replace(/^(\d{1,2})(?:st|nd|rd|th)\b/i, '$1');
+  var key = bare ? voDateSortKey(bare) : null;
   var on = function (text) { var h = voAiLocateOn(voAiFold(String(text).toLowerCase()), voAiFold(v).text.trim().toLowerCase()); return !!h && !h.cut; };
-  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false };
+  if (key && !on(pageText)) {
+    // The AI may write the day in another form; the form the page has is kept.
+    var text = String(pageText || '');
+    v = voExtractDates(text).concat(text.match(/\b\d{4}([\/.])\d{1,2}\1\d{1,2}\b/g) || []).filter(function (d) { return voDateSortKey(d) === key; })[0] || bare;
+  }
+  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false, unread: !key };
   m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}$/.exec(v);
   return { date: v, dateKey: key, dateInQuote: on(quote), dateAmbiguous: !!m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2] };
 }
@@ -22684,12 +22808,24 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     function lose(field, value, why) { lost.push({ field: field, value: voAiClean(value, 300), reason: why }); }
     var speaker = voAiClean(p.speaker, 80);
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
-    var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
+    var line = speaker ? voAiChatLine(pages[page - 1], hit.start + ((/^.{0,100}?:\s/.exec(hit.quote) || [''])[0].length)) : null, same = function (n) { return voAiFold(n).text.trim().toLowerCase() === voAiFold(speaker).text.trim().toLowerCase(); };
+    if (line && !same(line.name)) line = null;
+    var named = !!line || (!!speakerAt && !speakerAt.cut), labelled = !!line || (named && voAiSpeakerLabelled(speaker, hit.before, hit.quote));
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
-    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : ''), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : '');
+    // A message is dated by its own line, not by another line of the same page.
+    if (line) {
+      var other = voAiClean(given.date, 40);
+      if (other && voAiDateOn(other, '', pages[page - 1]).dateKey !== voDateSortKey(line.date)) lose('date of the document', other, 'the page dates this message ' + line.date);
+      src.fields.date = line.date;
+      src.notFound = src.notFound.filter(function (k) { return k !== 'date'; });
+    }
+    var when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    // The page gives this person as sender or author, so nothing about the name is open.
+    var byPage = speaker && ['sender', 'author'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0 && same(src.fields[k]); });
     var names = voAiDocumentOn({ author: p.names }, pages[page - 1]);
-    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, voDateSortKey(voAiClean(p.date, 40)) ? 'the date is not on this page' : 'it is not a full date the engine can read');
-    if (speaker && !named) lose('speaker', speaker, 'the name does not stand near the passage');
+    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, when.unread ? 'it is not a full date the engine can read' : 'the date is not on this page');
+    if (speaker && !named && !byPage) lose('speaker', speaker, 'the name does not stand near the passage');
     // An email seldom calls itself one. With a sender or recipient the page gives, the Report says email.
     var mail = ['sender', 'recipient'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0; });
     src.notFound.forEach(function (k) { if (!(mail && k === 'type' && /^e-?mail$/i.test(voAiClean(given[k], 40)))) lose(k === 'date' ? 'date of the document' : k === 'type' ? 'type of the document' : k, given[k], 'it is not on this page'); });
@@ -22698,15 +22834,15 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
-      quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
+      quote: hit.quote, page: page, at: hit.start, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
-      speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled ? speaker : '', speakerRejected: speaker && !named ? speaker : '',
+      speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
       integritySignal: reading.signal, contextLimited: ocr.indexOf(page) >= 0 || /^\s*\[OCR\]/.test(pages[page - 1]),
       state: VO_AI_READ_STATE
     });
   });
-  out.statements.sort(function (a, b) { return a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
+  out.statements.sort(function (a, b) { return a.page - b.page || a.at - b.at || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); }); // as the page has them
   out.statements.forEach(function (s, n) { s.id = voAiId('F-', n + 1, 3); });
   return out;
 }
@@ -22826,8 +22962,17 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
     var said = voAiReading(r.explanation, [pageTexts[p.pageA - 1], pageTexts[p.pageB - 1]], [p.pageA, p.pageB]);
     // "Explained" sets a contradiction aside, so it needs an explanation the
     // engine can print. Without one the pair stays open.
-    if (o === 'EXPLAINED' && !said.text) o = 'UNCLEAR';
-    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal };
+    // It also needs the words of the record it rests on: an explanation the AI
+    // made up ("a misunderstanding") is a guess. The live scan of 24 December
+    // 2026 set four plain contradictions aside that way.
+    var guess = false, support = '';
+    if (o === 'EXPLAINED') {
+      var needle = voAiFold(voAiClean(r.support, 600)).text.trim().replace(/^["']+|["']+$/g, '').trim();
+      if (needle.length >= VO_AI_READ_MIN_QUOTE) [p.pageA, p.pageB].forEach(function (n) { var h = voAiLocateOn(voAiFold(pageTexts[n - 1]), needle); if (!support && h && !h.cut) support = h.quote; });
+      guess = !support;
+      if (guess || !said.text) o = 'UNCLEAR';
+    }
+    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal, unsupported: guess, support: o === 'EXPLAINED' ? support : '' };
   });
   return pairs;
 }
@@ -29227,17 +29372,36 @@ function voAnchorAiQuote(quote, pageHint) {
 var AI_READ_WINDOW_CHARS = 24000;    // under the worker's 24,500-character cap
 var AI_READ_MAX_PAGES_PER_WINDOW = 24;
 var AI_READ_MAX_WINDOWS = 48;        // 48 + 8 + 4 calls = the worker's 60 an hour for one caller
-var AI_READ_MAX_COMPARISONS = 8;
+var AI_READ_MIN_WINDOWS = 12;        // a short bundle is read page by page: one window of five pages gave 6 statements, the same pages alone 17
+var AI_READ_LONG_WINDOWS = 36;       // the most calls a long one is spread over, unless its size needs more
+var AI_READ_PAGES_PER_CALL = 6;      // between the two; a scan must leave calls for the next one in the hour
+var AI_READ_MAX_CALLS = 60;
+var AI_READ_MIN_COMPARISONS = 8;
 var AI_READ_MAX_ANTITHESIS = 4;
 var AI_READ_BUDGET_MS = 360000;      // six minutes for all three steps; what is left is disclosed
 var AI_READ_LANES = 4;
 var AI_READ_CALL_TIMEOUT_MS = 52000;
 var AI_READ_COMPARE_BLOCK = 60;      // statements per block; each call compares two blocks
+var AI_READ_COMPARE_SPLIT = 4;       // a short list is still compared in this many blocks: the AI missed a pair in a list of 17
+var AI_READ_COMPARE_LEAST = 5;
 var AI_READ_PAIRS_PER_ANTITHESIS = 8;
 
 // Every readable page in page order. A page longer than a window is split, so
 // no text is left out. `segments` counts the windows each page needs.
-function voBuildReadWindows(pageTexts, excludedPages) {
+// With `target`, the windows are as small as that number of calls allows, since
+// the AI names only a few statements a call however much text it is given.
+function voBuildReadWindows(pageTexts, excludedPages, target) {
+  var built = voFillReadWindows(pageTexts, excludedPages, AI_READ_WINDOW_CHARS);
+  if (!(target > built.windows.length)) return built;
+  var pages = Object.keys(built.segments).length, total = 0;
+  built.windows.forEach(function (w) { w.forEach(function (s) { total += s.text.length; }); });
+  for (var limit = pages <= target ? 1 : Math.ceil(total / target); limit < AI_READ_WINDOW_CHARS; limit = Math.ceil(limit * 1.1) + 1) {
+    var small = voFillReadWindows(pageTexts, excludedPages, limit);
+    if (small.windows.length <= target) return small;
+  }
+  return built;
+}
+function voFillReadWindows(pageTexts, excludedPages, limit) {
   var windows = [], cur = [], chars = 0, segments = {}, blank = [];
   function flush() { if (cur.length) windows.push(cur); cur = []; chars = 0; }
   for (var p = 0; p < pageTexts.length; p++) {
@@ -29247,7 +29411,7 @@ function voBuildReadWindows(pageTexts, excludedPages) {
     while (text.length) {
       var cut = text.length;
       if (cut > AI_READ_WINDOW_CHARS) { cut = text.lastIndexOf(' ', AI_READ_WINDOW_CHARS); if (cut < AI_READ_WINDOW_CHARS / 2) cut = AI_READ_WINDOW_CHARS; }
-      if (cur.length >= AI_READ_MAX_PAGES_PER_WINDOW || chars + cut > AI_READ_WINDOW_CHARS) flush();
+      if (cur.length >= AI_READ_MAX_PAGES_PER_WINDOW || chars + cut > limit) flush();
       cur.push({ page: n, text: text.slice(0, cut) });
       chars += cut;
       segments[n] = (segments[n] || 0) + 1;
@@ -29271,8 +29435,11 @@ function voReviewHasContent(findings, reading) {
   return reading.submitted > 0 || [c.pagesNotRead, c.pagesPartlyRead, c.pagesWithoutText].some(function (l) { return !!l && l.length > 0; });
 }
 // Two-block comparison plan that puts every pair of statements in one call.
-function voReadComparisonPlan(count) {
-  var blocks = Math.ceil(count / AI_READ_COMPARE_BLOCK), plan = [];
+function voReadCompareBlock(count) {
+  return Math.min(AI_READ_COMPARE_BLOCK, Math.max(AI_READ_COMPARE_LEAST, Math.ceil(count / AI_READ_COMPARE_SPLIT)));
+}
+function voReadComparisonPlan(count, size) {
+  var blocks = Math.ceil(count / (size || AI_READ_COMPARE_BLOCK)), plan = [];
   if (count < 2) return plan;
   if (blocks === 1) return [[0]];
   for (var gap = 1; gap < blocks; gap++) for (var i = 0; i + gap < blocks; i++) plan.push([i, i + gap]);
@@ -29323,7 +29490,7 @@ async function aiParalegalRead(pageTexts, options) {
       comparisonsPlanned: 0, comparisonsRun: 0, antithesisPlanned: 0, antithesisRun: 0, budgetHit: false }
   };
   var cov = out.coverage, t0 = Date.now();
-  var built = voBuildReadWindows(pageTexts, excluded);
+  var built = voBuildReadWindows(pageTexts, excluded, Math.min(AI_READ_MAX_WINDOWS, AI_READ_LONG_WINDOWS, Math.max(AI_READ_MIN_WINDOWS, Math.ceil(pageTexts.length / AI_READ_PAGES_PER_CALL))));
   cov.pagesWithoutText = built.blank;
   cov.windowsPlanned = built.windows.length;
   if (!built.windows.length) { out.reason = 'no page carried machine-readable text'; return out; }
@@ -29379,13 +29546,16 @@ async function aiParalegalRead(pageTexts, options) {
   voClassifyClauses(out.statements, pageTexts);
 
   // Step 3: the AI compares the located statements; the engine checks each pair.
-  var plan = voReadComparisonPlan(out.statements.length);
+  var block = voReadCompareBlock(out.statements.length), plan = voReadComparisonPlan(out.statements.length, block);
   cov.comparisonsPlanned = plan.length;
   if (plan.length) {
-    var cReplies = await ask(plan.slice(0, AI_READ_MAX_COMPARISONS).map(function (blocks) {
+    // The person the page gives for the words helps the AI see who says what.
+    var person = function (s) { var d = s.document || {}, loose = s.documentUnconfirmed || []; return s.speaker || (loose.indexOf('sender') < 0 && d.sender) || (loose.indexOf('author') < 0 && d.author) || ''; };
+    var spare = Math.max(AI_READ_MIN_COMPARISONS, AI_READ_MAX_CALLS - windows.length - AI_READ_MAX_ANTITHESIS);
+    var cReplies = await ask(plan.slice(0, spare).map(function (blocks) {
       var list = [];
-      blocks.forEach(function (b) { list = list.concat(out.statements.slice(b * AI_READ_COMPARE_BLOCK, (b + 1) * AI_READ_COMPARE_BLOCK)); });
-      return { mode: 'compare', statements: list.map(function (s) { return { id: s.id, page: s.page, speaker: s.speaker, quote: s.quote.slice(0, 340) }; }) };
+      blocks.forEach(function (b) { list = list.concat(out.statements.slice(b * block, (b + 1) * block)); });
+      return { mode: 'compare', statements: list.map(function (s) { return { id: s.id, page: s.page, speaker: person(s).slice(0, 80), quote: s.quote.slice(0, 340) }; }) };
     }), 'comparing');
     var rawPairs = [];
     cReplies.forEach(function (r) { if (r && Array.isArray(r.pairs)) { if (!r.cutShort) cov.comparisonsRun++; rawPairs = rawPairs.concat(r.pairs); } });
