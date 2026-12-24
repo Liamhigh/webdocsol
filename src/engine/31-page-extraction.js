@@ -195,6 +195,64 @@ function _voGlyphTokens(t, texts) {
   }
 }
 
+// The widths a font gives its codes, in thousandths of an em: /Widths of a simple
+// font, /W and /DW of a composite one. Null when the file does not say, or when the
+// codes are not two bytes wide; nothing is then measured.
+function _voFontWidths(doc, fobj, simple) {
+  var name = function (n) { return PDFLib.PDFName.of(n); };
+  var num = function (o) { o = o && doc.context.lookup(o); return o && typeof o.asNumber === 'function' ? o.asNumber() : null; };
+  var arr = function (o) { o = o && doc.context.lookup(o); return o && typeof o.size === 'function' && typeof o.get === 'function' ? o : null; };
+  try {
+    var by = {}, i;
+    if (simple) {
+      var ws = arr(fobj.get(name('Widths'))), first = num(fobj.get(name('FirstChar')));
+      if (!ws || first === null || /Type3/.test(String(fobj.get(name('Subtype'))))) return null;
+      for (i = 0; i < ws.size(); i++) by[first + i] = num(ws.get(i));
+      return { bytes: 1, by: by, other: null };
+    }
+    if (!/Identity-H/.test(String(fobj.get(name('Encoding'))))) return null;
+    var kid = doc.context.lookup(arr(fobj.get(name('DescendantFonts'))).get(0)), w = arr(kid.get(name('W')));
+    var dw = num(kid.get(name('DW')));
+    for (i = 0; w && i + 1 < w.size();) {
+      var from = num(w.get(i)), list = arr(w.get(i + 1));
+      if (list) { for (var k = 0; k < list.size(); k++) by[from + k] = num(list.get(k)); i += 2; continue; }
+      var to = num(w.get(i + 1)), each = num(w.get(i + 2));
+      if (from === null || to === null || to - from > 65535) return null;
+      for (var c = from; c <= to; c++) by[c] = each;
+      i += 3;
+    }
+    return { bytes: 2, by: by, other: dw === null ? 1000 : dw };
+  } catch (e) { return null; }
+}
+// How far one drawn string moves the pen, in ems. Null when a width is unknown.
+function _voRunWidth(widths, hex, literal) {
+  if (!widths) return null;
+  var codes = [], i;
+  if (hex !== null) {
+    hex = hex.replace(/\s+/g, '');
+    for (i = 0; i + widths.bytes * 2 <= hex.length; i += widths.bytes * 2) codes.push(parseInt(hex.substr(i, widths.bytes * 2), 16));
+  } else {
+    if (widths.bytes !== 1) return null;
+    for (i = 0; i < literal.length; i++) codes.push(literal.charCodeAt(i));
+  }
+  var sum = 0;
+  for (i = 0; i < codes.length; i++) {
+    var w = widths.by[codes[i]];
+    if (typeof w !== 'number') w = widths.other;
+    if (typeof w !== 'number') return null;
+    sum += w;
+  }
+  return sum / 1000;
+}
+// Two strings drawn on one line belong to one word when the second starts where the
+// first ends. Chromium breaks a word at every kerned pair ("W" + "atkins", "T" +
+// "omlin"), and each piece used to be read as a word of its own, so names were
+// misspelt and a true quotation could fail to be found. A word space is about a
+// quarter of an em; a kerned pair is set closer than its widths, never this far apart.
+var VO_TOUCHING_EM = 0.08;
+var VO_OVERLAP_EM = -0.4;
+var VO_NEW_LINE_EM = 0.5;
+
 // Merge glyph-level tokens into words. Rules, in order:
 //  - a ' ' sentinel ends the current word;
 //  - single-character tokens with nothing between them form one word
@@ -681,7 +739,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     // even-length one was being guessed as UTF-16 — every seal footer on a
     // previously sealed page ("VERUM OMNIS SEALED ORIGINAL | Seal: VO-… |
     // … | 39/61") came out as a run of CJK characters.
-    var fontMaps = {}, fontSimple = {};
+    var fontMaps = {}, fontSimple = {}, fontWidths = {};
     // Base font and type per resource name, and the names the content selects
     // (voFontSubsetGroups).
     var fontInfo = {}, fontsUsed = [];
@@ -721,6 +779,9 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
             }
           } catch (e2) {}
           fontMaps[fname] = cmap;
+          var wKey = String(entries[e][1]), wSeen = doc.voFontWidths || (doc.voFontWidths = {});
+          if (!/^\d+ \d+ R$/.test(wKey)) fontWidths[fname] = _voFontWidths(doc, fobj, fontSimple[fname]);
+          else fontWidths[fname] = Object.prototype.hasOwnProperty.call(wSeen, wKey) ? wSeen[wKey] : (wSeen[wKey] = _voFontWidths(doc, fobj, fontSimple[fname]));
         }
       }
     } catch (e) {}
@@ -737,7 +798,37 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     }
 
     var curFont = null;
-    var pushText = function (t) { _voGlyphTokens(t, texts); };
+    // Where the pen is. at: the text line's matrix and the pen on it; end: where the
+    // last string stopped, null when a width or a move is not known; space: which
+    // drawing scale (cm, q, Q) both were set in. touching: the next string starts
+    // where the last one stopped.
+    var touching = false, fontSize = 0, at = null, line = null, end = null, space = 0, spaces = [], spaceSeen = 0;
+    var pushText = function (t) {
+      var last = texts.length - 1;
+      if (touching && t && last >= 0 && texts[last] !== ' ' && !/^\s/.test(t)) {
+        var rest = [];
+        _voGlyphTokens(t, rest);
+        if (rest.length) texts[last] += rest.shift();
+        for (var r = 0; r < rest.length; r++) texts.push(rest[r]);
+      } else _voGlyphTokens(t, texts);
+      touching = false;
+    };
+    var advance = function (ems) {
+      if (!at) { end = null; return; }
+      if (ems === null) { at = end = null; return; }
+      at.x += ems * fontSize * at.a; at.y += ems * fontSize * at.b;
+      end = { x: at.x, y: at.y, space: space };
+    };
+    // Compares a new pen position with the end of the last string. True: another line.
+    var moved = function () {
+      touching = false;
+      var em = at ? fontSize * Math.sqrt(at.a * at.a + at.b * at.b) : 0;
+      if (!end || !(em > 0) || end.space !== space) return false;
+      var ux = at.a * fontSize / em, uy = at.b * fontSize / em, dx = at.x - end.x, dy = at.y - end.y;
+      var along = (dx * ux + dy * uy) / em, across = Math.abs(dy * ux - dx * uy) / em;
+      touching = across < VO_TOUCHING_EM && along < VO_TOUCHING_EM && along > VO_OVERLAP_EM;
+      return across > VO_NEW_LINE_EM;
+    };
     var _voPageContent = [];
 
     for (var s = 0; s < streams.length; s++) {
@@ -758,18 +849,32 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       // (pdf-lib), /ABCDEF+Calibri-Bold. The old [A-Za-z0-9]+ never matched a
       // name with an underscore, hyphen or plus, so the font's ToUnicode map
       // was never selected and its text decoded through no map at all.
-      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\.|[^\\()])*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+TD?\b|\bT\*/g;
+      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\.|[^\\()])*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|\bT\*|\bBT\b|\bq\b|\bQ\b|\bcm\b/g;
       var m, lastTmY = null;
+      // Letter, word or horizontal scaling moves the pen by more than the widths say.
+      var measured = !(str.match(/-?[\d.]+\s+T[czw]\b/g) || []).some(function (op) { return parseFloat(op) !== (/z$/.test(op) ? 100 : 0); });
+      var widthOf = function (hex, literal) { return measured && curFont ? _voRunWidth(fontWidths[curFont], hex, literal) : null; };
       while ((m = re.exec(str)) !== null) {
-        if (m[1]) { curFont = m[1]; if (fontsUsed.indexOf(m[1]) === -1) fontsUsed.push(m[1]); continue; }
-        if (m[6] !== undefined) { var tmY = parseFloat(m[11]); if (lastTmY !== null && Math.abs(tmY - lastTmY) > 0.5) pushText(' '); lastTmY = tmY; continue; }
-        if (m[12] !== undefined) { if (Math.abs(parseFloat(m[13])) > 0.5) pushText(' '); continue; }
-        if (m[0] === 'T*') { pushText(' '); continue; }
-        if (m[3] === "'" || m[3] === '"') pushText(' ');
+        if (m[1]) { curFont = m[1]; fontSize = parseFloat(m[0].slice(m[1].length + 1)) || 0; if (fontsUsed.indexOf(m[1]) === -1) fontsUsed.push(m[1]); continue; }
+        if (m[6] !== undefined) { var tmY = parseFloat(m[11]); if (lastTmY !== null && Math.abs(tmY - lastTmY) > 0.5) pushText(' '); lastTmY = tmY; at = { a: parseFloat(m[6]), b: parseFloat(m[7]), c: parseFloat(m[8]), d: parseFloat(m[9]), x: parseFloat(m[10]), y: tmY }; at.lx = at.x; at.ly = at.y; line = at; moved(); continue; }
+        if (m[12] !== undefined) {
+          if (!line) continue;
+          var tx = parseFloat(m[12]), ty = parseFloat(m[13]);
+          line.lx += tx * line.a + ty * line.c; line.ly += tx * line.b + ty * line.d;
+          at = line; at.x = at.lx; at.y = at.ly;
+          if (moved()) pushText(' ');
+          continue;
+        }
+        if (m[0] === 'q') { spaces.push(space); continue; }
+        if (m[0] === 'Q') { if (spaces.length) space = spaces.pop(); continue; }
+        if (m[0] === 'cm') { space = ++spaceSeen; continue; }
+        if (m[0] === 'BT') { at = line = { a: 1, b: 0, c: 0, d: 1, x: 0, y: 0, lx: 0, ly: 0 }; touching = false; continue; }
+        if (m[0] === 'T*') { pushText(' '); at = line = end = null; continue; }
+        if (m[3] === "'" || m[3] === '"') { pushText(' '); at = line = end = null; }
         var cmap = curFont ? fontMaps[curFont] : null;
         var simple = !!(curFont && fontSimple[curFont]);
-        if (m[2] !== undefined) { pushText(_voMapLiteral(_voDecodeParenString(m[2]), cmap)); continue; }
-        if (m[4] !== undefined) { pushText(_voDecodeHexString(m[4], cmap, simple)); continue; }
+        if (m[2] !== undefined) { var lit = _voDecodeParenString(m[2]); pushText(_voMapLiteral(lit, cmap)); advance(widthOf(null, lit)); continue; }
+        if (m[4] !== undefined) { pushText(_voDecodeHexString(m[4], cmap, simple)); advance(widthOf(m[4], null)); continue; }
         if (m[5] !== undefined) {
           // TJ array: mix of <hex> and (literal) chunks with kerning numbers
           var body = m[5];
@@ -782,14 +887,17 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           // character chunks and stay one word.
           var chunkRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\.|[^\\()])*)\)|(-?\d+(?:\.\d+)?)/g;
           var cm;
-          var acc = '', lastChunk = '', kern = 0;
+          var acc = '', lastChunk = '', kern = 0, ems = 0;
           while ((cm = chunkRe.exec(body)) !== null) {
             if (cm[3] !== undefined) { kern += parseFloat(cm[3]); continue; }
+            var chunkEms = widthOf(cm[1] === undefined ? null : cm[1], cm[1] === undefined ? _voDecodeParenString(cm[2]) : null);
+            ems = ems === null || chunkEms === null ? null : ems + chunkEms - kern / 1000;
             var piece = (cm[1] !== undefined) ? _voDecodeHexString(cm[1], cmap, simple) : _voMapLiteral(_voDecodeParenString(cm[2]), cmap);
             if (kern <= VO_TJ_SPACE_KERN && lastChunk.length > 1 && piece.length > 1 && !/\s$/.test(acc) && !/^\s/.test(piece)) acc += ' ';
             acc += piece; lastChunk = piece; kern = 0;
           }
           pushText(acc);
+          advance(ems);
         }
       }
     }

@@ -702,5 +702,28 @@ const collectMetadata = new Function('document', 'gpsCoords', 'deviceInfo', 'sea
   html.slice(metaStart, metaEnd) + '\nreturn collectSealMetadata;')({ getElementById: () => null }, gps, null, 'personal');
 check(collectMetadata().gps === '-29.123456,30.234567', 'seal metadata retains GPS coordinates');
 
+// 24 December 2026: a sealed bundle put back in. The seal numbers every page of the bundle,
+// and that count carried an earlier report through the affidavit and the court order behind it.
+{
+  const line = (n, id = 'VO-ABCDEF012345') => 'VERUM OMNIS SEALED ORIGINAL \u2014 scan the code or verify at verumglobal.foundation/verify.html VERIFY SEAL PRIVATE SEAL \u2014 FREE TIER VERUM OMNIS SEALED ORIGINAL | Seal: ' +
+    id + ' | SHA-512: abcdef0123456789... | 24/12/2026 10:11:12 Africa/Johannesburg | page ' + n + '/9 | Chain: 1 prev ';
+  const inner = 'VO-0123456789AB';
+  const cover = 'SEALED BUNDLE supplementary affidavit.PDF Scan with any phone camera - the seal details are inside this code';
+  const pages = (list) => (E.voExcludeSecondaryReportPages(list) || { pages: [] }).pages.join();
+  const report = 'Independent Review. Executive Summary: this assessment compares the payment statements and finds a conflict.';
+  check(pages([line(1) + 'SEALED BUNDLE full facts.PDF', line(2) + report, line(3) + 'The dates are set out in the table below.', line(4) + 'Open items.',
+    line(5) + cover, line(6) + line(2, inner) + 'IN THE CONSTITUTIONAL COURT OF SOUTH AFRICA. I, the undersigned, make oath and say:', line(7) + line(3, inner) + '4. The clause was left out.', line(8) + 'ORDER: the application is dismissed.']) === '2,3,4',
+  'the seal\'s page count carries the report to its last page, and stops at the cover of the next sealed file');
+  check(pages([line(1) + report, line(2) + 'Open items.', line(3) + 'IN THE HIGH COURT OF SOUTH AFRICA. Notice of motion.', line(4) + 'The applicant asks for costs.']) === '1,2',
+    'a court heading below the seal line is seen');
+  check(pages([line(1) + report, line(2) + 'Open items.', line(3) + line(1, inner) + 'The rent was paid in cash.', line(4) + line(2, inner) + 'It was counted twice.']) === '1,2',
+    'a page that carries another file\'s seal as well is another file');
+  const own = (n, t) => 'Findings and Record Private & Confidential \u2014 Page ' + n + ' ' + t;
+  check(pages([line(1) + own(3, report), line(2) + own(4, 'The omissions in the Constitutional Court record are listed.'), line(3) + own(5, 'How it went in the Constitutional Court.'), line(4) + 'IN THE HIGH COURT OF SOUTH AFRICA. Notice of motion.']) === '1,2,3',
+    'a report that numbers its own pages is not ended by a court named in its text');
+  check(pages([report + ' Private & Confidential \u2014 Page 3', 'Lease agreement. Standard Trading Terms \u2014 Page 4']) === '1', 'the next number under another heading is not the report');
+  check(!/page|chain|prev/i.test(E.voStripSealFurniture(line(14))), 'the whole seal line is removed before the detectors run, its page count included');
+}
+
 console.log('detection-credibility FAIL=' + failures);
 if (failures) process.exitCode = 1;

@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   96 registered suites — the 55-suite audited baseline of 15 November 2026 plus 41 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; many exist solely to stop the regressions in §4 and §12.
+   98 registered suites — the 55-suite audited baseline of 15 November 2026 plus 43 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**96 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 41 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; recount assertions after any test change).
+**98 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 43 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -928,7 +928,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `zip-intake.test.mjs` | 25 | **WhatsApp chat exports unpacked on-device** (§12.6a): the page's ZIP reader against real archives (stored, deflated, data-descriptor, folder, macOS cruft, encrypted, garbage), expansion into typed Files, only evidence types admitted, documents inside a voice-note export named for a separate seal, the panel note, the .zip picker entry, the 25-note batch, the home-page copy and locally served photos |
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
-| `ocr-rescue.test.mjs` | 76 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
+| `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
 | `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
@@ -974,6 +974,8 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `later-anchor.test.mjs` | 117 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
 | `quick-share-files.test.mjs` | 164 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
+| `scan-awake.test.mjs` | 28 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
+| `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
 | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
@@ -1038,7 +1040,7 @@ settles**, so the progress bar stops and nothing times out.
 
 | Guard | Value / behaviour |
 |---|---|
-| `voOcrDeadline(work, ms, label)` | `Promise.race` against a timer that is **cleared on settle** (an uncleared timer keeps the tab awake) |
+| `voOcrDeadline(work, ms, label)` | `Promise.race` against a timer that is **cleared on settle** (an uncleared timer keeps the tab awake). On the page the limit counts time on screen only (`scan-awake.js`, §13.14) |
 | `VO_OCR_WORKER_INIT_MS` | 45 000 |
 | `VO_OCR_RENDER_MS` | 30 000 |
 | `VO_OCR_RECOGNIZE_MS` | 60 000 |
@@ -4313,6 +4315,39 @@ now, corrected where the reviews and a run of every route on an emulated phone f
 
 Not tested from here: a real Google sign-in (the client ID must list both site addresses as origins), and
 `verify-data.html`'s form, which posts to a Worker outside this repository.
+
+### 13.14 A scan on a phone that sleeps, and evidence behind an earlier report (24 December 2026)
+
+The founder scanned a sealed bundle of 200 pages on a phone. The AI had read 5 pages, 49 scanned pages were
+given up, names came out broken, and 16 pages of evidence were missing from the timeline. Three faults.
+
+- **The phone slept.** A phone that turns its screen off, or shows another app, stops the page: its timers
+  freeze and its connections are cut. One AI call that should have ended at 52 seconds ran for 150, the next
+  failed at once, and that failure ended the reading. The picture readers had all passed their limit in the
+  pause and were retired. `scan-awake.js` asks the phone to keep the screen on while a run is going, counts
+  every limit and budget in time on screen, and makes a call again once the page is back and online. An
+  answer from the service stands, even an error. A service that cannot be reached is tried four times, then
+  reported, and the calls after it do not wait again. A page whose reader stopped is tried once more with a
+  fresh reader; only a page that fails twice is named as unread (`voOcrRescuePages`). The page tells the
+  person to keep it open.
+- **An earlier report swallowed the evidence behind it.** `voExcludeSecondaryReportPages` carries a report
+  through its numbered pages. The seal numbers every page of a bundle ("page 14/200"), so that count carried
+  a working report on pp. 2-12 through an affidavit, pleadings and a Constitutional Court order on pp. 13-28.
+  Their headings were looked for in the first 300 characters, which the seal's own line had filled. Heads are
+  now read without the seal line. The cover of another sealed file, or a page that carries another file's
+  seal as well, also ends the report. In the other direction, a report that numbers its own pages
+  ("Private & Confidential, Page 9") is not ended by a court named in a section title: pp. 183-192 and 200
+  of an earlier report had been read as evidence. One case stays open: an unsealed document with no
+  recognised heading, behind a report in a sealed bundle, is still taken for the report. The Report lists
+  every excluded page.
+- **Words drawn in pieces.** Chromium and Word break a word at each kerned pair, and the reader put a space
+  at every break: "W atkins", "T omlin", "R456, 789.10". The pattern for the move between pieces never matched
+  `Td`. The pen is now followed (`BT`, `Td`, `TD`, `Tm`, `cm`, `q`, `Q`) and two pieces that touch, by the
+  widths the file's own font gives, are one word. Without widths, or with letter spacing, nothing is joined.
+  On that bundle the words not found whole fell from 456 to 206, against a second reader.
+
+Checked with the founder's file in a phone-sized Chromium that was put to sleep twice, for 70 seconds in the
+picture reading and 20 in the AI reading. Before: 20 pages read. After: all 164 pages of evidence.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

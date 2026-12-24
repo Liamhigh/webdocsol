@@ -279,6 +279,19 @@ function voReportPageContinues(previous, current) {
   return !!previous && !!current && current.page === previous.page + 1 &&
     (current.total === previous.total || (previous.page === 1 && previous.total === null && current.page === 2));
 }
+// A running head that carries the page number, "Private & Confidential — Page 4".
+function voRunningHead(head) {
+  var m = /\b([A-Za-z]+\s+[A-Za-z&]+\s+[A-Za-z]+)\s*[—–|-]\s*page\s+(\d{1,4})\b/i.exec(head);
+  return m ? { label: m[1].replace(/\s+/g, ' ').toLowerCase(), page: Number(m[2]) } : null;
+}
+// The seals stamped on a page. A page out of a file that was sealed before it went into
+// the bundle carries that file's seal as well as the bundle's.
+function voStampedSeals(text) {
+  var ids = [], re = /\bVERUM\s+OMNIS\s+SEALED\s+ORIGINAL\s*(?:[|—–-]\s*)?(?:Seal:\s*)?(VO-[0-9A-F]{6,})/gi, m;
+  while ((m = re.exec(String(text || '')))) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+  return ids.sort().join(' ');
+}
+var VO_SEAL_COVER_HEAD_RE = /^[\s\S]{0,60}?\bSEALED\s+(?:BUNDLE|DOCUMENT)\b[\s\S]{0,240}?\bScan\s+with\s+any\s+phone\s+camera\b/i;
 function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
   if (!textBlocks || !textBlocks.length) return null;
   // Pages the intake step already knows are the platform's own output. A
@@ -305,22 +318,34 @@ function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
   // Independent analysis content opens a run. Matching sequential page markers
   // corroborate continuations, but primary-record heads and page-number resets
   // end it; a report reference or seal ID alone never extends the run.
-  var analysisOpen = false, previousMarker = null;
+  // The heads are read without the seal's own line above them. A sealed bundle numbers
+  // every page of every document in it ("page 14/200"), so on 24 December 2026 that count
+  // carried an earlier report through the affidavit and the Constitutional Court order
+  // behind it: their headings stood below the seal line and were never seen.
+  var analysisOpen = false, previousMarker = null, previousHead = null, previousSeals = '';
   for (i = 0; i < textBlocks.length; i++) {
     var currentText = String(textBlocks[i] || ''), currentMarker = voReportPageMarker(currentText);
+    var ownText = voStripSealFurniture(currentText).replace(/^\s*(?:\[OCR\]\s*)?/, ''), ownHead = ownText.slice(0, 300);
+    var runningHead = voRunningHead(ownHead), seals = voStampedSeals(currentText);
+    // The analysis numbering its own next page: a court named in a section title does not end it.
+    var ownNext = analysisOpen && !!runningHead && !!previousHead &&
+      runningHead.label === previousHead.label && runningHead.page === previousHead.page + 1;
+    var otherFile = analysisOpen && seals !== previousSeals;
+    previousHead = runningHead;
+    previousSeals = seals;
     if (isReport[i]) {
       analysisOpen = true;
       previousMarker = currentMarker || { page: 1, total: null };
       continue;
     }
-    if (analysisOpen && (VO_PRIMARY_RECORD_HEAD_RE.test(currentText.slice(0, 300)) ||
-        VO_NEW_RECORD_HEAD_RE.test(currentText.slice(0, 300)) ||
+    if (analysisOpen && !ownNext && (VO_PRIMARY_RECORD_HEAD_RE.test(ownHead) ||
+        VO_NEW_RECORD_HEAD_RE.test(ownHead) || VO_SEAL_COVER_HEAD_RE.test(ownText) || otherFile ||
         (currentMarker && currentMarker.page === 1))) {
       analysisOpen = false;
       previousMarker = null;
       continue;
     }
-    if (analysisOpen && (voIsSecondaryAnalysisContinuation(currentText) ||
+    if (analysisOpen && (ownNext || voIsSecondaryAnalysisContinuation(currentText) ||
         voReportPageContinues(previousMarker, currentMarker))) {
       isReport[i] = true;
       platformReport[i] = false;

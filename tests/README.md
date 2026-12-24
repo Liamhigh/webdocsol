@@ -35,7 +35,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
 
 - `npm run check` runs `node --check` on `seal-guard.js`, `forensic-engine-page.js`,
   `forensic-report.js`, `ots-proof.js`, `pdf-encrypt.js`, `later-anchor.js`, `verify-share.js`,
-  `seal-share-bundle.js`, `worker/contradiction-learning.js`, `nine-brain-contracts.js`,
+  `seal-share-bundle.js`, `scan-awake.js`, `worker/contradiction-learning.js`, `nine-brain-contracts.js`,
   `nine-brain-source-register.js`, `nine-brain-preview.js`, every module under
   `development/nine-brain/`, `worker/verum-rules.js`,
   `worker/static-proxy.js` and `worker/site-assets.js`. It does not cover `functions/[[path]].js`
@@ -55,7 +55,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
 
 ## What is covered
 
-**96 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite, one sentence-split suite, one engine-parts suite and one mode-disclosure suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
+**98 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite, one sentence-split suite, one engine-parts suite and one mode-disclosure suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
 [`../ENGINE.md`](../ENGINE.md) §10; the guards themselves are §4.
 
 The five development suites are:
@@ -85,7 +85,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
 | 12 | `detector-recall` | `detector-recall.test.mjs` | 128 | Detector recall and the §4 false-positive guards |
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 28 | `voDigitalForensicsScan` (raw PDF structure); revision history read from structure, not a %%EOF count (§12.46) |
-| 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 76 | The page's OCR fallback, loader and deadline helper |
+| 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 79 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
 | 16 | `findings-json` | `findings-json.test.mjs` | 100 | `buildFindingsJson`, Findings JSON v1.15.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 91 | WHO / WHERE / WHAT / WHEN anchoring per finding |
@@ -118,7 +118,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 64 | `redaction-fixtures` | `redaction-fixtures.test.mjs` | 54 | Phase 3 synthetic redaction corpus: exact UTF-16 ranges, protected verbatim evidence quotes, preserved references, and a fail-closed production-module flag |
 | 65 | `pdf-graph` | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: asset provenance, 256-MiB memory cap, pre-hash input limit and sentinel, resource limits, opt-in Worker, observations-only module and detector-finding parity |
 | 66 | `pr327-review` | `pr327-review.test.mjs` | 40 | Synthetic review regressions for report exclusion, signed-rule masking, WF7, CT52, D02C, admissions and overlapping scans |
-| 67 | `detection-credibility` | `detection-credibility.test.mjs` | 106 | Synthetic report exclusion, ledger furniture, contradiction, severity, coverage and narrative-privacy regressions |
+| 67 | `detection-credibility` | `detection-credibility.test.mjs` | 146 | Synthetic report exclusion, ledger furniture, contradiction, severity, coverage and narrative-privacy regressions |
 | 68 | `finding-verification` | `finding-verification.test.mjs` | 469 | Strict mocked verifier contract, exhaustive status mapping, page-bounded context, quota/retry safeguards, prompt injection, narrative isolation, Section 4 placement, report outcomes and retained G3 candidates |
 | 69 | `ots-chain-confirmation` | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, independent explorer agreement, calendar fallback and verification status handling |
 | 70 | `verify-first-timer` | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
@@ -147,6 +147,8 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 94 | `later-anchor` | `later-anchor.test.mjs` | 117 | A file sealed offline is timestamped when it is checked: only its SHA-256 is sent, SUBMITTED only with a calendar's receipt |
 | 95 | `quick-share-files` | `quick-share-files.test.mjs` | 164 | Verify page sharing: the exact sealed bytes, phones that share one file, the verify link, Drive consent, the policy pages |
 | 96 | `seal-share-zip` | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP: contents, never the PRIVATE certificate, AES-256 with a password; 117 where 7-Zip is installed |
+| 97 | `scan-awake` | `scan-awake.test.mjs` | 28 | A scan on a phone that sleeps or loses its connection waits and carries on (`ENGINE.md` §13.14) |
+| 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 
