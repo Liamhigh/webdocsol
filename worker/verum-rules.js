@@ -1,4 +1,5 @@
 import { serveSite, serveFromAssets, serveFromRepo, REPO_RAW_ORIGIN, ORIGIN } from './static-proxy.js';
+import { sanitizeLearningPattern, sanitizeLearningPatterns, refreshSharedPack, handleSharedPackGet } from './contradiction-learning.js';
 import { LOGO_FULL_PNG_B64, WATERMARK_PNG_B64, b64ToBytes } from './site-assets.js';
 
 var __defProp = Object.defineProperty;
@@ -403,12 +404,11 @@ async function handleFeedback(request, env2) {
       return err(400, "invalid_pattern", "patterns[" + i + "]: " + problem);
     }
   }
-  const sanitized = data.patterns.map((p) => ({
-    detectorId: p.detectorId,
-    type: p.type,
-    severity: p.severity,
-    pageCount: p.pageCount
-  }));
+  // Only codes the engine and the pages emit are stored (contradiction-learning.js).
+  // Anything else is dropped; only the NUMBER dropped is kept.
+  const learning = sanitizeLearningPatterns(data.patterns);
+  const sanitized = learning.kept;
+  const droppedUnlisted = learning.dropped;
   const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const key = "feedback:" + day;
   let bucket = [];
@@ -419,12 +419,12 @@ async function handleFeedback(request, env2) {
   } catch {
     bucket = [];
   }
-  bucket.push({ received_at: (/* @__PURE__ */ new Date()).toISOString(), count: sanitized.length, patterns: sanitized });
+  bucket.push({ received_at: (/* @__PURE__ */ new Date()).toISOString(), count: sanitized.length, patterns: sanitized, ...(droppedUnlisted ? { dropped: droppedUnlisted } : {}) });
   if (bucket.length > MAX_FEEDBACK_RECORDS_PER_DAY) {
     bucket = bucket.slice(bucket.length - MAX_FEEDBACK_RECORDS_PER_DAY);
   }
   await env2.RULES_KV.put(key, JSON.stringify(bucket), { expirationTtl: FEEDBACK_TTL_SECONDS });
-  return json({ ok: true, stored: sanitized.length, bucket: day });
+  return json({ ok: true, stored: sanitized.length, dropped_unlisted: droppedUnlisted, bucket: day });
 }
 __name(handleFeedback, "handleFeedback");
 var SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -4033,9 +4033,11 @@ async function aggregateFeedback(env2) {
       const pats = rec && Array.isArray(rec.patterns) ? rec.patterns : [];
       for (const p of pats) {
         if (!p || typeof p !== "object") continue;
-        const d = asStr(p.detectorId, 64);
-        const t = asStr(p.type, 64);
-        if (!d && !t) continue;
+        // Labels stored before the allow-list never reach the trainer or its AI.
+        const known = sanitizeLearningPattern(p).kept;
+        if (!known) continue;
+        const d = known.detectorId;
+        const t = known.type;
         totalPatterns++;
         if (d) byDetectorId[d] = (byDetectorId[d] || 0) + 1;
         if (t) byType[t] = (byType[t] || 0) + 1;
@@ -4372,6 +4374,11 @@ async function route(request, env2) {
   if (path === "/api/v1/rules/changelog" && request.method === "GET") return handleRulesChangelog(env2);
   if (path === "/api/v1/admin/curate-publish" && request.method === "POST") return handleAdminCuratePublish(request, env2);
   if (path === "/api/v1/feedback/patterns" && request.method === "POST") return handleFeedback(request, env2);
+  if (path === "/api/v1/rules/contradiction-learning" && request.method === "GET") {
+    const pack = await handleSharedPackGet(env2.RULES_KV, url);
+    if (!pack) return err(404, "not_found", "No shared rule pack with that version.");
+    return json({ ok: true, pack });
+  }
   if (path === "/api/v1/admin/publish" && request.method === "POST") return handleAdminPublish(request, env2);
   if (path === "/api/v1/ai/gatekeep" && request.method === "POST") return handleAiGatekeep(request, env2);
   if (path === "/api/v1/ai/classify" && request.method === "POST") return handleAiClassify(request, env2);
@@ -4392,6 +4399,7 @@ async function route(request, env2) {
     "/api/v1/site/health",
     "/api/v1/rules/manifest",
     "/api/v1/rules/changelog",
+    "/api/v1/rules/contradiction-learning",
     "/api/v1/feedback/patterns",
     "/api/v1/admin/publish",
     "/api/v1/admin/curate-publish",
@@ -4432,7 +4440,9 @@ const verum_rules_default = {
   // outcome is recorded under rules:auto-curate:last-run.
   async scheduled(event, env2, ctx) {
     const p = runAutoCuration(env2, "cron").catch(() => null);
-    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p);
+    // Weekly: the stored counts become a new version of the shared pack.
+    const s = refreshSharedPack(env2.RULES_KV).catch((e) => console.error("Shared pack not refreshed:", e && e.message));
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(Promise.all([p, s]));
     return p;
   }
 };

@@ -12,6 +12,7 @@ const suites = [
   'ots-chain-confirmation.test.mjs',
   'ots-upgrade-receipt.test.mjs',
   'worker.test.mjs',
+  'contradiction-learning.test.mjs',
   'page-boot.test.mjs',
   'engine-perf.test.mjs',
   'voice-crypto.test.mjs',
@@ -86,6 +87,8 @@ const suites = [
   'verify-gps-visibility.test.mjs',
   'verify-receipt-label.test.mjs',
   'verify-certificate.test.mjs',
+  'later-anchor.test.mjs',
+  'quick-share-files.test.mjs',
   'evidence-bundle-3-regression.test.mjs',
   'narrative-defects-20261210.test.mjs',
   'transport-furniture.test.mjs',
@@ -99,6 +102,7 @@ const suites = [
   'mode-disclosure.test.mjs',
   'hybrid-protocol.test.mjs',
   'ai-reading.test.mjs',
+  'seal-share-zip.test.mjs',
 ];
 
 // A suite PASSES only if its own process exits 0. The runner prints its OWN

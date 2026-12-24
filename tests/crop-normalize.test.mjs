@@ -74,37 +74,130 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     'the QR panel sits in the added header band, not over the page corner');
 }
 
-// ---- sharing always leaves the user a saved copy of the whole bundle ----
-// Samsung Internet attaches only part of the bundle even after canShare()
-// approves it, with no way to detect what the target app received. Every
-// share must ALSO save the full bundle to the device for the user's record.
+// ---- sharing hands over ONE ZIP bundle, prepared before the tap ----
+// Founder request (Liam Highcock, 23 December 2026): the Share button sends one
+// ZIP with everything except the PRIVATE certificate. The earlier behaviour
+// (share several loose files and ALSO auto-save them) is replaced: the ZIP is
+// built when the results appear, and a download happens only as the fallback
+// when the device cannot share a ZIP, or from "Download bundle (ZIP)".
 {
-  const shareSrc = html.slice(html.indexOf('function addShareButton'), html.indexOf('grid.insertBefore(btn, grid.firstChild)'));
-  ok(/try \{ shared = navigator\.share\(data\); \}/.test(shareSrc),
-    'share is still called synchronously in the click handler');
-  // ORDER LOCK: saves queued BEFORE the share call. Saving after it raced the
-  // native sheet — on Samsung Internet the download UI dismissed the sheet
-  // entirely (field report: "downloads but no share sheet").
-  ok(/saveFiles\(files\);/.test(shareSrc) && shareSrc.indexOf('saveFiles(files);') < shareSrc.indexOf('shared = navigator.share(data)'),
-    'every share ALSO saves the full bundle, queued BEFORE the share sheet opens');
-  ok(/saves a copy of each to your device for your records/.test(shareSrc),
-    'the hint tells the user the bundle is saved for their records');
+  const shareSrc = html.slice(html.indexOf('function addShareButton'), html.indexOf('grid.parentNode.insertBefore(hint, grid.nextSibling)'));
+  ok(/shared = navigator\.share\(\{\s*files: \[zipFile\]/.test(shareSrc),
+    'share is called with exactly ONE file, the ZIP bundle');
+  const clickAt = shareSrc.indexOf("btn.addEventListener('click'");
+  const shareAt = shareSrc.indexOf('shared = navigator.share(');
+  const clickBody = shareSrc.slice(clickAt, shareAt);
+  ok(clickAt !== -1 && shareAt > clickAt && !/await /.test(clickBody),
+    'share is still called synchronously in the click handler (no await before it)');
+  ok(/zipRefused\(''\)/.test(shareSrc) && /fallbackDownload\(\(prefix \|\| ''\) \+ attachNote, alreadySaved \? null : b\)/.test(shareSrc) && /Saved to Downloads\. Attach it in WhatsApp or email\./.test(shareSrc),
+    'when the device cannot share the ZIP, it is downloaded with a note to attach it');
+  ok(/dl\.id = 'downloadShareBundle'/.test(shareSrc) && /Download bundle \(ZIP/.test(shareSrc),
+    'a separate Download bundle (ZIP) option exists');
+  ok(/grid\.insertBefore\(dl, grid\.firstChild\);\s*grid\.insertBefore\(btn, grid\.firstChild\);/.test(shareSrc),
+    'Share stays the first button, Download bundle (ZIP) directly below it');
+}
 
-  // ONE download, not one per file. Several simultaneous downloads trip the
-  // browser's "allow multiple downloads?" prompt, and that grant never
-  // persists in incognito — so the record-save looked broken every session.
-  ok(/a\.href = URL\.createObjectURL\(voZipBundle\(entries\)\)/.test(shareSrc)
-    && /verum-omnis-bundle\.zip/.test(shareSrc),
-    'a multi-file bundle saves as ONE archive');
-  ok(!/for \(var i = 0; i < list\.length; i\+\+\) \{[^}]*a\.click\(\)/.test(shareSrc),
-    'no per-file download loop remains');
-  ok(/if \(list\.length === 1\)/.test(shareSrc), 'a single file still downloads as itself, unzipped');
+{
+  const prep = html.slice(html.indexOf('async function voPrepareShareBundle'), html.indexOf('// Loose files for'));
+  const results = html.slice(html.indexOf('function showResults('), html.indexOf('function resetSealing()'));
+  const reset = html.slice(html.indexOf('function resetSealing()'));
+  ok(/VoSealGuard\.isSealed\(sealedBytes\)/.test(prep), 'ZIP preparation refuses unsealed source bytes');
+  ok(!/else if \(password && window\._voSealedAsIs/.test(results), 'as-is encrypted input cannot bypass the seal guard for sharing');
+  ok(/\+\+window\._voShareBundleSeq;\s*window\._voShareBundle = null;/.test(reset), 'reset invalidates in-flight ZIP preparation');
+  ok(/\+\+window\._voShareBundleSeq;\s*window\._voShareBundle = null;/.test(results), 'new results invalidate an older ZIP build');
+  const download = html.slice(html.indexOf('function voShareBundleDownload'), html.indexOf('function voShareBundleNoteText'));
+  ok(/if \(!b\.url\) b\.url = voMakeObjectURL\(b\.file\)/.test(download), 'ZIP downloads reuse the registered file URL');
+  const note = html.slice(html.indexOf('function voShareBundleNoteText'), html.indexOf('async function voPrepareShareBundle'));
+  ok(/hasCertificate/.test(note) && /hasOts/.test(note), 'bundle description only lists included certificate and receipt');
+  ok(/Filenames remain visible without the password/.test(note), 'password-locked bundle warning discloses visible filenames');
+}
+
+{
+  const start = html.indexOf('function addShareButton()');
+  const end = html.indexOf('// Page-level byte formatter', start);
+  const elements = {};
+  function makeElement(tag) {
+    return {
+      tag, style: {}, children: [], events: {},
+      addEventListener(type, fn) { this.events[type] = fn; },
+      appendChild(el) { this.children.push(el); if (el.id) elements[el.id] = el; },
+      insertBefore(el) { this.appendChild(el); },
+      replaceChildren() { this.children = []; },
+      remove() {},
+      click() { if (this.events.click) this.events.click(); }
+    };
+  }
+  const grid = makeElement('div');
+  grid.parentNode = makeElement('div');
+  elements.downloadGrid = grid;
+  const doc = { createElement: makeElement, getElementById: (id) => elements[id] || null };
+  const bundle = { state: 'ready', encrypted: false, loose: {}, file: { name: 'bundle.zip' }, name: 'bundle.zip' };
+  const win = { _voShareBytes: new Uint8Array([1]), _voShareBundle: bundle };
+  let downloads = 0, calls = [];
+  const nav = { canShare: ({ files }) => files.length === 1, share: (arg) => { calls.push(arg.files); throw new Error('share failed'); } };
+  const files = [{ name: 'a.pdf' }, { name: 'b.pdf' }];
+  const add = new Function('document', 'window', 'navigator', 'voShareBundleDownload', 'voSeparateShareFiles', html.slice(start, end) + '\nreturn addShareButton;')
+    (doc, win, nav, () => { downloads++; }, () => ({ files, otsRenamed: false }));
+  add();
+  elements.shareSealedBtn.click();
+  ok(downloads === 1, 'synchronous share failure does not download the ZIP twice');
+  nav.share = () => Promise.reject(new Error('share failed'));
+  elements.shareSealedBtn.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  ok(downloads === 2, 'asynchronous share rejection does not download the ZIP twice');
+  nav.share = (arg) => { calls.push(arg.files); throw new Error('share failed'); };
+  elements.shareFilesSeparately.click();
+  ok(calls.length === 1 && elements.shareIndividualFiles.children.length === 2, 'rejected group exposes individual share actions without retrying the group');
+  elements.shareIndividualFiles.children[0].click();
+  ok(calls.length === 2 && calls[1].length === 1 && calls[1][0].name === 'a.pdf', 'an individual action shares exactly its file on a fresh tap');
+  nav.canShare = ({ files }) => { if (files.length > 1) throw new Error('group unsupported'); return true; };
+  elements.shareFilesSeparately.click();
+  ok(calls.length === 2 && elements.shareIndividualFiles.children.length === 2, 'a thrown group check also exposes individual actions');
+  win._voShareBundle = null;
+  elements.shareIndividualFiles.children[1].click();
+  ok(calls.length === 2, 'individual actions cannot share a stale run after reset');
+}
+
+{
+  const src = html.slice(html.indexOf('async function voPrepareShareBundle'), html.indexOf('// Loose files for'));
+  let finish, collected = 0, collectedInput;
+  const B = {
+    collectEntries(input) { collected++; collectedInput = input; return [{ name: 'test-sealed.pdf', bytes: new Uint8Array([1]) }]; },
+    sameBytes(a, b) { return String(a) === String(b); },
+    buildBundle() { return new Promise((resolve) => { finish = resolve; }); }
+  };
+  const win = { VoSealShareBundle: B, VoSealGuard: { isSealed: () => true }, _voShareBundleSeq: 0 };
+  const doc = { getElementById: () => null };
+  const prepare = new Function('window', 'document', 'console', src + '\nreturn voPrepareShareBundle;')(win, doc, { warn() {} });
+  const pending = prepare(1, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(collectedInput.documentFormat === 'pdf' && collectedInput.documentPasswordProtected === false,
+    'README receives actual document format and protection state, independently of ZIP password');
+  ++win._voShareBundleSeq;
+  win._voShareBundle = null;
+  finish(new Uint8Array([1]));
+  await pending;
+  ok(win._voShareBundle === null, 'a completed old ZIP build cannot restore state after reset');
+  win.VoSealGuard.isSealed = () => false;
+  await prepare(2, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(collected === 1 && win._voShareBundle.state === 'failed', 'unsealed bytes cannot enter ZIP collection');
+  win.VoSealGuard.isSealed = () => true;
+  B.collectEntries = () => [{ name: 'other.pdf', bytes: new Uint8Array([1]) }];
+  await prepare(3, 'VO-X', 'test', new Uint8Array([1]), 'secret', null, {});
+  ok(win._voShareBundle.state === 'failed', 'a bundle missing the sealed document is refused');
+  B.collectEntries = () => [{ name: 'test-sealed.pdf', bytes: new Uint8Array([1]) }];
+  B.buildBundle = async () => new Uint8Array([1]);
+  B.buildPlainZipParts = () => [new Uint8Array([1])];
+  B.bundleName = () => 'bundle.zip';
+  B.inspectZip = () => [];
+  await prepare(4, 'VO-X', 'test', new Uint8Array([1]), '', null, {});
+  ok(win._voShareBundle.state === 'ready' && !win._voShareBundle.hasCertificate && !win._voShareBundle.hasOts,
+    'a bundle without optional certificate and receipt is ready without claiming either');
 }
 
 // ---- the bundle archive is a valid, deterministic ZIP ----
 {
   const zStart = html.indexOf('var VO_CRC_TABLE');
-  const zEnd = html.indexOf('// Build the FULL share list');
+  const zEnd = html.indexOf('// SEAL PAGE SHARE = ONE ZIP');
   ok(zStart !== -1 && zEnd > zStart, 'ZIP writer block located');
   const zSrc = html.slice(zStart, zEnd);
   ok(!/Date\.now|new Date\(\)/.test(zSrc),

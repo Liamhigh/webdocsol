@@ -336,6 +336,7 @@ GET  /api/v1/status               — service status + current rule-package vers
 GET  /api/v1/site/health          — which tier would serve the site (assets / repo / kv / embedded / pages)
 GET  /api/v1/rules/manifest       — signed rule package (hard-coded by the Android app and the fraud firewall; never moves)
 GET  /api/v1/rules/changelog      — what the trainer published, when, and its last run
+GET  /api/v1/rules/contradiction-learning — weekly counts of feedback codes, newest or ?version=N; no reader yet
 POST /api/v1/feedback/patterns    — anonymous pattern feedback (seal and verify pages)
 POST /api/v1/admin/publish        — sign (RULE_PRIVATE_KEY) and publish a rule package (x-admin-token = ADMIN_TOKEN)
 POST /api/v1/admin/curate-publish — run the trainer now (ADMIN_TOKEN)
@@ -411,7 +412,8 @@ dashboard.
 
 Used for: `rules:current` (the signed rule package the manifest serves; serial patterns are part
 of it), `rules:history:<version>`, `rules:changelog` and `rules:auto-curate:last-run`;
-`feedback:<day>` (anonymous pattern feedback, with a time-to-live); `pdf:constitution-v6:meta`
+`feedback:<day>` (anonymous pattern feedback, with a time-to-live); `b9share:pack:vNNNNNN` and
+`b9share:latest` (the weekly counts of its codes, kept); `pdf:constitution-v6:meta`
 and `pdf:constitution-v6:chunk:<n>` (served at `/constitution.pdf`); `img:logo-full:b64` and
 `img:watermark-portrait:b64` (legacy image copies). The verifier Durable Object stores only
 hourly quota counters keyed by a SHA-256 hash of the Cloudflare source IP; it stores no raw IP
@@ -563,7 +565,9 @@ on the pull request. A red Workers Builds check is now a real failure: read its 
 merged): it differed from that commit in 4 lines and from `main` in 480. Its Workers Builds check had
 completed at 2026-12-23T22:08Z. This answers the question open since 2026-10-03. The setting is in
 the Cloudflare dashboard (Workers Builds, non-production branches), not in this repository. Until the
-founder changes it, a push to any branch is a release: push only what may go live.
+founder changes it, a push to any branch is a release: push only what may go live. The reverse also holds:
+a feature that is live only from an unmerged branch disappears at the next build of any other branch (the
+share buttons of #458 to #461 did, on 24 December 2026). Only a merge to `main` keeps it.
 
 **Confirming that a merge deployed.** (1) `gh api
 repos/Liamhigh/webdocsol/commits/<merge-sha>/check-runs`: "Workers Builds: webdocsol" is

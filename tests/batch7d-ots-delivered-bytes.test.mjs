@@ -189,7 +189,7 @@ t.ok(parsedCert && parsedCert.otsDigest === certDigest && parsedLegacyCert && pa
   certBases.every((block) => block.slice(0, 650).includes('otsDigest: otsDigestHex')),
   'new PDF and raw-media Seal Certificates carry their explicit submitted digest while legacy certificates stay readable');
 
-t.ok(/verifyPdf\(pdfBytes\.buffer, pdfName, buf\)/.test(verify) &&
+t.ok(/verifyPdf\(pdfBytes\.buffer, pdfName, buf(?:, [A-Za-z]+)?\)/.test(verify) &&
   /runOtsAnchorCheck\(meta, seal, pageCount, deliveredBytes\)/.test(verify),
   'voice delivery retains the original encrypted bytes for OTS while verifying the decrypted PDF seal');
 

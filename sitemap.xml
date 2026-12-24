@@ -55,4 +55,14 @@
     <lastmod>2026-09-06</lastmod>
     <priority>0.5</priority>
   </url>
+  <url>
+    <loc>https://verumglobal.foundation/privacy.html</loc>
+    <lastmod>2026-12-24</lastmod>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://verumglobal.foundation/terms.html</loc>
+    <lastmod>2026-12-24</lastmod>
+    <priority>0.3</priority>
+  </url>
 </urlset>

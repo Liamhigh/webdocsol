@@ -93,8 +93,38 @@
     row('DOCUMENT', opts.fileName || 'unnamed file');
     row('DOCUMENT SIZE', humanBytes(opts.fileSize));
     row('FILE SHA-512 (THE BYTES YOU SUPPLIED)', splitHash(opts.sha512));
-    row('SEALED', opts.sealedAt || null);
+    // The seal time and the anchor submission time are two different facts from
+    // two different clocks, so they are printed as two separate rows. A file
+    // sealed offline and anchored later has a submission time after its seal
+    // time; neither row is ever merged into the other.
+    var submittedLater = !!ots.submittedAtUtc;
+    row('SEALED', opts.sealedAt || (submittedLater ? 'not recorded in the seal metadata read by this check' : null));
+    if (submittedLater) {
+      row('ANCHOR SUBMITTED (UTC)', [
+        String(ots.submittedAtUtc),
+        'When this digest was accepted by an OpenTimestamps calendar' +
+          (ots.submittedCalendar ? ' (' + String(ots.submittedCalendar) + ')' : '') +
+          '. This is the submitting device\'s clock at submission, which can be later than the seal time ' +
+          'when a file sealed offline is anchored afterwards. A Bitcoin block, once confirmed, proves the ' +
+          'fingerprint existed no later than that block.'
+      ]);
+    }
     row('CHECKED (UTC)', opts.checkedAtUtc || null);
+    // Older seal without the delivered-file marker: a later anchor of this
+    // file's bytes, in its own rows, separate from the seal time and from the
+    // seal's own anchor digest above.
+    var lfa = opts.laterFileAnchor || null;
+    if (lfa && lfa.digestHex) {
+      row('LATER ANCHOR OF THIS FILE\'S BYTES (SHA-256)', splitHash(lfa.digestHex));
+      if (lfa.ok) {
+        row('LATER ANCHOR STATUS', 'SUBMITTED: accepted by an OpenTimestamps calendar; Bitcoin confirmation outstanding');
+        if (lfa.submittedAtUtc) row('LATER ANCHOR SUBMITTED (UTC)', String(lfa.submittedAtUtc) +
+          (lfa.calendar ? ' (' + String(lfa.calendar) + ')' : ''));
+      } else {
+        row('LATER ANCHOR STATUS', 'NO RECEIPT: no OpenTimestamps receipt could be obtained when this file was checked');
+      }
+      row('LATER ANCHOR NOTE', 'This seal was made without the delivered-file anchor marker. This row records a later anchor of this file\'s bytes, made at the submission time above, by the submitting device\'s clock. Only the Bitcoin block, once confirmed, shows independently that these bytes existed no later than that block. It is separate from the seal time and from the seal anchor digest, and it does not change the seal time.');
+    }
     if (opts.location && isFinite(opts.location.lat) && isFinite(opts.location.lon)) {
       row('CHECKED AT (DEVICE-REPORTED LOCATION)',
         opts.location.lat.toFixed(6) + ', ' + opts.location.lon.toFixed(6) +
@@ -106,8 +136,12 @@
       : attested
         ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + ots.blockHeight +
           ', not independently re-checked from this device'
+        : anchorState === 'submitted'
+          ? 'SUBMITTED — an OpenTimestamps calendar accepted this digest' +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (submitting device\'s clock)' : '') +
+            '; Bitcoin confirmation outstanding (typically within 1-2 hours of submission)'
         : anchorState === 'pending'
-          ? 'PENDING — submitted to OpenTimestamps; confirmation typically within 1-2 hours'
+          ? 'PENDING — the calendars hold no Bitcoin attestation for this digest yet; pending, or not submitted'
           : anchorState === 'offline'
             ? 'unknown — the calendars could not be reached from this device; upload the .ots receipt if you have it'
             : 'not established by this check');
@@ -118,6 +152,39 @@
     // When the anchor evidence was attached, which is not the moment the file
     // was checked. Only printed when it actually happened in this session.
     if (ots.acceptedAtUtc) row('ANCHOR RECEIPT ACCEPTED (UTC)', ots.acceptedAtUtc);
+    // The verification EVENT has its own OpenTimestamps anchor, separate from
+    // the document's seal anchor above. Its rows are labelled VERIFICATION so
+    // the two anchors are never read as one.
+    var va = opts.verificationAnchor || null;
+    if (va && va.digest) {
+      var vaState = String(va.state || '');
+      var vaBlock = typeof va.blockHeight === 'number' && isFinite(va.blockHeight);
+      row('VERIFICATION TIME (UTC)', va.verifiedAtUtc || null);
+      row('VERIFICATION CUSTODY DIGEST (SHA-256)', [String(va.digest)]);
+      row('VERIFICATION ANCHOR', vaState === 'confirmed' && vaBlock
+        ? 'CONFIRMED — Bitcoin block #' + va.blockHeight + ', path re-checked against two independent explorers'
+        : vaState === 'attested' && vaBlock
+          ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + va.blockHeight + ', not independently re-checked from this device'
+          : vaState === 'submitted'
+            ? 'SUBMITTED — an OpenTimestamps calendar accepted the verification custody digest' +
+              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) + ' (this device\'s clock)' : '') + '; Bitcoin confirmation outstanding'
+            : vaState === 'offline'
+              ? 'not submitted — the calendars could not be reached when this verification ran'
+              : 'not established by this check');
+      if (vaState === 'submitted' && va.submittedAtUtc) row('VERIFICATION ANCHOR SUBMITTED (UTC)', String(va.submittedAtUtc));
+      if (vaBlock && (vaState === 'confirmed' || vaState === 'attested')) {
+        if (va.blockTime && vaState === 'confirmed') row('VERIFICATION ANCHOR BLOCK TIME (UTC)', va.blockTime);
+      }
+      var loc = va.location;
+      if (loc && loc.captured && loc.gps) {
+        row('VERIFICATION LOCATION (DEVICE-REPORTED)', String(loc.gps).replace(',', ', ') +
+          (loc.accuracyM != null && isFinite(loc.accuracyM) ? '  (+/- ' + Math.round(loc.accuracyM) + ' m)' : '') +
+          ' — reported by the verifying device; not independent proof of presence');
+      }
+      row('VERIFICATION ANCHOR NOTE',
+        'This anchors the verification event record (custody digest), not the document. ' +
+        'It is separate from the document seal anchor above. A confirmed Bitcoin block proves the verification record existed no later than that block.');
+    }
     if (hasBlock) {
       row('PROOF OF EXISTENCE',
         'This fingerprint is fixed to Bitcoin block #' + ots.blockHeight +
@@ -152,6 +219,12 @@
         : confirmed
         ? 'The fingerprint was submitted to OpenTimestamps and is anchored in Bitcoin block #' + ots.blockHeight +
           '. That block proves the fingerprint existed no later than its block time.'
+        : anchorState === 'submitted'
+          ? 'An OpenTimestamps calendar accepted this fingerprint' +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (UTC, submitting device\'s clock)' : '') +
+            '; the Bitcoin confirmation was outstanding when this certificate was made. Once confirmed, ' +
+            'the Bitcoin block proves the fingerprint existed no later than that block\'s time. The seal ' +
+            'time and the anchor submission time are separate facts, printed in separate rows above.'
         : anchorState === 'pending'
           ? 'The fingerprint was submitted to OpenTimestamps; the Bitcoin confirmation was pending when this ' +
             'certificate was made. Once confirmed, the Bitcoin block proves the fingerprint existed no later than ' +
