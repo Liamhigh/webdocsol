@@ -5052,19 +5052,22 @@ function secNarrative(ctx, data, opts) {
 // sentence goes when nearly all its words, and all its figures and negatives,
 // already stand in the sentences before it, and one of those opens with the same
 // name and holds most of them: "Sipho paid Thandi" does not repeat "Thandi paid
-// Sipho". It stays when the next sentence leans on it ("This is ...").
+// Sipho". That one must also stand in its tense: "was responsible" does not repeat
+// "is responsible", while "was paid by Thandi" repeats "Thandi paid". It stays when the next sentence leans on it ("This is ...").
 function voNewSentences(text) {
   var known = {}, said = [], lower = {};
   (String(text || '').match(/\b[a-z]+\b/g) || []).forEach(function (w) { lower[w] = true; });
   function words(t) { return String(t).toLowerCase().match(/[a-z]{4,}|\b(?:no|not|nor)\b|\d[\d,.]*\d|\d/g) || []; }
+  // Past, present, or the word itself for "may", "must" and the like.
+  function tense(t) { return (String(t).toLowerCase().match(/\b(?:is|are|was|were|has|have|had|do|does|did|will|would|may|must|can|could|shall|should)\b/g) || []).map(function (x) { return /^(?:was|were|had|did)$/.test(x) ? 'past' : /^(?:is|are|has|have|do|does)$/.test(x) ? 'present' : x; }); }
   function opener(t) { return (String(t).match(/\b[A-Z][A-Za-z]+/g) || []).filter(function (w) { return !lower[w.toLowerCase()]; })[0] || ''; }
-  function keep(t, w) { var has = {}; w.forEach(function (x) { known[x] = has[x] = true; }); said.push({ name: opener(t), has: has }); }
+  function keep(t, w) { var has = {}; w.forEach(function (x) { known[x] = has[x] = true; }); said.push({ name: opener(t), has: has, tense: tense(t) }); }
   return String(text || '').split('\n').map(function (line) {
     var all = splitSentences(line), kept = all.filter(function (t, i) {
       var bare = t.replace(/\[F\d+\]/g, '').replace(/,?\s*as (?:stated|evidenced|shown) (?:on|by|in)\b/gi, ''), w = words(bare), name = opener(bare);
       var fresh = w.filter(function (x) { return !known[x]; });
       if (w.length >= 5 && fresh.length <= w.length * 0.2 && !fresh.some(function (x) { return /\d|^(?:no|not|nor|never|none)$/.test(x); }) &&
-        !/^\s*(?:This|That|These|Those|It|They|He|She|But|However)\b/.test(all[i + 1] || '') && said.some(function (e) { return e.name === name && w.filter(function (x) { return e.has[x]; }).length >= w.length * 0.6; })) return false;
+        !/^\s*(?:This|That|These|Those|It|They|He|She|But|However)\b/.test(all[i + 1] || '') && said.some(function (e) { return e.name === name && w.filter(function (x) { return e.has[x]; }).length >= w.length * 0.6 && tense(bare).every(function (x) { return e.tense.indexOf(x) >= 0 || (x === 'past' && !e.tense.length); }); })) return false;
       keep(bare, w);
       return true;
     }).join('');
@@ -8277,8 +8280,9 @@ function voWhyMaterial(x, byId) {
 function voIsEvent(x) { return !!x.dateKey && (!x.contractClause || x.dateInQuote === true); }
 function voRecordChronology(statements, events, pageTexts) {
   function norm(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-  // The one person the page gives as its sender or author, for an event the engine
-  // read there. A page that holds several messages (a chat, a mail thread) gives none.
+  // The one person the page gives as its sender or author, printed beside an event the
+  // engine read there. Writing the page is not doing what it describes, so that name
+  // never stands as the event's own person. A page that holds several messages (a chat, a mail thread) gives none.
   var giver = {};
   statements.forEach(function (x) {
     var t = String((pageTexts || [])[x.page - 1] || '');
@@ -8299,7 +8303,7 @@ function voRecordChronology(statements, events, pageTexts) {
     // The heading of a message is not an event of its own when the message is listed.
     if (/^(?:From|To|Sent|Date|Subject):/.test(String(ev.evidence || '')) && statements.some(function (x) { return x.page === ev.page && x.documentDateKey === ev.key; })) return;
     var same = rows.some(function (r) { var q = norm(r.quote); return r.page === ev.page && r.key === ev.key && (q.indexOf(t) >= 0 || t.indexOf(q) >= 0); });
-    if (!same) rows.push({ key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || giver[ev.page] || 'not stated in document', near: false, ambiguous: false });
+    if (!same) rows.push({ key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || 'not stated in document' + (giver[ev.page] ? '; the page is from ' + giver[ev.page] : ''), near: false, ambiguous: false });
   });
   return rows.sort(function (a, b) { var i = a.id || '~', j = b.id || '~'; return a.key - b.key || a.page - b.page || (i < j ? -1 : i > j ? 1 : a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
 }
