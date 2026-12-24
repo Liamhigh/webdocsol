@@ -189,8 +189,8 @@ ok(/const noticeAt = password \? \(voCoverMade \? 1 : 0\) : -1;/.test(html) &&
    /pdf\.insertPage\(noticeAt >= 0 \? noticeAt : 0\)/.test(html),
   'the DOCUMENT PROTECTED notice is inserted behind the seal cover, so the cover stays page 1');
 ok(/var physNo = i \+ 1 \+ \(noticeAt >= 0 && i >= noticeAt \? 1 : 0\);/.test(html) &&
-   /'  \|  ' \+ physNo \+ '\/' \+ pageCount/.test(html),
-  'footer numbering counts the notice page, so a judge gets 1/3, 2/3, 3/3');
+   /'  \|  page ' \+ physNo \+ '\/' \+ pageCount/.test(html),
+  'footer numbering counts the notice page, so a judge gets page 1/3, 2/3, 3/3');
 ok(/\(noticeAt \+ 1\) \+ '\/' \+ pageCount/.test(html),
   'the password notice prints its own page number rather than leaving a gap');
 

@@ -84,7 +84,8 @@ Non-negotiables, in one place:
    SHA-512>&m=<metadata>` are contracts with the Android app (`Liamhigh/1verum`) and the
    fraud-firewall (`Liamhigh/firebase`); they never move.
 7. Merge to `main` is the deploy: Cloudflare Workers Builds builds the merge commit. The Workers
-   Builds check on a pull-request branch is not the deploy. It failed on every build, branch and
+   Builds build of a pull-request branch **also reaches the live site** (proved 24 December 2026,
+   `DEPLOYMENT.md`), so push to a branch only what may go live. The check failed on every build, branch and
    merge commit alike, until #209, and has passed on every PR head and merge commit since #210
    (27 September 2026; last checked through the GitHub API on 3 October 2026), so a red check
    is now a real signal. Confirm a deploy with the Workers Builds check on the merge commit and

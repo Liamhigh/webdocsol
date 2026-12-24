@@ -648,7 +648,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     ok(/set aside before contradiction scanning/.test(T) && !/Every page of this bundle was read\./.test(T) && /Prior Verum Omnis report: 5 page/.test(T),
       'excluded pages are disclosed on the unread-pages page; "every page was read" is never printed beside an exclusion');
     ok(!/[　-鿿]/.test(T), 'the report\'s own text reads back through the extractor without CJK');
-    ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(N) && (N.match(/PAGES READ THROUGH OCR/g) || []).length === 1, 'the preliminary review prints the OCR-provenance block once (' + (N.match(/PAGES READ THROUGH OCR/g) || []).length + ')');
+    ok(/FORENSIC LEDGER/.test(N) && (N.match(/PAGES READ THROUGH OCR/g) || []).length === 1, 'the Ledger prints the OCR-provenance block once (' + (N.match(/PAGES READ THROUGH OCR/g) || []).length + ')');
     const nAnchor = N.slice(N.lastIndexOf('STATUTORY ANCHORING'), N.lastIndexOf('APPENDIX D. QA EXCEPTIONS'));
     ok(nAnchor.length > 0 && !/DOMAIN_TYPO/.test(nAnchor) && /Numerical Discrepancy/.test(nAnchor) && /AI candidate:\s+DOMAIN_TYPO/.test(N),
       'the narrative maps engine findings to candidate law and labels the AI candidate in its appendix');

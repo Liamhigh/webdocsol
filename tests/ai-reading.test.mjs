@@ -102,12 +102,12 @@ const st = confirm([
   // The repeated sentence is found at page 5 when page 5 is claimed.
   const id = (t, p) => st.statements.find(s => s.quote.includes(t) && s.page === p).id;
   const A = id('R100,000', 1), B = id('No deposit', 2), A5 = id('R100,000', 5), O = id('remains open', 2);
-  const r = E.voConfirmAiPairs([{ a: B, b: A, reading: 'One page records payment and the other denies receipt.' }, { a: A, b: B }, { a: A, b: A }, { a: A, b: 'R-999' }, { a: A, b: A5 }, { a: B, b: O }, { a: A5, b: B, reading: 'R5 differs.' }], st.statements, pages);
-  ok(r.pairs.length === 2 && r.pairs[0].a === A && r.pairs[0].b === B && r.pairs[0].pageA === 1 && r.pairs[0].pageB === 2 && r.duplicates === 1, 'a pair is two located statements on two pages, counted once whichever way round');
-  ok(r.rejected.length === 4 && ['same statement', 'not a statement the engine located', 'same passage', 'same page'].every(t => r.rejected.some(x => x.reason.includes(t))), 'every rejected pair is kept with its reason');
-  ok(r.pairs[1].reading === '' && /which is not on the cited page/.test(r.pairs[1].readingWithheld), 'an invented figure withholds the pair\'s reading too');
+  const r = E.voConfirmAiPairs([{ a: B, b: A, reading: 'One page records payment and the other denies receipt.' }, { a: A, b: B }, { a: A, b: A }, { a: A, b: 'F-999' }, { a: A, b: A5 }, { a: B, b: O }, { a: A5, b: B, reading: 'R5 differs.' }], st.statements, pages);
+  ok(r.pairs.length === 3 && r.pairs[0].a === A && r.pairs[0].b === B && r.pairs[0].pageA === 1 && r.pairs[0].pageB === 2 && r.duplicates === 1, 'a pair is two located statements on two pages, counted once whichever way round');
+  ok(r.rejected.length === 3 && r.pairs[1].samePage === true && ['same statement', 'not a statement the engine located', 'same passage'].every(t => r.rejected.some(x => x.reason.includes(t))), 'every rejected pair is kept with its reason, and a same-page pair is kept for the [I] register');
+  ok(r.pairs[2].reading === '' && /which is not on the cited page/.test(r.pairs[2].readingWithheld), 'an invented figure withholds the pair\'s reading too');
   ok(r.pairs.every(p => p.antithesis.outcome === 'NOT_RUN'), 'a pair starts untested');
-  E.voApplyAntithesis(r.pairs, [{ id: 'RC-01', outcome: 'remains', explanation: 'Neither text gives another deposit.' }, { id: 'RC-02', outcome: 'CONFIRMED' }, null], pages);
+  E.voApplyAntithesis(r.pairs, [{ id: 'R-01', outcome: 'remains', explanation: 'Neither text gives another deposit.' }, { id: 'R-02', outcome: 'CONFIRMED' }, null], pages);
   ok(r.pairs[0].antithesis.outcome === 'REMAINS' && r.pairs[1].antithesis.outcome === 'NOT_RUN', 'only a usable antithesis reply changes a pair');
 }
 
@@ -124,7 +124,7 @@ const post = (body, run, extra) => worker.fetch(new Request('https://verumglobal
   ok(j.answered === true && j.findings.length === 1 && j.cutShort === true, 'a reply cut off keeps what it finished and says it was cut short');
   j = await (await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('I cannot help with that.'))).json();
   ok(j.answered === false && j.findings.length === 0 && !!j.reason, 'a reply out of format is no answer, never an empty reading');
-  for (const bad of [{}, { mode: 'toString', pages: [] }, { mode: 'read', pages: [] }, { mode: 'read', pages: [{ page: 0, text: 'x' }] }, { mode: 'read', pages: [{ page: 1, text: 'y'.repeat(24501) }] }, { mode: 'compare', statements: [{ id: 'F1', page: 1, quote: 'x' }] }, { mode: 'antithesis', pairs: [{ id: 'RC-01', a: { page: 1, quote: 'x' } }] }]) {
+  for (const bad of [{}, { mode: 'toString', pages: [] }, { mode: 'read', pages: [] }, { mode: 'read', pages: [{ page: 0, text: 'x' }] }, { mode: 'read', pages: [{ page: 1, text: 'y'.repeat(24501) }] }, { mode: 'compare', statements: [{ id: 'F1', page: 1, quote: 'x' }] }, { mode: 'antithesis', pairs: [{ id: 'R-01', a: { page: 1, quote: 'x' } }] }]) {
     ok((await post(bad, says('{}'))).status === 400, 'refused: ' + JSON.stringify(bad).slice(0, 60));
   }
   let units;
@@ -149,7 +149,7 @@ const model = async (payload) => {
     }
     return { answered: true, model: 'external:test', findings: f, cutShort: false };
   }
-  if (payload.mode === 'compare') return { answered: true, model: 'external:test', pairs: [{ a: 'R-001', b: 'R-002', reading: 'One records payment and the other records no receipt.', because: 'one says the deposit was paid in full and the other says none was received.' }] };
+  if (payload.mode === 'compare') return { answered: true, model: 'external:test', pairs: [{ a: 'F-001', b: 'F-002', reading: 'One records payment and the other records no receipt.', because: 'one says the deposit was paid in full and the other says none was received.' }] };
   return { answered: true, model: 'external:test', results: payload.pairs.map(p => ({ id: p.id, outcome: 'REMAINS', explanation: 'The text gives no other deposit.' })) };
 };
 let reading;
@@ -195,20 +195,21 @@ const textOf = async (bytes) => {
 };
 const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { findings, totalFindings: findings.length }, aiReading, documents: [{ name: 'a.pdf', pageCount: 5, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }], generatedAt: '2026-12-23T10:00:00Z', quoteSources: pages, humanFindings: [], images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) } });
 {
-  const explained = { ...reading.pairs[0], id: 'RC-02', antithesis: { outcome: 'EXPLAINED', text: 'The two passages concern different invoices.' } };
-  const sig = { ...reading.statements[1], id: 'R-003', integritySignal: true, reading: '', readingWithheld: 'signal' };
-  const verdict = { ...reading.statements[0], id: 'R-004', reading: 'The buyer is guilty of fraud.' };
+  const explained = { ...reading.pairs[0], id: 'R-02', antithesis: { outcome: 'EXPLAINED', text: 'The two passages concern different invoices.' } };
+  const sig = { ...reading.statements[1], id: 'F-003', integritySignal: true, reading: '', readingWithheld: 'signal' };
+  const verdict = { ...reading.statements[0], id: 'F-004', reading: 'The buyer is guilty of fraud.' };
   const T = await textOf(await build({ ...reading, statements: reading.statements.concat([sig, verdict]), pairs: [reading.pairs[0], explained] }));
   const s6 = T.slice(T.lastIndexOf('6. DOCUMENTED FINDINGS'), T.lastIndexOf('7. NOT FOUND, REJECTED')), s7 = T.slice(T.lastIndexOf('7. NOT FOUND, REJECTED'), T.lastIndexOf('8. FINANCIAL'));
-  ok(/RC-01 R-001 against R-002/.test(s6) && /Statement A \(R-001, PDF 1; Source Seal VO-ABABABABABAB\)/.test(s6) && /\[D\] These cannot both be true because one says the deposit was paid in full/.test(s6), 'Section 6 prints the contradiction that stood, with both quotations, pages and the source seal');
-  ok(/None is counted as a contradiction\. RC-02/.test(s6) && /Held as \[I\] context: both can be true: The two passages concern different invoices/.test(s6) && !/RC-02/.test(s7), 'an explained pair stays in the record as [I] context with its reason (protocol v2, 6 and 7)');
+  ok(/R-01 F-001 against F-002/.test(s6) && /Statement A \(F-001, PDF 1; Source Seal VO-ABABABABABAB\)/.test(s6) && /\[D\] These cannot both be true because one says the deposit was paid in full/.test(s6), 'Section 6 prints the contradiction that stood, with both quotations, pages and the source seal');
+  ok(/None is counted as a contradiction\. R-02/.test(s6) && /Held as \[I\] context: both can be true: The two passages concern different invoices/.test(s6) && !/R-02/.test(s7), 'an explained pair stays in the record as [I] context with its reason (protocol v2, 6 and 7)');
   ok(/We admit receiving every cent\./.test(s7) && /is not in the sealed bundle/.test(s7) && !/We admit receiving/.test(s6), 'an invented quotation is only ever in Section 7');
-  ok(/ENGINE-ACCEPTED — CONSTITUTIONAL REVIEW PENDING/.test(s6) && /Legal materiality: NOT ASSESSED/.test(s6) && /three separate states/.test(T), 'the three states print apart');
+  const meta = T.slice(T.lastIndexOf('RELEASE METADATA'));
+  ok(/Engine-accepted Yes/.test(meta) && /Constitutionally verified Not recorded/.test(meta) && /Legally material Not assessed/.test(meta) && !/PENDING|NOT ASSESSED/.test(s6), 'the three states print apart, in the release metadata and not in front of the findings');
   ok(/It cannot catch a false pairing of two genuine, correctly quoted passages/.test(T), 'the review says what the engine\'s gate cannot do');
   ok(/Integrity signal \[E\]/.test(s6) && /examine the original/.test(s6), 'a forgery suggestion prints as a signal and directs examination of the original');
   ok(!/guilty of fraud/.test(T), 'the §15.2 gate still removes a verdict from an AI reading');
   ok(/APPENDIX H\. AI READING RECORD/.test(T) && /Read in full: 4 \(1-3, 5\)/.test(T), 'Appendix H records what was read');
-  ok(/Constitutional review of AI findings PENDING/.test(T) && /Final submission gate CLOSED/.test(T), 'the certification gate keeps AI findings pending and the submission gate closed');
+  ok(/Human release Not given/.test(meta) && /Release gate CLOSED/.test(meta), 'the release gate is recorded closed');
   ok(!/fully verified/i.test(T), 'nothing is called fully verified');
   const many = Array.from({ length: 75 }, (_, i) => ({ ...reading.statements[0], id: 'R-' + String(i + 1).padStart(3, '0') }));
   const M = await textOf(await build({ ...reading, statements: many, pairs: [] }));
@@ -224,8 +225,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(say('The page says "I stole the money" about the payment.').reading === '' && /quotation marks/.test(say('The page says "I stole the money" about the payment.').readingWithheld), 'invented words in quotation marks withhold the reading');
   ok(say('The page says \u201cnever paid to anyone.\u201d of the money.').reading !== '' && say("The company's money and the parties' plans are described.").reading !== '', 'words the page carries, and apostrophes, pass');
   ok(say('The page may be altered.').integritySignal === true && say('The terms may be modified by agreement.').integritySignal === false, '"may be altered" is a signal; a contract term about modification is not');
-  const mk = () => [{ id: 'RC-01', a: 'R-001', b: 'R-002', pageA: 1, pageB: 1, antithesis: { outcome: 'NOT_RUN', text: '' } }];
-  const anti = (explanation) => E.voApplyAntithesis(mk(), [{ id: 'RC-01', outcome: 'EXPLAINED', explanation }], far)[0].antithesis;
+  const mk = () => [{ id: 'R-01', a: 'F-001', b: 'F-002', pageA: 1, pageB: 1, antithesis: { outcome: 'NOT_RUN', text: '' } }];
+  const anti = (explanation) => E.voApplyAntithesis(mk(), [{ id: 'R-01', outcome: 'EXPLAINED', explanation }], far)[0].antithesis;
   ok(anti('').outcome === 'UNCLEAR' && anti('Both concern invoice 9931.').outcome === 'UNCLEAR' && anti('Both concern the same works.').outcome === 'EXPLAINED', 'a contradiction is set aside only on an explanation the engine accepts');
   ok(anti('The page was tampered with.').integritySignal === true, 'a forgery suggestion in the antithesis pass stays a signal');
   const letters = (n) => String(n).split('').map(d => 'abcdefghij'[d]).join('');
@@ -233,7 +234,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const all = E.voConfirmAiStatements(big.map((quote, i) => ({ quote, page: i + 1 })), big, {}).statements;
   ok(all.length === 1005 && new Set(all.map(s => s.id)).size === 1005, 'ids never repeat past 999 statements');
   const pr = E.voConfirmAiPairs(Array.from({ length: 120 }, (_, i) => ({ a: all[i].id, b: all[i + 880].id })), all, big).pairs;
-  ok(pr.length === 120 && new Set(pr.map(p => p.id)).size === 120 && pr.every(p => p.pageA < p.pageB), 'pair ids never repeat past 99, and sides stay in page order past R-999');
+  ok(pr.length === 120 && new Set(pr.map(p => p.id)).size === 120 && pr.every(p => p.pageA < p.pageB), 'pair ids never repeat past 99, and sides stay in page order past F-999');
   const T = await textOf(await build({ ...reading, pairs: [{ ...reading.pairs[0], antithesis: { outcome: 'EXPLAINED', text: 'The buyer is guilty of fraud.', withheld: '' } }] }));
   ok(/does not settle whether both can be true/.test(T) && !/both can be true: /.test(T) && !/guilty of fraud/.test(T), 'an explanation the language gate refuses does not set a contradiction aside');
   const none = await textOf(await build({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2, 3] } }));
@@ -257,7 +258,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(said("The page says 'It wasn't paid' of the money.") && said('The page says \u00abthe agent said\u00bb.') && said('The page asks "Is it closed?!"') && said("The parties' money and the agent's words are both recorded."), 'words the page carries pass in the same marks, and plain apostrophes are not quotations');
   ok(!said("The page says:'I stole it'-plainly.") && !said("The page says 'I stole it all") && said("The page says 'It wasn't paid' - plainly."), 'a single-quoted passage is caught against a dash or colon, and when left open');
   const two = ['The money was', 'never paid at all.'];
-  const cross = (explanation) => E.voApplyAntithesis([{ id: 'RC-01', pageA: 1, pageB: 2, antithesis: { outcome: 'NOT_RUN', text: '' } }], [{ id: 'RC-01', outcome: 'EXPLAINED', explanation }], two)[0].antithesis.outcome;
+  const cross = (explanation) => E.voApplyAntithesis([{ id: 'R-01', pageA: 1, pageB: 2, antithesis: { outcome: 'NOT_RUN', text: '' } }], [{ id: 'R-01', outcome: 'EXPLAINED', explanation }], two)[0].antithesis.outcome;
   ok(cross('The text says "was never paid" of it.') === 'UNCLEAR' && cross('The text says "never paid" of it.') === 'EXPLAINED', 'words that meet only where two pages are joined are on neither page');
   const sig = (reading) => one(src2, Q, { reading }).integritySignal;
   ok(['The page may be altered.', 'The date could have been changed.', 'It could be altered.', 'The screenshot may have been edited.'].every(sig), 'wording that something may have been altered is a signal, whatever it is said of');
@@ -271,50 +272,86 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/Not read: 1-3, 5/.test(D) && /AI reading of the bundle NOT RUN/.test(D), 'that review names the unread pages');
   ok(/Speaker NOT CONFIRMED: the AI attributes these words to "Ms Dlamini"/.test(await textOf(await build(reading))), 'an unconfirmed speaker prints as not confirmed');
 }
-// ---- Hybrid Protocol v2: the Report, in four parts -------------------------------
+// ---- Hybrid Protocol v3-4: the Report, in its fixed order --------------------------
 {
-  const mail = ['From: Thandi M To: Sipho K Date: 5 March 2025 Subject: Deposit. I paid the full deposit on 4 March 2025. Clause 9 sets the interest rate.', 'Letter of 04/03/2025. We never received any deposit from you. The rate was agreed.'];
+  const mail = [
+    'From: Thandi M To: Sipho K, Lerato P Date: 5 March 2025 Subject: Deposit - unit 4. I paid the full deposit on 4 March 2025. This is under South African law.',
+    'Letter of 04/03/2025. We never received any deposit from you. The rate was agreed.',
+    'Clause 9 The manager must notify members of a share transfer. Clause 12 The manager keeps the shareholder register.',
+    'From: Thandi M Date: 9 March 2025 Subject: Potential Unauthorized Share Transfers. You moved my shares without telling me.'
+  ];
   const got = E.voConfirmAiStatements([
-    { quote: 'I paid the full deposit on 4 March 2025.', page: 1, date: '4 March 2025', reading: 'The sender records payment of the deposit.', document: { type: 'email', sender: 'Thandi M', recipient: 'Sipho K', date: '5 March 2025', subject: 'Deposit', author: 'Invented Person' } },
+    { quote: 'I paid the full deposit on 4 March 2025.', page: 1, date: '4 March 2025', reading: 'The sender records payment of the deposit.', document: { type: 'email', sender: 'Thandi M', recipient: 'Sipho K, Lerato P', date: '5 March 2025', subject: 'Deposit - unit 4', author: 'Invented Person', jurisdiction: 'South African law' } },
     { quote: 'We never received any deposit from you.', page: 2, date: '04/03/2025', reading: 'The writer denies receipt.', document: { type: 'Letter' } },
-    { quote: 'Clause 9 sets the interest rate.', page: 1, date: '9 May 2020', background: true, document: { clause: 'Clause 9' } }
+    { quote: 'The manager must notify members of a share transfer.', page: 3, contractClause: true, names: 'manager', reading: 'The manager must give notice of a transfer.', document: { clause: 'Clause 9' } },
+    { quote: 'The manager keeps the shareholder register.', page: 3, contractClause: true, date: '9 May 2020', reading: 'The manager keeps the register.', document: { clause: 'Clause 12' } },
+    { quote: 'You moved my shares without telling me.', page: 4, document: { type: 'email', sender: 'Thandi M', date: '9 March 2025', subject: 'Potential Unauthorized Share Transfers' } }
   ], mail, {}).statements;
   const at = (t) => got.find(x => x.quote.includes(t));
-  const paid = at('I paid'), denied = at('We never'), bg = at('Clause 9');
-  ok(paid.document.sender === 'Thandi M' && !paid.document.author && paid.documentNotFound.includes('author'), 'an anchor field the page does not carry is not printed as one');
-  ok(paid.dateKey === 20250304 && paid.dateInQuote && denied.dateInQuote === false && denied.dateAmbiguous === true && bg.date === '', 'a date must be on the page; one outside the words, or readable two ways, is marked');
-  ok(/^Email; From: Thandi M; To: Sipho K; Date: 5 March 2025; Subject: Deposit; PDF page 1\./.test(R._voAnchorLine(paid)) && /PDF page 2\. Not found on this page: author, date, clause or paragraph\./.test(R._voAnchorLine(denied)), 'an email and a letter are anchored as protocol v2 section 8 says, gaps named');
+  const paid = at('I paid'), denied = at('We never'), duty = at('must notify'), register = at('keeps the'), moved = at('You moved');
+  ok(paid.document.sender === 'Thandi M' && paid.document.recipient === 'Sipho K, Lerato P' && !paid.document.author && paid.documentNotFound.includes('author'), 'an anchor field the page does not carry is not printed as one, and a list of names is whole');
+  ok(paid.dateKey === 20250304 && paid.dateInQuote && denied.dateInQuote === false && denied.dateAmbiguous === true && register.date === '', 'a date must be on the page; one outside the words, or readable two ways, is marked');
+  E.voClassifyClauses(got, mail);
+  const byId = Object.fromEntries(got.map(x => [x.id, x]));
+  ok(duty.raisedBy.map(r => r.page).join() === '4' && !register.raisedBy.length && !paid.raisedBy.length, 'the engine\'s fixed rule finds the clause whose subject a dispute document raises');
+  ok(R._voWhyMaterial(duty, byId) === 'Why material: a dispute document raises this clause\'s subject: email (Thandi M, 9 March 2025), PDF p. 4, "Potential Unauthorized Share Transfers".' && R._voWhyMaterial(register, byId) === '', 'the "Why material" line names the document, person, date, page and the page\'s own words');
+  {
+    // The protocol's own worked example, in invented words: a duty to notify of a share transfer
+    // against routine duties of the same officer.
+    const pg = ['The General Manager shall call a meeting at the request of members holding five per cent. The General Manager shall keep the shareholder register. The General Manager shall deposit amendments with the authority. The General Manager shall notify the members of the terms of a share transfer.', 'Dear General Manager, 3. Potential Unauthorized Share Transfers remain unanswered.', 'The transfer of my shares was never explained to me.', 'Invoice 7. Share transfer fee.'];
+    const c = (id, quote) => ({ id, page: 1, quote, contractClause: true, clauseNames: 'General Manager', document: {} });
+    const st2 = [c('F-001', 'The General Manager shall call a meeting at the request of members holding five per cent.'), c('F-002', 'The General Manager shall keep the shareholder register.'), c('F-003', 'The General Manager shall deposit amendments with the authority.'), c('F-004', 'The General Manager shall notify the members of the terms of a share transfer.'),
+      { id: 'F-005', page: 2, quote: 'x', document: { sender: 'A One' } }, { id: 'F-006', page: 3, quote: 'x', document: { author: 'A One' } }, { id: 'F-007', page: 4, quote: 'x', document: {} }];
+    const n1 = E.voClassifyClauses(st2, pg), first = JSON.stringify(st2);
+    ok(n1 === 1 && st2[3].raisedBy.map(r => r.page).join() === '2,3' && st2.slice(0, 3).every(x => !x.raisedBy.length), 'the officer\'s title is no clause\'s subject, and a page with no named person is no dispute document');
+    E.voClassifyClauses(st2, pg);
+    ok(JSON.stringify(st2) === first, 'the rule gives the same answer every time');
+  }
   const pair = (because, outcome = 'REMAINS', explanation = 'No other deposit is mentioned.') => {
     const p = E.voConfirmAiPairs([{ a: paid.id, b: denied.id, reading: 'One records payment, the other denies receipt.', because }], got, mail).pairs;
-    return E.voApplyAntithesis(p, [{ id: 'RC-01', outcome, explanation }], mail)[0];
+    return E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation }], mail)[0];
   };
   const tier = (p) => R._voAiPairTier(p, mail);
   ok(tier(pair('These cannot both be true because one says it was paid and the other says it was never received')).tier === 'D' && /^one says/.test(pair('These cannot both be true because one says it was paid').because), 'a pair is [D] with a reason why both cannot be true, said once');
   ok(tier(pair('')).tier === 'I' && /no usable reason/.test(tier(pair('')).reason) && tier(pair('R9,999 was paid')).tier === 'I' && tier(pair('one was paid', 'EXPLAINED', 'They concern different deposits.')).tier === 'I' && tier(pair('one was paid', 'UNCLEAR')).tier === 'I', 'without the reason, or with an explanation, it is [I] and says why');
-  const rows = R._voRecordChronology(got, [{ key: 20250304, date: '4 March 2025', page: 1, evidence: 'I paid the full deposit' }, { key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }]);
-  ok(rows.length === 3 && rows[0].key === 20240101 && rows.filter(r => r.page === 1).length === 1, 'one chronology, in date order, each event once');
-  const make = (air, extra = {}) => R.buildRecordReport({ findings: { findings: [], totalFindings: 0 }, aiReading: air, documents: [{ name: 'a.pdf', pageCount: 2, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }], generatedAt: '2026-12-24T10:00:00Z', quoteSources: mail, ledgerSealId: 'VO-CDCDCDCDCDCD', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) }, ...extra });
-  const air = (p) => ({ ran: true, statements: got, pairs: [p], rejected: [{ kind: 'statement', quote: 'x', page: 1, stage: 'presence check', reason: 'the quotation is not in the sealed bundle' }], coverage: { pagesTotal: 2, pagesRead: [1, 2], comparisonsPlanned: 1, comparisonsRun: 1 } });
-  const T = await textOf(await make(air(pair('one says the deposit was paid and the other says it was never received'))));
-  const order = ['1. WHAT HAPPENED', '2. WHAT THE DOCUMENTS ACTUALLY SAY', '3. WHERE THE RECORD CONTRADICTS ITSELF', '4. WHAT THE RECORD DOES NOT SHOW'].map(h => T.indexOf(h));
-  ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'the Report tells it in the founder\'s four parts, in order');
-  const p3 = T.slice(order[2], order[3]);
-  ok(/Quote A - PDF page 1/.test(p3) && /Quote B - PDF page 2/.test(p3) && /These cannot both be true because one says the deposit was paid and the other says it was never received\./.test(p3), 'a contradiction prints side by side with its reason');
-  ok(/The verdict on any named person is reserved for the court\.(?: Verum Omnis[^.]*| [^.]{0,120})?$/.test(T.trim()), 'the last line of the body is the verdict reservation');
-  ok(!/pending human review|REVIEW PENDING|gate CLOSED/i.test(T), 'no review status stands in front of a finding in the Report');
-  ok(!/\d\s?%/.test(T), 'no percentage prints');
-  ok(/Anchoring: not performed/.test(T) && /VO-CDCDCDCDCDCD/.test(T) && /1 line the AI put forward was not in the sealed bundle/.test(T), 'anchoring is stated as it is, and the Ledger and the removed line are named');
-  ok(/Background terms/.test(T) && /Clause 9/.test(T), 'background clauses are kept in one table');
-  const tb = T.slice(T.lastIndexOf('TABLES'));
-  ok(/Money stated in the passages/.test(tb) && /Repeated pages No page repeats/.test(tb) && /presence check the quotation is not in the sealed bundle/.test(tb.replace(/\s+/g, ' ')) && /R-001 1 1 Located/.test(tb), 'the Report carries the compact tables of protocol v2 section 9');
+  ok(/same page/.test(tier({ ...pair('one was paid'), samePage: true }).reason), 'a pair on one page is [I]');
+  const rows = R._voRecordChronology(got, [{ key: 20250304, date: '4 March 2025', page: 1, evidence: 'I paid the full deposit' }, { key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.', who: ['A One', 'B Two'] }]);
+  ok(rows.length === 3 && rows[0].person === 'A One, B Two' && rows.filter(r => r.page === 1).length === 1, 'one chronology, in date order, each event once, with every person named');
+  const make = (air, extra = {}) => R.buildRecordReport({ findings: { findings: [], totalFindings: 0 }, aiReading: air, documents: [{ name: 'a.pdf', pageCount: 4, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }], generatedAt: '2026-12-24T10:00:00Z', quoteSources: mail, ledgerSealId: 'VO-CDCDCDCDCDCD', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) }, ...extra });
+  const air = (p) => ({ ran: true, statements: got, pairs: [p], rejected: [{ kind: 'statement', quote: 'x', page: 1, stage: 'presence check', reason: 'the quotation is not in the sealed bundle' }], coverage: { pagesTotal: 4, pagesRead: [1, 2, 3, 4], comparisonsPlanned: 1, comparisonsRun: 1 } });
+  const bytes = await make(air(pair('one says the deposit was paid and the other says it was never received')));
+  const T = await textOf(bytes);
+  const heads = ['DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED. The verdict on any named person', 'Source and status', 'Reading convention', '1. WHAT HAPPENED', '2. WHAT THE DOCUMENTS SAY', '3. WHERE THE RECORD CONTRADICTS ITSELF', '4. WHAT THE RECORD DOES NOT SHOW', 'SCHEDULES', 'RELEASE METADATA'];
+  const order = heads.map((h, i) => i ? T.lastIndexOf(h) : T.lastIndexOf(h));
+  ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'the Report keeps the fixed order of section 11 (' + order.join(', ') + ')');
+  const part = (n) => T.slice(order[n], order[n + 1]);
+  ok(/\[Person: Thandi M\] 1 \(F-001\)/.test(part(3)) && /\(date: PDF 2\) \[Person: not stated in document\]/.test(part(3)), 'each event names its person and page, and a date outside the words says where it stands');
+  ok(/From: Thandi M\. To: Sipho K, Lerato P\. Date: 5 March 2025\. 'Deposit - unit 4' \(PDF p\. 1\) Person: Thandi M PDF page: 1 /.test(part(4)) && /Author: not stated in document/.test(part(4)), 'the anchor gives every field the page has and says which it has not');
+  ok(/Why material: /.test(part(4)) && !part(4).includes(register.id + ' [D]'), 'a material clause is in full with its reason; a background clause is not');
+  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Source present Context present Quote A Yes, at PDF p\. 1 Yes/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
+  ok(/Not-found register/.test(part(6)) && /the quotation is not in the sealed bundle/.test(part(6)) && /The verdict on any named person is reserved for the court\.(?: Verum Omnis Forensic Report Source: a\.pdf)? ?$/.test(part(6)), 'part 4 holds the not-found register and closes with the verdict line');
+  ok(/5 documented findings in, 5 documented findings out: 4 in full, 1 in the background clause schedule, 0 in the additional schedule\./.test(part(7)) && /keeps the shareholder register/.test(part(7)), 'the count of findings in equals the count out, and the background clause is in its schedule');
+  ok(['Duplicate map', 'Financial reconciliation', 'Engine verification ledger', 'Coverage ledger'].every(h => part(7).includes(h)), 'every schedule is present');
+  ok(/Independence \(second analyst\) PENDING/.test(T.slice(order[8])) && /The verdict on any named person is reserved for the court\.$/.test(T.trim()), 'the release metadata is last and the last line is the verdict line');
+  ok(!/pending|preliminary|draft|PROVISIONAL|Critical/i.test(T.slice(0, order[8])) && !/\d\s?%/.test(T), 'nothing pending, preliminary or rated stands in front of the findings, and no percentage prints');
+  ok(/Prepared: 24 Dec 2026 12:00:00 SAST/.test(T) && /South African law \(PDF p\. 1\)/.test(T) && /VO-CDCDCDCDCDCD/.test(T) && /Anchoring: not performed/.test(T), 'the report gives its date, the jurisdiction a document names, the Ledger seal and the anchoring state');
+  const sealed = await textOf(await R.seal(bytes, { sealId: 'VO-EFEFEFEFEFEF', sha512: 'cd'.repeat(64), timestamp: '2026-12-24T10:00:05Z', sealedLine: true }));
+  const pagesN = (await g.PDFLib.PDFDocument.load(bytes)).getPageCount();
+  ok((sealed.match(/PRIVATE SEAL — FREE TIER verumglobal\.foundation\/verify\.html \| Anchoring: not performed \| Patent Pending VERUM OMNIS SEALED ORIGINAL \| Seal: VO-EFEFEFEFEFEF \| [^|]+\| 24 Dec 2026 12:00:05 SAST \| page \d+\/\d+/g) || []).length === pagesN && /Sealed: 24 Dec 2026 12:00:05 SAST/.test(sealed), 'every page carries the same three-line band, and the cover gains its seal time');
+  const band = (n, of) => '\nPRIVATE SEAL — FREE TIER\nverumglobal.foundation/verify.html  |  Anchoring: not performed  |  Patent Pending\nVERUM OMNIS SEALED ORIGINAL  |  Seal: VO-AB12AB12AB12  |  SHA-512: a  |  x  |  page ' + n + '/' + of;
+  const last = 'The verdict on any named person is reserved for the court.';
+  ok(!R._voLayoutProblems(['VERIFY SEAL\nText' + band(1, 2), "'Notice - Unit 4' (PDF p. 1)\nPDF page: 1\n" + last + band(2, 2)], 'VO-AB12AB12AB12', ['Notice - Unit 4']).length, 'a clean document passes the layout check');
+  ok(R._voLayoutProblems(["'Notice of a\ntransfer' (PDF p. 1)\nends here -\nEmail. PDF page: 1" + band(2, 2), 'x'], 'VO-AB12AB12AB12', ['Notice of a transfer']).length === 6, 'a split title, a line ending in a dash, a merged page field, a wrong band, a missing band and a wrong last line are each caught');
+  ok(R._voLayoutProblems(['Verum Omnis Forensic Report\n[Person: A One]\n5 May 2025 x [Person: A; B;]\nx (PDF p. 9). (date: PDF 9)\n' + last]).length === 3, 'a parted [Person] tag, a trailing separator and doubled brackets are each caught');
+  ok(await R.seal(await R.seal(bytes, { sealId: 'VO-EFEFEFEFEFEF', sha512: 'cd'.repeat(64) }), { sealId: 'VO-1', sha512: 'ab'.repeat(64) }).then(() => false, (e) => /already carry a seal/.test(e.message)), 'sealed bytes are never sealed again');
   const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';
   ok(JSON.stringify(R._voDuplicatePages([long + 'one', long + 'two', 'short', long + 'ONE', long + 'two', 'short'])) === JSON.stringify([{ from: 4, to: 5, ofFrom: 1, ofTo: 2 }]), 'repeated pages are mapped as ranges, and near-empty pages are never matched');
   const I = await textOf(await make(air(pair('one was paid', 'EXPLAINED', 'They concern different deposits.'))));
-  ok(/No pair of passages met the test/.test(I) && /both can be true: They concern different deposits/.test(I), 'a pair that can be explained is listed as context, never dropped');
+  ok(/No pair of passages met the test/.test(I) && /R-01 \[I\] .*both can be true: They concern different deposits/.test(I), 'a pair that can be explained is in the lower register, never dropped');
   const N = await textOf(await make({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2] } }, { findings: { findings: [], timeline: { events: [{ key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }] } } }));
-  ok(/The AI did not read the bundle/.test(N) && /The lease began/.test(N) && /Pages the AI did not read: 1-2/.test(N), 'with no AI the Report says so and still tells what the engine read');
-  ok(/VerumReport\.buildRecordReport\(Object\.assign\(\{\}, hInput, \{ ledgerSealId: hSealId \}\)\)/.test(html) && /-record-report-sealed\.pdf/.test(html), 'the page builds, seals and offers the Report beside the Ledger');
-  ok(!/OpenTimestamps  \|  Patent Pending/.test(html) && html.split('Verify at verumglobal.foundation/verify  |  Patent Pending').length === 3, 'seal footers make no anchoring claim');
+  ok(/The AI did not read them/.test(N) && /NO DOCUMENTED FINDING WAS LOCATED/.test(N) && /The lease began/.test(N) && /Pages the AI did not read: 1-2/.test(N), 'with no AI the Report says so and still tells what the engine read');
+  ok(/VerumReport\.buildRecordReport\(Object\.assign\(\{\}, hInput, \{ ledgerSealId: hSealId \}\)\)/.test(html) && /-record-report-sealed\.pdf/.test(html) && (html.match(/await voLayoutCheck\(/g) || []).length === 2, 'the page builds, seals, checks and offers the Report beside the Ledger');
+  ok(E.voIsFooterOnlyPage('PRIVATE SEAL — FREE TIER verumglobal.foundation/verify.html | Anchoring: not performed | Patent Pending VERUM OMNIS SEALED ORIGINAL | Seal: VO-EFEFEFEFEFEF | SHA-512: cdcdcdcdcdcdcdcd…cdcdcdcd | 24 Dec 2026 12:00:05 SAST | page 1/9') === true, 'the engine still knows a page that carries only the new band');
 }
 // The review is built on the AI's reading alone; the detectors' findings are not touched.
 ok(/voReviewHasContent\(reportFraudResult\.findings, aiReading\) &&/.test(html), 'the page asks voReviewHasContent whether to build the review');

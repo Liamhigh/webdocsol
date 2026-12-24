@@ -64,9 +64,9 @@ Read the PR checks honestly: the **Workers Builds** check passed through #184
 (6 September), failed on every merge commit from #185 to #209 (the deploy's triggers step could
 not bind the declared zone routes and then, from #195, the Custom Domains; the code still
 uploaded), and has passed on every PR head and merge commit since #210 (27 September; GitHub
-check runs, read 3 October 2026), so a red check is now a real signal. A PR-branch build uploads
-a version; the build that deploys runs on the merge commit to `main` (branch settings are
-dashboard state, not in this repository). Confirm a deploy with the Workers Builds check on the
+check runs, read 3 October 2026), so a red check is now a real signal. **A push to a PR branch
+also deploys to the live site** (proved 24 December 2026, `DEPLOYMENT.md`), so push to a branch only
+what may go live, until the founder changes the branch setting in the Cloudflare dashboard. Confirm a deploy with the Workers Builds check on the
 merge commit and by reading `/api/v1/site/health` from outside (the probe). The connector's
 `webdocsol.modified_on` is not proof on its own: it also moves when a branch build uploads a
 version: on 3 October 2026 the connector read 00:18:48 UTC, the branch build of 72e391b (its
@@ -566,7 +566,7 @@ marked.
   away; the engine confirms every quotation, page, figure and speaker before any of it prints
   (`/api/v1/ai/read`, `src/engine/32-ai-confirmation.js`, `ENGINE.md` §13.9). The detectors, the
   Findings JSON and the sealed technical report are unchanged. Not yet run against a live model.
-- 24 December 2026: **founder ruling 25, Hybrid Protocol v2.** Each run makes the Forensic Report
+- 24 December 2026: **founder ruling 25, Hybrid Protocol v3-4.** Each run makes the Forensic Report
   (four parts: what happened, what the documents say, where they contradict, what is missing) and
   the Ledger (the former stand-alone review). `ENGINE.md` §13.10.
 
@@ -1000,17 +1000,18 @@ and in `ENGINE.md` §12.12–§12.15.
    - **Open with the founder.** The detectors still run and print apart, as the engine's own
      record: retiring them would undo rulings 3 and 16, which the protocol does not name. The AI
      is still given the compacted v6.1.
-25. **Hybrid Protocol v2 and what the report is for (2026-12-24).** v2 replaces v1. In the founder's
-   words: "The report must explain what the sealed record shows happened: clear chronology,
-   anchored quotes, side-by-side contradictions where the record cannot both be true, and what is
-   missing. No verdict. End with 'The verdict on any named person is reserved for the court.'"
-   - Two documents: the short Report and the complete Ledger. No "pending human review" stands in
-     front of a finding in the Report. The Ledger keeps the review status and the closed gate.
+25. **Hybrid Protocol v3-4 and what the report is for (2026-12-24).** v3-4 (`VO-33126E9986AC`) governs;
+   v1 to v3-3 are superseded. In the founder's words: "The report must explain what the sealed
+   record shows happened: clear chronology, anchored quotes, side-by-side contradictions where the
+   record cannot both be true, and what is missing. No verdict. End with 'The verdict on any named
+   person is reserved for the court.'"
+   - Two documents: the short Report and the complete Ledger. No "pending" or "preliminary" label
+     stands in front of a finding. The release metadata, last, records the closed gate.
    - A contradiction is [D] only with "these cannot both be true because ...". Otherwise it is kept
-     as [I] context with the reason. No finding is ever deleted; only an unsupported line is
-     removed, and it is listed.
-   - Anchors name the source as the page gives it, and never a guessed field. No percentages.
-     Anchoring is stated only as it is. `ENGINE.md` §13.10.
+     as [I] with the reason. Nothing is deleted: a line that cannot be located goes to the not-found
+     register, and the count in equals the count out.
+   - Whether a clause is material or background is decided by a fixed rule, not by the AI.
+   - Every page carries the same footer band. No percentages. `ENGINE.md` §13.10.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

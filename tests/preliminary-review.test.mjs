@@ -166,9 +166,9 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   }
   ok(inOrder, 'sections 0-13 and Appendices A-G print in the template order');
   ok(/6\. DOCUMENTED FINDINGS . PRESENCE IN SEALED BUNDLE VERIFIED/.test(T), 'Section 6 carries the founder\'s title: documented findings, presence in sealed bundle verified');
-  ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(T) && /STATUS: PRELIMINARY/.test(T) && /not court-ready certification/.test(T), 'the cover names the review and its preliminary status');
+  ok(/FORENSIC LEDGER/.test(T) && /Prepared: \d\d \w{3} \d{4} [\d:]{8} SAST/.test(T) && !/PRELIMINARY|PROVISIONAL|draft over/.test(T), 'the cover names the Ledger and its date, and no preliminary label stands before a finding (protocol v3-4, 13 and 14)');
   ok(/Source Seal ID: VO-ABABABABABAB/.test(T) && /120\.6 KB/.test(T), 'the cover carries the source seal ID and the source size');
-  ok(/Independence \(second analyst\) PENDING/.test(T) && /Final submission gate CLOSED/.test(T) && /Peer and legal review NOT PERFORMED/.test(T), 'the controls table keeps independence PENDING and the gate CLOSED');
+  ok(/Independence \(second analyst\) PENDING/.test(T) && /Release gate CLOSED/.test(T) && /Peer and legal review NOT PERFORMED/.test(T) && T.search(/Independence \(second analyst\)/) > T.lastIndexOf('RELEASE METADATA'), 'the release metadata, last, keeps independence PENDING and the gate CLOSED');
   ok(/It does not find fraud, theft, a false statement under oath, forgery, cybercrime or evidence tampering by anyone, and it names no one guilty or liable\./.test(T), 'the controlling qualification names what the review does not find');
   ok(/The AI reads and writes; the engine verifies and seals; identifiable humans review; the court decides\./.test(T), 'Section 0 states the principle in the founder\'s one line');
   ok(/Any later alteration produces a different fingerprint and fails verification against the sealed original\./.test(T) &&
@@ -187,9 +187,9 @@ const findings = [two, samePage, selfCompare, invented, oneSide, tension, unloca
   ok(/Engine's reading \[I\]:/.test(reg6) && /It is an interpretation, not part of the documentary record\./.test(reg6), 'the engine\'s reading of a statement is labelled [I], apart from the documentary record');
   ok(/The engine recorded this as a contradiction\. That reading was not confirmed because the two sides are the same passage \(a self-comparison\)/.test(reg6), 'a rejected contradiction reading is stated with its reason');
   ok(/it is one passage, not two/.test(reg6), 'a passage quoted twice prints once');
-  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) PASS PENDING PROVISIONAL/.test(reg6) && /PASS \(PDF 4\) PASS PENDING PROVISIONAL/.test(reg6),
+  ok(/Required resolution:/.test(reg6) && /no legal breach is inferred/.test(reg6) && /PASS \(PDF 1; PDF 2\) PASS/.test(reg6) && /PASS \(PDF 4\) PASS/.test(reg6),
     'each entry carries its required resolution, no legal breach, and the verification row');
-  const top = T.slice(T.lastIndexOf('Principal provisional findings ([D] only)'), T.lastIndexOf('Financial and digital position'));
+  const top = T.slice(T.lastIndexOf('Principal findings ([D] only)'), T.lastIndexOf('Financial and digital position'));
   ok(/D-01/.test(top) && /\[D\] contradiction/.test(top) && /\[D\] statement/.test(top) && !/I-0\d|E-0\d/.test(top), 'the principal findings table is [D] only, contradictions and statements');
   ok(/The sealed bundle contains 1 confirmed documentary contradiction .* and 5 documented statements/.test(T), 'the principal conclusion counts contradictions and statements');
   ok(!/\b(?:CRITICAL|HIGH|MODERATE|MEDIUM|LOW)\b/.test(T.replace(/Constitution v[\d.]+[^.]*\./g, '')), 'no severity band is printed (§15.2)');

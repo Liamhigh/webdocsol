@@ -140,7 +140,7 @@ function voStripEmailTransport(T) {
   }
   return keep.join(' ');
 }
-var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps|Patent\s+Pending|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
+var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps|Anchoring:\s*not\s+performed|Patent\s+Pending|SAST|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
 function voContentMass(t) {
   var s = String(t || '').toLowerCase()
     .replace(VO_SEAL_BOILERPLATE_RE, ' ')
@@ -8179,7 +8179,7 @@ var VO_SECONDARY_REPORT_REF_RE = /Report\s+Reference\s*:\s*VO-/i;
 // case. The 27 Sep 2026 evidence-bundle-2-docs run excluded its first 38
 // pages (an email chain, statements, an affidavit) on those footers alone and
 // then reported that every page had been read.
-var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
+var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|FORENSIC\s+LEDGER|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
 var VO_SECONDARY_SPACED_REPORT_RE = /\bF\s+O\s+R\s+E\s+N\s+S\s+I\s+C\s+R\s+E\s+P\s+O\s+R\s+T\b/i;
 var VO_SECONDARY_FACTUAL_RECORD_RE = /\bComplete\s+Factual\s+Record\b/i;
 var VO_SECONDARY_CONTRADICTION_SCHEDULE_RE = /\bSchedule\s+of\s+Contradictions\b/i;
@@ -8412,10 +8412,11 @@ function voIsFooterOnlyPage(text) {
     .replace(/\bpage \d+ of \d+\b/gi, ' ')
     .replace(/\bVO-[0-9A-F]{6,}\b/gi, ' ')
     .replace(/\b(?:SHA-?512|SHA-?256|BLOCKCHAIN ANCHORED|SEALED (?:ORIGINAL|DOCUMENT)|seal-[0-9a-f]{8,})\b/gi, ' ')
-    .replace(/[0-9a-f]{10,}/gi, ' ')
+    .replace(/[0-9a-f]{10,}(?:…[0-9a-f]{8}\b)?/gi, ' ') // a shortened hash, its tail included
     .replace(/\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/g, ' ')
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?/g, ' ') // the footer's own "04/08/2026 12:41:58"
-    .replace(/\b\d{1,4}\s*\/\s*\d{1,4}\b/g, ' ')
+    .replace(/\b\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2}/g, ' ')
+    .replace(/\b(?:page\s+)?\d{1,4}\s*\/\s*\d{1,4}\b/gi, ' ')
     .replace(/[|…–—]/g, ' ');
   // Any word of three letters or any run of three digits outside the footer
   // is evidence: a signature line, a figures-only table, an account number,
@@ -12222,7 +12223,7 @@ function voAiReading(words, sources, pages) {
   if (voAiQuotedNotIn(text, sources)) return { text: '', withheld: 'it puts words in quotation marks that are not on the cited page', signal: false, proposed: text };
   return { text: text, withheld: '', signal: false };
 }
-// R-001, RC-01: padded for reading, never cut, so no two entries share an id.
+// F-001 (documentary finding), R-01 (contradiction): padded for reading, never cut, so no two entries share an id.
 function voAiId(prefix, n, width) {
   var s = String(n);
   while (s.length < width) s = '0' + s;
@@ -12232,11 +12233,12 @@ function voAiId(prefix, n, width) {
 // What the AI says about the source of a passage: sender, recipient, date,
 // subject, type, author, clause. A field is kept only when the page carries the
 // words; one it does not carry is named in `notFound`, never filled in.
-var VO_AI_DOC_FIELDS = ['type', 'author', 'sender', 'recipient', 'date', 'subject', 'clause'];
+var VO_AI_DOC_FIELDS = ['type', 'author', 'sender', 'recipient', 'date', 'subject', 'clause', 'jurisdiction'];
 function voAiDocumentOn(raw, pageText) {
   var d = raw && typeof raw === 'object' ? raw : {}, page = voAiFold(String(pageText || '').toLowerCase()), out = {}, notFound = [];
   VO_AI_DOC_FIELDS.forEach(function (k) {
-    var v = voAiClean(d[k], 160);
+    // A list of names is never cut short: the whole list is on the page or the field is not given.
+    var v = voAiClean(d[k], 4000).replace(/[\s,;]+$/, '');
     if (!v) return;
     var hit = voAiLocateOn(page, voAiFold(v).text.trim().toLowerCase());
     if (hit && !hit.cut) out[k] = v; else notFound.push(k);
@@ -12289,7 +12291,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
     var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]);
     out.statements.push({
-      document: src.fields, documentNotFound: src.notFound, background: p.background === true,
+      document: src.fields, documentNotFound: src.notFound, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
@@ -12300,13 +12302,83 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     });
   });
   out.statements.sort(function (a, b) { return a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
-  out.statements.forEach(function (s, n) { s.id = voAiId('R-', n + 1, 3); });
+  out.statements.forEach(function (s, n) { s.id = voAiId('F-', n + 1, 3); });
   return out;
 }
 
 // The AI's contradictions: pairs of statements the engine has already located.
 // pairs: [{ a, b, reading }] by statement id. The engine checks that both sides
 // are confirmed, different and on different pages. It does not judge the pairing.
+// Material or background (protocol v3-4, section 16), as a fixed rule. A charter,
+// contract or memorandum clause is material when a dispute document raises the
+// subject of its duty or right:
+//   1. The clause's subjects are its pairs of neighbouring content words, less
+//      grammar words, the names in the bundle's anchors and who the clause names.
+//   2. A pair that stands in three or more clauses and in over a third of them is
+//      the instrument's common wording, not one clause's subject.
+//   3. A dispute document is a page the reading located a named person's own
+//      statement on, and no clause.
+//   4. The clause is material when both words of one of its pairs stand within
+//      four words of each other on such a page, in either order.
+// The AI does not decide it. The rule compares words, not meaning: the same
+// subject in other words is not matched, and the Report says so.
+var VO_GRAMMAR_WORDS = ' shall must will would should could have been being were with from that this these those such their there them they then than which when where while what whose upon within under over into onto about after before between during through every each either other another same also only both more most less least here hereby hereof herein hereto thereof therein thereto unless until without against because made make given give including include includes case cases time times ';
+function voSubjectWords(text) {
+  var re = /[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'\u2019-]*|[.;:!?]/g, m, out = [], n = 0;
+  while ((m = re.exec(String(text || '')))) {
+    var w = m[0].toLowerCase().replace(/['\u2019]s?$/, '');
+    if (/^[.;:!?]$/.test(w)) { out.push({ stop: true, at: n, from: m.index, to: m.index + 1 }); continue; }
+    n++;
+    var stem = w.length < 4 || VO_GRAMMAR_WORDS.indexOf(' ' + w + ' ') >= 0 ? '' : w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
+    if (stem.length > 6) stem = stem.replace(/(?:ing|ed)$/, '').replace(/([b-df-hj-np-tv-z])\1$/, '$1');
+    out.push({ stem: stem, at: n, from: m.index, to: m.index + m[0].length });
+  }
+  return out;
+}
+function voSubjectPairs(text, skip) {
+  var last = null, seen = {}, out = [];
+  voSubjectWords(text).forEach(function (w) {
+    if (w.stop) { last = null; return; }
+    if (!w.stem || skip[w.stem]) return;
+    if (last && last !== w.stem) { var k = last < w.stem ? last + ' ' + w.stem : w.stem + ' ' + last; if (!seen[k]) { seen[k] = true; out.push(k); } }
+    last = w.stem;
+  });
+  return out;
+}
+function voClassifyClauses(statements, pageTexts) {
+  var list = statements || [], clauses = list.filter(function (s) { return s.contractClause === true; }), names = {}, clausePage = {}, pages = {}, count = {};
+  function addNames(t, into) { voSubjectWords(t).forEach(function (w) { if (w.stem) into[w.stem] = true; }); }
+  list.forEach(function (s) { var d = s.document || {}; [d.sender, d.recipient, d.author, s.speaker].forEach(function (t) { addNames(t, names); }); });
+  clauses.forEach(function (c) { clausePage[c.page] = true; });
+  list.forEach(function (s) {
+    var d = s.document || {};
+    if (s.contractClause === true || clausePage[s.page] || pages[s.page] || !(d.sender || d.author || s.speaker)) return;
+    pages[s.page] = { by: s.id, words: voSubjectWords((pageTexts || [])[s.page - 1]) };
+  });
+  var subjects = clauses.map(function (c) {
+    var skip = Object.assign({}, names); addNames(c.clauseNames, skip);
+    var k = voSubjectPairs(c.quote, skip);
+    k.forEach(function (x) { count[x] = (count[x] || 0) + 1; });
+    return k;
+  });
+  clauses.forEach(function (c, i) {
+    c.raisedBy = [];
+    var keys = {};
+    subjects[i].forEach(function (k) { if (!(count[k] >= 3 && count[k] * 3 > clauses.length)) keys[k] = true; });
+    Object.keys(pages).map(Number).sort(function (a, b) { return a - b; }).forEach(function (pg) {
+      var w = pages[pg].words.filter(function (x) { return x.stem; }), text = String(pageTexts[pg - 1]);
+      for (var a = 0; a < w.length; a++) for (var b = a + 1; b < w.length && w[b].at - w[a].at <= 4; b++) {
+        if (!keys[w[a].stem < w[b].stem ? w[a].stem + ' ' + w[b].stem : w[b].stem + ' ' + w[a].stem]) continue;
+        // The page's own words, from two words before the pair to its end.
+        var from = w[a].from, back = pages[pg].words.filter(function (x) { return !x.stop && x.at < w[a].at && x.at >= w[a].at - 2; });
+        if (back.length && !/[.;:!?\n]/.test(text.slice(back[0].from, from))) from = back[0].from;
+        c.raisedBy.push({ id: pages[pg].by, page: pg, words: text.slice(from, w[b].to).replace(/\s+/g, ' ') });
+        return;
+      }
+    });
+  });
+  return clauses.filter(function (c) { return c.raisedBy.length; }).length;
+}
 function voConfirmAiPairs(pairs, statements, pageTexts) {
   var byId = {}, order = {}, out = { pairs: [], rejected: [], duplicates: 0 }, seen = {};
   (statements || []).forEach(function (s, n) { byId[s.id] = s; order[s.id] = n; });
@@ -12321,18 +12393,17 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
     if (fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
-    if (a.page === b.page) return reject('both sides stand on the same page (p. ' + a.page + ')');
     var key = a.id + '|' + b.id;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
     var reading = voAiReading(p.reading, [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
     // Why both cannot be true: the [D] test needs it, and it passes the same checks.
     var because = voAiReading(voAiClean(p.because, 400).replace(/^(?:these|both|the two)\b[^.]{0,40}?\bbecause\s+/i, ''), [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
-    out.pairs.push({ because: because.text, becauseWithheld: because.withheld, a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
+    out.pairs.push({ samePage: a.page === b.page, because: because.text, becauseWithheld: because.withheld, a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
       readingProposed: reading.proposed || '', integritySignal: reading.signal || because.signal,
       contextLimited: a.contextLimited || b.contextLimited, antithesis: { outcome: 'NOT_RUN', text: '' }, state: VO_AI_READ_STATE });
   });
-  out.pairs.forEach(function (p, n) { p.id = voAiId('RC-', n + 1, 2); });
+  out.pairs.forEach(function (p, n) { p.id = voAiId('R-', n + 1, 2); });
   return out;
 }
 
@@ -14164,6 +14235,7 @@ if (typeof module !== 'undefined' && module.exports) {
     VO_AI_READ_STATE: VO_AI_READ_STATE,
     voConfirmAiStatements: voConfirmAiStatements,
     voConfirmAiPairs: voConfirmAiPairs,
+    voClassifyClauses: voClassifyClauses,
     voApplyAntithesis: voApplyAntithesis,
     voCoveredTextNotes: voCoveredTextNotes,
     voFontSubsetGroups: voFontSubsetGroups,

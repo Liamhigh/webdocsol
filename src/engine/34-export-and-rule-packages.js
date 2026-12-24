@@ -675,6 +675,7 @@ if (typeof module !== 'undefined' && module.exports) {
     VO_AI_READ_STATE: VO_AI_READ_STATE,
     voConfirmAiStatements: voConfirmAiStatements,
     voConfirmAiPairs: voConfirmAiPairs,
+    voClassifyClauses: voClassifyClauses,
     voApplyAntithesis: voApplyAntithesis,
     voCoveredTextNotes: voCoveredTextNotes,
     voFontSubsetGroups: voFontSubsetGroups,

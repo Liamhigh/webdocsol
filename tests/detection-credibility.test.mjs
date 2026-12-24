@@ -694,7 +694,7 @@ const narrativeDoc = await PDFDocument.load(narrativeBytes);
 const narrativeText = [];
 for (let p = 0; p < narrativeDoc.getPageCount(); p++) narrativeText.push((await E.extractPageText(narrativeBytes, p, narrativeDoc)).join(' '));
 check(!/-29\.123456|30\.234567|20\s*m\b/.test(narrativeText.join(' ')), 'court-ready narrative excludes GPS coordinates and accuracy');
-check(/South Africa \(sealing location\)/.test(narrativeText.join(' ')), 'narrative retains location-derived jurisdiction');
+check(/South Africa \(GPS, as entered by the sealer\)/.test(narrativeText.join(' ')), 'narrative retains location-derived jurisdiction');
 const html = readFileSync('seal-document.html', 'utf8');
 const metaStart = html.indexOf('function collectSealMetadata()');
 const metaEnd = html.indexOf('// ==================== QR PAYLOAD PRIVACY BOUNDARY', metaStart);
