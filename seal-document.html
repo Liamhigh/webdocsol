@@ -7797,16 +7797,19 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('10. MISSING DOCUMENTS REGISTER');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
+  var gone = voMissingMediaLines(fr.recordIntegrity);
+  if (gone.length) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
   if (missing.length) {
     ctx.para('Documents, clauses, signatures or references the record points to and does not contain. Each is something to obtain, not a finding against anyone.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
-    if (missing.some(voMissingRecord)) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
+    if (missing.some(voMissingRecord) && !gone.length) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
     for (var mi = 0; mi < missing.length && mi < 40; mi++) {
       var me = missing[mi];
       ctx.bullet(voMissingLine(me) + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
     }
-  } else {
+  } else if (!gone.length) {
     ctx.para('The engine recorded no reference to a document absent from the bundle. That does not establish that the bundle is complete.', { size: 10, after: 6 });
   }
+  gone.forEach(function (t) { ctx.bullet(t, { size: 9 }); });
 
   // ---- 11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED ----------------------
   ctx.newBodyPage();
@@ -8243,13 +8246,22 @@ function voDuplicatePages(pageTexts) {
 // The founder's phrase for a missing record (ruling of 24 December 2026, the same
 // as the Fraud Firewall): it is always followed by what is missing, and it
 // describes the record, never a person. Only an entry that names something the
-// bundle does not hold takes it: a document or source the record cites (CT31,
-// CT32) and media a chat export names or leaves out.
+// engine looked for and did not find takes it: a document the record cites (CT31)
+// and media a chat export names or leaves out. A source cited once (CT32) may
+// still be in the bundle under other words, so it does not.
 var VO_MISSING_PHRASE = 'INDETERMINATE DUE TO CONCEALMENT';
 var VO_MISSING_NOTE = '"' + VO_MISSING_PHRASE + '" describes the record: something it refers to was not found in the bundle. It does not say that any person hid it.';
 function voMissingRecord(e) {
   var t = e.f && e.f.type;
-  return t === 'CT32' || (t === 'CT31' && /^Referenced\b/.test(String(e.f.evidence || '')));
+  return t === 'CT31' && /^Referenced\b/.test(String(e.f.evidence || ''));
+}
+// Media a chat export names or leaves out, one line for each page.
+function voMissingMediaLines(ri) {
+  return ((ri && ri.media) || []).map(function (m) {
+    var k = m.names.length, some = m.names.slice(0, 12).map(san).join(', ') + (k > 12 ? ' and ' + (k - 12) + ' more' : '');
+    return '[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + m.omitted + (m.omitted === 1 ? ' time' : ' times') : '') + (m.omitted && k ? ' and' : '') +
+      (k ? ' names ' + k + (k === 1 ? ' media file' : ' media files') + ' (' + some + '). The engine cannot match a file name to a picture, so check whether the bundle holds ' + (k === 1 ? 'it' : 'them') : '') + '.';
+  });
 }
 // The bullet for one completeness entry, in the Report and in the Ledger.
 function voMissingLine(e) {
@@ -8365,7 +8377,8 @@ async function buildRecordReport(opts) {
 
   var air = voAiReadingView(opts.aiReading, qs), airN = air.located, cov = air.coverage || {};
   var reg = voPreliminaryRegister(fr, { pageTexts: opts.quoteSources, ocrPages: opts.ocrPages, humanFindings: opts.humanFindings || [] });
-  var ledger = opts.ledgerSealId ? 'the Ledger (seal ' + san(opts.ledgerSealId) + ')' : 'the Ledger';
+  // ledgerAbsent: why this run made no Ledger. The technical report then holds the record.
+  var ledger = opts.ledgerAbsent ? 'the technical report' : opts.ledgerSealId ? 'the Ledger (seal ' + san(opts.ledgerSealId) + ')' : 'the Ledger';
   var pairs = air.standing.concat(air.explained, air.open).map(function (p) { return { p: p, t: voAiPairTier(p, qs) }; });
   var dPairs = pairs.filter(function (x) { return x.t.tier === 'D'; }), iPairs = pairs.filter(function (x) { return x.t.tier !== 'D'; });
   var regC = reg.documentary.filter(function (e) { return e.kind === 'contradiction'; }), regS = reg.documentary.filter(function (e) { return e.kind !== 'contradiction'; });
@@ -8391,12 +8404,12 @@ async function buildRecordReport(opts) {
     { k: 'Source SHA-512', v: data.sha512 || 'not recorded' },
     { k: 'Source seal', v: data.sourceSealId || 'not recorded' },
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
-    { k: 'Seal of the Ledger', v: opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
+    { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
     { k: 'Pages examined', v: 'The bundle has ' + data.pageCount + ' pages. ' + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
-    { k: 'Candidate law', v: 'The Ledger lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
+    { k: 'Candidate law', v: (opts.ledgerAbsent ? 'The technical report' : 'The Ledger') + ' lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
   ], { size: 9 });
   ctx.gap(8);
   ctx.subHeading('Reading convention');
@@ -8438,13 +8451,14 @@ async function buildRecordReport(opts) {
 
   // Section 04.4 of the report instructions: who was told what, and when. [I],
   // because a message shows what was sent, not what its reader took in.
-  var told = air.statements.filter(function (x) { return x.dateKey && x.document && x.document.sender && x.document.recipient; }).sort(function (a, b) { return a.dateKey - b.dateKey || a.page - b.page; });
+  // The date is the message's own, not the date of an event it mentions.
+  var told = air.statements.filter(function (x) { return x.document && x.document.sender && x.document.recipient; }).sort(function (a, b) { return (a.documentDateKey || Infinity) - (b.documentDateKey || Infinity) || a.page - b.page; });
   if (told.length) {
     ctx.gap(6);
     ctx.subHeading('Who was told what, and when [I]', { keepWith: 70 });
     ctx.para('A message shows what was sent to a person. That the person read it, or knew it, is an inference.', it);
-    ctx.table([{ key: 'd', title: 'Date', w: 84 }, { key: 'f', title: 'From and to', w: 130 }, { key: 'w', title: 'What it said', w: 220 }, { key: 'p', title: 'PDF page', w: 70 }], told.map(function (x) {
-      return { d: san(x.date) + (x.dateAmbiguous ? ' #' : ''), f: san(x.document.sender) + ' to ' + san(x.document.recipient), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' };
+    ctx.table([{ key: 'd', title: 'Date sent', w: 84 }, { key: 'f', title: 'From and to', w: 130 }, { key: 'w', title: 'What it said', w: 220 }, { key: 'p', title: 'PDF page', w: 70 }], told.map(function (x) {
+      return { d: (san(x.document.date || '') || 'not stated in document') + (x.documentDateAmbiguous ? ' #' : ''), f: san(x.document.sender) + ' to ' + san(x.document.recipient), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' };
     }), { size: 9 });
   }
 
@@ -8516,12 +8530,11 @@ async function buildRecordReport(opts) {
   ctx.subHeading('Missing documents');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   var ri = fr.recordIntegrity || {};
-  if (missing.some(voMissingRecord) || (ri.media || []).length) ctx.para(VO_MISSING_NOTE, it);
+  var gone = voMissingMediaLines(ri);
+  if (missing.some(voMissingRecord) || gone.length) ctx.para(VO_MISSING_NOTE, it);
   missing.forEach(function (e) { ctx.bullet(voMissingLine(e), { size: 10 }); });
-  if (!missing.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
-  (ri.media || []).forEach(function (m) {
-    ctx.bullet('[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + n(m.omitted, 'time') : '') + (m.omitted && m.names.length ? ' and' : '') + (m.names.length ? ' names ' + n(m.names.length, 'media file') + ' (' + m.names.slice(0, 12).map(san).join(', ') + (m.names.length > 12 ? ' and ' + (m.names.length - 12) + ' more' : '') + ')' : '') + '.' + (m.names.length ? ' The engine cannot match a file name to a picture, so check whether the bundle holds ' + (m.names.length === 1 ? 'it' : 'them') + '.' : ''), { size: 10 });
-  });
+  if (!missing.length && !gone.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
+  gone.forEach(function (t) { ctx.bullet(t, { size: 10 }); });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
   var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements);
@@ -8530,7 +8543,10 @@ async function buildRecordReport(opts) {
     ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
   } else ctx.para('None was recorded in this run. That does not show the documents are genuine.', { size: 10.5, after: 6 });
   if (ri.streamsNotChecked) ctx.para('The file could not be checked for hidden text or damaged data.', { size: 9.5, after: 6 });
-  else if (ri.picturesNotChecked) ctx.para(n(ri.picturesNotChecked, 'picture') + (ri.picturesNotChecked === 1 ? ' was' : ' were') + ' not checked for damage, because of the size of the file.', { size: 9.5, after: 6 });
+  else {
+    if (ri.noChecksum) ctx.para(n(ri.noChecksum, 'part') + ' of the file ' + (ri.noChecksum === 1 ? 'carries' : 'carry') + ' no checksum, as a JPEG picture does not, so damage there may not show.', { size: 9.5, after: 6 });
+    if (ri.tooLarge) ctx.para(n(ri.tooLarge, 'part') + (ri.tooLarge === 1 ? ' was' : ' were') + ' not checked for damage, because of the size of the file.', { size: 9.5, after: 6 });
+  }
   ctx.gap(8);
   ctx.subHeading('Unanswered questions');
   var asked = 0;
@@ -10262,7 +10278,7 @@ function voStripEmailTransport(T) {
   }
   return keep.join(' ');
 }
-var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps|Anchoring:\s*not\s+performed|Patent\s+Pending|SAST|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
+var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps|Anchoring:\s*not\s+performed|Patent\s+Pending|\bSAST\b|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
 function voContentMass(t) {
   var s = String(t || '').toLowerCase()
     .replace(VO_SEAL_BOILERPLATE_RE, ' ')
@@ -12143,14 +12159,15 @@ function voChatExportSigns(pages) {
 }
 
 // The seal the file names in its own data, recomputed the way verify.html does
-// it: the hash stands in the file, so it is set back to zeros before hashing.
+// it: the hash stands in the file, so it is set back to zeros before hashing,
+// in a copy: the page passes the buffer it goes on to seal.
 // A bundle made by merging sealed files can inherit the seal of one of them.
 async function voFileSeal(pdfBytes, subject) {
   var m = /^VO-SEAL2\|([0-9a-f]{128})\|(VO-[0-9A-F]{6,})/i.exec(String(subject || ''));
-  if (!m || !pdfBytes || !pdfBytes.length) return null;
+  if (!m || !pdfBytes || !pdfBytes.byteLength) return null;
   var claimed = m[1].toLowerCase(), out = { sealId: m[2].toUpperCase(), state: 'NOT_CHECKED' };
   function hex16(s) { var h = ''; for (var i = 0; i < s.length; i++) h += ('000' + s.charCodeAt(i).toString(16)).slice(-4); return h.toUpperCase(); }
-  var needle = hex16('VO-SEAL2|' + m[1]), bytes = new Uint8Array(pdfBytes), hits = [];
+  var needle = hex16('VO-SEAL2|' + m[1]), bytes = new Uint8Array(pdfBytes.slice(0)), hits = [];
   for (var p = bytes.indexOf(needle.charCodeAt(0)); p >= 0 && p <= bytes.length - needle.length && hits.length < 2; p = bytes.indexOf(needle.charCodeAt(0), p + 1)) {
     var k = 1;
     while (k < needle.length && (bytes[p + k] === needle.charCodeAt(k) || bytes[p + k] === needle.toLowerCase().charCodeAt(k))) k++;
@@ -12177,9 +12194,9 @@ async function voSha512Hex(bytes) {
 // what comes out fails the checksum the stream carries: pdf-lib unpacks most
 // damaged data without an error, so the checksum is what finds it. Neither says
 // that anyone changed the file.
-var VO_HIDDEN_TEXT_MIN = 20;
-// Unpacked size of the pictures checked in one run. The rest are counted.
-var VO_PICTURE_CHECK_BYTES = 200000000;
+// How much one run unpacks for this check. What does not fit is counted.
+var VO_UNPACK_LIMIT = 200000000;
+var VO_UNPACK_RE = /^\/(?:FlateDecode|LZWDecode|ASCII85Decode|ASCIIHexDecode|RunLengthDecode)$/;
 // Adler-32, the checksum at the end of a zlib stream (RFC 1950).
 function voAdler32(b) {
   var a = 1, c = 0;
@@ -12189,37 +12206,44 @@ function voAdler32(b) {
   }
   return ((c << 16) | a) >>> 0;
 }
-// packed: the stream's bytes; plain: what it unpacked to. Up to three bytes of
-// line ending may follow the checksum. A stream that ends in 00 00 FF FF was
-// flushed and never closed, so it carries no checksum: Adobe Fill & Sign writes
-// signatures that way, and they are sound.
-function voChecksumFails(packed, plain) {
+// OK, FAILS, or NONE when the stream carries no checksum. packed: the stream's
+// bytes; plain: what it unpacked to. Up to three line-end bytes may follow. A
+// stream that ends in 00 00 FF FF was flushed and never closed: Adobe Fill & Sign
+// writes signatures that way, and they are sound.
+function voStreamChecksum(packed, plain) {
   var want = voAdler32(plain);
   for (var k = 0; k <= 3 && packed.length - k >= 4; k++) {
+    if (k && packed[packed.length - k] !== 10 && packed[packed.length - k] !== 13) break;
     var at = packed.length - k - 4, v = ((packed[at] << 24) | (packed[at + 1] << 16) | (packed[at + 2] << 8) | packed[at + 3]) >>> 0;
-    if (v === want || v === 0x0000FFFF) return false;
+    if (v === want) return 'OK';
+    if (v === 0x0000FFFF) return 'NONE';
   }
-  return true;
+  return 'FAILS';
 }
 async function voFileStreams(doc, hiddenByPage) {
-  var out = { hiddenText: [], damaged: [], picturesNotChecked: 0 };
+  var out = { hiddenText: [], damaged: [], noChecksum: 0, tooLarge: 0 };
   if (!doc || !doc.context || typeof PDFLib === 'undefined' || typeof doc.getPages !== 'function') return out;
   if (doc.isEncrypted) { out.notChecked = true; return out; } // every stream of a protected file is scrambled
   var ctx = doc.context, seen = new Map(), spent = 0, N = function (s) { return PDFLib.PDFName.of(s); };
   function look(v) { try { return ctx.lookup(v); } catch (e) { return undefined; } }
   function get(o, k) { var d = o && o.dict && o.contents !== undefined ? o.dict : o; try { return d && typeof d.get === 'function' ? look(d.get(N(k))) : undefined; } catch (e) { return undefined; } }
-  function num(o, k) { var v = get(o, k); return v && typeof v.asNumber === 'function' ? v.asNumber() : 0; }
   function values(o) { try { return o && typeof o.entries === 'function' ? o.entries().map(function (e) { return look(e[1]); }) : []; } catch (e) { return []; } }
-  // { bad, bytes }. Only a stream packed once, with Flate, is judged: a JPEG or a
-  // fax image is another format, and an empty stream has nothing to unpack.
-  function packedOnce(st) {
-    var f = get(st, 'Filter');
-    if (f instanceof PDFLib.PDFArray) f = f.size() === 1 ? look(f.get(0)) : undefined;
-    return f === N('FlateDecode') && st.contents.length > 0;
-  }
+  // { bad, bytes }. A JPEG or fax picture is another format, and only Flate data
+  // carries a checksum, so what cannot be judged is counted, never called sound.
   function unpack(st) {
-    if (!packedOnce(st)) return { bad: false, bytes: null };
-    try { var plain = PDFLib.decodePDFRawStream(st).decode(); return { bad: voChecksumFails(st.contents, plain), bytes: plain }; } catch (e) { return { bad: true, bytes: null }; }
+    var f = get(st, 'Filter'), names = f instanceof PDFLib.PDFArray ? f.asArray().map(look).map(String) : f ? [String(f)] : [];
+    if (!st.contents.length) return { bad: false, bytes: null };
+    if (!names.length) { out.noChecksum++; return { bad: false, bytes: st.contents }; }
+    if (!names.every(function (x) { return VO_UNPACK_RE.test(x); })) { out.noChecksum++; return { bad: false, bytes: null }; }
+    try {
+      var d = PDFLib.decodePDFRawStream(st), left = VO_UNPACK_LIMIT - spent;
+      while (!d.eof && d.bufferLength <= left) d.readBlock(); // stopped as it grows: a small file can unpack to any size
+      spent += Math.min(d.bufferLength, left);
+      if (!d.eof) { out.tooLarge++; return { bad: false, bytes: null }; }
+      var plain = d.buffer.subarray(0, d.bufferLength), sum = names.length === 1 && names[0] === '/FlateDecode' ? voStreamChecksum(st.contents, plain) : 'NONE';
+      if (sum === 'NONE') out.noChecksum++;
+      return { bad: sum === 'FAILS', bytes: plain };
+    } catch (e) { return { bad: true, bytes: null }; }
   }
   // What one object adds to the pages that use it, worked out once.
   function visit(st, kind, depth) {
@@ -12228,11 +12252,7 @@ async function voFileStreams(doc, hiddenByPage) {
     var r = { kinds: {}, hidden: 0 };
     seen.set(st, r);
     if (kind === 'picture' && get(st, 'Subtype') !== N('Form')) {
-      if (packedOnce(st)) {
-        var size = num(st, 'Width') * num(st, 'Height') * (num(st, 'BitsPerComponent') || 1) * 3 / 8;
-        if (spent + size > VO_PICTURE_CHECK_BYTES) out.picturesNotChecked++;
-        else { spent += size; if (unpack(st).bad) r.kinds.picture = 1; }
-      }
+      if (unpack(st).bad) r.kinds.picture = 1;
       merge(r, visit(get(st, 'SMask'), 'picture', depth));
       return r;
     }
@@ -12260,7 +12280,7 @@ async function voFileStreams(doc, hiddenByPage) {
     (c instanceof PDFLib.PDFArray ? c.asArray().map(look) : [c]).forEach(function (s) { merge(r, visit(s, 'content', 0)); });
     merge(r, resources(typeof node.Resources === 'function' ? node.Resources() : get(node, 'Resources'), 0));
     var hidden = r.hidden + ((hiddenByPage && hiddenByPage[i + 1]) || 0), kinds = Object.keys(r.kinds).sort();
-    if (hidden >= VO_HIDDEN_TEXT_MIN) out.hiddenText.push({ page: i + 1, chars: hidden });
+    if (hidden) out.hiddenText.push({ page: i + 1, chars: hidden });
     if (kinds.length) out.damaged.push({ page: i + 1, kinds: kinds });
     if ((i & 7) === 7) await _voYield();
   }
@@ -12269,11 +12289,11 @@ async function voFileStreams(doc, hiddenByPage) {
 
 // rawPages still carry the seal footers; cleanPages are the record the engine read.
 async function voRecordIntegrity(rawPages, cleanPages, pdfBytes, subject, pdfDoc, hiddenByPage) {
-  var chat = voChatExportSigns(cleanPages), files = { hiddenText: [], damaged: [], picturesNotChecked: 0 };
+  var chat = voChatExportSigns(cleanPages), files = { hiddenText: [], damaged: [], noChecksum: 0, tooLarge: 0 };
   try { files = await voFileStreams(pdfDoc, hiddenByPage); } catch (e) { files.notChecked = true; }
   return { sealRuns: voSealRuns(rawPages), fileSeal: await voFileSeal(pdfBytes, subject), pagesTotal: (rawPages || []).length,
     weekdays: voWeekdayMismatches(cleanPages), doubledStamps: chat.doubledStamps, media: chat.media,
-    hiddenText: files.hiddenText, damaged: files.damaged, picturesNotChecked: files.picturesNotChecked, streamsNotChecked: files.notChecked === true };
+    hiddenText: files.hiddenText, damaged: files.damaged, noChecksum: files.noChecksum, tooLarge: files.tooLarge, streamsNotChecked: files.notChecked === true };
 }
 
 var DETECTORS = {
@@ -22613,9 +22633,10 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
-    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]);
+    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
     out.statements.push({
       document: src.fields, documentNotFound: src.notFound, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
+      documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
@@ -26375,6 +26396,7 @@ function voShowZipNote(notes) {
 // queued, so a later one never lands before an earlier one still unpacking.
 var voIntakeQueue = Promise.resolve();
 function voAddFiles(fileList) {
+  if (_voSealRunActive) return; // a run keeps the files it started with
   var files = Array.prototype.slice.call(fileList); // copied now: the picker is cleared right after
   voIntakeQueue = voIntakeQueue.then(function () { return voAddFilesQueued(files); });
 }
@@ -26578,6 +26600,7 @@ function voAddFilesNow(fileList) {
 }
 
 function voRemoveFile(idx) {
+  if (_voSealRunActive) return; // a run keeps the files it started with
   selectedFiles.splice(idx, 1);
   window._voSelectedIsProtected = false;
   document.getElementById('protectedNote').style.display = 'none';
@@ -26678,7 +26701,9 @@ async function voReadFileBytes(file) {
 // evidence-bundle-3 run of 9 December 2026 read the founder's own narrative
 // back as evidence and sealed its conditionals as admissions, pp. 4 and 10).
 // The first line of the seal footer band, the same on every sealed document.
+var _voRunSealLabel = '';
 function voSealLabel() {
+  if (_voSealRunActive && _voRunSealLabel) return _voRunSealLabel; // the label the run started with
   var el = document.getElementById('clientName'), org = el && el.value ? el.value.trim() : '';
   return sealType === 'commercial' && org ? 'COMMERCIAL SEAL — ' + org.toUpperCase() : 'PRIVATE SEAL — FREE TIER';
 }
@@ -33242,6 +33267,10 @@ function shareAnonymousPatterns(fraudResult) {
 var RESULTS_SKELETON_HTML = document.getElementById('results').innerHTML;
 
 async function runSealingPipeline() {
+  // Every document of this run carries one label. It is read here, after the
+  // payment step, which can change the seal type.
+  _voRunSealLabel = '';
+  _voRunSealLabel = voSealLabel();
   if (!document.getElementById('qrPreview') && RESULTS_SKELETON_HTML) {
     document.getElementById('results').innerHTML = RESULTS_SKELETON_HTML;
   }
@@ -33964,6 +33993,34 @@ async function runSealingPipeline() {
       // report or the JSON.
       window._voHumanReportPack = null;
       runPacks.humanReportPack = null;
+      // What the Ledger and the Report are both built from. The Report has its own
+      // path below, so a Ledger that fails, or is not needed, does not take it away.
+      var recordInput = null, reportInput = null, ledgerBytes = null;
+      try { if (isAiReviewEnabled() && reportFraudResult && !reportFraudResult.scanFailed && Array.isArray(reportFraudResult.findings)) {
+        recordInput = {
+          findings: reportFraudResult,
+          aiReading: aiReading,
+          documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }],
+          identity: (function () {
+            var ci3 = voCaseDetails();
+            return { fullName: document.getElementById('clientName') ? (document.getElementById('clientName').value || '') : '', caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
+          })(),
+          extractionNotes: fraudResult && fraudResult.extractionNotes ? fraudResult.extractionNotes : null,
+          rulePackage: (fraudResult && fraudResult.rulePackage) || null,
+          rulePackageStatus: window._voRulePackageStatus || null,
+          unreadPages: _voUnreadPages,
+          ocrPages: _voOcrRescuedPages || null,
+          captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
+          ocrConfidence: _voOcrConfidence || null,
+          quoteSources: Array.isArray(_pipelineTextBlocks) ? _pipelineTextBlocks.slice() : [],
+          gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
+          aiReview: aiReviewInfo,
+          classification: classification,
+          serialLabels: { suppressed: serialInfo.suppressed, corroboratedNames: serialInfo.corroborated.map(serialNameOf), weakNames: serialInfo.weak.map(serialNameOf), supportCount: serialInfo.supportCount },
+          ots: { submitted: !!(otsResult && otsResult.success), calendar: otsResult && otsResult.calendar ? otsResult.calendar : null },
+          images: { watermark: watermarkBytes }
+        };
+      } } catch (inErr) { runPacks.recordReportError = String(inErr && inErr.message || inErr).slice(0, 300); }
       try {
         // The court-ready narrative is part of "Seal document with forensic
         // report": no separate switch (founder direction 2026-09-07).
@@ -33999,28 +34056,7 @@ async function runSealingPipeline() {
           runPacks.humanNarrativeFallbacks = applicableHumanParts.filter(function (part) {
             return !part || part.provenance !== 'ai' || part.reason === 'render_gate';
           }).length;
-          var hInput = {
-            findings: reportFraudResult,
-            aiReading: aiReading,
-            documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }],
-            identity: (function () {
-              var ci3 = voCaseDetails();
-              return { fullName: document.getElementById('clientName') ? (document.getElementById('clientName').value || '') : '', caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
-            })(),
-            extractionNotes: fraudResult && fraudResult.extractionNotes ? fraudResult.extractionNotes : null,
-            rulePackage: (fraudResult && fraudResult.rulePackage) || null,
-            rulePackageStatus: window._voRulePackageStatus || null,
-            unreadPages: _voUnreadPages,
-            ocrPages: _voOcrRescuedPages || null,
-            captureOcrPages: (fraudResult && fraudResult.captureOcrPages) || null,
-            ocrConfidence: _voOcrConfidence || null,
-            quoteSources: Array.isArray(_pipelineTextBlocks) ? _pipelineTextBlocks.slice() : [],
-            gps: (typeof gpsCoords !== 'undefined' && gpsCoords) ? { lat: gpsCoords.lat, lng: gpsCoords.lng, acc: gpsCoords.accuracy || null } : null,
-            aiReview: aiReviewInfo,
-            classification: classification,
-            serialLabels: { suppressed: serialInfo.suppressed, corroboratedNames: serialInfo.corroborated.map(serialNameOf), weakNames: serialInfo.weak.map(serialNameOf), supportCount: serialInfo.supportCount },
-            ots: { submitted: !!(otsResult && otsResult.success), calendar: otsResult && otsResult.calendar ? otsResult.calendar : null },
-            images: { watermark: watermarkBytes },
+          var hInput = Object.assign({}, recordInput, {
             humanSections: hr.sections,
             humanFindings: hr.humanFindings,
             lawCheck: lawCheck,
@@ -34041,7 +34077,7 @@ async function runSealingPipeline() {
               recordContext: hr.recordContext || null,
               diagnostics: voNarrativeDiagnosticLines(runPacks.humanNarrativeParts, window._voNarrateError)
             }
-          };
+          });
           var hBytes = await window.VerumReport.buildHumanReport(hInput);
           var hSha512 = await computeSHA512(hBytes);
           var hSealId = 'VO-' + hSha512.substring(0, 12).toUpperCase();
@@ -34056,28 +34092,8 @@ async function runSealingPipeline() {
           hMeta.otsDigest = hDigestHex; hMeta.otsStatus = !!hOts.success;
           window._voHumanReportPack = { bytes: hSealedBytes, sealId: hSealId, sha512: hSha512, ots: hOts, otsDigest: hDigestHex, otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME, generated: hr.generated, writerSections: hr.writerSections, model: hr.model };
           runPacks.humanReportPack = window._voHumanReportPack;
-          // The Report (Hybrid Protocol v2): the short telling, built from the
-          // same input. The review above is the Ledger it points to.
-          try {
-            updateStep(7, 'processing', 'Writing the Forensic Report: what the sealed record shows happened...');
-            var rBytes = await window.VerumReport.buildRecordReport(Object.assign({}, hInput, { ledgerSealId: hSealId }));
-            var layoutTitles = ((hInput.aiReading && hInput.aiReading.statements) || []).map(function (x) { return x.document && x.document.subject; }).filter(Boolean);
-            var rSha = await computeSHA512(rBytes), rSeal = 'VO-' + rSha.substring(0, 12).toUpperCase(), rMeta = collectSealMetadata();
-            rMeta.sha512 = rSha; rMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; rMeta.sealId = rSeal; rMeta.report = true;
-            var rQr = await generateQRDataURL('https://verumglobal.foundation/verify.html?h=' + rSha.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(rMeta, null)))), 400);
-            var rSealed = await window.VerumReport.seal(rBytes, { sealId: rSeal, sha512: rSha, qrDataURL: rQr, sourceName: selectedFile.name, sealLabel: voSealLabel(), sealedLine: true, titleSuffix: ' — Sealed Forensic Report', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
-            // Section 10: three documents, three seals.
-            if (rSeal === hSealId || rSeal === sealId || hSealId === sealId) throw new Error('two documents carry one seal');
-            // Protocol v3-4, section 17: the text of every finished page is checked.
-            var layoutNotes = (await voLayoutCheck(hSealedBytes, hSealId, layoutTitles, 'Ledger')).concat(await voLayoutCheck(rSealed, rSeal, layoutTitles, 'Report'));
-            runPacks.layoutNotes = layoutNotes;
-            if (layoutNotes.length) console.warn('Layout check:', layoutNotes);
-            var rSub = await voSubmitDeliveredFileOTS(rSealed);
-            runPacks.recordReportPack = { bytes: rSealed, sealId: rSeal, sha512: rSha, ots: rSub.result, otsDigest: rSub.digestHex, otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME };
-          } catch (rErr) {
-            console.warn('Forensic Report generation failed (seal, Ledger and JSON unaffected):', rErr);
-            runPacks.recordReportError = String(rErr && rErr.message || rErr || 'the report failed').slice(0, 300);
-          }
+          reportInput = Object.assign({}, hInput, { ledgerSealId: hSealId });
+          ledgerBytes = hSealedBytes;
           updateStep(7, 'processing', 'Court-ready narrative sealed (' + hr.generated + ' of ' + hr.writerSections + ' sections AI-written)');
         }
       } catch (hErr) {
@@ -34086,6 +34102,32 @@ async function runSealingPipeline() {
           name: String(hErr && hErr.name || 'Error'),
           message: String(hErr && hErr.message || hErr || 'court-ready narrative failed').slice(0, 500)
         };
+      }
+      // The Report (Hybrid Protocol v3-4): the short telling. Every run makes one,
+      // also when the engine and the AI found nothing: the integrity indicators and
+      // the seal audit stand on their own.
+      if (recordInput && typeof window.VerumReport.buildRecordReport === 'function') try {
+        updateStep(7, 'processing', 'Writing the Forensic Report: what the sealed record shows happened...');
+        if (!reportInput) reportInput = Object.assign({}, recordInput, { ledgerAbsent: runPacks.humanNarrativeError ? 'it could not be built' : 'there was nothing to list' });
+        var rBytes = await window.VerumReport.buildRecordReport(reportInput);
+        var layoutTitles = ((reportInput.aiReading && reportInput.aiReading.statements) || []).map(function (x) { return x.document && x.document.subject; }).filter(Boolean);
+        var rSha = await computeSHA512(rBytes), rSeal = 'VO-' + rSha.substring(0, 12).toUpperCase(), rMeta = collectSealMetadata();
+        rMeta.sha512 = rSha; rMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; rMeta.sealId = rSeal; rMeta.report = true;
+        var rQr = await generateQRDataURL('https://verumglobal.foundation/verify.html?h=' + rSha.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(rMeta, null)))), 400);
+        var rSealed = await window.VerumReport.seal(rBytes, { sealId: rSeal, sha512: rSha, qrDataURL: rQr, sourceName: reportInput.documents[0].name, sealLabel: voSealLabel(), sealedLine: true, titleSuffix: ' — Sealed Forensic Report', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
+        // Section 10: three documents, three seals.
+        if (rSeal === reportInput.ledgerSealId || rSeal === sealId || reportInput.ledgerSealId === sealId) throw new Error('two documents carry one seal');
+        runPacks.recordReportPack = { bytes: rSealed, sealId: rSeal, sha512: rSha, ots: null, otsDigest: null, otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME };
+        // Protocol v3-4, section 17: the text of every finished page is checked. A
+        // problem is shown to the user beside the download; nothing is withheld.
+        var layoutNotes = (ledgerBytes ? await voLayoutCheck(ledgerBytes, reportInput.ledgerSealId, layoutTitles, 'Ledger') : []).concat(await voLayoutCheck(rSealed, rSeal, layoutTitles, 'Report'));
+        runPacks.layoutNotes = layoutNotes;
+        if (layoutNotes.length) console.warn('Layout check:', layoutNotes);
+        var rSub = await voSubmitDeliveredFileOTS(rSealed);
+        runPacks.recordReportPack.ots = rSub.result; runPacks.recordReportPack.otsDigest = rSub.digestHex;
+      } catch (rErr) {
+        console.warn('Forensic Report generation failed (seal, Ledger and JSON unaffected):', rErr);
+        runPacks.recordReportError = String(rErr && rErr.message || rErr || 'the report failed').slice(0, 300);
       }
       runPacks.forensicNarrativePack = null;
       window._voForensicNarrativePack = null;
@@ -34780,6 +34822,17 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     humanNote.textContent = humanIncomplete.headline + (humanIncomplete.reasons.length ? ' ' + humanIncomplete.reasons.join('; ') + '.' : '');
     var humanNoteGrid = document.getElementById('downloadGrid');
     if (humanNoteGrid && humanNoteGrid.parentNode) humanNoteGrid.parentNode.insertBefore(humanNote, humanNoteGrid.nextSibling);
+  }
+  var oldRecordNote = document.getElementById('recordReportNote');
+  if (oldRecordNote) oldRecordNote.remove();
+  if (runPacks.recordReportError && !runPacks.recordReportPack) {
+    var recordNote = document.createElement('div');
+    recordNote.id = 'recordReportNote';
+    recordNote.setAttribute('role', 'alert');
+    recordNote.style.cssText = 'font-size:13px;color:#E8C567;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.4);border-radius:10px;padding:14px 16px;margin-top:12px;line-height:1.6;';
+    recordNote.textContent = 'The Forensic Report could not be made in this run: ' + runPacks.recordReportError + '. The seal and the other documents are not affected.';
+    var recordNoteGrid = document.getElementById('downloadGrid');
+    if (recordNoteGrid && recordNoteGrid.parentNode) recordNoteGrid.parentNode.insertBefore(recordNote, recordNoteGrid.nextSibling);
   }
   var oldForensicNarrativeNote = document.getElementById('forensicNarrativeNote');
   if (oldForensicNarrativeNote) oldForensicNarrativeNote.remove();

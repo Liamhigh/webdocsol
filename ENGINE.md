@@ -921,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 140 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 152 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -4157,19 +4157,26 @@ The founder supplied an instruction set for the website and Android (sealed in t
   ending in "Recommended examination:"; a seal audit; the seal wording.
 - **A missing record (founder ruling 26, 24 December 2026).** The Report and the Ledger print
   "INDETERMINATE DUE TO CONCEALMENT" and then what is missing, the same as the Fraud Firewall. It
-  marks a document or source the record cites and the engine did not find (CT31, CT32) and media a
-  chat export names or leaves out. A blank signature, a high section number and an open question
-  are not missing records and do not carry it. The Constitution v8.0 says the engine never asserts
+  marks a document the record cites and the engine did not find (CT31) and media a chat export names
+  or leaves out. A source cited once (CT32) may still be in the bundle under other words, and a blank
+  signature, a high section number and an open question are not missing records: none carries it. The Constitution v8.0 says the engine never asserts
   concealment from silence alone, so one fixed sentence stands with the phrase: it describes the
   record and does not say that any person hid anything.
 - **Hidden text and damaged data (ruling 26).** `voFileStreams` walks what each page uses: content,
-  fonts, pictures and the forms inside it. Text drawn invisibly (rendering mode 3, 20 characters or
-  more) is an indicator, with the note that OCR programs add such a layer as a matter of course. A
+  fonts, pictures and the forms inside it. Text drawn invisibly (rendering mode 3), however
+  short, is an indicator, with the note that OCR programs add such a layer as a matter of course. A
   stream is damaged when it does not unpack or fails its own Adler-32 checksum. The checksum is
   needed: in a trial, pdf-lib unpacked 197 of 200 damaged streams without an error. A stream that
   ends in a sync flush carries no checksum and is not called damaged; Adobe Fill & Sign writes
-  signatures that way (`constitution-v8.pdf` has four). JPEG, fax and JPEG 2000 pictures are not
-  judged. A protected file, and pictures past 200 MB unpacked, are reported as not checked.
+  signatures that way (`constitution-v8.pdf` has four). A part that carries no checksum (a JPEG, fax
+  or JPEG 2000 picture, a filter chain, unpacked data) is counted, and the Report says that damage
+  there may not show. Unpacking stops at 200 MB for the run, as the data grows, so a small file that
+  unpacks without end cannot exhaust the browser; what was stopped is counted. A protected file is
+  reported as not checked.
+- **Every run makes a Report.** It is built after the Ledger on a path of its own. When the Ledger
+  fails, or there is nothing to list in one, the Report says so and still prints the integrity
+  indicators and the seal audit. A Report that fails is announced on the page. The files and the
+  seal label of a run cannot change while it runs.
 - **Law.** Three UAE provisions had been replaced. Each entry names the law in force and the one
   before it, with the date, because conduct is usually judged by the law of its time.
 

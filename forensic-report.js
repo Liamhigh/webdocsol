@@ -7034,16 +7034,19 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('10. MISSING DOCUMENTS REGISTER');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
+  var gone = voMissingMediaLines(fr.recordIntegrity);
+  if (gone.length) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
   if (missing.length) {
     ctx.para('Documents, clauses, signatures or references the record points to and does not contain. Each is something to obtain, not a finding against anyone.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
-    if (missing.some(voMissingRecord)) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
+    if (missing.some(voMissingRecord) && !gone.length) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
     for (var mi = 0; mi < missing.length && mi < 40; mi++) {
       var me = missing[mi];
       ctx.bullet(voMissingLine(me) + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
     }
-  } else {
+  } else if (!gone.length) {
     ctx.para('The engine recorded no reference to a document absent from the bundle. That does not establish that the bundle is complete.', { size: 10, after: 6 });
   }
+  gone.forEach(function (t) { ctx.bullet(t, { size: 9 }); });
 
   // ---- 11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED ----------------------
   ctx.newBodyPage();
@@ -7480,13 +7483,22 @@ function voDuplicatePages(pageTexts) {
 // The founder's phrase for a missing record (ruling of 24 December 2026, the same
 // as the Fraud Firewall): it is always followed by what is missing, and it
 // describes the record, never a person. Only an entry that names something the
-// bundle does not hold takes it: a document or source the record cites (CT31,
-// CT32) and media a chat export names or leaves out.
+// engine looked for and did not find takes it: a document the record cites (CT31)
+// and media a chat export names or leaves out. A source cited once (CT32) may
+// still be in the bundle under other words, so it does not.
 var VO_MISSING_PHRASE = 'INDETERMINATE DUE TO CONCEALMENT';
 var VO_MISSING_NOTE = '"' + VO_MISSING_PHRASE + '" describes the record: something it refers to was not found in the bundle. It does not say that any person hid it.';
 function voMissingRecord(e) {
   var t = e.f && e.f.type;
-  return t === 'CT32' || (t === 'CT31' && /^Referenced\b/.test(String(e.f.evidence || '')));
+  return t === 'CT31' && /^Referenced\b/.test(String(e.f.evidence || ''));
+}
+// Media a chat export names or leaves out, one line for each page.
+function voMissingMediaLines(ri) {
+  return ((ri && ri.media) || []).map(function (m) {
+    var k = m.names.length, some = m.names.slice(0, 12).map(san).join(', ') + (k > 12 ? ' and ' + (k - 12) + ' more' : '');
+    return '[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + m.omitted + (m.omitted === 1 ? ' time' : ' times') : '') + (m.omitted && k ? ' and' : '') +
+      (k ? ' names ' + k + (k === 1 ? ' media file' : ' media files') + ' (' + some + '). The engine cannot match a file name to a picture, so check whether the bundle holds ' + (k === 1 ? 'it' : 'them') : '') + '.';
+  });
 }
 // The bullet for one completeness entry, in the Report and in the Ledger.
 function voMissingLine(e) {
@@ -7602,7 +7614,8 @@ async function buildRecordReport(opts) {
 
   var air = voAiReadingView(opts.aiReading, qs), airN = air.located, cov = air.coverage || {};
   var reg = voPreliminaryRegister(fr, { pageTexts: opts.quoteSources, ocrPages: opts.ocrPages, humanFindings: opts.humanFindings || [] });
-  var ledger = opts.ledgerSealId ? 'the Ledger (seal ' + san(opts.ledgerSealId) + ')' : 'the Ledger';
+  // ledgerAbsent: why this run made no Ledger. The technical report then holds the record.
+  var ledger = opts.ledgerAbsent ? 'the technical report' : opts.ledgerSealId ? 'the Ledger (seal ' + san(opts.ledgerSealId) + ')' : 'the Ledger';
   var pairs = air.standing.concat(air.explained, air.open).map(function (p) { return { p: p, t: voAiPairTier(p, qs) }; });
   var dPairs = pairs.filter(function (x) { return x.t.tier === 'D'; }), iPairs = pairs.filter(function (x) { return x.t.tier !== 'D'; });
   var regC = reg.documentary.filter(function (e) { return e.kind === 'contradiction'; }), regS = reg.documentary.filter(function (e) { return e.kind !== 'contradiction'; });
@@ -7628,12 +7641,12 @@ async function buildRecordReport(opts) {
     { k: 'Source SHA-512', v: data.sha512 || 'not recorded' },
     { k: 'Source seal', v: data.sourceSealId || 'not recorded' },
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
-    { k: 'Seal of the Ledger', v: opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
+    { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
     { k: 'Pages examined', v: 'The bundle has ' + data.pageCount + ' pages. ' + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
-    { k: 'Candidate law', v: 'The Ledger lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
+    { k: 'Candidate law', v: (opts.ledgerAbsent ? 'The technical report' : 'The Ledger') + ' lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
   ], { size: 9 });
   ctx.gap(8);
   ctx.subHeading('Reading convention');
@@ -7675,13 +7688,14 @@ async function buildRecordReport(opts) {
 
   // Section 04.4 of the report instructions: who was told what, and when. [I],
   // because a message shows what was sent, not what its reader took in.
-  var told = air.statements.filter(function (x) { return x.dateKey && x.document && x.document.sender && x.document.recipient; }).sort(function (a, b) { return a.dateKey - b.dateKey || a.page - b.page; });
+  // The date is the message's own, not the date of an event it mentions.
+  var told = air.statements.filter(function (x) { return x.document && x.document.sender && x.document.recipient; }).sort(function (a, b) { return (a.documentDateKey || Infinity) - (b.documentDateKey || Infinity) || a.page - b.page; });
   if (told.length) {
     ctx.gap(6);
     ctx.subHeading('Who was told what, and when [I]', { keepWith: 70 });
     ctx.para('A message shows what was sent to a person. That the person read it, or knew it, is an inference.', it);
-    ctx.table([{ key: 'd', title: 'Date', w: 84 }, { key: 'f', title: 'From and to', w: 130 }, { key: 'w', title: 'What it said', w: 220 }, { key: 'p', title: 'PDF page', w: 70 }], told.map(function (x) {
-      return { d: san(x.date) + (x.dateAmbiguous ? ' #' : ''), f: san(x.document.sender) + ' to ' + san(x.document.recipient), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' };
+    ctx.table([{ key: 'd', title: 'Date sent', w: 84 }, { key: 'f', title: 'From and to', w: 130 }, { key: 'w', title: 'What it said', w: 220 }, { key: 'p', title: 'PDF page', w: 70 }], told.map(function (x) {
+      return { d: (san(x.document.date || '') || 'not stated in document') + (x.documentDateAmbiguous ? ' #' : ''), f: san(x.document.sender) + ' to ' + san(x.document.recipient), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' };
     }), { size: 9 });
   }
 
@@ -7753,12 +7767,11 @@ async function buildRecordReport(opts) {
   ctx.subHeading('Missing documents');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   var ri = fr.recordIntegrity || {};
-  if (missing.some(voMissingRecord) || (ri.media || []).length) ctx.para(VO_MISSING_NOTE, it);
+  var gone = voMissingMediaLines(ri);
+  if (missing.some(voMissingRecord) || gone.length) ctx.para(VO_MISSING_NOTE, it);
   missing.forEach(function (e) { ctx.bullet(voMissingLine(e), { size: 10 }); });
-  if (!missing.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
-  (ri.media || []).forEach(function (m) {
-    ctx.bullet('[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + n(m.omitted, 'time') : '') + (m.omitted && m.names.length ? ' and' : '') + (m.names.length ? ' names ' + n(m.names.length, 'media file') + ' (' + m.names.slice(0, 12).map(san).join(', ') + (m.names.length > 12 ? ' and ' + (m.names.length - 12) + ' more' : '') + ')' : '') + '.' + (m.names.length ? ' The engine cannot match a file name to a picture, so check whether the bundle holds ' + (m.names.length === 1 ? 'it' : 'them') + '.' : ''), { size: 10 });
-  });
+  if (!missing.length && !gone.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
+  gone.forEach(function (t) { ctx.bullet(t, { size: 10 }); });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
   var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements);
@@ -7767,7 +7780,10 @@ async function buildRecordReport(opts) {
     ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
   } else ctx.para('None was recorded in this run. That does not show the documents are genuine.', { size: 10.5, after: 6 });
   if (ri.streamsNotChecked) ctx.para('The file could not be checked for hidden text or damaged data.', { size: 9.5, after: 6 });
-  else if (ri.picturesNotChecked) ctx.para(n(ri.picturesNotChecked, 'picture') + (ri.picturesNotChecked === 1 ? ' was' : ' were') + ' not checked for damage, because of the size of the file.', { size: 9.5, after: 6 });
+  else {
+    if (ri.noChecksum) ctx.para(n(ri.noChecksum, 'part') + ' of the file ' + (ri.noChecksum === 1 ? 'carries' : 'carry') + ' no checksum, as a JPEG picture does not, so damage there may not show.', { size: 9.5, after: 6 });
+    if (ri.tooLarge) ctx.para(n(ri.tooLarge, 'part') + (ri.tooLarge === 1 ? ' was' : ' were') + ' not checked for damage, because of the size of the file.', { size: 9.5, after: 6 });
+  }
   ctx.gap(8);
   ctx.subHeading('Unanswered questions');
   var asked = 0;

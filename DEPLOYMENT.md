@@ -545,7 +545,7 @@ Worker **with** the repo root as its static assets. There is no separate site de
 
 | What | Deployed by | Trigger |
 |---|---|---|
-| The Worker (`worker/`) and the site (`index.html`, `seal-document.html`, `verify.html`, `images/`, `vendor/`, …) | **Cloudflare Workers Builds** | push to `main` (it also builds every push to any other branch; whether those builds deploy is open, see below) |
+| The Worker (`worker/`) and the site (`index.html`, `seal-document.html`, `verify.html`, `images/`, `vendor/`, …) | **Cloudflare Workers Builds** | push to `main` (a push to any other branch is built **and deployed** too, see below) |
 | (legacy) the Cloudflare Pages project `verumglobal` | still connected to the repo, builds on every push, **not** the origin the site is served from | push |
 
 **The checks, as they are since 2026-09-27.** Every push to any branch, with or without a pull

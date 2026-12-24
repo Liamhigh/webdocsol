@@ -210,9 +210,10 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
-    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]);
+    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
     out.statements.push({
       document: src.fields, documentNotFound: src.notFound, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
+      documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,

@@ -361,6 +361,9 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const claimed = 'VO-SEAL2|' + h + '|VO-222222222222', file = Buffer.from(plain.toString().replace(hex(zero), hex(claimed)));
   const altered = Buffer.from(file); altered[1] ^= 1;
   ok((await E.voFileSeal(file, claimed)).state === 'MATCHES' && (await E.voFileSeal(altered, claimed)).state === 'DIFFERS' && (await E.voFileSeal(Buffer.from('%PDF'), claimed)).state === 'NOT_CHECKED' && await E.voFileSeal(file, 'Lease') === null, 'the seal the file names is recomputed as verify.html does it');
+  // The page passes an ArrayBuffer, and seals that same buffer afterwards.
+  const asBuffer = new Uint8Array(file).buffer, before = Buffer.from(asBuffer.slice(0));
+  ok((await E.voFileSeal(asBuffer, claimed)).state === 'MATCHES' && before.equals(Buffer.from(asBuffer)) && before.equals(file), 'the check works on the buffer the page passes, and leaves it as it was');
   const ri = { pagesTotal: 4, sealRuns: E.voSealRuns(['x', 'x', 'x' + foot('VO-333333333333', 1, 2), 'x' + foot('VO-333333333333', 2, 2)]), fileSeal: { sealId: 'VO-333333333333', state: 'DIFFERS' }, weekdays: E.voWeekdayMismatches(['Mon. Mar 28. 2024']), doubledStamps: chat.doubledStamps, media: chat.media };
   const W = await textOf(await make(air(pair('one was paid')), { findings: { findings: [], recordIntegrity: ri } }));
   ok(/does not match that seal/.test(W) && /numbers part of this file, not all of it/.test(W) && /That date was a Thursday/.test(W) && /3-4 VO-333333333333 24\/12\/2026 06:40:26 1\/2 to 2\/2 Yes/.test(W), 'a bundle that carries the seal of one of its parts is said to, in the indicators and in the seal audit');
@@ -371,6 +374,12 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const note = '"INDETERMINATE DUE TO CONCEALMENT" describes the record: something it refers to was not found in the bundle. It does not say that any person hid it.';
   ok(/INDETERMINATE DUE TO CONCEALMENT: media from the chat export at PDF p\. 2\. The export says that media was left out 1 time and names 1 media file/.test(W) && W.includes(note), 'missing media carries the phrase, what is missing, and what the phrase means');
   ok(/E-01 \[E\] INDETERMINATE DUE TO CONCEALMENT: [^:]+: Referenced "Annexure C" not found/.test(M) && M.includes(note) && !/E-02 \[E\] INDETERMINATE/.test(M) && (M.match(/INDETERMINATE/g) || []).length === 2 && !/CONCEALMENT/.test(T), 'a cited document that is absent takes the phrase; a blank signature, an open question and a complete record do not');
+  const cited = { type: 'CT32', findingClass: 'COMPLETENESS', location: 'Page 3', evidence: 'Source cited once and nowhere else in the record: "the Lease Agreement"' };
+  const C = await textOf(await make(air(pair('one was paid')), { findings: { findings: [cited], recordIntegrity: {} } }));
+  ok(/Source cited once/.test(C) && !/CONCEALMENT/.test(C), 'a source cited once may still be in the bundle, so it does not take the phrase');
+  const media1 = { findings: { findings: [], totalFindings: 0, recordIntegrity: { media: chat.media } }, aiReading: air(pair('one was paid')), documents: [{ name: 'a.pdf', pageCount: 4, sha512: 'ab'.repeat(64) }], quoteSources: ['x'], generatedAt: '2026-12-24T10:00:00Z', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) } };
+  const L = await textOf(await R.buildHumanReport(media1));
+  ok(/INDETERMINATE DUE TO CONCEALMENT: media from the chat export at PDF p\. 2/.test(L) && L.includes(note) && !/recorded no reference to a document absent/.test(L) && !/found no reference to a document that is absent/.test(W), 'the Ledger lists the missing media too, and neither document then says nothing is missing');
   const pdf = await g.PDFLib.PDFDocument.create(), P = g.PDFLib, page1 = pdf.addPage(), page2 = pdf.addPage(), page3 = pdf.addPage();
   const stream = (src) => pdf.context.register(pdf.context.flateStream(src));
   page1.node.set(P.PDFName.of('Contents'), stream('BT 3 Tr /F1 10 Tf 20 20 Td (The hidden words behind the scan) Tj ET'));
@@ -383,13 +392,25 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const re = await P.PDFDocument.load(await pdf.save({ useObjectStreams: false })), hiddenOn1 = (await E.extractPageText(null, 0, re)).voHiddenChars;
   const fs1 = await E.voFileStreams(re, { 1: hiddenOn1 });
   ok(fs1.hiddenText.map(x => x.page).join() === '1,3' && hiddenOn1 === 27, 'text a page draws invisibly is counted, on the page and in a form inside it');
-  ok(JSON.stringify(fs1.damaged) === '[{"page":3,"kinds":["content"]}]' && fs1.picturesNotChecked === 0, 'a stream that fails its own checksum is damaged, and a sound page is not');
+  ok(JSON.stringify(fs1.damaged) === '[{"page":3,"kinds":["content"]}]' && fs1.noChecksum === 0 && fs1.tooLarge === 0, 'a stream that does not unpack is damaged, and a sound page is not');
+  // One changed character in stored data unpacks without an error: only the checksum finds it.
+  const one = (bytes) => ({ context: pdf.context, getPages: () => [{ node: pdf.context.obj({ Contents: P.PDFRawStream.of(pdf.context.obj({ Filter: 'FlateDecode' }), new Uint8Array(bytes)) }) }] });
+  const stored = zlib.deflateSync(Buffer.from('BT (I paid R5,000) Tj ET'), { level: 0 }), edited = Buffer.from(stored); edited[edited.indexOf('5')] = 0x39;
+  const read = async (b) => { const r = await E.voFileStreams(one(b), {}); return r.damaged.length + '/' + r.noChecksum; };
+  ok(Buffer.from(P.decodePDFRawStream(one(edited).getPages()[0].node.get(P.PDFName.of('Contents'))).decode()).includes('R9,000') && await read(edited) === '1/0' && await read(stored) === '0/0' && await read(Buffer.concat([stored, Buffer.from('\r\n')])) === '0/0', 'data that unpacks but fails its checksum is damaged; a line end after a sound checksum is not');
+  ok(await read(Buffer.concat([edited, Buffer.from([0, 0, 0xff, 0xff, 1, 2])])) === '1/0', 'the mark of an unclosed stream counts only at its very end');
+  ok((await E.voFileStreams(one(zlib.deflateSync(Buffer.from('BT (x) Tj ET'))), { 1: 3 })).hiddenText.length === 1, 'a hidden insertion of a few characters is reported too');
+  const bomb = await E.voFileStreams(one(zlib.deflateSync(Buffer.alloc(230e6))), {});
+  ok(bomb.tooLarge === 1 && bomb.damaged.length === 0, 'data that unpacks without end is stopped and reported as not checked');
+  const jpeg = { context: pdf.context, getPages: () => [{ node: pdf.context.obj({ Resources: { XObject: { I: P.PDFRawStream.of(pdf.context.obj({ Subtype: 'Image', Filter: 'DCTDecode' }), new Uint8Array([1, 2, 3])) } } }) }] };
+  ok((await E.voFileStreams(jpeg, {})).noChecksum === 1, 'a picture in a format without a checksum is counted, not called sound');
   const flushed = zlib.deflateSync(Buffer.from('0 0 m 10 10 l S'), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
   page2.node.set(P.PDFName.of('Contents'), pdf.context.register(P.PDFRawStream.of(pdf.context.obj({ Filter: 'FlateDecode' }), new Uint8Array(flushed))));
   const rs = await E.voFileStreams(await P.PDFDocument.load(await pdf.save()), {}), locked = await E.voFileStreams({ context: {}, isEncrypted: true, getPages: () => [] }, {});
-  ok(rs.damaged.map(x => x.page).join() === '3' && locked.notChecked === true, 'an Adobe signature stream, which carries no checksum, is not called damaged, and a protected file is reported as not checked');
-  const H = await textOf(await make(air(pair('one was paid')), { findings: { findings: [], recordIntegrity: { hiddenText: fs1.hiddenText, damaged: [{ page: 2, kinds: ['picture'] }, ...fs1.damaged], picturesNotChecked: 2 } } }));
-  ok(/text that does not show on the page\. Scanning and OCR programs add such a layer/.test(H) && /comparing the hidden words with the page image/.test(H) && /Part of the page data is damaged/.test(H) && /A picture is damaged/.test(H) && /2 pictures were not checked/.test(H) && (H.match(/FI-\d\d /g) || []).length === 3, 'each becomes one indicator with its pages and its examination, and what was not checked is said');
+  ok(rs.damaged.map(x => x.page).join() === '3' && rs.noChecksum === 1 && locked.notChecked === true, 'an Adobe signature stream, which carries no checksum, is not called damaged, and a protected file is reported as not checked');
+  const H = await textOf(await make(air(pair('one was paid')), { findings: { findings: [], recordIntegrity: { hiddenText: fs1.hiddenText, damaged: [{ page: 2, kinds: ['picture'] }, ...fs1.damaged], noChecksum: 2, tooLarge: 1 } } }));
+  ok(/text that does not show on the page\. Scanning and OCR programs add such a layer/.test(H) && /comparing the hidden words with the page image/.test(H) && /Part of the page data is damaged/.test(H) && /A picture is damaged/.test(H) && /2 parts of the file carry no checksum, as a JPEG picture does not/.test(H) && /1 part was not checked for damage/.test(H) && (H.match(/FI-\d\d /g) || []).length === 3, 'each becomes one indicator with its pages and its examination, and what was not checked is said');
+  ok(/Date sent From and to What it said PDF page 5 March 2025 Thandi M to Sipho K/.test(T), 'a message carries the date it was sent, not the date of the event it mentions');
   ok(/Who was told what, and when \[I\]/.test(W) && /Thandi M to Sipho K, Lerato P/.test(W) && /A seal proves the truth of the record/.test(W) && !/None was recorded in this run\. That does not show/.test(W) && /None was recorded in this run\. That does not show/.test(T), 'who was told what is [I], the seal is described, and a clean file says what that does not show');
   const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';
   ok(JSON.stringify(R._voDuplicatePages([long + 'one', long + 'two', 'short', long + 'ONE', long + 'two', 'short'])) === JSON.stringify([{ from: 4, to: 5, ofFrom: 1, ofTo: 2 }]), 'repeated pages are mapped as ranges, and near-empty pages are never matched');
@@ -397,7 +418,11 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/No pair of passages met the test/.test(I) && /R-01 \[I\] .*both can be true: They concern different deposits/.test(I), 'a pair that can be explained is in the lower register, never dropped');
   const N = await textOf(await make({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2] } }, { findings: { findings: [], timeline: { events: [{ key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }] } } }));
   ok(/The AI did not read them/.test(N) && /NO DOCUMENTED FINDING WAS LOCATED/.test(N) && /The lease began/.test(N) && /Pages the AI did not read: 1-2/.test(N), 'with no AI the Report says so and still tells what the engine read');
-  ok(/VerumReport\.buildRecordReport\(Object\.assign\(\{\}, hInput, \{ ledgerSealId: hSealId \}\)\)/.test(html) && /-record-report-sealed\.pdf/.test(html) && (html.match(/await voLayoutCheck\(/g) || []).length === 2, 'the page builds, seals, checks and offers the Report beside the Ledger');
+  const Z = await textOf(await make(null, { ledgerAbsent: 'there was nothing to list', findings: { findings: [], recordIntegrity: { doubledStamps: chat.doubledStamps } } }));
+  ok(/No Ledger was made in this run: there was nothing to list\./.test(Z) && /The same timestamp is printed twice/.test(Z) && /The technical report holds the complete record/.test(Z) && Z.trim().endsWith('reserved for the court.'), 'a run with no finding and no Ledger still makes a Report, with its integrity indicators');
+  ok(html.indexOf('buildRecordReport(reportInput)') > html.indexOf('runPacks.humanNarrativeError = {') && /if \(!reportInput\) reportInput = Object\.assign\(\{\}, recordInput, \{ ledgerAbsent:/.test(html) && /The Forensic Report could not be made in this run/.test(html), 'the Report has its own path after the Ledger, and a failure is shown to the user');
+  ok(/async function runSealingPipeline\(\) \{[^{}]*_voRunSealLabel = '';\s+_voRunSealLabel = voSealLabel\(\);/.test(html) && (html.match(/if \(_voSealRunActive\) return; \/\/ a run keeps the files/g) || []).length === 2, 'a run keeps its files, and reads its seal label after the payment step');
+  ok(/reportInput = Object\.assign\(\{\}, hInput, \{ ledgerSealId: hSealId \}\)/.test(html) && /-record-report-sealed\.pdf/.test(html) && (html.match(/await voLayoutCheck\(/g) || []).length === 2, 'the page builds, seals, checks and offers the Report beside the Ledger');
   ok(E.voIsFooterOnlyPage('PRIVATE SEAL — FREE TIER verumglobal.foundation/verify.html | Anchoring: not performed | Patent Pending VERUM OMNIS SEALED ORIGINAL | Seal: VO-EFEFEFEFEFEF | SHA-512: cdcdcdcdcdcdcdcd…cdcdcdcd | 24 Dec 2026 12:00:05 SAST | page 1/9') === true, 'the engine still knows a page that carries only the new band');
 }
 // The review is built on the AI's reading alone; the detectors' findings are not touched.
