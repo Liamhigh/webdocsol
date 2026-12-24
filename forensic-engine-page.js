@@ -12440,16 +12440,32 @@ function voAiId(prefix, n, width) {
 // subject, type, author, clause. A field is kept only when the page carries the
 // words; one it does not carry is named in `notFound`, never filled in.
 var VO_AI_DOC_FIELDS = ['type', 'author', 'sender', 'recipient', 'date', 'subject', 'clause', 'jurisdiction'];
-function voAiDocumentOn(raw, pageText) {
-  var d = raw && typeof raw === 'object' ? raw : {}, page = voAiFold(String(pageText || '').toLowerCase()), out = {}, notFound = [];
+// A name that merely stands on the page does not say who wrote it. The page has
+// to give the name in that place: after "From:" or "To:", before "wrote:", after a
+// sign-off, or as the label of the passage. Otherwise the name is kept and marked
+// as the AI's attribution, as an unlabelled speaker is.
+var VO_AI_ROLE_LABEL = {
+  sender: '\\b(?:from|sender|van)\\s*:\\s*', recipient: '\\b(?:to|cc|recipient|aan)\\s*:\\s*',
+  author: '\\b(?:(?:from|author|by|name|deponent|signed)\\s*:|(?:yours\\s+(?:faithfully|sincerely|truly)|(?:kind\\s+|best\\s+)?regards)[\\s,.]*|i,\\s+(?:the\\s+undersigned,?\\s+)?)\\s*'
+};
+function voAiRoleLabelled(role, name, foldedPage, speaker) {
+  var v = voAiFold(name).text.trim().toLowerCase(), esc = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), end = '(?![a-z0-9])';
+  if (!v) return false;
+  if (role !== 'recipient' && speaker && voAiFold(speaker).text.trim().toLowerCase() === v) return true;
+  if (new RegExp(VO_AI_ROLE_LABEL[role] + '["\'<(\\[]*' + esc + end).test(foldedPage)) return true;
+  return role !== 'recipient' && new RegExp(esc + end + '[^:]{0,80}\\bwrote\\s*:').test(foldedPage);
+}
+function voAiDocumentOn(raw, pageText, speaker) {
+  var d = raw && typeof raw === 'object' ? raw : {}, page = voAiFold(String(pageText || '').toLowerCase()), out = {}, notFound = [], unlabelled = [];
   VO_AI_DOC_FIELDS.forEach(function (k) {
     // A list of names is never cut short: the whole list is on the page or the field is not given.
     var v = voAiClean(d[k], 4000).replace(/[\s,;]+$/, '');
     if (!v) return;
     var hit = voAiLocateOn(page, voAiFold(v).text.trim().toLowerCase());
     if (hit && !hit.cut) out[k] = v; else notFound.push(k);
+    if (out[k] && VO_AI_ROLE_LABEL[k] && !voAiRoleLabelled(k, v, page.text, speaker)) unlabelled.push(k);
   });
-  return { fields: out, notFound: notFound };
+  return { fields: out, notFound: notFound, unlabelled: unlabelled };
 }
 // The date of the event: the page's own words, whether they stand inside the
 // quotation, and whether day and month could be read either way.
@@ -12495,9 +12511,9 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
-    var src = voAiDocumentOn(p.document, pages[page - 1]), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : ''), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
     out.statements.push({
-      document: src.fields, documentNotFound: src.notFound, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
+      document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
