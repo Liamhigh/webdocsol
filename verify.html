@@ -1295,9 +1295,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // PDF used for seal inspection while `deliveredBytes` remains the encrypted
     // file whose SHA-256 was submitted to OpenTimestamps.
     deliveredBytes = deliveredBytes || bytes;
-    var text = new TextDecoder('latin1').decode(bytes);
+    // A file that is not a PDF is only hashed: a long video turned into text as
+    // well could run a phone out of memory before its certificate is compared.
+    var text = asIs.notPdf ? '' : new TextDecoder('latin1').decode(bytes);
     var pageCount = estimatePdfPageCount(text);
-    var standardEncryptedDelivery = hasPdfEncryptionDictionary(bytes);
+    var standardEncryptedDelivery = !asIs.notPdf && hasPdfEncryptionDictionary(bytes);
 
     // Extract metadata from the oldest appended-comment format (fast path)
     var meta = extractMetadata(text);
@@ -1542,11 +1544,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // for the seal's resolved receipt digest, even when the file drifted from it).
     // Resolves the digest the sealer submitted, then polls the public calendars
     // via /ots-proof.js (window.VoOts) for the upgraded Bitcoin-anchored proof.
+    // A file that is not a PDF is looked up only once a certificate names it: until
+    // then nothing says it was sealed, and the lookup would send its fingerprint out.
     try {
-      if (verdict !== 'NO_SEAL' || sealIsOnCertificate) {
+      if (asIs.notPdf ? verdict === 'CERT_MATCH' : (verdict !== 'NO_SEAL' || sealIsOnCertificate)) {
         runOtsAnchorCheck(meta, seal, pageCount, deliveredBytes).catch(function(oe) {
           console.warn('OTS anchor check error (verification unaffected):', oe);
         });
+      } else if (asIs.notPdf) {
+        // The person may hold the .ots receipt without the certificate.
+        document.getElementById('humanActionsBox').style.display = 'block';
+        document.getElementById('otsUploadBox').style.display = 'block';
       }
     } catch (oe) {
       console.warn('OTS anchor check failed to start (verification unaffected):', oe);

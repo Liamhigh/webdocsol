@@ -976,7 +976,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
-| `seal-verify-audit.test.mjs` | 37 | The seal and verify audit (§13.15): position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless |
+| `seal-verify-audit.test.mjs` | 39 | The seal and verify audit (§13.15): position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless |
 | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
@@ -4379,6 +4379,8 @@ private certificate, merging, sealing with no connection, ruling 27, and the for
   carries its code beside the record. The whole record stays in the cover code and on the Seal Certificate.
 - **The tick that did nothing.** On www, the anonymous outcome was posted to the bare domain, which the page's own
   policy blocks. It now goes to the page's own address, only when the box is ticked.
+- **Files that are not PDFs.** Their fingerprint is looked up at the calendars only once a certificate names them,
+  and they are only hashed, never also turned into text, so a long video does not run a phone out of memory.
 - **Words.** "Nothing leaves this device" is now "your document is never sent": the fingerprint does go to
   OpenTimestamps. A locked PDF no longer shows "Sealing failed". Damaged and empty files are named as that. The
   licence button showed setup notes for a programmer. The privacy page names the scripts Cloudflare adds.

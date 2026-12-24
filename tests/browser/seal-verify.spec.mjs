@@ -256,8 +256,13 @@ test('a changed copy, a voice note and a locked PDF each get the verdict the fil
   await installOfflineGuard(page);
   await page.addInitScript(() => {
     const nativeFetch = window.fetch.bind(window);
-    window.fetch = (input, init) => (/opentimestamps\.org|eternitywall\.com/.test(typeof input === 'string' ? input : input.url)
-      ? Promise.reject(new TypeError('Offline test: no timestamping')) : nativeFetch(input, init));
+    window.__calendarUrls = [];
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!/opentimestamps\.org|eternitywall\.com/.test(url)) return nativeFetch(input, init);
+      window.__calendarUrls.push(url);
+      return Promise.reject(new TypeError('Offline test: no timestamping'));
+    };
   });
   const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
   const save = async (locator) => {
@@ -316,13 +321,20 @@ test('a changed copy, a voice note and a locked PDF each get the verdict the fil
     await page.goto('/verify.html');
     await page.locator('#fileInput').setInputFiles(file);
     await expect(page.locator('#asIsCertBox')).toBeVisible({ timeout: 30000 });
+    const fingerprint = createHash('sha256').update(file.buffer).digest('hex');
+    const lookups = () => page.evaluate((hex) => window.__calendarUrls.filter((u) => u.includes(hex)).length, fingerprint);
     await page.locator('#asIsCertInput').setInputFiles(pdf('record-sealed.pdf', sealed));
     await expect(page.locator('#asIsCertNote')).toContainText('is not a Verum Omnis Seal Certificate');
+    if (cert === noteCert) expect(await lookups(), 'a file no certificate names yet is not looked up anywhere').toBe(0);
+    await expect(page.locator('#otsUploadBtn'), 'a person with only the receipt can still use it').toBeVisible();
     await page.locator('#asIsCertInput').setInputFiles(pdf('other.pdf', cert === noteCert ? lockedCert : noteCert));
     await expect(title).toHaveText('Not the File on This Certificate', { timeout: 30000 });
     await page.locator('#asIsCertInput').setInputFiles(pdf('certificate.pdf', cert));
     await expect(title).toHaveText('File Matches Its Certificate', { timeout: 30000 });
     await expect(page.locator('#asIsCertBox')).toBeHidden();
+    if (cert === noteCert) {
+      await expect.poll(lookups, 'the certificate names the note, so its timestamp is looked up').toBeGreaterThan(0);
+    }
     await page.locator('#fileInput').setInputFiles({ ...file, buffer: Buffer.concat([file.buffer, Buffer.from(' ')]) });
     await expect(title, 'one added byte is no longer that file').not.toHaveText('File Matches Its Certificate', { timeout: 30000 });
   }

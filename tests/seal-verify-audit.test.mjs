@@ -81,6 +81,10 @@ const run = (code, names, ctx) => { vm.createContext(ctx); vm.runInContext(code 
   ok(!names(cert, 'c'.repeat(128), 'd'.repeat(64)) && !names({ sealId: 'VO-1' }, 'c'.repeat(128), null) && !names(null, 'a'.repeat(128), null), 'and names no other');
 }
 
+// 5a. From the review of the pull request.
+ok(/if \(asIs\.notPdf \? verdict === 'CERT_MATCH' : \(verdict !== 'NO_SEAL' \|\| sealIsOnCertificate\)\)/.test(verify), 'the fingerprint of a file that is not a PDF is looked up only once a certificate names it');
+ok(/var text = asIs\.notPdf \? '' : new TextDecoder\('latin1'\)/.test(verify), 'and a long video is not also turned into text');
+
 // 5b. With the box ticked, the anonymous outcome never left a page opened at www.
 ok(/var FEEDBACK_PATTERNS_URL = '\/api\/v1\/feedback\/patterns';/.test(verify), 'the outcome goes to the page\'s own address, which its policy allows');
 ok(/currentCustodyReceipt\.sealId !== 'NONE'/.test(verify), 'a file with no seal is not shared as "Document NONE"');
