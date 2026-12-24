@@ -155,8 +155,7 @@ function voExtractConductLedger(textBlocks) {
       var snippet = win.replace(/\s+/g, ' ').trim();
       if (snippet.length > 200) {
         var flat = win.replace(/\s+/g, ' ');
-        snippet = flat.slice(Math.max(0, rel - 100), rel + 100).trim();
-        if (snippet.length > 200) snippet = snippet.slice(0, 197) + '...';
+        snippet = voWordWindow(flat, rel - 100, rel + 100);
       }
       // One real-world event cited on two pages (the invoice and the covering
       // letter) is one event: merge by date + kind + amount + stated payee,

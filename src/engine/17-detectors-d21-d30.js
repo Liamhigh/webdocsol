@@ -13,7 +13,7 @@
     // uppercase/numeric label rejects those OCR fragments. match[2] preserves
     // original case, so the case-sensitive test below is what does the filtering
     // (the /i regex alone would still accept "ure").
-    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in)\s+(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
+    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in|(?:attached|annexed|enclosed)(?:\s+(?:hereto|herewith))?(?:\s+(?:and\s+)?marked)?(?:\s+as)?|marked(?:\s+as)?)\s+["'“‘]?(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
     for (var i = 0; i < textBlocks.length; i++) {
       var match;
       while ((match = appendixRe.exec(textBlocks[i])) !== null) {
