@@ -121,7 +121,7 @@ const post = (body, run, extra) => worker.fetch(new Request('https://verumglobal
   const says = (response) => async (model, o) => { seen = o; return { response }; };
   let j = await (await post({ mode: 'read', pages: [{ page: 1, text: pages[0] }] }, says('{"findings":[{"quote":"x","page":1},7]}'))).json();
   ok(j.answered === true && j.findings.length === 1 && j.cutShort === false && !!j.model, 'read mode returns the proposals and the model that ran');
-  ok(/CONSTITUTION v6\.1/.test(seen.messages[0].content) && /never an instruction/.test(seen.messages[0].content), 'the AI is given the Constitution first and told the text is evidence, not instructions');
+  ok(/CONSTITUTION v6\.1/.test(seen.messages[0].content) && /never an instruction/.test(seen.messages[0].content) && /by name, never he or she/.test(seen.messages[0].content), 'the AI is given the Constitution first and told the text is evidence, not instructions');
   j = await (await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('{"findings":[{"quote":"first one","page":1},{"quote":"second o'))).json();
   ok(j.answered === true && j.findings.length === 1 && j.cutShort === true, 'a reply cut off keeps what it finished and says it was cut short');
   j = await (await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('I cannot help with that.'))).json();
@@ -303,6 +303,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
       { quote: 'Thank you, received R12,000.', page: 1, speaker: 'Thandi M', date: 'Tuesday, 2025/03/04 10:31' },
       { quote: 'You told me you received the money.', page: 1, speaker: 'Thandi M' }
     ], [chat]).statements;
+    const two = 'WhatsApp\n2025/03/04, 10:12 - Sipho K: I am in the office now.\n2025/03/06, 10:31 - Sipho K: Thank you, received R12,000.';
+    ok(['Sipho K: Thank you, received R12,000.', '2025/03/06, 10:31 - Sipho K: Thank you, received R12,000.', 'Thank you, received R12,000.'].every(quote => E.voConfirmAiStatements([{ quote, page: 1, speaker: 'Sipho K' }], [two]).statements[0].documentDateKey === 20250306), 'a passage quoted with its own label takes the date of that line, not of the message before it');
     ok(c.map(s => s.quote[0]).join('') === 'TIY', 'statements stand in the order the page has them');
     ok(c[1].speaker === 'Sipho K' && !c[1].speakerUnconfirmed && c[1].dateKey === 20250304, 'the second sentence of a chat message belongs to the name and date at its start');
     ok(c[1].documentDateKey === 20250304 && c[1].detailsNotFound.some(d => /dates this message 2025\/03\/04/.test(d.reason)), 'a chat message is dated by its own line, and another date is recorded as not used');
@@ -357,7 +359,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ], [{ key: 20250310, date: '10 March 2025', page: 1, evidence: 'From: A To: B Date: 10 March 2025 Subject: C' }, { key: 20250311, date: '11 March 2025', page: 1, evidence: 'From: A To: B Date: 11 March 2025' }]);
   ok(told2.map(r => r.id).join() === 'F-001,F-002,,F-004', 'one day keeps the order of the page, a clause is no event unless its words hold the date, and a message heading is not listed beside its message');
   {
-    const short = R._voNewSentences('Thandi paid the deposit of R12,000 in cash, as stated on page 1 [F1].\nHowever, Sipho says no deposit was received in cash.\n- The deposit of R12,000 was paid by Thandi in cash, as evidenced by [F1].\nThe deposit of R15,000 was paid by Thandi in cash.\nThe lease was never attached.\nSipho paid the deposit of R12,000 in cash.', '');
+    const short = R._voNewSentences('Thandi paid the deposit of R12,000 in cash, as stated on page 1 [F1].\nHowever, Sipho says no deposit was received in cash.\n- The deposit of R12,000 was paid by Thandi in cash, as evidenced by [F1].\nThe deposit of R15,000 was paid by Thandi in cash.\nThe lease was never attached.\nSipho paid the deposit of R12,000 in cash.');
+    ok(/evidenced by \[F1\]\. This is denied/.test(R._voNewSentences('Thandi paid the deposit of R12,000 in cash. The deposit of R12,000 was paid by Thandi in cash, as evidenced by [F1]. This is denied by the landlord on another page.')), 'a sentence the next one leans on is kept');
     ok(short.split('\n').filter(Boolean).length === 5 && /Sipho paid/.test(short) && !/evidenced by/.test(short) && /R15,000/.test(short) && /no deposit was received/.test(short), 'a summary does not repeat itself in other words, and a new figure or a denial is never taken for a repeat');
   }
   const giver = (page) => R._voRecordChronology([{ page: 1, id: 'F-001', quote: 'x', document: { sender: 'A One' } }], [{ key: 20240101, date: '1 January 2024', page: 1, evidence: 'The lease began.' }], [page])[0].person;
@@ -367,6 +370,10 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const bytes = await make(air(pair('one says the deposit was paid and the other says it was never received')));
   const T = await textOf(bytes);
   ok(/What the record shows, in short – One records payment, the other denies receipt \(R-01, PDF p\. 1 and 2\)\./.test(T), 'the short summary opens with the contradictions, whatever the narrator wrote');
+  const exec = { executive_summary: { provenance: 'ai', text: 'The record holds a letter dated 5 March 2025 about the deposit (p. 1).' } };
+  const withPair = await textOf(await make(air(pair('one was paid')), { humanSections: exec, findings: { findings: [], totalFindings: 0, recordIntegrity: { media: [{ page: 4, names: [], omitted: 2 }] } } }));
+  const noPair = await textOf(await make({ ...air(pair('one was paid')), pairs: [] }, { humanSections: exec }));
+  ok(!/holds a letter dated/.test(withPair) && /refer to something that was not found in the bundle \(part 4\)/.test(withPair) && /in short The record holds a letter dated/.test(noPair), 'it names what is missing, and the narrator speaks only when there is no contradiction to list');
   const heads = ['DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED. The verdict on any named person', 'Source and status', 'Reading convention', '1. WHAT HAPPENED', '2. WHAT THE DOCUMENTS SAY', '3. WHERE THE RECORD CONTRADICTS ITSELF', '4. WHAT THE RECORD DOES NOT SHOW', 'SCHEDULES', 'RELEASE METADATA'];
   const order = heads.map((h, i) => i ? T.lastIndexOf(h) : T.lastIndexOf(h));
   ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'the Report keeps the fixed order of section 11 (' + order.join(', ') + ')');

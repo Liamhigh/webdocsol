@@ -4289,20 +4289,19 @@ function secNarrative(ctx, data, opts) {
 // sentence goes when nearly all its words, and all its figures and negatives,
 // already stand in the sentences before it, and one of those opens with the same
 // name and holds most of them: "Sipho paid Thandi" does not repeat "Thandi paid
-// Sipho". Lines keep their order.
-function voNewSentences(text, before) {
+// Sipho". It stays when the next sentence leans on it ("This is ...").
+function voNewSentences(text) {
   var known = {}, said = [], lower = {};
   (String(text || '').match(/\b[a-z]+\b/g) || []).forEach(function (w) { lower[w] = true; });
   function words(t) { return String(t).toLowerCase().match(/[a-z]{4,}|\b(?:no|not|nor)\b|\d[\d,.]*\d|\d/g) || []; }
   function opener(t) { return (String(t).match(/\b[A-Z][A-Za-z]+/g) || []).filter(function (w) { return !lower[w.toLowerCase()]; })[0] || ''; }
   function keep(t, w) { var has = {}; w.forEach(function (x) { known[x] = has[x] = true; }); said.push({ name: opener(t), has: has }); }
-  splitSentences(before || '').forEach(function (t) { keep(t, words(t)); });
   return String(text || '').split('\n').map(function (line) {
-    var kept = splitSentences(line).filter(function (t) {
+    var all = splitSentences(line), kept = all.filter(function (t, i) {
       var bare = t.replace(/\[F\d+\]/g, '').replace(/,?\s*as (?:stated|evidenced|shown) (?:on|by|in)\b/gi, ''), w = words(bare), name = opener(bare);
       var fresh = w.filter(function (x) { return !known[x]; });
       if (w.length >= 5 && fresh.length <= w.length * 0.2 && !fresh.some(function (x) { return /\d|^(?:no|not|nor|never|none)$/.test(x); }) &&
-        said.some(function (e) { return e.name === name && w.filter(function (x) { return e.has[x]; }).length >= w.length * 0.6; })) return false;
+        !/^\s*(?:This|That|These|Those|It|They|He|She|But|However)\b/.test(all[i + 1] || '') && said.some(function (e) { return e.name === name && w.filter(function (x) { return e.has[x]; }).length >= w.length * 0.6; })) return false;
       keep(bare, w);
       return true;
     }).join('');
@@ -7452,7 +7451,7 @@ function voAiPairTier(p, quoteSources) {
   function said(t) { return voAiPrintable(t, pp, quoteSources).replace(/\s*\(pp?\. [\d, ]+\)\.?$/, ''); }
   function ctxt(reason) { return { tier: 'I', because: '', reason: reason }; }
   var because = said(p.because);
-  if (o === 'EXPLAINED') return ctxt('both can be true: ' + (said(p.antithesis.text) || 'the text around the passages offers an explanation') + (p.antithesis.support ? '. The record says: "' + san(p.antithesis.support) + '"' : ''));
+  if (o === 'EXPLAINED') return ctxt('both can be true: ' + (said(p.antithesis.text) || 'the text around the passages offers an explanation') + (p.antithesis.support ? '. The record says: "' + san(p.antithesis.support).replace(/[.\s]+$/, '') + '"' : ''));
   if (p.samePage) return ctxt('both passages stand on the same page');
   if (p.antithesis && p.antithesis.unsupported) return ctxt('the AI gave an explanation, but no words of the record carry it, so it settles nothing either way');
   if (o !== 'REMAINS') return ctxt(o === 'UNCLEAR' ? 'the text supplied does not settle whether both can be true' : 'the search for an ordinary explanation was not completed');
@@ -7745,24 +7744,27 @@ async function buildRecordReport(opts) {
   // The narrator cites the engine's findings as [F3]; the reader sees the Ledger entry.
   var fidTo = {};
   reg.documentary.concat(reg.inference, reg.examination).forEach(function (e) { if (e.fid) fidTo[String(e.fid).replace(/\D/g, '')] = e.id; });
-  // The contradictions of part 3 come first; the narrator sees only the engine's own findings.
+  // The contradictions of part 3, and what part 4 finds missing. The narrator sees only
+  // the engine's own findings, so its text is used when part 3 has none; the Ledger prints it.
   var lead = dPairs.slice(0, 6).map(function (x) {
     var t = voAiPrintable(x.p.reading, [x.p.pageA, x.p.pageB], qs).replace(/\s*\(pp?\. [\d, ]+\)\.?$/, '');
     return t ? withPeriod(t).replace(/\.$/, '') + ' (' + x.p.id + ', PDF p. ' + x.p.pageA + ' and ' + x.p.pageB + ').' : '';
   }).filter(Boolean), headed = false;
   function shortHead() { if (headed) return; headed = true; ctx.gap(6); ctx.subHeading('What the record shows, in short', { keepWith: 40 }); }
-  if (lead.length) {
+  var absent = reg.examination.filter(voMissingRecord).length + voMissingMediaLines(fr.recordIntegrity || {}).length;
+  if (lead.length || absent) {
     shortHead();
     lead.forEach(function (t) { ctx.bullet(t, { size: 10.5 }); });
     if (dPairs.length > lead.length) ctx.para('Part 3 lists all ' + dPairs.length + ' contradictions.', { size: 10.5, after: 6 });
+    if (absent) ctx.bullet('The documents refer to ' + (absent === 1 ? 'something that was' : absent + ' things that were') + ' not found in the bundle (part 4).', { size: 10.5 });
     ctx.gap(4);
   }
   var syn = opts.humanSections && opts.humanSections.executive_summary;
-  if (syn && syn.provenance === 'ai' && syn.text) {
+  if (!lead.length && syn && syn.provenance === 'ai' && syn.text) {
     var scr = scrubNarrative(syn.text, voSectionPageContradictions(syn), qs);
     if (voGatePasses(scr)) {
       shortHead();
-      narrativeBlocks(voNewSentences(scr.text, lead.join(' ')).replace(/\[F(\d+)\]/g, function (m, d) { return fidTo[d] ? '(Ledger ' + fidTo[d] + ')' : '(Ledger F' + d + ')'; })).forEach(function (b) { if (b.kind === 'heading') return; if (b.kind === 'bullet') ctx.bullet(b.text, { size: 10.5 }); else ctx.para(b.text, { size: 11, after: 7 }); });
+      narrativeBlocks(voNewSentences(scr.text).replace(/\[F(\d+)\]/g, function (m, d) { return fidTo[d] ? '(Ledger ' + fidTo[d] + ')' : '(Ledger F' + d + ')'; })).forEach(function (b) { if (b.kind === 'heading') return; if (b.kind === 'bullet') ctx.bullet(b.text, { size: 10.5 }); else ctx.para(b.text, { size: 11, after: 7 }); });
     }
   }
 

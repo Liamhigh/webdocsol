@@ -12458,7 +12458,7 @@ function voAiSpeakerLabelled(speaker, before, quote) {
   return labels(voAiFold(String(before).replace(/\s*\n\s*/g, ' \u0001')).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
 }
 // The line of a chat export a passage stands in: its date and the name before the
-// colon. A message can hold several sentences; its label belongs to all of them.
+// colon, which the passage may itself begin with. A message can hold several sentences; its label belongs to all of them.
 function voAiChatLine(pageText, at) {
   var re = /(\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{1,4}),?\s+\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\]?\s*(?:[-\u2013]\s*)?([^:\n]{1,60}):\s/gi, m, last = null;
   var text = String(pageText || '').slice(0, at);
@@ -12567,7 +12567,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     function lose(field, value, why) { lost.push({ field: field, value: voAiClean(value, 300), reason: why }); }
     var speaker = voAiClean(p.speaker, 80);
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
-    var line = speaker ? voAiChatLine(pages[page - 1], hit.start) : null, same = function (n) { return voAiFold(n).text.trim().toLowerCase() === voAiFold(speaker).text.trim().toLowerCase(); };
+    var line = speaker ? voAiChatLine(pages[page - 1], hit.start + ((/^.{0,100}?:\s/.exec(hit.quote) || [''])[0].length)) : null, same = function (n) { return voAiFold(n).text.trim().toLowerCase() === voAiFold(speaker).text.trim().toLowerCase(); };
     if (line && !same(line.name)) line = null;
     var named = !!line || (!!speakerAt && !speakerAt.cut), labelled = !!line || (named && voAiSpeakerLabelled(speaker, hit.before, hit.quote));
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
@@ -12724,13 +12724,14 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
     // It also needs the words of the record it rests on: an explanation the AI
     // made up ("a misunderstanding") is a guess. The live scan of 24 December
     // 2026 set four plain contradictions aside that way.
-    var guess = false;
+    var guess = false, support = '';
     if (o === 'EXPLAINED') {
       var needle = voAiFold(voAiClean(r.support, 600)).text.trim().replace(/^["']+|["']+$/g, '').trim();
-      guess = needle.length < VO_AI_READ_MIN_QUOTE || ![p.pageA, p.pageB].some(function (n) { var h = voAiLocateOn(voAiFold(pageTexts[n - 1]), needle); return h && !h.cut; });
+      if (needle.length >= VO_AI_READ_MIN_QUOTE) [p.pageA, p.pageB].forEach(function (n) { var h = voAiLocateOn(voAiFold(pageTexts[n - 1]), needle); if (!support && h && !h.cut) support = h.quote; });
+      guess = !support;
       if (guess || !said.text) o = 'UNCLEAR';
     }
-    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal, unsupported: guess, support: o === 'EXPLAINED' ? voAiClean(r.support, 600) : '' };
+    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal, unsupported: guess, support: o === 'EXPLAINED' ? support : '' };
   });
   return pairs;
 }
