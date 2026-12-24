@@ -197,6 +197,16 @@
       ? ['The fingerprint matches.',
          'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. It is ' +
          'equal to the fingerprint recorded in the seal, so the file you hold is byte-for-byte the file that was sealed.']
+      : verdict === 'CERT_MATCH'
+      ? ['The fingerprint matches the seal certificate.',
+         'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. The seal of ' +
+         'this file is on its certificate, and the certificate supplied with it names the same fingerprint, so the file ' +
+         'you hold is byte-for-byte the file that certificate names.']
+      : verdict === 'CERT_DIFFERS'
+      ? ['The fingerprint does not match the seal certificate.',
+         'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. It is NOT the ' +
+         'fingerprint on the certificate supplied with it: the file changed after sealing, or the certificate belongs to ' +
+         'another file. Do not rely on this pair.']
       : verdict === 'TAMPERED'
         ? ['The fingerprint does not match.',
            'The SHA-512 above was computed from the exact bytes of the file you supplied, on your own device. It is ' +
@@ -240,7 +250,14 @@
     // A certificate that only says "no comparison was made" leaves the reader
     // stuck. Say what this copy is, and what would actually settle it.
     var nextSteps = [];
-    if (verdict === 'TAMPERED') {
+    if (verdict === 'CERT_DIFFERS') {
+      nextSteps.push('Ask the sender for the original file and the certificate that was issued with it, and check them again.');
+    } else if (verdict === 'CERT_MATCH') {
+      if (!hasBlock) {
+        nextSteps.push('No Bitcoin block is recorded on this certificate. Upload the .ots receipt that came with this file on ' +
+          'the verify page: a confirmed block fixes the latest time by which the file existed.');
+      }
+    } else if (verdict === 'TAMPERED') {
       nextSteps.push('Verify the original sealed file. A copy whose fingerprint differs cannot be shown to be the sealed record, ' +
         'and this one differs.');
     } else if (verdict !== 'MATCH') {
@@ -262,6 +279,8 @@
     var VERDICTS = {
       MATCH: ['FINGERPRINT MATCHES', 'The file supplied is the file that was sealed.'],
       TAMPERED: ['FINGERPRINT DOES NOT MATCH', 'The file supplied is not the file that was sealed, or it changed after sealing.'],
+      CERT_MATCH: ['FINGERPRINT MATCHES ITS CERTIFICATE', 'The file supplied is the file named on the seal certificate supplied with it.'],
+      CERT_DIFFERS: ['FINGERPRINT DOES NOT MATCH THE CERTIFICATE', 'The file supplied is not the file named on the certificate supplied with it.'],
       SEAL_PRESENT: ['SEALED FILE - FINGERPRINT NOT COMPARED', 'A seal was read, but this check could not compare the file byte-for-byte.'],
       LEGACY: ['LEGACY SEAL - FINGERPRINT NOT COMPARED', 'This file carries a pre-v1.3 seal, which is not a byte-for-byte comparison.'],
       CERTIFICATE: ['CERTIFICATE READ', 'This file is a Verum Omnis certificate, not a document fingerprint check.'],

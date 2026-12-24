@@ -29,12 +29,13 @@
     return n || fallback;
   }
 
-  // The name the sealed PDF is shared under: the uploaded file's own name when
-  // it is a PDF; a decrypted .voice file is shared as its .pdf name.
+  // The name the sealed file is shared under: the uploaded file's own name; a
+  // decrypted .voice file is shared as its .pdf name.
   function sealedPdfName(uploadedName, sealId) {
     var n = safeName(uploadedName, '');
     if (/\.pdf$/i.test(n)) return n;
     if (/\.voice$/i.test(n)) return n.replace(/\.voice$/i, '') + '.pdf';
+    if (/[^.]\.[a-z0-9]{1,8}$/i.test(n)) return n;
     return safeName(sealId, 'sealed-document') + '.pdf';
   }
 
@@ -64,7 +65,9 @@
     switch (verdict) {
       case 'MATCH': return 'Sealed document' + id;
       case 'TAMPERED': return 'PDF' + id + ' whose seal check did not match (the file differs from its seal)';
-      case 'NO_SEAL': return 'PDF with no Verum Omnis seal found' + (id ? ' (' + String(sealId) + ')' : '');
+      case 'CERT_MATCH': return 'File sealed as' + id + ' (it matches its seal certificate)';
+      case 'CERT_DIFFERS': return 'File that does not match the certificate of seal' + id;
+      case 'NO_SEAL': return 'File with no Verum Omnis seal found' + (id ? ' (' + String(sealId) + ')' : '');
       case 'LEGACY':
       case 'SEAL_PRESENT': return 'PDF carrying a Verum Omnis seal' + id + ' (seal present; this page did not compute a match)';
       case 'CERTIFICATE':
@@ -76,7 +79,7 @@
   function attachmentPhrase(verdict) {
     if (!verdict || verdict === 'MATCH') return 'the sealed PDF exactly as verified';
     if (verdict === 'CERTIFICATE' || verdict === 'ANCHOR_CERTIFICATE') return 'the certificate PDF exactly as verified';
-    return 'the PDF exactly as checked';
+    return 'the file exactly as checked';
   }
 
   function senderText(sealId, url, info) {

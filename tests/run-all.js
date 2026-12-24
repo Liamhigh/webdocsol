@@ -103,6 +103,7 @@ const suites = [
   'hybrid-protocol.test.mjs',
   'ai-reading.test.mjs',
   'seal-share-zip.test.mjs',
+  'seal-verify-audit.test.mjs',
   'scan-awake.test.mjs',
   'word-pieces.test.mjs',
 ];

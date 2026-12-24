@@ -139,7 +139,7 @@ ok(S.certificateName('VO-7F2C6814F2AE', 'recipient') === 'VO-7F2C6814F2AE-recipi
   ok(/function quickSharePdf\(\) \{ voShareBundle\('sender'\); \}/.test(verify), 'QUICK SHARE PDF shares the files');
   ok(/function sendVerificationBack\(\) \{ voShareBundle\('recipient'\); \}/.test(verify), 'Send my verification back shares the recipient files');
   ok(verify.includes('id="sendBackBtn"') && verify.includes('Send my verification back'), 'recipient button is in the page');
-  ok(/voMakeFile\(voCurrentPdfBytes, name, 'application\/pdf'\)/.test(verify), 'shared PDF is built from the uploaded bytes');
+  ok(/voMakeFile\(voCurrentPdfBytes, name, currentPdfBlob\.type \|\| 'application\/pdf'\)/.test(verify), 'shared PDF is built from the uploaded bytes');
   ok(verify.includes('<script src="/verify-share.js?v=1.0.0-20261223"><\/script>'), 'verify page loads verify-share.js');
   ok(existsSync('verify-share.js'), 'verify-share.js exists');
   const box = verify.slice(verify.indexOf('id="chainBox"'), verify.indexOf('id="chainShareNote"'));
@@ -305,7 +305,7 @@ const shareSrc = read('verify-share.js');
   ok(/function stale\(\) \{ return runGen !== voShareGen; \}/.test(av), 'anchorVerificationEvent is bound to its document generation');
   ok(av.indexOf('if (stale()) return; // a newer document owns') > av.indexOf('await submitCustodyToOTS') && av.indexOf('if (stale()) return; // a newer document owns') < av.indexOf('voCustodyOts = null;'), 'a stale custody completion does not write the receipt or .ots');
   ok(/\.then\(function \(\) \{\s*if \(stale\(\)\) return;[\s\S]{0,200}?voCustodySettled = true;/.test(verify), 'a stale custody completion does not mark the current document settled');
-  ok(/await verifyPdf\(buf, file\.name, undefined, runGen\)/.test(verify), 'handleFile passes its own generation to verifyPdf');
+  ok(/await verifyPdf\(buf, file\.name, undefined, runGen, \{/.test(verify), 'handleFile passes its own generation to verifyPdf');
 }
 
 // 3 + 7. unsettled certificate, stale certificate render
@@ -482,7 +482,7 @@ for (const f of ['verify.html', 'verify-share.js']) {
     return d;
   };
   let d = await drive(() => {});
-  ok(d.log.length === 1 && !/^Sealed/.test(d.log[0][1].title + '') && /^PDF with no Verum Omnis seal found/.test(d.log[0][1].text), 'the Drive link of an unsealed PDF does not call it sealed');
+  ok(d.log.length === 1 && !/^Sealed/.test(d.log[0][1].title + '') && /^File with no Verum Omnis seal found/.test(d.log[0][1].text), 'the Drive link of an unsealed PDF does not call it sealed');
   d = await drive((x) => x.c.t.next());
   ok(!d.log.length && /Upload to my Google Drive first/.test(d.notes.at(-1)), 'the Drive link of an earlier document is never offered for the one on the page');
   ok(/driveFetch\(fetchImpl, location, \{[\s\S]{0,220}DRIVE_UPLOAD_TIMEOUT_MS, true\)/.test(read('verify-share.js')) && /json \? await Promise\.race\(\[res\.json\(\), timeout\]\)/.test(read('verify-share.js')), 'a Drive reply that stalls while it is read times out');

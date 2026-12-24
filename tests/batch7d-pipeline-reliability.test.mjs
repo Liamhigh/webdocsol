@@ -169,7 +169,7 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     options.signal.addEventListener('abort', () => { const error = new Error('aborted'); error.name = 'AbortError'; reject(error); });
   }) };
   vm.createContext(context);
-  vm.runInContext(slice('async function aiApiPost(', '// Gatekeep advisory:') + '\nthis.post = aiApiPost; this.reason = voAiFailureReason;', context);
+  vm.runInContext('var gpsCoords = null;\n' + slice('function voAiBody(', '// Gatekeep advisory:') + '\nthis.post = aiApiPost; this.reason = voAiFailureReason;', context);
   let caught = null;
   try { await context.post('/api/v1/ai/narrate', {}, 5); } catch (e) { caught = e; }
   const error = context.window._voLastAiError;
@@ -256,7 +256,7 @@ ok(!/VO_HUMAN_LIGHT_SECTIONS[\s\S]*critical_evidence: 1/.test(html), 'critical e
     fetch: async () => ({ ok: true, status: 200, json: async () =>
       ({ contract: 'human-v1', generated: false, reason: 'model_error', detail: 'private response text' }) }) };
   vm.createContext(context);
-  vm.runInContext(slice('async function aiApiPost(', '// Gatekeep advisory:') + '\nthis.write = voWriterSectionPost;', context);
+  vm.runInContext('var gpsCoords = null;\n' + slice('function voAiBody(', '// Gatekeep advisory:') + '\nthis.write = voWriterSectionPost;', context);
   const diagnostic = {};
   const result = await context.write('executive_summary', { excerpt: 'private input text' }, diagnostic);
   ok(result.reason === 'model_error' && diagnostic.status === 200 && diagnostic.elapsedMs >= 0 &&

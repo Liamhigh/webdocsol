@@ -326,8 +326,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      and the renderer takes pdf-lib as an argument, so pdf-lib itself is loaded
      only when a person actually asks for the certificate (see voLoadPdfLib) --
      verification stays exactly as light as it was for everyone else. -->
-<script src="/verify-certificate.js?v=1.0.0-20261211"></script>
-<script src="/verify-share.js?v=1.0.0-20261223"></script>
+<script src="/verify-certificate.js?v=1.0.0-20261224"></script>
+<script src="/verify-share.js?v=1.0.0-20261224"></script>
 </head>
 <body>
 
@@ -366,12 +366,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   <div class="upload-zone" id="dropZone">
     <p class="verify-note" id="linkSealNote" style="display:none"></p>
     <p class="verify-note" style="font-size:12px">Your file stays on this device. To check its Bitcoin timestamp, only its fingerprint (SHA-256) is sent to public OpenTimestamps servers; a sealed file with no timestamp yet gets one that way.</p>
-    <p class="verify-steps">1. Get the sealed PDF (or .voice file) from the sender &middot; 2. Drop it here (or paste the QR payload) &middot; 3. Read the verdict and download your verification receipt.</p>
+    <p class="verify-steps">1. Get the sealed file from the sender &middot; 2. Drop it here (or paste the QR payload) &middot; 3. Read the verdict and download your verification receipt.</p>
     <div class="icon">&#128203;</div>
-    <p>Drag &amp; drop a sealed PDF (or encrypted .voice file) here, or click to browse</p>
-    <p class="hint">Supports VO-DSS sealed documents (.pdf with embedded metadata)</p>
+    <p>Drag &amp; drop a sealed PDF, a sealed voice note or an encrypted .voice file here, or click to browse</p>
+    <p class="hint">A sealed PDF carries its seal inside it. A voice note, a video or a PDF that was already locked is sealed exactly as it is, so add its Seal Certificate when the page asks.</p>
     <p class="hint">The file is required for an integrity verdict and verification receipt.</p>
-    <input type="file" id="fileInput" accept=".pdf,.voice,application/pdf" style="display:none">
+    <input type="file" id="fileInput" style="display:none">
   </div>
 
   <!-- GPS-at-verification opt-in for the custody anchor. Lives here (not inside
@@ -454,6 +454,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <p class="timestamp" id="anchorSummary" style="display:none"></p>
 
     <div id="metaSection"></div>
+
+    <!-- A file sealed exactly as it is carries no seal inside it: its seal is on its certificate. -->
+    <div class="custody-anchor" id="asIsCertBox" style="display:none">
+      <h3>Compare it with its certificate</h3>
+      <p class="custody-caption">Choose the Seal Certificate or the Anchor Certificate (PDF) that came with this file. It is read on this device.</p>
+      <div style="text-align:center;margin-top:10px">
+        <input type="file" id="asIsCertInput" accept=".pdf,application/pdf" style="display:none" onchange="handleAsIsCertificate(this)">
+        <button class="btn btn-primary" id="asIsCertBtn" onclick="document.getElementById('asIsCertInput').click()">Add the certificate</button>
+        <p class="custody-caption" id="asIsCertNote" style="display:none"></p>
+      </div>
+    </div>
 
     <!-- Verification Custody Anchor: anchors the verification EVENT, not the document -->
     <div class="custody-anchor" id="custodyBox" style="display:none">
@@ -774,11 +785,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { voChainNote(''); } catch (e) {}
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
+    voAsIsFile = null;
+    var certBoxReset = document.getElementById('asIsCertBox');
+    if (certBoxReset) certBoxReset.style.display = 'none';
     var actionsReset = document.getElementById('humanActionsBox');
     if (actionsReset) actionsReset.style.display = 'none';
   }
 
-  async function handleFile(file) {
+  // The certificate read last on this page (memory only). A voice note dropped after
+  // its certificate is compared with it at once.
+  var voHeldCert = null;
+  var voAsIsFile = null; // the file on the page when its seal is on a certificate
+
+  async function handleFile(file, cert) {
     resetUI();
     var runGen = voShareGen; // this document's generation (see voShareGen)
     // Remember what was actually checked: the certificate names the document,
@@ -787,8 +806,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voUploadedOts = null;
     var lower = file.name.toLowerCase();
     if (lower.endsWith('.voice')) { handleVoiceFile(file); return; }
-    if (!lower.endsWith('.pdf')) {
-      showError('Please select a PDF file, or a .voice encrypted file.');
+    var isPdf = lower.endsWith('.pdf');
+    if (!file.size) {
+      showError('This file is empty, so there is nothing to check. Download it again, or ask the sender for it again.');
       reportVerificationOutcome('VERIFY_ERROR', 0, null);
       return;
     }
@@ -805,13 +825,52 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } catch (e) { voLastFile.sha256 = null; }
       if (runGen !== voShareGen) return; // a newer document was loaded meanwhile
       voCurrentPdfBytes = new Uint8Array(buf);
-      currentPdfBlob = new Blob([buf], { type: 'application/pdf' });
-      await verifyPdf(buf, file.name, undefined, runGen);
+      currentPdfBlob = new Blob([buf], { type: isPdf ? 'application/pdf' : (file.type || 'application/octet-stream') });
+      voAsIsFile = file;
+      await verifyPdf(buf, file.name, undefined, runGen, { cert: cert || null, notPdf: !isPdf });
     } catch (e) {
       if (runGen !== voShareGen) return;
       showError('Error reading file: ' + e.message);
       reportVerificationOutcome('VERIFY_ERROR', 0, null);
     }
+  }
+
+  // Reads the certificate chosen for the file on the page and checks the file again
+  // with it. Both certificates name the file: the Seal Certificate by SHA-512, and
+  // both by the SHA-256 that was sent for its timestamp.
+  async function handleAsIsCertificate(input) {
+    var f = input && input.files && input.files[0], file = voAsIsFile;
+    var note = document.getElementById('asIsCertNote');
+    function say(t) { if (note) { note.textContent = t; note.style.display = t ? 'block' : 'none'; } }
+    try {
+      if (!f || !file) return;
+      say('Reading the certificate…');
+      var gen = voShareGen;
+      var found = await detectPdfSeal(new Uint8Array(await f.arrayBuffer()));
+      if (gen !== voShareGen) return;
+      var cert = asIsCertOf(found);
+      if (!cert) {
+        say('That file is not a Verum Omnis Seal Certificate or Anchor Certificate. Choose the certificate PDF that came with this file.');
+        return;
+      }
+      say('');
+      await handleFile(file, cert);
+    } catch (e) {
+      say('The certificate could not be read: ' + (e && e.message ? e.message : e));
+    } finally { if (input) { try { input.value = ''; } catch (e2) {} } }
+  }
+  window.handleAsIsCertificate = handleAsIsCertificate;
+
+  function asIsCertOf(seal) {
+    if (!seal || (seal.scheme !== 'sealcert' && seal.scheme !== 'anchorcert')) return null;
+    return { scheme: seal.scheme, sealId: seal.sealId, sha512: seal.scheme === 'sealcert' ? seal.embeddedHash : null,
+      otsDigest: seal.otsDigest || null, certStampedAt: seal.certStampedAt || null };
+  }
+
+  // Is this file the one the certificate names? By SHA-512, or by the SHA-256 that
+  // was sent for its timestamp (a protected copy is named that way).
+  function asIsCertNames(cert, sha512Hex, sha256Hex) {
+    return !!cert && ((!!cert.sha512 && cert.sha512 === sha512Hex) || (!!cert.otsDigest && !!sha256Hex && cert.otsDigest === sha256Hex));
   }
 
   // ===== .voice decryption (password-protected sealed documents) =====
@@ -1178,14 +1237,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // VO-SEAL2 integrity: substitute the embedded sealed-file hash back to the
   // fixed placeholder (in the UTF-16BE-hex Subject encoding, same length), then
   // recompute SHA-512 over the restored bytes. Match -> the sealed file is
-  // byte-identical to what the sealer produced. Only possible when the Info
-  // dictionary is still uncompressed (files re-saved by other PDF tools get
-  // an honest "check not applicable" instead of a verdict).
+  // byte-identical to what the sealer produced. The sealer writes that record once,
+  // in one known place. If it is no longer there, the file was written again by
+  // another program: it is not the file that was sealed (rewritten).
   async function verifyV2Integrity(bytes, embeddedHash) {
     try {
       var needle = voUtf16Hex(VO_SEAL2_PREFIX + embeddedHash);
       var hits = voFindAscii(bytes, needle, 2);
-      if (hits.length !== 1) return { feasible: false };
+      if (hits.length !== 1) return { feasible: false, rewritten: true };
       var start = hits[0] + voUtf16Hex(VO_SEAL2_PREFIX).length;
       var ph = voUtf16Hex(VO_HASH_PLACEHOLDER);
       var restored = new Uint8Array(bytes);
@@ -1223,7 +1282,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     } catch (e) { return false; }
   }
 
-  async function verifyPdf(arrayBuffer, filename, deliveredBytes, docGen) {
+  async function verifyPdf(arrayBuffer, filename, deliveredBytes, docGen, asIs) {
+    asIs = asIs || {};
     var bytes = new Uint8Array(arrayBuffer);
     // Bind this run to its document generation. If another document is loaded
     // while this run is still hashing or parsing, the newer load has reset the
@@ -1259,8 +1319,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     // Seal detection: raw fast paths first, then pdf.js (metadata -> page text).
     // pdf.js gets a COPY of the bytes because it detaches the buffer it reads.
-    var seal = detectSealRaw(text);
-    var pdfSeal = await detectPdfSeal(bytes.slice(0));
+    var seal = asIs.notPdf ? null : detectSealRaw(text);
+    var pdfSeal = asIs.notPdf ? null : await detectPdfSeal(bytes.slice(0));
     if (stale()) return;
     // A certificate Subject (an incremental update can add one to any file)
     // never overrides a seal subject the raw scan found in the same bytes:
@@ -1279,8 +1339,25 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     var verdict = 'NO_SEAL';
     var sealVersion = null;
+    if (asIsCertOf(seal)) voHeldCert = asIsCertOf(seal);
 
-    if (seal && seal.scheme === 'anchorcert') {
+    // A file sealed exactly as it is (a voice note, a video, a PDF that was already
+    // locked) holds no seal: the seal is on its certificate.
+    var sealIsOnCertificate = !(seal && seal.scheme) && (asIs.notPdf || standardEncryptedDelivery);
+    var asIsCert = null;
+    if (sealIsOnCertificate) {
+      var ownSha256 = (voLastFile && voLastFile.sha256) || null;
+      asIsCert = asIs.cert || (asIsCertNames(voHeldCert, hashHex, ownSha256) ? voHeldCert : null);
+      if (asIsCert) verdict = asIsCertNames(asIsCert, hashHex, ownSha256) ? 'CERT_MATCH' : 'CERT_DIFFERS';
+    }
+
+    if (sealIsOnCertificate && (asIsCert || asIs.notPdf)) {
+      sealVersion = 'AS-IS';
+      meta = { sealId: asIsCert ? asIsCert.sealId : undefined, originalHash: verdict === 'CERT_DIFFERS' && asIsCert.sha512 ? asIsCert.sha512 : hashHex,
+        otsDigestScheme: 'delivered-file-sha256', version: 'Sealed exactly as it is' };
+      if (asIsCert && asIsCert.certStampedAt) meta.timestamp = asIsCert.certStampedAt;
+      showAsIs(meta, hashHex, verdict, asIsCert);
+    } else if (seal && seal.scheme === 'anchorcert') {
       sealVersion = 'ANCHOR-CERT';
       meta = meta || {};
       meta.sealId = seal.sealId;
@@ -1321,11 +1398,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (v2.feasible) {
         verdict = 'TAMPERED';
         showTampered(meta, hashHex, seal.embeddedHash, null, 'v2', v2.recomputed);
+      } else if (v2.rewritten) {
+        // Written again by another program after sealing. An altered amount or a
+        // removed page looks exactly like this, so it is never called harmless
+        // (audit of 24 December 2026: the page called it harmless).
+        verdict = 'TAMPERED';
+        showRewritten(meta, hashHex);
       } else {
-        // Seal metadata present but the file was re-encoded by another PDF
-        // tool (Info dictionary recompressed) -- honest "check not applicable".
         verdict = 'SEAL_PRESENT';
-        showSealPresent(meta, hashHex, 'reencoded');
+        showSealPresent(meta, hashHex, 'uncheckable');
       }
     } else if (seal && seal.scheme === 'OTS') {
       // ---- OTS Format: OpenTimestamps Bitcoin-anchored seal ----
@@ -1416,13 +1497,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Anonymous, opt-in engine-improvement feedback (outcome + page class only;
     // never content, hashes, sealId, or URLs). Fire-and-forget, non-blocking.
     reportVerificationOutcome(
-      verdict === 'MATCH' ? 'VERIFY_GENUINE' : (verdict === 'TAMPERED' ? 'VERIFY_TAMPERED' : 'VERIFY_FORMAT_ONLY'),
+      verdict === 'MATCH' || verdict === 'CERT_MATCH' ? 'VERIFY_GENUINE' : (verdict === 'TAMPERED' || verdict === 'CERT_DIFFERS' ? 'VERIFY_TAMPERED' : 'VERIFY_FORMAT_ONLY'),
       pageCount,
       sealVersion || (meta && meta.version ? meta.version : null)
     );
 
     // Show PDF preview (non-essential; never let a preview failure kill a verdict)
-    try { showPreview(currentPdfBlob); } catch (pe) { console.warn('Preview failed (verification unaffected):', pe); }
+    document.getElementById('asIsCertBox').style.display = sealIsOnCertificate && verdict !== 'CERT_MATCH' ? 'block' : 'none';
+    try { if (!asIs.notPdf) showPreview(currentPdfBlob); } catch (pe) { console.warn('Preview failed (verification unaffected):', pe); }
 
     // Show QR code with full metadata (guarded internally; QR library optional)
     try { showQrCode(meta, hashHex); } catch (qe2) { console.warn('QR step failed (verification unaffected):', qe2); }
@@ -1461,7 +1543,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Resolves the digest the sealer submitted, then polls the public calendars
     // via /ots-proof.js (window.VoOts) for the upgraded Bitcoin-anchored proof.
     try {
-      if (verdict !== 'NO_SEAL' || standardEncryptedDelivery) {
+      if (verdict !== 'NO_SEAL' || sealIsOnCertificate) {
         runOtsAnchorCheck(meta, seal, pageCount, deliveredBytes).catch(function(oe) {
           console.warn('OTS anchor check error (verification unaffected):', oe);
         });
@@ -1647,22 +1729,54 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     metaSection.innerHTML = metaHtml;
   }
 
+  // The seal is in the file, but not where the sealer wrote it: another program has
+  // written the file again. What changed cannot be told from the file alone.
+  function showRewritten(meta, hashHex) {
+    resultBox.className = 'result-box visible result-tampered';
+    document.getElementById('statusIcon').innerHTML = '&#10060;';
+    document.getElementById('statusTitle').textContent = 'Not the Sealed File — Changed After Sealing';
+    document.getElementById('statusMessage').textContent = 'This PDF names the seal ' + (meta.sealId || '') + ', but it is not the file that was sealed: another program has written it again since. That happens when a page or an amount is changed, and also when a PDF is only saved again or its password is removed. The file does not show which, so do not rely on it. Ask the sender for the original sealed file and check that one. This does not say who changed it or why.';
+    document.getElementById('timestamp').textContent = '';
+    sealHashCards(meta, hashHex);
+  }
+
+  // A file that was sealed exactly as it is: the seal is on its certificate.
+  function showAsIs(meta, hashHex, verdict, cert) {
+    var ok = verdict === 'CERT_MATCH', differs = verdict === 'CERT_DIFFERS';
+    resultBox.className = 'result-box visible ' + (ok ? 'result-verified' : differs ? 'result-tampered' : 'result-legacy');
+    document.getElementById('statusIcon').innerHTML = ok ? '&#9989;' : differs ? '&#10060;' : '&#128206;';
+    document.getElementById('statusTitle').textContent = ok ? 'File Matches Its Certificate' : differs ? 'Not the File on This Certificate' : 'Add the Certificate to Check This File';
+    document.getElementById('statusMessage').textContent = ok
+      ? 'This file is, byte for byte, the file named on the certificate of seal ' + cert.sealId + '. The comparison is with the certificate you added, so use the one the sender gave you. The .ots receipt, once Bitcoin confirms it, shows the latest time by which this file existed.'
+      : differs
+        ? 'The fingerprint of this file is not the one on the certificate of seal ' + cert.sealId + '. Either the file was changed after sealing, or the certificate belongs to another file. Ask the sender for the original file and its own certificate.'
+        : 'This kind of file is sealed exactly as it is, so there is no seal inside it to read. Its seal is on the Seal Certificate that came with it. Add that certificate and the page compares the two.';
+    document.getElementById('timestamp').textContent = meta.timestamp ? 'Sealed: ' + new Date(meta.timestamp).toLocaleString() : '';
+    var html = '<div class="meta-grid">';
+    if (cert) html += '<div class="meta-card"><h4>Seal ID on the certificate</h4><p>' + esc(cert.sealId) + '</p></div>';
+    if (cert && cert.sha512) html += '<div class="meta-card"><h4>SHA-512 on the certificate</h4><p>' + esc(cert.sha512) + '</p></div>';
+    html += '<div class="meta-card"><h4>This file&rsquo;s SHA-512</h4><p>' + esc(hashHex) + '</p></div></div>';
+    metaSection.innerHTML = html;
+  }
+
   // Seal detected but no integrity verdict can be computed:
   //  - 'footer': footer text found, seal metadata missing/unreadable
-  //  - 'reencoded': VO-SEAL2 metadata present, but the file was re-saved by
-  //    another PDF tool, so the sealed-file hash can no longer be recomputed.
+  //  - 'uncheckable': this browser could not run the comparison.
   function showSealPresent(meta, hashHex, reason) {
     resultBox.className = 'result-box visible result-legacy';
     document.getElementById('statusIcon').innerHTML = '&#128274;';
-    if (reason === 'reencoded') {
-      document.getElementById('statusTitle').textContent = 'Seal Present — Check Not Applicable';
-      document.getElementById('statusMessage').textContent = 'This PDF carries a VO-SEAL2 seal, but the file was re-encoded by another PDF tool after sealing (the seal metadata no longer sits at its original byte position), so the sealed-file hash cannot be recomputed. The embedded hashes are shown for manual comparison. This is not a tamper finding.';
+    if (reason === 'uncheckable') {
+      document.getElementById('statusTitle').textContent = 'Seal Present — Not Checked';
+      document.getElementById('statusMessage').textContent = 'This PDF carries a Verum Omnis seal, but this browser could not run the comparison, so nothing is confirmed about the file. Try again, or use another device.';
     } else {
       document.getElementById('statusTitle').textContent = 'Seal Footer Detected';
       document.getElementById('statusMessage').textContent = 'A Verum Omnis seal footer was found in this PDF\'s page text, but the seal metadata is missing or unreadable, so no integrity verdict can be computed. The file hash is shown for manual comparison.';
     }
     document.getElementById('timestamp').textContent = '';
+    sealHashCards(meta, hashHex);
+  }
 
+  function sealHashCards(meta, hashHex) {
     var metaHtml = '<div class="meta-grid">';
     metaHtml += '<div class="meta-card"><h4>Seal ID</h4><p>' + (meta.sealId || 'N/A') + '</p></div>';
     if (meta.sealedHash) metaHtml += '<div class="meta-card"><h4>Embedded Sealed-File SHA-512</h4><p>' + meta.sealedHash + '</p></div>';
@@ -1753,7 +1867,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.getElementById('statusIcon').innerHTML = encryptedDelivery ? '&#128274;' : '&#9888;&#65039;';
     document.getElementById('statusTitle').textContent = encryptedDelivery ? 'Encrypted PDF — Seal Inspection Locked' : 'No Seal Found';
     document.getElementById('statusMessage').textContent = encryptedDelivery
-      ? 'This PDF is password-protected, so its seal metadata and receipt scheme cannot be inspected without the password. This is not a tamper finding. For a new delivered-file seal, the calendar check below tries SHA-256 of these exact encrypted bytes. An older encrypted delivery may instead use its legacy digest; if no proof is found, upload its anchor certificate, which records the digest explicitly. For a new seal you can also upload this PDF and its detached .ots receipt together at opentimestamps.org.'
+      ? 'This PDF is password-protected, so a seal inside it cannot be read here. This is not a tamper finding. To check the file, add the Seal Certificate or the Anchor Certificate that came with it, below: the page compares the two. If you have the sealed copy without the password, you can check that one directly.'
       : 'This PDF does not contain an embedded Verum Omnis seal. The SHA-512 hash of the file is shown below for manual comparison.';
     document.getElementById('timestamp').textContent = '';
 
@@ -1856,7 +1970,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function voShareSealId() {
     return (parsedMeta && parsedMeta.sealId) ? parsedMeta.sealId
-      : (currentCustodyReceipt && currentCustodyReceipt.sealId) ? currentCustodyReceipt.sealId : '';
+      : (currentCustodyReceipt && currentCustodyReceipt.sealId && currentCustodyReceipt.sealId !== 'NONE') ? currentCustodyReceipt.sealId : '';
   }
 
   // The custody record for THIS document exists and its anchor attempt has
@@ -1941,7 +2055,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function voSharePdfFile() {
     if (!currentPdfBlob) return null;
     var name = window.VoVerifyShare.sealedPdfName(voLastFile && voLastFile.name, voShareSealId());
-    return voMakeFile(voCurrentPdfBytes, name, 'application/pdf');
+    return voMakeFile(voCurrentPdfBytes, name, currentPdfBlob.type || 'application/pdf');
   }
 
   function voShareOtsFile() {
@@ -2061,7 +2175,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { savedName = voSaveBundle(bundleFiles, role); } catch (eSave) { console.warn('Bundle copy not saved:', eSave); }
     if (plan.mode === 'files') {
       var data = {
-        title: (role === 'recipient' ? 'Verification of document ' : 'Document ') + (sealId || '') +
+        title: (role === 'recipient' ? 'Verification of ' : '') + (sealId ? (role === 'recipient' ? 'document ' : 'Document ') + sealId : (role === 'recipient' ? 'a file' : 'File')) +
           (role === 'recipient' ? '' : ' with verification certificate'),
         text: text,
         files: plan.files
@@ -2299,9 +2413,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function shareVerificationLink() {
     var url = currentVerifyUrl || window.location.href;
     var sealId = voShareSealId();
-    var text = 'Verify sealed document' + (sealId ? ' ' + sealId : '') + ' at';
+    var text = (sealId ? 'Verify sealed document ' + sealId : 'Check this file') + ' at';
     if (canShare()) {
-      navigator.share({ title: 'Verify Verum Omnis Seal' + (sealId ? ' ' + sealId : ''), text: text, url: url }).catch(function() {});
+      navigator.share({ title: (sealId ? 'Verify Verum Omnis Seal ' + sealId : 'Verum Omnis file check'), text: text, url: url }).catch(function() {});
     } else {
       fallbackShare(url);
     }
@@ -3011,9 +3125,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           sum = upgraded.summary;
           upgradedInPage = true;
         } else if (upgraded && upgraded.status === 'pending') {
-          throw new Error('this receipt is still pending \u2014 Bitcoin has not confirmed it yet. Nothing is wrong with the file: a receipt never expires, so keep it and press this button again in an hour.');
+          say('This receipt belongs to this file. Bitcoin has not confirmed it yet, which usually takes one to two hours. A receipt never expires: keep it and upload it here again later.');
+          return;
         } else {
-          throw new Error('this receipt is still pending and the OpenTimestamps calendars could not be reached from this device. Try again when you have a connection \u2014 the receipt stays valid.');
+          say('This receipt belongs to this file, but the OpenTimestamps calendars could not be reached from this device, so its Bitcoin block could not be read. Try again when you have a connection. The receipt stays valid.');
+          return;
         }
       }
       if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
@@ -3515,7 +3631,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (view.state === 'submitted') {
         anchorSummaryText = 'Bitcoin anchor: SUBMITTED — an OpenTimestamps calendar accepted this digest' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : '') + '; Bitcoin confirmation outstanding. The sealed file itself was not changed.';
       } else if (view.state === 'pending') {
-        anchorSummaryText = 'Bitcoin anchor: no confirmed proof found yet — pending, or this digest was not submitted. A new submission is typically confirmed within 1-2 hours; re-scan the QR later to see the block.';
+        anchorSummaryText = lastVerifyVerdict === 'TAMPERED' || lastVerifyVerdict === 'CERT_DIFFERS'
+          ? 'Bitcoin anchor: none found for this copy. A timestamp made for the original file does not cover a changed copy.'
+          : 'Bitcoin anchor: no confirmed proof found yet — pending, or this digest was not submitted. A new submission is typically confirmed within 1-2 hours; re-scan the QR later to see the block.';
       } else if (view.state === 'offline') {
         anchorSummaryText = 'Bitcoin anchor: could not reach the OpenTimestamps calendars from this device';
       } else if (view.state === 'checking') {
@@ -3625,13 +3743,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
 
   // ===== Anonymous Engine-Improvement Feedback =====
-  // Opt-in (checkbox above, default on). Sends ONLY non-sensitive metadata:
+  // Opt-in (checkbox above, default off). Sends ONLY non-sensitive metadata:
   // the verification outcome, the page count class, and the seal format version.
   // NEVER sent: document content, SHA-512/SHA-256 digests, sealId, QR payload,
   // filename, custody digests, or URLs. Fire-and-forget: 8s timeout, silent on
   // failure, and never blocks the verdict or the OTS custody flow.
 
-  var FEEDBACK_PATTERNS_URL = 'https://verumglobal.foundation/api/v1/feedback/patterns';
+  // Same origin: on www the full address was another origin, which this page's own policy blocks.
+  var FEEDBACK_PATTERNS_URL = '/api/v1/feedback/patterns';
 
   // Best-effort page count from the raw PDF text (counts page objects).
   // Returns 0 when it cannot be determined; 0 is sent as the "unknown" class.
@@ -3841,6 +3960,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (mr) {
       meta = tryDecodeBase64Json(mr);
       if (!meta) console.debug('QR m= payload not decodable.');
+      // The small code on every page carries the seal id alone.
+      else if (meta.sealId && !meta.sha512) meta.fromCoverLink = true;
     }
     // s= is the seal id the sealed cover prints on its link. It lets a tapped
     // cover code name the seal even though the link carries no m= payload.

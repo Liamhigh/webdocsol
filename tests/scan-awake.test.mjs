@@ -60,11 +60,11 @@ const settle = async (n = 40) => { for (let i = 0; i < n; i++) await null; };
 }
 
 // 3. The page's own call: aiApiPost with the module.
-const i0 = html.indexOf('async function aiApiPost('), i1 = html.indexOf('// Gatekeep advisory:', i0);
+const i0 = html.indexOf('function voAiBody('), i1 = html.indexOf('// Gatekeep advisory:', i0);
 ok(i0 > 0 && i1 > i0, 'aiApiPost is present');
 function page(p, answer) {
   const calls = [];
-  const c = { console, Promise, Date, JSON, Error, AbortController, setTimeout, clearTimeout, window: {}, VoAwake: make(p),
+  const c = { console, Promise, Date, JSON, Error, AbortController, setTimeout, clearTimeout, window: {}, gpsCoords: null, VoAwake: make(p),
     fetch: (path, init) => new Promise((yes, no) => {
       calls.push(path);
       const abort = () => { const e = new Error('aborted'); e.name = 'AbortError'; no(e); };

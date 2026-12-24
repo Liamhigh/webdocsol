@@ -635,7 +635,7 @@ Sections and lengths (STAY WITHIN these \u2014 the whole JSON must be COMPLETE a
 - impact: named affected people, losses, timeline. 120-180 words.
 - legalContext: the laws in plain words. 120-180 words.
 - evidence: the exhibits that carry the findings, and next steps. 100-160 words.
-- seal: seal date, GPS, device, verification. 50-90 words.
+- seal: seal date and how the seal is verified. 50-90 words.
 - limits: findings stated as fact; the verdict on any named person is the court's. 50-80 words.
 Reply ONLY valid JSON: {"summary":"...","findings":"...","contradictions":"...","impact":"...","legalContext":"...","evidence":"...","seal":"...","limits":"..."}`;
 var CURATE_SYSTEM = 'You are a conservative fraud-rules curator for the Verum Omnis forensic platform. You receive aggregated, anonymized detector statistics; no document content exists and none may be invented. Draft at most 10 candidate NEW rules for the rule groups "fraud_keywords" and "behavioral_markers". Rules: precision over recall \u2014 draft a candidate only when the statistics show a recurring pattern; never include personal data, names, quotes, or document content; use only generic fraud terminology; every candidate must carry a short evidence-based rationale; if the statistics are insufficient, draft fewer candidates or none. Reply ONLY compact JSON: {"candidates":[{"group":"fraud_keywords|behavioral_markers","term":"...","rationale":"<=20 words"}]}';
@@ -2090,9 +2090,7 @@ async function handleAiNarrate(request, env2) {
     confidence: typeof data.confidence === "number" && Number.isFinite(data.confidence) ? data.confidence : asStr(data.confidence, 32) || "not supplied",
     findingsPruned: asCount(data.findingsPruned),
     generatedUtc: asStr(data.generatedUtc, 64) || (/* @__PURE__ */ new Date()).toISOString(),
-    gps: asStr(data.gps, 40) || null,
-    gpsAccuracy: asStr(data.gpsAccuracy, 20) || null,
-    device: asStr(data.device, 100) || null,
+    // The sealer's position and device are never passed to a model, whatever a client sends.
     // The actual document text (bounded). Present only when the user consented
     // to on-device text leaving for AI analysis; empty otherwise, in which case
     // the narrator degrades to a findings-only narrative.

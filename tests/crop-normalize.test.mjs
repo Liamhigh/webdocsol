@@ -507,8 +507,8 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     'the consent copy states the audio leaves the device');
   ok(/reading aids, not evidence — the sealed audio is/.test(html),
     'the consent copy states the evidentiary rule');
-  ok(/Choose this for privileged or sensitive matters/.test(html) && /Seal document<\/strong> instead: nothing leaves the device/.test(html),
-    'privileged matters are pointed to Seal document (nothing leaves the device)');
+  ok(/Choose this for privileged or sensitive matters/.test(html) && /Seal document<\/strong> instead: the document never leaves the device, and only its fingerprint is sent for the timestamp/.test(html),
+    'privileged matters are pointed to Seal document (the document never leaves the device; the fingerprint is named)');
 
   // Ordering: the opt-in pass sits AFTER the seal loop and BEFORE the report
   // build, so the evidence is anchored whether or not transcription works.

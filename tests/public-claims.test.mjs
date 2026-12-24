@@ -15,8 +15,8 @@
  * seal it carries, nothing more.
  *
  * The seal page advertised "AES-256 password protection" for the PDF delivery
- * path. That path is RC4-128 revision 3 (pdf-encrypt.js). AES-256-GCM is real,
- * but it is the .voice container, not the PDF. The label is now the code.
+ * path. That path is RC4-128 revision 3 (pdf-encrypt.js). AES-256 is real, but it
+ * is the ZIP of voice notes and the .voice container, not the PDF. The label is now the code.
  *
  * This suite holds those corrections in place, and guards the two structural
  * fixes that came with them: a Content-Security-Policy on the verify page
@@ -89,8 +89,8 @@ for (const file of HOME) {
     'the seal page no longer labels the PDF path AES-256');
   ok(/RC4-128, revision 3/i.test(seal),
     'the seal page names RC4-128 revision 3 for the PDF password path');
-  ok(/Voice-note files use AES-256-GCM/i.test(seal),
-    'and says where AES-256-GCM actually applies');
+  ok(/Voice notes are handed over in a ZIP locked with your password \(AES-256\)/.test(seal),
+    'and says where AES-256 actually applies');
   ok(!/an AES-encrypted sealed PDF/i.test(seal),
     'the seal-page comment about encrypted PDFs says RC4, matching pdf-encrypt.js');
   const enc = read('pdf-encrypt.js');
