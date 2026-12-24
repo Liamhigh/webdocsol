@@ -140,7 +140,7 @@ ok(S.certificateName('VO-7F2C6814F2AE', 'recipient') === 'VO-7F2C6814F2AE-recipi
   ok(/function sendVerificationBack\(\) \{ voShareBundle\('recipient'\); \}/.test(verify), 'Send my verification back shares the recipient files');
   ok(verify.includes('id="sendBackBtn"') && verify.includes('Send my verification back'), 'recipient button is in the page');
   ok(/voMakeFile\(voCurrentPdfBytes, name, currentPdfBlob\.type \|\| 'application\/pdf'\)/.test(verify), 'shared PDF is built from the uploaded bytes');
-  ok(verify.includes('<script src="/verify-share.js?v=1.0.0-20261223"><\/script>'), 'verify page loads verify-share.js');
+  ok(verify.includes('<script src="/verify-share.js?v=1.0.0-20261224"><\/script>'), 'verify page loads verify-share.js');
   ok(existsSync('verify-share.js'), 'verify-share.js exists');
   const box = verify.slice(verify.indexOf('id="chainBox"'), verify.indexOf('id="chainShareNote"'));
   const steps = [...box.matchAll(/<div class="step-val">([^<]+)<\/div>/g)].map(m => m[1]);
