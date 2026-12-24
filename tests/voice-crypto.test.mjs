@@ -78,7 +78,7 @@ ok(threw, 'a truncated file is rejected');
   const html = readFileSync('verify.html', 'utf8');
   ok(/\.voice['"]?\)/.test(html) && html.includes('handleVoiceFile'),
     'verify.html routes .voice uploads to the decrypt flow');
-  ok(html.includes('accept=".pdf,.voice'), 'file picker accepts .voice');
+  ok(html.includes('<input type="file" id="fileInput" style="display:none">'), 'the file picker accepts any file, .voice included');
 }
 
 console.log(`\n[voice-crypto] PASS=${pass} FAIL=${fail}`);

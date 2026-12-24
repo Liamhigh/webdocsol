@@ -202,7 +202,8 @@ const unencryptedPdfShape = new TextEncoder().encode('%PDF-1.7\nstream\n/Encrypt
 t.ok(encryptionSandbox.hasPdfEncryptionDictionary(encryptedPdfShape) &&
   !encryptionSandbox.hasPdfEncryptionDictionary(unencryptedPdfShape) &&
   /meta\.otsDigestScheme = 'delivered-file-sha256'/.test(verify) &&
-  /verdict !== 'NO_SEAL' \|\| standardEncryptedDelivery/.test(verify) &&
+  /\(verdict !== 'NO_SEAL' \|\| sealIsOnCertificate\)\) \{\s*runOtsAnchorCheck\(/.test(verify) &&
+  /sealIsOnCertificate = !\(seal && seal\.scheme\) && \(asIs\.notPdf \|\| standardEncryptedDelivery\)/.test(verify) &&
   /showNoSeal\(hashHex, standardEncryptedDelivery\)/.test(verify),
   'standard encrypted PDFs check their delivered-byte receipt without claiming their locked seal was inspected');
 

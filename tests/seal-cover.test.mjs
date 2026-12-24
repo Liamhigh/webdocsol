@@ -154,7 +154,7 @@ ok(/sealMeta && sealMeta\.optIn/.test(html) && /meta\.optIn = !!\(document\.getE
 // The per-page band must still carry the short link: a 1000-byte record printed
 // at 31 pt would be an unreadable smear.
 const bandAt = html.indexOf('VERUM OMNIS SEALED ORIGINAL \u2014 scan the code or verify at');
-ok(bandAt !== -1 && /pg\.drawImage\(qrImg, \{ x: panelX \+ 2/.test(html.slice(bandAt - 1200, bandAt)),
+ok(bandAt !== -1 && /pg\.drawImage\(bandQrImg, \{ x: panelX \+ 4/.test(html.slice(bandAt - 1200, bandAt)) && /bandQr = await voPageCode\(sha512, sealId\)/.test(html),
   'the per-page header band still draws the short verify code');
 
 // ---- the printed cover ---------------------------------------------------
@@ -162,7 +162,7 @@ ok(/var qrAvail = cy - padQ - 50 - rowsH - noteH - 36;/.test(html),
   'the QR is sized to the space the printed record leaves, so no row can fall off the page');
 ok(html.indexOf('rowsH += 13 + rowLines[r].length * 10;') < html.indexOf('var qrAvail = cy'),
   'the record is measured BEFORE the QR is sized');
-ok(/var qrSide = Math\.min\(cW \* 0\.66, cH \* 0\.40, qrAvail\);/.test(html) && /if \(qrSide < 40\) \{ qrSide = 0; coverQrImg = null; \}/.test(html),
+ok(/var qrSide = Math\.min\(cW \* 0\.66, cH \* 0\.40, qrAvail\);/.test(html) && /if \(qrSide < 40 && !sideQr\) \{ qrSide = 0; coverQrImg = null; \}/.test(html),
   'the code is capped at the measured space and is dropped (not forced) when that space is unreadable');
 ok(!/Math\.max\(Math\.min\(cW/.test(html), 'no floor can push the code into the measured record space');
 ok(/rowLines\[r\] = wrapC\(rows\[r\]\[1\], rows\[r\]\[2\], 8\.5, rowMax\);/.test(html),

@@ -4,7 +4,7 @@ The Node test suite for WebDocSol uses Node built-ins plus the browser libraries
 `vendor/` (pdf-lib, pdf.js, Tesseract, qrcode, QPDF-WASM). There are no production dependencies.
 CI pins Node 22 LTS and installs development-only Playwright and QPDF-WASM packages with `npm ci`.
 Current status and source-derived counts: [`STATUS.md`](../STATUS.md). The browser gate has
-42 Playwright tests across Chromium, Firefox and WebKit.
+45 Playwright tests across Chromium, Firefox and WebKit.
 
 ```bash
 # from the repository root
@@ -55,7 +55,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
 
 ## What is covered
 
-**98 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite, one sentence-split suite, one engine-parts suite and one mode-disclosure suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
+**99 registered production/baseline suites**: the 55-suite audited baseline of 15 November 2026, two Phase 0 suites, four Phase 1 evaluation suites, two Phase 2 citation suites, one Phase 3 redaction-fixture suite, one Phase 4 active-graph suite, one PR #327 review suite, one detection-credibility suite, one verifier-adjudication suite, one OTS chain-confirmation suite, three recipient-UX suites, one Brief R guard suite, one constitution-in-seal suite and one seal-cover suite and one evidence-bundle-3 suite one verification-certificate suite, one Southbridge regression suite, one public-claims suite, one covered-text suite, one font-subset suite, one sentence-split suite, one engine-parts suite and one mode-disclosure suite. `run-all.js` is that registry — **a production/baseline test file that is not listed in it does not run**. Separately gated development contracts are registered in `run-development.js`; `npm test` runs both registries. What each production/baseline suite guards, and the real evidence bundle behind it, is in
 [`../ENGINE.md`](../ENGINE.md) §10; the guards themselves are §4.
 
 The five development suites are:
@@ -149,6 +149,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 96 | `seal-share-zip` | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP: contents, never the PRIVATE certificate, AES-256 with a password; 117 where 7-Zip is installed |
 | 97 | `scan-awake` | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps or loses its connection waits and carries on (`ENGINE.md` §13.14) |
 | 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |
+| 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 39 | The seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 

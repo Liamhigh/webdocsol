@@ -251,3 +251,91 @@ test('the verify page shares the document itself, and its link opens the check i
     await expect(page.locator('#qrCrossBlocks')).not.toContainText(/mismatch/i);
   }
 });
+
+test('a changed copy, a voice note and a locked PDF each get the verdict the file earns', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.__calendarUrls = [];
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!/opentimestamps\.org|eternitywall\.com/.test(url)) return nativeFetch(input, init);
+      window.__calendarUrls.push(url);
+      return Promise.reject(new TypeError('Offline test: no timestamping'));
+    };
+  });
+  const pdf = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
+  const save = async (locator) => {
+    const event = page.waitForEvent('download');
+    await locator.click();
+    const chunks = [];
+    for await (const chunk of await (await event).createReadStream()) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  await page.goto('/seal-document.html');
+  const source = await makeSyntheticPdf(page, SYNTHETIC_TEXT);
+  await page.locator('#fileInput').setInputFiles(pdf('record.pdf', source));
+  await expect(page.locator('#sealBtn')).toBeEnabled();
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#results')).toHaveClass(/visible/, { timeout: 90000 });
+  const sealed = await save(page.locator('#downloadSealedPdf'));
+  // The amount is changed and the file saved by another program: the seal record goes with it.
+  const changed = Buffer.from(await page.evaluate(async (b64) => {
+    const doc = await PDFLib.PDFDocument.load(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { updateMetadata: false });
+    doc.getPage(1).drawText('R90,000', { x: 60, y: 700, size: 11 });
+    return Array.from(await doc.save());
+  }, sealed.toString('base64')));
+  // The PDF arrives locked: it is sealed exactly as it is, and its seal is on the certificate.
+  const locked = Buffer.from(await page.evaluate((b64) => Array.from(window.VOEncryptPDF(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'synthetic-pass', null, 'deadbeef00112233445566778899aabb')), source.toString('base64')));
+  await page.goto('/seal-document.html');
+  await page.locator('#fileInput').setInputFiles(pdf('locked.pdf', locked));
+  await expect(page.locator('#sealBtn')).toBeEnabled();
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#results')).toHaveClass(/visible/, { timeout: 90000 });
+  await expect(page.locator('#downloadSealedPdf')).toContainText('Keep your own file');
+  await expect(page.locator('#results')).not.toContainText('Sealing failed');
+  await expect(page.locator('#results .preview-section'), 'a locked file has no stamped pages to describe').toBeHidden();
+  const lockedCert = await save(page.locator('#downloadGrid a', { hasText: 'Seal Certificate (shareable)' }));
+  // A voice note, sealed with a password: the ZIP is locked and the certificate names the audio.
+  const note = Buffer.from('OggS synthetic voice note bytes');
+  await page.goto('/seal-document.html');
+  await page.locator('#fileInput').setInputFiles({ name: 'PTT-20260109-WA0001.opus', mimeType: 'audio/ogg', buffer: note });
+  await page.locator('#passwordToggle').check();
+  await page.locator('#docPassword').fill('synthetic-pass');
+  await page.locator('#docPasswordConfirm').fill('synthetic-pass');
+  await page.locator('#sealBtn').click();
+  const zipLink = page.locator('#audioSealStatus a[download="voice-notes-sealed.zip"]');
+  await expect(zipLink).toContainText('password-locked', { timeout: 90000 });
+  expect((await save(zipLink)).includes(note), 'the audio is not readable in the locked ZIP').toBeFalsy();
+  const noteCert = Buffer.from(await page.evaluate(async (bytes) => {
+    const sha512 = await computeSHA512(Uint8Array.from(bytes));
+    return Array.from(await buildSealCertificate({ fileName: 'PTT-20260109-WA0001.opus', sha512, sealId: 'VO-' + sha512.slice(0, 12).toUpperCase(),
+      timestampISO: '2026-01-09T10:00:00.000Z', pageCount: null, otsSubmitted: false, otsCalendar: null, otsDigest: null, qrDataURL: null }));
+  }, Array.from(note)));
+
+  const title = page.locator('#statusTitle');
+  await page.goto('/verify.html');
+  await page.locator('#fileInput').setInputFiles(pdf('record-sealed.pdf', changed));
+  await expect(title).toHaveText('Not the Sealed File — Changed After Sealing', { timeout: 30000 });
+  for (const [file, cert] of [[pdf('locked.pdf', locked), lockedCert], [{ name: 'PTT-20260109-WA0001.opus', mimeType: 'audio/ogg', buffer: note }, noteCert]]) {
+    await page.goto('/verify.html');
+    await page.locator('#fileInput').setInputFiles(file);
+    await expect(page.locator('#asIsCertBox')).toBeVisible({ timeout: 30000 });
+    const fingerprint = createHash('sha256').update(file.buffer).digest('hex');
+    const lookups = () => page.evaluate((hex) => window.__calendarUrls.filter((u) => u.includes(hex)).length, fingerprint);
+    await page.locator('#asIsCertInput').setInputFiles(pdf('record-sealed.pdf', sealed));
+    await expect(page.locator('#asIsCertNote')).toContainText('is not a Verum Omnis Seal Certificate');
+    if (cert === noteCert) expect(await lookups(), 'a file no certificate names yet is not looked up anywhere').toBe(0);
+    await expect(page.locator('#otsUploadBtn'), 'a person with only the receipt can still use it').toBeVisible();
+    await page.locator('#asIsCertInput').setInputFiles(pdf('other.pdf', cert === noteCert ? lockedCert : noteCert));
+    await expect(title).toHaveText('Not the File on This Certificate', { timeout: 30000 });
+    await page.locator('#asIsCertInput').setInputFiles(pdf('certificate.pdf', cert));
+    await expect(title).toHaveText('File Matches Its Certificate', { timeout: 30000 });
+    await expect(page.locator('#asIsCertBox')).toBeHidden();
+    if (cert === noteCert) {
+      await expect.poll(lookups, 'the certificate names the note, so its timestamp is looked up').toBeGreaterThan(0);
+    }
+    await page.locator('#fileInput').setInputFiles({ ...file, buffer: Buffer.concat([file.buffer, Buffer.from(' ')]) });
+    await expect(title, 'one added byte is no longer that file').not.toHaveText('File Matches Its Certificate', { timeout: 30000 });
+  }
+});

@@ -36,10 +36,11 @@ const sealOnly = /<button[^>]*id="modeSealOnly"[^>]*>([\s\S]*?)<\/button>/.exec(
 const forensic = /<button[^>]*id="modeForensic"[^>]*>([\s\S]*?)<\/button>/.exec(html);
 ok(sealOnly && forensic, 'both mode cards are on the page');
 const so = sealOnly ? plain(sealOnly[1]) : '', fo = forensic ? plain(forensic[1]) : '';
-ok(/Air-gapped \u00b7 nothing leaves this device/.test(so), 'the Seal document card is named air-gapped: ' + so.slice(0, 80));
+ok(/On this device \u00b7 your document is never sent/.test(so), 'the Seal document card says the document is never sent: ' + so.slice(0, 80));
 ok(/Cloud-assisted \u00b7 bounded text goes to AI services/.test(fo), 'the forensic-report card is named cloud-assisted: ' + fo.slice(0, 80));
 ok(/Seal document \(default\)/.test(so) && /Seal document with forensic report/.test(fo), 'the button names the rest of the site uses are unchanged');
-ok(/nothing leaves this device/.test(so), 'the air-gapped card says nothing leaves the device');
+// The fingerprint does leave, for the timestamp, so "nothing leaves this device" was not true.
+ok(/only its fingerprint \(SHA-256\) is sent to the public OpenTimestamps servers/.test(so) && !/air-gapped|nothing leaves/i.test(plain(html.replace(/<script[\s\S]*?<\/script>/g, ' '))), 'the card names the one thing that is sent, and no line of the page says nothing is');
 ok(/DeepSeek/.test(fo) && /Mistral/.test(fo) && /Cloudflare Workers AI/.test(fo), 'the cloud-assisted card names every provider (DeepSeek, Mistral, Cloudflare Workers AI)');
 ok(!/<input[^>]+type="checkbox"[^>]*>/.test((sealOnly || [''])[0] + (forensic || [''])[0]), 'no switch on the cards (7 September ruling: the card is the disclosure)');
 
@@ -77,8 +78,8 @@ ok(wnum('MAX_HUMAN_FINDINGS_JSON') === num('VO_HUMAN_FINDINGS_JSON_CHARS'), 'fin
 ok(wnum('MAX_HUMAN_TECH_REPORT') === num('VO_HUMAN_TECH_REPORT_CHARS'), 'technical-report cap agrees between page and Worker');
 
 // 4. The privacy lines stay.
-ok(/GPS, device and sealer identity are never sent/.test(panel), 'the panel says GPS, device and sealer identity are never sent');
-ok(/choose Seal document instead: nothing leaves the device \(air-gapped\)/.test(panel), 'the panel points sensitive matters to the air-gapped mode');
+ok(/GPS position, device and sealer identity are never sent; the country the position lies in may be/.test(panel), 'the panel says GPS position, device and sealer identity are never sent, and that the country may be');
+ok(/choose Seal document instead: the document never leaves the device/.test(panel), 'the panel points sensitive matters to the mode that keeps the document on the device');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

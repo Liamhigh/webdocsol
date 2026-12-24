@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   98 registered suites — the 55-suite audited baseline of 15 November 2026 plus 43 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; many exist solely to stop the regressions in §4 and §12.
+   99 registered suites — the 55-suite audited baseline of 15 November 2026 plus 44 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**98 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 43 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; recount assertions after any test change).
+**99 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 44 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -956,7 +956,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `ots-upgrade-receipt.test.mjs` | 23 | An uploaded pending `.ots` is upgraded at the commitment its own calendar operations reach, not the bare file digest; the answer is grafted after the pending attestation; `verify.html`'s `connect-src` allows the calendars real receipts name |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
 | `engine-parts.test.mjs` | 17 | Engine parts (§12.50): `forensic-engine-page.js` equals the byte-for-byte join of the `src/engine/` parts in manifest order; every part listed once, none empty, none split mid-line, none over 64 KB; every registered detector defined in exactly one detector part; parts not served |
-| `mode-disclosure.test.mjs` | 30 | Sealing modes (§12.51): the cards are named Air-gapped and Cloud-assisted; every size the forensic-report panel discloses equals the page constant that enforces it and agrees with the Worker caps; providers named; GPS, device and sealer identity never sent; no switch on the cards |
+| `mode-disclosure.test.mjs` | 30 | Sealing modes (§12.51): the cards are named On this device and Cloud-assisted; every size the forensic-report panel discloses equals the page constant that enforces it and agrees with the Worker caps; providers named; GPS, device and sealer identity never sent; no switch on the cards |
 | `sentence-split.test.mjs` | 25 | Abbreviation-aware sentence splitting (§12.49): titles, initials, e.g./v./Pty, reference abbreviations before a number and lower-case continuations stay inside one sentence; text without them splits exactly as before; a D42 quote keeps "Dear Mr. Smith" |
 | `font-subsets.test.mjs` | 33 | Font-subset tracking (§12.48): a page drawing text in two tagged subsets of one font is disclosed per page as a context note, never a finding and never CT25; untagged, listed-but-unused and sequentially tagged split fonts do not count |
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
@@ -976,6 +976,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
+| `seal-verify-audit.test.mjs` | 39 | The seal and verify audit (§13.15): position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless |
 | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
@@ -4350,6 +4351,45 @@ given up, names came out broken, and 16 pages of evidence were missing from the 
 
 Checked with the founder's file in a phone-sized Chromium that was put to sleep twice, for 70 seconds in the
 picture reading and 20 in the AI reading. Before: 20 pages read. After: all 164 pages of evidence.
+
+### 13.15 Every seal and verify claim, tried on the live site (24 December 2026)
+
+The founder asked for a full audit: seal in every mode, verify, tamper, and compare each result with what the
+pages say. Invented documents only. Sound: the hashes, the `.ots` digest, the cover, the password copy, the
+private certificate, merging, sealing with no connection, ruling 27, and the forensic run. These were not.
+
+- **A changed amount was "not a tamper finding".** A sealed PDF opened and saved by another program loses the
+  one place where VO-SEAL2 is written, and `verify.html` called that "Check Not Applicable". An altered R50,000
+  or a removed page looks exactly like that. It is now `TAMPERED`, "Not the Sealed File", and the text says that
+  a plain re-save looks the same, that the file does not show which it was, and to ask for the original.
+- **A file sealed as it is could not be checked.** Voice notes, videos and PDFs that arrive locked hold no seal;
+  their certificate sent people to a page that refused them. The page now takes any file and compares it with its
+  Seal Certificate (SHA-512) or Anchor Certificate (the timestamped SHA-256): `CERT_MATCH`, `CERT_DIFFERS`.
+- **The sealer's position went to the AI.** The page says it is never sent. It was in the narrate request, with
+  the device details, and in the report text given to the section writer. `voAiBody`, the one exit of every AI
+  call, takes the position out, and the Worker passes neither on. The country it lies in may be sent, for the
+  law, and the page now says so. The sealed report still prints the position for the person who shared it.
+- **A password on voice notes was ignored** and the ZIP came out open. It is now locked (AES-256), or no ZIP is
+  offered (`voLockedZip`).
+- **A transcript nobody spoke.** A recording with no speech came back from the model as "I'm sorry" about a
+  hundred times, and the sealed report printed it. A phrase said ten times or more in a row, filling half the
+  text, is not printed (`voTranscriptLoops`).
+- **The code on every page could not be scanned.** It held the whole record in 26 points. It is now a short link,
+  still `h=` and `m=` with the seal id alone in `m=`, on a panel of 46 points (`voPageCode`). A wide cover
+  carries its code beside the record. The whole record stays in the cover code and on the Seal Certificate.
+- **The tick that did nothing.** On www, the anonymous outcome was posted to the bare domain, which the page's own
+  policy blocks. It now goes to the page's own address, only when the box is ticked.
+- **Files that are not PDFs.** Their fingerprint is looked up at the calendars only once a certificate names them,
+  and they are only hashed, never also turned into text, so a long video does not run a phone out of memory.
+- **Words.** "Nothing leaves this device" is now "your document is never sent": the fingerprint does go to
+  OpenTimestamps. A locked PDF no longer shows "Sealing failed". Damaged and empty files are named as that. The
+  licence button showed setup notes for a programmer. The privacy page names the scripts Cloudflare adds.
+- **A saved page.** `seal-document.html` carried two copies of Cloudflare's injected script, committed with a page
+  saved from the live site (#375). Removed, and guarded: never commit a page saved from the live site.
+
+The footer on every page says "Anchoring: not performed" even when a receipt exists: that wording is the founder's
+protocol, section 14, and stays. Tests: `seal-verify-audit.test.mjs`, and a browser test that seals, changes and
+checks a PDF, a locked PDF and a voice note.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

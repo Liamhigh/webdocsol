@@ -350,7 +350,7 @@ function stubPdfLib() {
     'the certificate function is exposed to the inline handler');
   ok(page.indexOf('window.handleOtsReceiptUpload = handleOtsReceiptUpload;') > 0,
     'the .ots handler is exposed to the inline handler');
-  ok(page.indexOf('this receipt is still pending') > 0, 'a still-pending receipt is refused with plain words');
+  ok(page.indexOf('This receipt belongs to this file. Bitcoin has not confirmed it yet') > 0, 'a still-pending receipt is answered in plain words');
   ok(page.indexOf('this receipt belongs to a different file') > 0, 'a receipt for another file is refused');
   ok(page.indexOf("voLastFile.sha256 = bufToHex(await crypto.subtle.digest('SHA-256', buf));") > 0,
     'the page fingerprints the exact bytes so a receipt can be bound without the seal');
@@ -401,11 +401,11 @@ function stubPdfLib() {
     'the upgraded proof replaces the pending one, so the download button carries the bigger file');
   ok(page.indexOf("'Receipt upgraded here and accepted: Bitcoin block #'") > 0,
     'the confirmation says the upgrade happened here');
-  ok(page.indexOf('press this button again in an hour') > 0,
+  ok(page.indexOf('keep it and upload it here again later') > 0,
     'a genuinely unconfirmed receipt is a next step, not a refusal');
-  ok(page.indexOf('a receipt never expires') > 0,
+  ok(page.indexOf('A receipt never expires') > 0,
     'the person is told the receipt they hold is still good');
-  ok(page.indexOf('the receipt stays valid') > 0,
+  ok(page.indexOf('The receipt stays valid') > 0,
     'an unreachable calendar is said to be temporary, and the receipt still good');
   ok(page.indexOf('the calendars answered but returned no Bitcoin attestation') > 0,
     'a 200 with no attestation is reported honestly rather than as anchored');

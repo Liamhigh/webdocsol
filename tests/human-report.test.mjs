@@ -115,7 +115,7 @@ ok((report.match(/not the opinion of a generative AI|not by a generative AI/g) |
 ok(!/id="humanReportOptIn"/.test(html) && !/id="aiReviewEnabled"/.test(html), 'no narrative or AI-review tick box exists');
 ok(/Seal document with forensic report/.test(html) && /the court-ready narrative is written section by section beside the technical report/i.test(html), 'the disclosure says the narrative comes with the technical report');
 ok(/leave this device/.test(html) && /court-ready narrative/i.test(html), 'the disclosure says what leaves the device for this step');
-ok(/For privileged or sensitive matters choose <strong[^>]*>Seal document<\/strong> instead: nothing leaves the device/.test(html), 'the disclosure points privileged matters to Seal document');
+ok(/For privileged or sensitive matters choose <strong[^>]*>Seal document<\/strong> instead: the document never leaves the device/.test(html), 'the disclosure points privileged matters to Seal document');
 ok(!/maximum 4,000 characters from the document's first pages, sent for classification\) leave this device/.test(html),
   'the stale "4,000 characters" disclosure was rewritten');
 ok(/async function aiHumanReport\(/.test(html), 'aiHumanReport orchestrator is present');

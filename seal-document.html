@@ -359,7 +359,7 @@
   <!-- Header with logo -->
   <div class="header">
     <img src="/images/logo-full.png" alt="Verum Omnis" class="logo-main">
-    <div class="label">AI FORENSICS FOR TRUTH — CLIENT-SIDE — NOTHING LEAVES YOUR DEVICE</div>
+    <div class="label">AI FORENSICS FOR TRUTH — SEALED ON YOUR OWN DEVICE</div>
     <h1>Document Sealing Service</h1>
     <p>Apply a forensic-grade cryptographic seal with A4 watermark, clean QR code, SHA-512 fingerprint, optional identity recording, permission-based GPS/device metadata, optional password protection, and Bitcoin blockchain anchoring via OpenTimestamps.</p>
   </div>
@@ -386,7 +386,7 @@
     <div id="fileList" style="margin-top:10px;font-size:13px;color:#D5D8DD;line-height:1.7;"></div>
   </div>
   <div id="zipNote" style="display:none;margin:0 0 14px;background:rgba(74,126,199,0.08);border:1px solid rgba(74,126,199,0.35);border-radius:10px;padding:12px 14px;font-size:13px;color:#D5D8DD;line-height:1.6;"></div>
-  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and remains fully verifiable. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that. If this file was already sealed here, put in the sealed copy without the password instead: a locked file hides its seal.</div>
+  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and the Verify page can check the file against its Seal Certificate. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that. If this file was already sealed here, put in the sealed copy without the password instead: a locked file hides its seal.</div>
 
   <!-- Seal Type Toggle -->
   <div class="seal-type">
@@ -399,9 +399,9 @@
     <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;">Sealing Mode</label>
     <div class="mode-grid">
       <button type="button" class="mode-card active" id="modeSealOnly" onclick="setSealMode('seal-only')">
-        <span style="display:block;font-size:10px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">Air-gapped &middot; nothing leaves this device</span>
+        <span style="display:block;font-size:10px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">On this device &middot; your document is never sent</span>
         <strong>&#128737; Seal document <span style="font-size:10px;color:#4A7EC7;font-weight:400;">(default)</span></strong>
-        <span>Cryptographic seal + Bitcoin blockchain timestamp only. No content is analysed and nothing leaves this device. You receive the sealed PDF and a one-page Seal Certificate. Choose this for privileged or sensitive matters.</span>
+        <span>Cryptographic seal + Bitcoin blockchain timestamp only. No content is analysed and your document never leaves this device. For the timestamp, only its fingerprint (SHA-256) is sent to the public OpenTimestamps servers. You receive the sealed PDF and a one-page Seal Certificate. Choose this for privileged or sensitive matters.</span>
       </button>
       <button type="button" class="mode-card" id="modeForensic" onclick="setSealMode('forensic')">
         <span style="display:block;font-size:10px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">Cloud-assisted &middot; bounded text goes to AI services</span>
@@ -459,7 +459,7 @@
   <!-- Forensic-report disclosure — forensic mode only. No switches: choosing "Seal document with forensic report" IS the choice. -->
   <div id="aiReviewSection" style="margin-bottom:24px;background:rgba(15,52,96,0.08);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;display:none;">
     <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;">&#129302; <strong style="color:#F8F9FA;">Cloud-assisted mode: what "Seal document with forensic report" does.</strong> The AI reads the sealed text of your document (windows of up to 24,000 characters, at most 48 windows) and extracts statements and contradictions. The engine, on this device, then looks for every quotation in the sealed bundle; one it cannot find is never printed as a finding and is listed with the reason. The engine also runs its own detectors on this device. Their findings are kept apart, and AI providers cannot create, remove, or promote them. The Worker sends bounded finding packets and nearby quote context to the configured DeepSeek and Mistral endpoints for separate CONFIRM / REFUTE / UNCLEAR assessments. Other AI steps use the existing server-side AI path, which may call Cloudflare Workers AI or a configured external provider. The court-ready narrative is written section by section beside the technical report. <strong style="color:#F8F9FA;">Brain 9 reads the sealed page text</strong> in bounded windows (about 11,000 characters, at most 16 windows); every suggestion must quote the text verbatim or it is discarded, and recommendations remain separate from engine findings. The reports record provider outcomes and unavailable or malformed responses; any verdict on a person belongs to the court. Providers may retain submitted text under their own service terms; do not use this mode for privileged or sensitive matters.</p>
-    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;"><strong style="color:#F8F9FA;">What leaves this device for those steps:</strong> finding metadata — the type, severity and a short quote for each finding — plus bounded text context (up to 4,000 characters from the first pages for classification, up to 24,000 characters around each narrative section's findings, up to 196,000 characters of page-tagged sealed bundle text, the findings JSON up to 32,000 characters, the technical report text up to 32,000 characters, the sealed page text in windows of up to 24,000 characters for the AI reading, and the sealed page text in windows of about 11,000 characters for the Brain 9 sweep); voice-note audio for transcription. These inputs leave this device; the Worker does not persist them, while downstream provider retention follows each service's terms. GPS, device and sealer identity are never sent. For privileged or sensitive matters choose <strong style="color:#F8F9FA;">Seal document</strong> instead: nothing leaves the device (air-gapped).</p>
+    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;"><strong style="color:#F8F9FA;">What leaves this device for those steps:</strong> finding metadata — the type, severity and a short quote for each finding — plus bounded text context (up to 4,000 characters from the first pages for classification, up to 24,000 characters around each narrative section's findings, up to 196,000 characters of page-tagged sealed bundle text, the findings JSON up to 32,000 characters, the technical report text up to 32,000 characters, the sealed page text in windows of up to 24,000 characters for the AI reading, and the sealed page text in windows of about 11,000 characters for the Brain 9 sweep); voice-note audio for transcription. These inputs leave this device; the Worker does not persist them, while downstream provider retention follows each service's terms. GPS position, device and sealer identity are never sent; the country the position lies in may be, because the law depends on it. For privileged or sensitive matters choose <strong style="color:#F8F9FA;">Seal document</strong> instead: the document never leaves the device, and only its fingerprint is sent for the timestamp.</p>
     <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">I am sealing as (optional)</label>
     <select id="tierSelector" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;font-family:inherit;">
       <option value="">Prefer not to say</option>
@@ -526,14 +526,14 @@
     <h3>Document Sealed</h3>
     <div class="ots-status pending" id="otsStatus">&#8987; OpenTimestamps proof pending Bitcoin blockchain confirmation (typically 1-2 hours)</div>
     <div class="ots-status pending" style="display:block;line-height:1.6;border-color:rgba(212,168,67,0.4)">&#128241; This report comes from the website's deterministic engine &mdash; free for everyone, no download needed. For the <strong>full experience</strong> &mdash; the hybrid on-device AI with richer narrative reports, an evidence vault, and the legal chat &mdash; <a href="/index.html#coming-soon" style="color:var(--gold, #d4a843)">get the app that suits you</a> when they release: Android, Windows&nbsp;Lite, or the Fraud Firewall for institutions.</div>
-    <div class="ots-status pending" id="asIsNote" style="display:none;">&#128274; This document is password-protected, so it was sealed exactly as-is: the SHA-512 fingerprint and blockchain timestamp cover these exact bytes and verify normally. The watermark, QR and footer could not be stamped inside the locked file &mdash; your Seal Certificate carries the seal record instead.</div>
+    <div class="ots-status pending" id="asIsNote" style="display:none;">&#128274; This document is password-protected, so it was sealed exactly as-is: the SHA-512 fingerprint and blockchain timestamp cover these exact bytes and verify normally. The watermark, QR and footer could not be stamped inside the locked file &mdash; your Seal Certificate carries the seal record instead. <strong>Your own file is the sealed one.</strong> Send it together with the Seal Certificate and the .ots receipt: the Verify page compares the file with its certificate.</div>
     <div class="preview-section">
       <h4>What Your Sealed Document Looks Like</h4>
-      <p>Every page has the <strong>A4 watermark</strong> as a background layer at 20% opacity. Your <strong>original document text is preserved exactly</strong> — no content is moved, scaled, or altered. The <strong>QR code</strong> sits in the top-right margin and the <strong>seal footer</strong> with your SHA-512 fingerprint appears at the bottom of every page.</p>
+      <p>Every page has the <strong>A4 watermark</strong> laid lightly over it at 20% opacity. Your <strong>original document text is preserved exactly</strong> — no content is moved, scaled, or altered. Each page is made a little taller to hold the seal bands. The <strong>QR code</strong> sits in the added band at the top right and the <strong>seal footer</strong> with your SHA-512 fingerprint appears at the bottom of every page.</p>
     </div>
     <div class="qr-section">
       <canvas id="qrPreview" width="220" height="220" style="background:white; padding:16px; border-radius:12px;"></canvas>
-      <p id="qrPreviewNote">Clean QR — no border, no interfering box. Scans instantly.</p>
+      <p id="qrPreviewNote">Scan it with a phone camera to open the Verify page for this seal.</p>
     </div>
     <div class="hash-row"><label>SHA-256 (original upload)</label><div class="hash-display" id="sha256Display"></div></div>
     <div class="hash-row"><label>SHA-512 (Verum Fingerprint)</label><div class="hash-display" id="sha512Display"></div></div>
@@ -556,13 +556,13 @@
     <h3>How Document Sealing Works</h3>
     <p>Every document sealed by Verum Omnis receives a cryptographic seal that preserves its exact state and makes later alteration detectable. A court decides admissibility and legal effect. <a href="/cryptographic-sealing.html" style="color:#D4A843;">Read the cryptographic sealing guide</a> &mdash; the QR code, optional name, address and ID number, every file in the bundle, password-protected delivery, and how a recipient checks the seal.</p>
     <div class="grid">
-      <div class="item"><h4>&#128220; A4 Watermark Background</h4><p>The full-page Verum Omnis watermark is applied at 20% opacity behind your content. Your original document text is preserved exactly — the QR code sits in the natural page margin.</p></div>
-      <div class="item"><h4>&#128241; Clean QR Code</h4><p>QR sits in the top-right margin with white background panel — never covers document text. Original document layout is fully preserved. Scans instantly with any phone.</p></div>
+      <div class="item"><h4>&#128220; A4 Watermark</h4><p>The full-page Verum Omnis watermark is laid lightly over each page at 20% opacity. Your original document text is preserved exactly.</p></div>
+      <div class="item"><h4>&#128241; Clean QR Code</h4><p>The code sits on a white panel in a band added above the page, so it never covers the document. Any phone camera can scan it.</p></div>
       <div class="item"><h4>&#128274; Dual Hash</h4><p>SHA-256 fingerprints the original upload and the exact delivered file for OpenTimestamps. SHA-512 is the Verum forensic fingerprint. Two independent hashes, zero trust required.</p></div>
-      <div class="item"><h4>&#9939; Bitcoin Blockchain</h4><p>OpenTimestamps anchors the SHA-256 hash into Bitcoin. Once confirmed (~1-2 hours), the timestamp is permanently and independently verifiable.</p></div>
+      <div class="item"><h4>&#9939; Bitcoin Blockchain</h4><p>OpenTimestamps anchors the SHA-256 hash into Bitcoin. Once confirmed (usually 1-2 hours), anyone can check the timestamp independently.</p></div>
       <div class="item"><h4>&#128100; Identity Pipeline</h4><p>Optional sender identity (name, ID, address, email) is written into your private Seal Certificate for affidavit pre-fill and chain of custody — never into the public QR code unless you explicitly opt in.</p></div>
-      <div class="item"><h4>&#128205; GPS + Device</h4><p>With browser permission, the device-reported GPS coordinates, accuracy and sealing time are recorded in the PRIVATE certificate. They record the location reported when the seal was applied; they do not independently prove where a photograph was taken, who captured it, or that the device was at that location. Exact GPS stays out of the public certificate and QR payload unless explicitly enabled.</p></div>
-      <div class="item"><h4>&#128272; Password Protection</h4><p>Optional PDF password protection using the Standard Security Handler (RC4-128, revision 3) so that any reader opens it after the password prompt, with a delivery receipt cover page. Recipient must email sender for the password — that email IS the read receipt. Voice-note files use AES-256-GCM instead.</p></div>
+      <div class="item"><h4>&#128205; GPS + Device</h4><p>With browser permission, the device-reported GPS coordinates, accuracy and sealing time are recorded in the PRIVATE certificate. They record the location reported when the seal was applied; they do not independently prove where a photograph was taken, who captured it, or that the device was at that location. Exact GPS stays out of the public certificate and the QR code unless you explicitly enable it. A forensic report prints the position when you share it.</p></div>
+      <div class="item"><h4>&#128272; Password Protection</h4><p>Optional PDF password protection using the Standard Security Handler (RC4-128, revision 3) so that any reader opens it after the password prompt, with a delivery receipt cover page. Recipient must email sender for the password — that email IS the read receipt. Voice notes are handed over in a ZIP locked with your password (AES-256).</p></div>
       <div class="item"><h4>&#128737; Tamper Detection</h4><p>The recipient uploads the document to the verification page. A later alteration produces a different fingerprint and fails the matching check. The result does not identify who altered the file or prove fraud.</p></div>
     </div>
   </div>
@@ -26573,6 +26573,16 @@ async function voSubmitDeliveredFileOTS(deliveredBytes) {
   var result = await submitToOTS(digestHex);
   return { digestHex: digestHex, result: result, scheme: VO_OTS_DELIVERED_FILE_SCHEME };
 }
+// The link in the small code printed on every page. It keeps the h= and m= form every
+// Verum Omnis reader knows, with only the seal id in m=: with the whole record in it
+// the squares were too fine for a phone camera (audit of 24 December 2026).
+function voPageCodeLink(sha512, sealId) {
+  return 'https://verumglobal.foundation/verify.html?h=' + String(sha512).substring(0, 32) +
+    '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify({ sealId: String(sealId || '') })));
+}
+function voPageCode(sha512, sealId) {
+  return generateQRDataURL(voPageCodeLink(sha512, sealId), 400, typeof QRCode !== 'undefined' && QRCode.CorrectLevel ? QRCode.CorrectLevel.M : undefined);
+}
 function buildQrPayload(meta, chainIds) {
   var p = { v: meta.v, t: meta.t, type: meta.type };
   if (meta.sha512) p.sha512 = meta.sha512;
@@ -27588,7 +27598,7 @@ function rawInflate(data) {
         wrapped[wrapped.length - 1] = adler & 0xFF;
         const ds = new DecompressionStream('deflate');
         const writer = ds.writable.getWriter();
-        writer.write(wrapped).then(() => writer.close());
+        writer.write(wrapped).then(() => writer.close()).catch(() => {}); // the reader below reports a stream that is not deflate
         const reader = ds.readable.getReader();
       const chunks = [];
       function read() {
@@ -27784,11 +27794,8 @@ function initiateStripePayment() {
   } else {
     document.getElementById('paymentGate').innerHTML +=
       '<div style="background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.25);border-radius:12px;padding:16px;margin-top:16px;font-size:13px;color:#D4A843;">' +
-      '&#9888; Stripe payment links not yet configured. To set up:<br>' +
-      '1. Go to <a href="https://dashboard.stripe.com/payment-links" target="_blank" style="color:#D4A843;text-decoration:underline;">dashboard.stripe.com/payment-links</a><br>' +
-      '2. Create 3 payment links for R750 (SA), R500 (SADC), and $50 (International)<br>' +
-      '3. Update STRIPE_LINKS in the code with your actual links<br><br>' +
-      'For now, you can <button onclick="proceedWithSealing()" style="background:#D4A843;color:#040D1B;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">proceed with sealing</button> (payment will be collected later).' +
+      '&#9888; Online payment is not available yet. To arrange a licence, write to <a href="mailto:licensing@verumglobal.foundation" style="color:#D4A843;text-decoration:underline;">licensing@verumglobal.foundation</a>.<br><br>' +
+      'You can seal now and settle the licence afterwards: <button onclick="proceedWithSealing()" style="background:#D4A843;color:#040D1B;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Seal now</button>' +
       '</div>';
   }
 }
@@ -28059,6 +28066,14 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   try {
     if (qrDataURL) qrImg = await embedQrPng(qrDataURL);
   } catch(e) { console.error('QR embed failed:', e.message); }
+  // The code in the band of every page is small, so it carries only the short verify
+  // link: with the whole record in it no phone could read it (audit of 24 December
+  // 2026). The record stays in the cover code and on the Seal Certificate.
+  let bandQrImg = null;
+  try {
+    const bandQr = await voPageCode(sha512, sealId);
+    if (bandQr) bandQrImg = await embedQrPng(bandQr);
+  } catch (e) { bandQrImg = null; }
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
   // ONE sealing time for the run. The seal is not the moment the PDF finished
@@ -28135,7 +28150,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     } catch (eLogo) { logoC = null; }
     var cy = cH - 64;
     if (logoC) {
-      var lw = Math.min(cW * 0.30, logoC.width), lh = lw * (logoC.height / logoC.width);
+      var lw = Math.min(cW > cH ? cH * 0.24 : cW * 0.30, logoC.width), lh = lw * (logoC.height / logoC.width);
       cover.drawImage(logoC, { x: (cW - lw) / 2, y: cy - lh, width: lw, height: lh });
       cy -= lh + 26;
     } else {
@@ -28184,7 +28199,11 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
       if (sealMeta.id.id) rows.push(['ID NUMBER', sealMeta.id.id, courierC]);
       if (sealMeta.id.e) rows.push(['EMAIL', sealMeta.id.e, helv]);
     }
-    var rowX = 64, rowMax = cW - 128;
+    // A wide page has no room for the code above the record, so there it stands beside
+    // it (audit of 24 December 2026: a bundle that opened with a landscape page lost it).
+    var sideQr = cW > cH ? Math.min(cW * 0.30, cy - 90) : 0;
+    if (sideQr < 110) sideQr = 0;
+    var rowX = 64, rowMax = cW - 128 - (sideQr ? sideQr + 52 : 0);
     var rowLines = [], rowsH = 0;
     for (var r = 0; r < rows.length; r++) {
       rowLines[r] = wrapC(rows[r][1], rows[r][2], 8.5, rowMax);
@@ -28227,8 +28246,15 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     // Below this the code cannot be read off paper, so the page keeps the printed
     // record (which is permanent) and says plainly that the code is absent -
     // a QR forced into negative space would have clipped the record instead.
-    if (qrSide < 40) { qrSide = 0; coverQrImg = null; }
-    if (coverQrImg) {
+    if (qrSide < 40 && !sideQr) { qrSide = 0; coverQrImg = null; }
+    if (coverQrImg && sideQr) {
+      var sqX = cW - 64 - sideQr;
+      cover.drawRectangle({ x: sqX - padQ, y: cy - sideQr - padQ, width: sideQr + padQ * 2, height: sideQr + padQ * 2, color: WHITE_C });
+      cover.drawImage(coverQrImg, { x: sqX, y: cy - sideQr, width: sideQr, height: sideQr });
+      var capS = coverQrIsRecord ? 'Scan with a phone camera to read the seal' : 'Scan to open the verification page';
+      cover.drawText(safeC(capS), { x: sqX + (sideQr - helv.widthOfTextAtSize(safeC(capS), 8)) / 2, y: cy - sideQr - padQ - 12, size: 8, font: helv, color: LIGHT_C });
+      cy -= 4;
+    } else if (coverQrImg) {
       cover.drawRectangle({ x: (cW - qrSide) / 2 - padQ, y: cy - qrSide - padQ, width: qrSide + padQ * 2, height: qrSide + padQ * 2, color: WHITE_C });
       cover.drawImage(coverQrImg, { x: (cW - qrSide) / 2, y: cy - qrSide, width: qrSide, height: qrSide });
       cy -= qrSide + padQ + 16;
@@ -28303,7 +28329,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     // coordinates, and the seal furniture owns only the added space.
     const fy = pageH * 0.02, fs = Math.min(pageW, pageH) * 0.018;
     const footH = fy + fs*3;
-    const panelSize = Math.max(Math.min(pageW, pageH) * 0.051, 26);
+    const panelSize = Math.max(Math.min(pageW, pageH) * 0.082, 46);
     const headH = panelSize + 10;
     // The cover carries no header band, so its page grows downward only: adding
     // headH there left a white strip above the navy and floated the top gold
@@ -28324,8 +28350,8 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
       const panelX = ox + mbox.width - panelSize - 8;
       const panelY = headY + (headH - panelSize) / 2;
       pg.drawRectangle({ x: panelX, y: panelY, width: panelSize, height: panelSize, color: rgb(1, 1, 1), opacity: 0.95 });
-      if (qrImg) {
-        pg.drawImage(qrImg, { x: panelX + 2, y: panelY + 2, width: panelSize - 4, height: panelSize - 4 });
+      if (bandQrImg) {
+        pg.drawImage(bandQrImg, { x: panelX + 4, y: panelY + 4, width: panelSize - 8, height: panelSize - 8 });
       } else {
         pg.drawText(sealId.substring(0, 8), { x: panelX + 2, y: panelY + panelSize/2, size: 5, font: helv, color: rgb(0.3, 0.3, 0.3) });
       }
@@ -28893,7 +28919,7 @@ function voRenderAudioFiles() {
   rows.push('<div id="voTranscribeNote" style="margin-top:10px;padding:8px 10px;border:1px solid #D4A843;border-radius:6px;">' +
     '<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#F8F9FA;">' +
     '<span style="margin-top:1px;">' + (tcOn ? '&#9679;' : '&#9675;') + '</span>' +
-    '<span><strong>Transcription: ' + (tcOn ? 'on (Seal document with forensic report)' : 'off (Seal document)') + '.</strong> With a forensic report, each recording is sent to the AI service for machine transcription — <strong style="color:#D4A843;">the audio leaves this device for that step</strong>, unlike sealing, which is entirely local. Transcripts appear in the Evidence Report under a machine-transcript banner: they are reading aids, not evidence — the sealed audio is. Leave unticked for privileged or sensitive recordings.</span></div></div>');
+    '<span><strong>Transcription: ' + (tcOn ? 'on (Seal document with forensic report)' : 'off (Seal document)') + '.</strong> With a forensic report, each recording is sent to the AI service for machine transcription — <strong style="color:#D4A843;">the audio leaves this device for that step</strong>, unlike sealing, which is entirely local. Transcripts appear in the Evidence Report under a machine-transcript banner: they are reading aids, not evidence — the sealed audio is. Choose Seal document for privileged or sensitive recordings.</span></div></div>');
   rows.push('<div style="font-size:12px;color:#8ea3b5;margin-top:8px;line-height:1.6;">Audio is sealed exactly as-is: the SHA-512 fingerprint and Bitcoin anchor cover these exact bytes, and the seal record lives on the certificate and .ots receipt. The audio file is never altered. A transcript is not evidence — the sealed audio is.' +
     ' Add the WhatsApp chat export (.txt, from Export chat — or drop the whole export .zip here; it is unpacked on this device) to tie each note to its sender and time in WhatsApp\'s own words, and screen grabs (.png/.jpg) as visual corroboration — a Voice-Note Evidence Report will be built and sealed with the batch.</div>');
   list.innerHTML = rows.join('');
@@ -29075,10 +29101,51 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
   return await doc.save();
 }
 
+// True when a transcript is mostly one short phrase said ten times or more in a row.
+// A recording with no speech in it came back as "I'm sorry" about a hundred times, and
+// the sealed report printed that as its transcript (audit of 24 December 2026).
+function voTranscriptLoops(text) {
+  var w = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}'\u2019\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  for (var n = 1; n <= 8; n++) {
+    for (var i = n, run = n; i < w.length; i++) {
+      run = w[i] === w[i - n] ? run + 1 : n;
+      if (run >= n * 10 && run * 2 >= w.length) return true;
+    }
+  }
+  return false;
+}
+// The voice-note files as one ZIP locked with the person's password, or null when it
+// could not be locked. An unlocked ZIP is never handed over in its place.
+async function voLockedZip(entries, password) {
+  try {
+    var B = window.VoSealShareBundle, bytes = await B.buildBundle(entries, password), info = B.inspectZip(bytes);
+    if (!info.length || !info.every(function (x) { return x.encrypted && x.aes; })) return null;
+    return new Blob([bytes], { type: 'application/zip' });
+  } catch (e) { console.warn('Voice-note ZIP could not be locked:', e && e.message); return null; }
+}
+// The password for this run, or null when protection is off. Protection that is on
+// but not usable stops the run: a file never leaves unprotected in silence.
+function voChosenPassword() {
+  if (document.getElementById('passwordToggle') && document.getElementById('passwordToggle').checked) {
+    var _pw1 = (document.getElementById('docPassword') && document.getElementById('docPassword').value) || '';
+    var _pw2 = (document.getElementById('docPasswordConfirm') && document.getElementById('docPasswordConfirm').value) || '';
+    if (!_pw1 || !_pw2)
+      throw new Error('Password protection is switched ON, but a password box is empty. Type the same password (at least 8 characters) into BOTH boxes, or switch password protection off.');
+    if (_pw1.length < 8)
+      throw new Error('Password protection is switched ON, but the password is too short. Use at least 8 characters, or switch password protection off.');
+    if (_pw1 !== _pw2)
+      throw new Error('Password protection is switched ON, but the two password boxes do not match. Re-type the SAME password in both boxes.');
+    return _pw1;
+  }
+  return null;
+}
+
 async function voSealAudioBatch() {
   var files = selectedAudioFiles.slice(0, VO_AUDIO_MAX_FILES);
   if (!files.length) return;
   var btn = document.getElementById('sealBtn');
+  var zipPassword = null;
+  try { zipPassword = voChosenPassword(); } catch (pwErr) { alert(pwErr.message); return; }
   btn.disabled = true;
   // Forensic mode transcribes on the service; the same pre-flight applies.
   if (typeof sealMode !== 'undefined' && sealMode === 'forensic') {
@@ -29200,7 +29267,10 @@ async function voSealAudioBatch() {
         }
         var tRaw = await tRes.text().catch(function () { return ''; });
         var tJson = null; try { tJson = JSON.parse(tRaw); } catch (tpe) {}
-        if (tRes.ok && tJson && tJson.machineGenerated === true && tJson.text) {
+        if (tRes.ok && tJson && tJson.machineGenerated === true && voTranscriptLoops(tJson.text)) {
+          reportItems[ti].transcript = null;
+          reportItems[ti].transcriptNote = 'not printed — the speech model returned one phrase over and over, which it does when it hears noise, music or silence instead of clear speech. Listen to the sealed audio';
+        } else if (tRes.ok && tJson && tJson.machineGenerated === true && tJson.text) {
           reportItems[ti].transcript = tJson.text;
         } else {
           reportItems[ti].transcript = null;
@@ -29231,8 +29301,7 @@ async function voSealAudioBatch() {
       var vrBytes = await buildVoiceNoteReport(reportItems, manifestInfo, shotInfos, new Date());
       var vrSha512 = await computeSHA512(new Uint8Array(vrBytes));
       var vrSealId = 'VO-' + vrSha512.substring(0, 12).toUpperCase();
-      var vrQrContent = 'https://verumglobal.foundation/verify.html?h=' + vrSha512.substring(0, 32);
-      var vrQr = await generateQRDataURL(vrQrContent, 400);
+      var vrQr = await voPageCode(vrSha512, vrSealId);
       var vrSealed = (window.VerumReport && typeof window.VerumReport.seal === 'function')
         ? await window.VerumReport.seal(vrBytes, { sealId: vrSealId, sha512: vrSha512, qrDataURL: vrQr, sourceName: 'voice-note batch (' + reportItems.length + ' recordings)' })
         : vrBytes;
@@ -29251,8 +29320,11 @@ async function voSealAudioBatch() {
     out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="voice-note-evidence-report-sealed.pdf">⬇ Download Voice-Note Evidence Report (sealed PDF)</a>');
   }
   if (shareEntries.length) {
-    var zipUrl = URL.createObjectURL(voZipBundle(shareEntries));
-    out.push('<a class="download-btn" href="' + zipUrl + '" download="voice-notes-sealed.zip">⬇ Download sealed voice notes (ZIP: audio + certificates + receipts)</a>');
+    var shareZip = zipPassword ? await voLockedZip(shareEntries, zipPassword) : voZipBundle(shareEntries);
+    if (shareZip) out.push('<a class="download-btn" href="' + URL.createObjectURL(shareZip) + '" download="voice-notes-sealed.zip">⬇ Download sealed voice notes (ZIP' + (zipPassword ? ', password-locked' : '') + ': audio + certificates + receipts)</a>');
+    if (zipPassword) out.push('<div style="font-size:13px;color:#D4A843;margin-top:8px;line-height:1.6;">' + (shareZip
+      ? '&#128274; The ZIP is locked with your password (AES-256). Send the password in a separate message. File names can be seen without it. Some phones need an app such as ZArchiver, 7-Zip or WinZip to open it. The report above is not locked: it is your own copy.'
+      : 'The password lock could not be applied, so no ZIP is offered. Try again, or use another browser.') + '</div>');
   }
   if (privEntries.length) {
     var privUrl = URL.createObjectURL(voZipBundle(privEntries));
@@ -29296,7 +29368,7 @@ async function voPreflightForensicService(fetchImpl) {
 }
 // The words the person sealing sees when forensic mode cannot run here.
 function voPreflightMessage(pre, host) {
-  var tail = '\n\nOpen https://webdocsol.liamhigh78.workers.dev/seal-document.html and try again, or choose Seal document (no analysis; nothing leaves this device).';
+  var tail = '\n\nOpen https://webdocsol.liamhigh78.workers.dev/seal-document.html and try again, or choose Seal document (no analysis; your document never leaves this device).';
   if (pre.reason === 'unreachable' || pre.reason === 'timeout') {
     return 'Seal document with forensic report needs the forensic service, and it could not be reached from ' + host + ' (' + (pre.reason === 'timeout' ? 'no answer within ' + Math.round(VO_PREFLIGHT_TIMEOUT_MS / 1000) + ' seconds' : 'network error') + '). Nothing was sealed. Check the connection and try again.' + tail;
   }
@@ -29569,14 +29641,19 @@ async function voStartSealingRun() {
     else if (err && typeof err === 'string') errorMsg = err;
     else if (err) errorMsg = JSON.stringify(err);
 
+    // A password the person has to retype is not a fault in the PDF, and an empty or
+    // damaged file is named as that, not by the PDF library's own words.
+    var ownWords = /^Password protection is switched ON/.test(errorMsg);
+    var notPdf = !ownWords && (!selectedFile || !selectedFile.size || /No PDF header|Failed to parse PDF|reading '(?:Pages|Root|Kids)'|Expected instance of PDF/i.test(errorMsg));
     var resultsEl = document.getElementById('results');
     resultsEl.classList.add('visible');
     resultsEl.innerHTML =
-      '<h3 style="color:#ef4444;">Sealing Failed</h3>' +
+      '<h3 style="color:#ef4444;">' + (ownWords ? 'Not Sealed Yet' : 'Sealing Failed') + '</h3>' +
       '<div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:12px;padding:20px;margin:16px 0;font-size:14px;color:#D5D8DD;">' +
-      '<strong style="color:#ef4444;">Error:</strong> ' + errorMsg + '<br><br>' +
-      '<strong>What went wrong:</strong><br>The PDF could not be fully processed.<br><br>' +
-      '<strong>Try:</strong><br>Print the PDF to a new PDF file<br>Use a PDF optimizer<br>Try on a desktop computer' +
+      (ownWords ? escapeHtml(errorMsg) :
+      '<strong style="color:#ef4444;">' + (notPdf ? 'This file is empty or damaged, so it cannot be read as a PDF.' : 'Error:') + '</strong> ' + (notPdf ? '' : escapeHtml(errorMsg)) + '<br><br>' +
+      (notPdf ? 'Nothing was sealed. ' : '<strong>What went wrong:</strong><br>The PDF could not be fully processed. ') +
+      '<br><br><strong>Try:</strong><br>' + (notPdf ? 'Open the file to see whether it opens at all<br>Download it again, or ask for a new copy' : 'Print the PDF to a new PDF file<br>Use a PDF optimizer<br>Try on a desktop computer')) +
       '</div>' +
       '<button class="seal-btn" onclick="resetSealing()" style="margin-top:20px;">Try Again</button>';
     resultsEl.scrollIntoView({behavior:'smooth'});
@@ -29609,8 +29686,30 @@ function isAiReviewEnabled() {
 // is self-diagnosing instead of a silent "service unavailable".
 window._voLastAiError = null;
 
+// The page promises that the sealer's GPS position and device are never sent. The
+// report prints the position, and the AI is given the report's text, so the
+// position is taken out of every AI request here, at the one exit (audit of
+// 24 December 2026: it was in the narrate and the human-report requests).
+function voAiBody(payload) {
+  var marks = [];
+  [gpsCoords && gpsCoords.lat, gpsCoords && gpsCoords.lng].forEach(function (v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return;
+    [String(v), Number(v).toFixed(6), Number(v).toFixed(5), Number(v).toFixed(4), String(Number(v))].forEach(function (t) {
+      if (/\.\d{3,}/.test(t) && marks.indexOf(t) < 0) marks.push(t);
+    });
+  });
+  marks.sort(function (a, b) { return b.length - a.length; });
+  return JSON.stringify(payload, function (key, value) {
+    if (typeof value === 'number') return marks.indexOf(String(value)) >= 0 ? null : value;
+    if (typeof value !== 'string') return value;
+    if (marks.length) value = value.replace(/Sealing location \(GPS\):[^\u2014]{0,120}\u2014 captured on the sealing device at seal time and recorded in the seal metadata\.?/g, '');
+    for (var i = 0; i < marks.length; i++) value = value.split(marks[i]).join('[position not sent]');
+    return value;
+  });
+}
 async function aiApiPost(path, payload, timeoutMs, diagnostic) {
   var startedAt = Date.now();
+  var body = voAiBody(payload);
   var status = null;
   var awake = typeof VoAwake !== 'undefined' ? VoAwake : null, attempt = awake ? awake.mark() : null;
   for (;;) {
@@ -29632,7 +29731,7 @@ async function aiApiPost(path, payload, timeoutMs, diagnostic) {
       var res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: body,
         signal: ctrl.signal
       });
       status = res.status;
@@ -31978,8 +32077,6 @@ async function aiNarrateReport(findings, score, verdict) {
     findingsPruned: 0,
     generatedUtc: new Date().toISOString()
   };
-  if (gpsCoords) { metadata.gps = gpsCoords.lat + ',' + gpsCoords.lng; if (gpsCoords.accuracy) metadata.gpsAccuracy = Math.round(gpsCoords.accuracy) + 'm'; }
-  if (deviceInfo) { metadata.device = deviceInfo; }
   // User-entered case details are authoritative context for the narrator —
   // real case name, references, parties and jurisdiction, sent only when the
   // user typed them (they are already destined for the report cover).
@@ -34006,17 +34103,7 @@ async function runSealingPipeline() {
   // failed the ">=8 && matches" test, the password was silently dropped and the
   // file came out UNPROTECTED even though the user switched protection on. A
   // sensitive report must never leave unprotected when a password was requested.
-  if (document.getElementById('passwordToggle') && document.getElementById('passwordToggle').checked) {
-    var _pw1 = (document.getElementById('docPassword') && document.getElementById('docPassword').value) || '';
-    var _pw2 = (document.getElementById('docPasswordConfirm') && document.getElementById('docPasswordConfirm').value) || '';
-    if (!_pw1 || !_pw2)
-      throw new Error('Password protection is switched ON, but a password box is empty. Type the same password (at least 8 characters) into BOTH boxes, or switch password protection off.');
-    if (_pw1.length < 8)
-      throw new Error('Password protection is switched ON, but the password is too short. Use at least 8 characters, or switch password protection off.');
-    if (_pw1 !== _pw2)
-      throw new Error('Password protection is switched ON, but the two password boxes do not match. Re-type the SAME password in both boxes.');
-    password = _pw1;
-  }
+  password = voChosenPassword();
 
   // Step 3: OpenTimestamps runs AFTER step 6. The receipt must commit to the
   // exact sealed/encrypted bytes delivered, which do not exist yet.
@@ -34628,8 +34715,7 @@ async function runSealingPipeline() {
       rMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME;
       rMeta.sealId = rSealId;
       rMeta.report = true;
-      var rQrContent = 'https://verumglobal.foundation/verify.html?h=' + rSha512.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(rMeta, null))));
-      var rQr = await generateQRDataURL(rQrContent, 400);
+      var rQr = await voPageCode(rSha512, rSealId);
 
       console.log('[VO-REPORT-DEBUG] About to seal report', {
         seal_id: rSealId,
@@ -34794,8 +34880,7 @@ async function runSealingPipeline() {
           var hSealId = 'VO-' + hSha512.substring(0, 12).toUpperCase();
           var hMeta = collectSealMetadata();
           hMeta.sha512 = hSha512; hMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; hMeta.sealId = hSealId; hMeta.report = true;
-          var hQrContent = 'https://verumglobal.foundation/verify.html?h=' + hSha512.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(hMeta, null))));
-          var hQr = await generateQRDataURL(hQrContent, 400);
+          var hQr = await voPageCode(hSha512, hSealId);
           var hSealedBytes = await window.VerumReport.seal(hBytes, { sealId: hSealId, sha512: hSha512, qrDataURL: hQr, sourceName: selectedFile.name, sealLabel: voSealLabel(), sealedLine: true, titleSuffix: ' — Sealed Forensic Ledger', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
           var hSubmission = await voSubmitDeliveredFileOTS(hSealedBytes);
           var hDigestHex = hSubmission.digestHex;
@@ -34824,7 +34909,7 @@ async function runSealingPipeline() {
         var layoutTitles = ((reportInput.aiReading && reportInput.aiReading.statements) || []).map(function (x) { return x.document && x.document.subject; }).filter(Boolean);
         var rSha = await computeSHA512(rBytes), rSeal = 'VO-' + rSha.substring(0, 12).toUpperCase(), rMeta = collectSealMetadata();
         rMeta.sha512 = rSha; rMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; rMeta.sealId = rSeal; rMeta.report = true;
-        var rQr = await generateQRDataURL('https://verumglobal.foundation/verify.html?h=' + rSha.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(rMeta, null)))), 400);
+        var rQr = await voPageCode(rSha, rSeal);
         var rSealed = await window.VerumReport.seal(rBytes, { sealId: rSeal, sha512: rSha, qrDataURL: rQr, sourceName: reportInput.documents[0].name, sealLabel: voSealLabel(), sealedLine: true, titleSuffix: ' — Sealed Forensic Report', otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME });
         // Section 10: three documents, three seals.
         if (rSeal === reportInput.ledgerSealId || rSeal === sealId || reportInput.ledgerSealId === sealId) throw new Error('two documents carry one seal');
@@ -34927,8 +35012,7 @@ async function runSealingPipeline() {
               fnMeta.sha512 = fnSha512; fnMeta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME; fnMeta.sealId = fnSealId; fnMeta.report = true;
               var fnQr = null;
               try {
-                var fnQrContent = 'https://verumglobal.foundation/verify.html?h=' + fnSha512.substring(0, 32) + '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(fnMeta, null))));
-                fnQr = await generateQRDataURL(fnQrContent, 400);
+                fnQr = await voPageCode(fnSha512, fnSealId);
               } catch (fnQrErr) { console.warn('Forensic narrative QR generation failed; sealing continues without a QR.', fnQrErr); }
               var fnSealed = await window.VerumReport.seal(narrativeDocument.bytes, {
                 sealId: fnSealId, sha512: fnSha512, qrDataURL: fnQr, sourceName: runPacks.forensicNarrativeInput.documentName,
@@ -35464,6 +35548,9 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   // Protected-input seals: state plainly that the file was sealed as-is, and
   // whether a requested new password was skipped (re-encrypting an encrypted
   // file corrupts it — honesty over silence).
+  // The preview text describes stamped pages, which a locked file does not have.
+  var stampedText = document.querySelector('#results .preview-section');
+  if (stampedText) stampedText.style.display = window._voSealedAsIs ? 'none' : '';
   var asIsNoteEl = document.getElementById('asIsNote');
   if (asIsNoteEl) {
     if (!asIsNoteEl.dataset.baseHtml) asIsNoteEl.dataset.baseHtml = asIsNoteEl.innerHTML;
@@ -35508,7 +35595,8 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       var sealedSize = (sealedBytes && typeof sealedBytes.byteLength === 'number') ? sealedBytes.byteLength : (sealedBytes && sealedBytes.length) || null;
       if (sealedSize) {
         var sizeTxt = 'Sealed ' + voFmtBytes(sealedSize) + (keptAsIs ? ' (unchanged)' : '');
-        if (origSize && !keptAsIs) sizeTxt = 'Original ' + voFmtBytes(origSize) + '  →  ' + sizeTxt + ' (' + (sealedSize >= origSize ? '+' : '−') + voFmtBytes(Math.abs(sealedSize - origSize)) + ' for the watermark, QR and footer on every page)';
+        if (window._voSealedAsIs) sizeTxt = voFmtBytes(sealedSize) + ' (sealed exactly as it is)';
+        else if (origSize && !keptAsIs) sizeTxt = 'Original ' + voFmtBytes(origSize) + '  →  ' + sizeTxt + ' (' + (sealedSize >= origSize ? '+' : '−') + voFmtBytes(Math.abs(sealedSize - origSize)) + ' for the watermark, QR and footer on every page)';
         document.getElementById('sizeDisplay').textContent = sizeTxt;
         sizeRow.style.display = 'block';
       } else { sizeRow.style.display = 'none'; }
@@ -35622,7 +35710,15 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   // seal, we refuse and make the failure loud. (Encrypted variants derive from
   // these same bytes, which are asserted here before any encryption ran.)
   const sL = document.getElementById('downloadSealedPdf');
-  try {
+  if (window._voSealedAsIs) {
+    // A PDF that came in locked holds no seal inside it, so the page hands out no copy
+    // of it: the person's own file is the sealed one, and the certificate names it.
+    sL.removeAttribute('href');
+    sL.removeAttribute('download');
+    sL.style.pointerEvents = 'none';
+    if (!sL.dataset.label) sL.dataset.label = sL.innerHTML;
+    sL.innerHTML = '&#128274; Keep your own file: it is the sealed one, unchanged';
+  } else try {
     window.VoSealGuard.assertSealed(sealedBytes, sealedName);
     const sU = voMakeObjectURL(new Blob([sealedBytes], {type: 'application/pdf'}));
     sL.href = sU; sL.download = sealedName;
@@ -35904,11 +36000,11 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
         '3. To get in, they must email you asking for it.<br>' +
         '<strong>4. That email is your proof a human received and opened it.</strong><br>' +
         '5. You reply with the password. Silence means it was never opened.<br><br>' +
-        '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + password + '</span><br>' +
+        '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + escapeHtml(password) + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password in a separate message, never with the document.</strong>'
       : '<strong style="color:#D4A843;font-size:16px;">&#128272; Password protection active (.voice)</strong><br><br>' +
         'Standard PDF encryption was unavailable, so this is a .voice container. The recipient opens it at verumglobal.foundation/verify.html with the password.<br><br>' +
-        '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + password + '</span><br>' +
+        '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + escapeHtml(password) + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password separately from the document.</strong>';
     el.parentNode.insertBefore(banner, el.nextSibling);
   } else if (window.VoSealGuard.isSealed(sealedBytes)) {
@@ -36132,5 +36228,5 @@ function resetSealing() {
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 </script>
-<script>window.__CF$cv$params={r:'a4888d59a8b25d66',t:'MTc5MTY2NjAwMA==',u:'01a1279d9444741cb785f28b6572cdac',ut:'ZcP5Vp8NQ0SD7gDrjcU.Cg.Ac.Bb8Lpq2pFpzViaGyU-1791666000-1.2.1.1-OKlHHqNI9N00Kx8gS.7s.xg0PQX9tSci3jFhJ92dj5iGy7VSTZyTEOOxM8ZYQFa3Nh49vMFqelAQngVsoBHXzluIAbejuWYfm3ImG7Q7ExU',i:60};(function(){if(!document.body)return;var s=document.createElement('script');s.src='/cdn-cgi/challenge-platform/scripts/precursor/main.js';document.head.appendChild(s);})();</script><script>window.__CF$cv$params={r:'a48af4da8969cb3f',t:'MTc5MTY5MTIxMQ==',u:'01a1291e44b47701be71305093ae923a',ut:'VnEK9T78AseVFskuFEGm6YNNI1apc7W5XFCfngbsTCA-1791691211-1.2.1.1-3qum5nLuf5oEyVYquoC_39.AXMBRMjSXPod4EIN_OMLTL81HmpHSOq1SyFtC8jycXxYn23KsOJq54F7TptPLOAkIlKzzTO2TNk3Y5A3M1dQ',i:60};(function(){if(!document.body)return;var s=document.createElement('script');s.src='/cdn-cgi/challenge-platform/scripts/precursor/main.js';document.head.appendChild(s);})();</script></body>
+</body>
 </html>
