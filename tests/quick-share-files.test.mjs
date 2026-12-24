@@ -455,6 +455,10 @@ for (const f of ['verify.html', 'verify-share.js']) {
   const zipNames = async (f) => { const t = Buffer.from(await f.arrayBuffer()).toString('latin1'); return ['a-sealed.pdf', 'VO-0123456789AB-verification-certificate.pdf', 'v.ots'].filter((n) => t.includes(n)).length; };
 
   let p = await page();
+  p.c.navigator.canShare = ({ files }) => files.length === 1 && /pdf$/.test(files[0].name);
+  await p.c.t.cert(); p.c.t.share('sender');
+  ok(p.log.at(-1)[0] === 'share' && p.log.at(-1)[1].files[0].name === 'a-sealed.pdf' && !/certificate/.test(p.log.at(-1)[1].text.split('Please')[0]) && await zipNames(p.log[0][1]) === 3, 'a share sheet that takes one file gets the document, and the text does not promise more');
+  p = await page();
   await p.c.t.cert();
   p.c.t.share('sender');
   ok(p.log.map((x) => x[0]).join() === 'save,click,share', 'the copy starts to save before the share sheet opens, in the same tap (' + p.log.map((x) => x[0]) + ')');

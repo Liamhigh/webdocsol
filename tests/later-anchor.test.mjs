@@ -178,7 +178,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   const v = read('verify.html');
   const grab = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b); return v.slice(i + a.length, j); };
   const pure = new Function(grab('__QR_PURE_START__', '__QR_PURE_END__') + grab('__QR_PURE2_START__', '__QR_PURE2_END__') +
-    '\nreturn { parseQrPayloadText, buildQrSealCardHtml, buildQrCrossChecks };')();
+    '\nreturn { parseQrPayloadText, buildQrSealCardHtml, buildQrCrossChecks, buildVerifyLink };')();
 
   // 1. Sealed time from the printed footer, never guessed
   ok(/if \(!lastSealTimestamp && seal && \(seal\.scheme === 'v2' \|\| seal\.scheme === 'legacy'\)\) \{\s*fillPrintedSealTime\(/.test(v),
@@ -200,8 +200,24 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   // 3. QR payloads
   const delivered = 'fc50b04d7c294e1f661b66afe4e18b42c01a7d182ea203e723e57907b8a16143225a00ccdd5a8618a85cdda8873f9a6f35b388589d94515c0c01141465c4e78d';
   const orig = '7f2c6814f2ae5d085763fe0c9536423f04675a5a309709341b77b0b1601df0f4d94c0f54f1567e629264b6ec74c0c3dcc1e1aa08b5aa5e05201c1ade92d82f65';
-  ok(/sha512Of: 'delivered-sealed-file',/.test(v) && /timestamp: \(meta && meta\.timestamp\) \? meta\.timestamp : \(voPrintedSealTime \|\| null\),/.test(v),
-    'new verify-page QR payload carries sha512Of and the sealing time when known');
+  // The page's own link and QR code (founder's phone test, 24 December 2026: the shared
+  // link opened an empty check, and the "scan to verify" code held text, not a link).
+  {
+    const link = pure.buildVerifyLink({ sealId: 'VO-7F2C6814F2AE', sender: 'A Name', gps: '-30.8,30.3', device: 'phone' }, delivered, '18/12/2026 09:52:59 Africa/Johannesburg');
+    ok(/^https:\/\/verumglobal\.foundation\/verify\.html\?h=fc50b04d7c294e1f661b66afe4e18b42&m=[A-Za-z0-9%]+$/.test(link), 'the shared link is the site\'s verify link, h= and m=: ' + link);
+    ok(!/A Name|30\.8|phone/.test(Buffer.from(decodeURIComponent(link.split('&m=')[1]), 'base64').toString()), 'no name, place or device goes into a link');
+    const seal2 = { scheme: 'v2', sealId: 'VO-7F2C6814F2AE', origHash: orig };
+    const old = 'https://www.verumglobal.foundation/verify?seal=VO-7F2C6814F2AE&hash=fc50b04d7c294e1f661b66afe4e18b42';
+    for (const [name, l] of [['new', link], ['old seal=/hash=', old]]) {
+      const got = pure.parseQrPayloadText(l);
+      ok(got.ok && got.payload.meta.sealId === 'VO-7F2C6814F2AE' && /sealed file as delivered, first 32 hex/.test(pure.buildQrSealCardHtml(got.payload)), name + ' link: the page names the seal and the file it is for');
+      const good = pure.buildQrCrossChecks(got.payload, {}, seal2, delivered), bad = pure.buildQrCrossChecks(got.payload, {}, seal2, orig);
+      ok(/Match — Sealed file SHA-512/.test(good.html) && !/Mismatch/.test(good.html), name + ' link: the file that was sent matches');
+      ok(/Mismatch — Sealed file SHA-512/.test(bad.html), name + ' link: another file does not match');
+    }
+    ok(/Sealed \(as printed on the seal\)/.test(pure.buildQrSealCardHtml(pure.parseQrPayloadText(link).payload)), 'a printed local seal time is not labelled UTC');
+    ok((v.match(/buildVerifyLink\(meta, hashHex, /g) || []).length === 3 && !/buildQrData|params\.set\('hash'/.test(v), 'the share link and the QR code are the same link');
+  }
   const oldP = pure.parseQrPayloadText(JSON.stringify({ v: 'VO-DSS-1.2', url: 'https://www.verumglobal.foundation/verify.html', sealId: 'VO-7F2C6814F2AE', sha512: delivered, version: 'VO-SEAL2' }));
   ok(oldP && oldP.ok && oldP.payload.meta.sealId === 'VO-7F2C6814F2AE', 'old verify-page QR JSON (no time, no sha512Of) still parses');
   const oldCard = pure.buildQrSealCardHtml(oldP.payload);

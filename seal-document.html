@@ -34818,23 +34818,6 @@ async function runSealingPipeline() {
   shareAnonymousPatterns(fraudResult);
 }
 
-// Native share via the Web Share API. On a phone this opens the system share
-// sheet (WhatsApp, email, Drive, …) with the sealed/protected file attached.
-// Reads window._voShareBytes/_voShareName/_voShareType set by showResults.
-// Hidden entirely where file sharing is unsupported, so desktop users just use
-// the download button and nothing looks broken.
-// Build a File from the share payload. window._voShareBytes may be a
-// Uint8Array; copy it so the underlying ArrayBuffer is never detached by a
-// previous share attempt.
-function voShareFile() {
-  if (!window._voShareBytes) return null;
-  try {
-    var copy = new Uint8Array(window._voShareBytes);
-    return new File([copy], window._voShareName, { type: window._voShareType });
-  } catch (e) { return null; }
-}
-
-
 // ---- One-file bundle save (store-only ZIP, no dependency) ------------------
 // Saving the record used to fire one download per file, which trips the
 // browser's "allow multiple downloads?" permission prompt — and that grant
@@ -34896,61 +34879,13 @@ function voZipBundle(entries) {
   return new Blob(parts.concat(central, [eocd]), { type: 'application/zip' });
 }
 
-// Build the FULL share list — sealed/protected document + sealed forensic
-// report + findings JSON — from window._voShareFiles. Each byte payload is
-// copied so a previous share attempt can never leave a detached buffer.
-function voShareFileList() {
-  var out = [];
-  var items = window._voShareFiles || [];
-  for (var i = 0; i < items.length; i++) {
-    try {
-      var rawBytes = new Uint8Array(items[i].bytes);
-      var fileObj = new File([rawBytes], items[i].name, { type: items[i].type });
-      // Keep the bytes reachable synchronously: the one-file bundle save zips
-      // them inside the click handler, where File.arrayBuffer() (async) would
-      // lose the user-activation token the share sheet needs.
-      fileObj.voBytes = rawBytes;
-      out.push(fileObj);
-    } catch (e) {}
-  }
-  if (!out.length) {
-    var f = voShareFile();
-    if (f) { try { f.voBytes = new Uint8Array(window._voShareBytes); } catch (eB) {} out.push(f); }
-  }
-  return out;
-}
-
-// Pick the largest shareable subset of the bundle. Chrome/Android restricts
-// navigator.share files to an allowlist of MIME types — application/json is
-// NOT on it, so a bundle that includes the findings JSON can fail canShare()
-// as a whole and (previously) collapsed to a single file. We instead try, in
-// order: the full bundle, then everything the device says it can share, then
-// just the sealed document — so WhatsApp/email get the report too whenever
-// the device allows it.
-function voShareCandidates(files) {
-  var out = [];
-  if (!files.length) return out;
-  var canShare = navigator.canShare ? function (fs) {
-    try { return navigator.canShare({ files: fs }); } catch (e) { return false; }
-  } : null;
-  // 1) everything
-  out.push(files.slice());
-  // 2) drop the types the device can't share (keeps document + report, drops JSON)
-  if (canShare) {
-    var keep = files.filter(function (f) { return canShare([f]); });
-    if (keep.length && keep.length < files.length) out.push(keep);
-  }
-  // 3) last resort: the sealed document alone
-  if (files.length > 1) out.push([files[0]]);
-  return out;
-}
-
 // SEAL PAGE SHARE = ONE ZIP (founder request, Liam Highcock, 23 December 2026).
 // The Share button hands over ONE ZIP, <SealID>-sealed-bundle.zip, holding the
 // sealed PDF (exact bytes of "Download Sealed PDF"), the shareable seal
-// certificate, the .ots receipt, the anchor certificate when one was made, any
-// sealed forensic outputs of this run, and a README on verifying at
-// https://verumglobal.foundation/verify. The PRIVATE certificate is never in it.
+// certificate, the .ots receipt, the anchor certificate when one was made, every
+// other file in window._voShareFiles (the sealed reports of this run, and the files
+// that came in sealed), and a README on verifying at
+// https://verumglobal.foundation/verify.html. The PRIVATE certificate is never in it.
 // With password protection chosen at sealing, the ZIP is AES-256 encrypted
 // (WinZip AE-2) with that same password. The ZIP is built ahead of time when
 // the results appear, so navigator.share() runs synchronously inside the tap.
@@ -34971,7 +34906,8 @@ function voShareBundleNoteText(b) {
   var list = 'the sealed document' +
     (b && b.hasCertificate ? ', the shareable seal certificate' : '') +
     (b && b.hasOts ? ', the .ots receipt' : '') +
-    (b && b.hasAnchor ? ', the anchor certificate' : '') + ' and a README on how to verify';
+    (b && b.hasAnchor ? ', the anchor certificate' : '') +
+    (b && b.others ? ', ' + (b.others === 1 ? '1 other file' : b.others + ' other files') + ' of this run' : '') + ' and a README on how to verify';
   if (b && b.encrypted) {
     return 'Share sends ONE ZIP (' + b.name + ') with ' + list + '. The PRIVATE certificate is never included. ' +
       '\uD83D\uDD12 The ZIP is locked with the password you chose when sealing (AES-256). The recipient needs that password, sent separately. ' +
@@ -34980,7 +34916,7 @@ function voShareBundleNoteText(b) {
   return 'Share sends ONE ZIP (' + (b ? b.name : 'sealed bundle') + ') with ' + list + '. The PRIVATE certificate is never included. Attach the ZIP to WhatsApp or email.';
 }
 
-async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks, sealTime) {
+async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, sealTime) {
   var B = window.VoSealShareBundle;
   var mySeq = ++window._voShareBundleSeq;
   window._voShareBundle = { seq: mySeq, state: 'building' };
@@ -34992,15 +34928,8 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
     var cBtn = document.getElementById('downloadSealCertificate');
     var oBtn = document.getElementById('downloadOts');
     var aBtn = document.getElementById('downloadAnchorCert');
-    var extras = [];
-    var guardOk = function (x) { return x && x.bytes && window.VoSealGuard && window.VoSealGuard.isSealed(x.bytes); };
-    if (guardOk(runPacks.reportPack)) extras.push({ name: base + '-forensic-report-sealed.pdf', bytes: runPacks.reportPack.bytes });
-    if (guardOk(runPacks.humanReportPack)) extras.push({ name: base + '-preliminary-review-sealed.pdf', bytes: runPacks.humanReportPack.bytes });
-    if (guardOk(runPacks.forensicNarrativePack)) extras.push({ name: base + '-forensic-narrative-sealed.pdf', bytes: runPacks.forensicNarrativePack.bytes });
-    if (runPacks.findingsJson) {
-      try { extras.push({ name: base + '-findings.json', bytes: new TextEncoder().encode(JSON.stringify(runPacks.findingsJson, null, 2)) }); } catch (eJ) {}
-    }
-    if (runPacks.brain9Json && runPacks.brain9Json.bytes) extras.push({ name: runPacks.brain9Json.name, bytes: runPacks.brain9Json.bytes });
+    // The results page has already checked each of these; the first is the document itself.
+    var extras = (window._voShareFiles || []).slice(1).map(function (x) { return { name: x.name, bytes: x.bytes }; });
     // Password protection chosen: lock the ZIP with that password, also when
     // the input PDF was already password-protected and kept its own password
     // (encryptedBytes stays null there; the file itself is still protected).
@@ -35065,10 +34994,10 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
     window._voShareBundle = {
       seq: mySeq, state: 'ready', name: name, encrypted: zipLocked,
       hasCertificate: certificateOk,
-      hasOts: otsOk, hasAnchor: anchorOk, entryNames: entries.map(function (e) { return e.name; }),
+      hasOts: otsOk, hasAnchor: anchorOk, others: extras.length, entryNames: entries.map(function (e) { return e.name; }),
       // For "Share files separately" (devices such as Android Chrome that
-      // cannot share a ZIP): only the sealed PDF, the shareable certificate and
-      // the .ots receipt, and only when no password was set.
+      // cannot share a ZIP): the sealed PDF, the shareable certificate, the .ots
+      // receipt and the other files of the run, and only when no password was set.
       loose: zipLocked ? null : {
         sealedBytes: sealedBytes,
         sealedName: (sBtn && sBtn.getAttribute('download')) || (base + '-sealed.pdf'),
@@ -35076,7 +35005,8 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
         certName: (cBtn && cBtn.getAttribute('download')) || (base + '-seal-certificate.pdf'),
         privateCertBytes: window._voSealCertPrivate ? window._voSealCertPrivate.bytes : null,
         otsBytes: otsOk ? window._voOtsReceiptBytes : null,
-        otsName: (otsOk && oBtn.getAttribute('download')) || (base + '-' + sealId + '.ots')
+        otsName: (otsOk && oBtn.getAttribute('download')) || (base + '-' + sealId + '.ots'),
+        extras: entries.filter(function (e) { return extras.some(function (x) { return x.bytes === e.bytes; }); })
       },
       file: new File(zipParts, name, { type: 'application/zip' })
     };
@@ -35093,8 +35023,8 @@ async function voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password,
   }
 }
 
-// Loose files for "Share files separately": sealed PDF, shareable certificate,
-// and the .ots receipt as "<name>.ots.txt" (Android Chrome refuses .ots in the
+// Loose files for "Share files separately": sealed PDF, shareable certificate, the
+// other files of the run, and the .ots receipt as "<name>.ots.txt" (Android Chrome refuses .ots in the
 // share sheet; same bytes, as the verify page does). The PRIVATE certificate is
 // never added (checked by name and by bytes). Never called for a password-
 // protected run.
@@ -35116,6 +35046,7 @@ function voSeparateShareFiles(b) {
   }
   add(L.sealedBytes, L.sealedName || 'sealed.pdf', 'application/pdf');
   add(L.certBytes, L.certName || 'seal-certificate.pdf', 'application/pdf');
+  (L.extras || []).forEach(function (x) { add(x.bytes, x.name, /\.json$/i.test(x.name) ? 'application/json' : 'application/pdf'); });
   var renamed = false;
   if (L.otsBytes) {
     var on = String(L.otsName || 'receipt.ots');
@@ -35222,7 +35153,7 @@ function addShareButton() {
       shared = navigator.share({
         files: [zipFile],
         title: b.name,
-        text: window._voShareText || 'This document is sealed with Verum Omnis. Verify it at https://verumglobal.foundation/verify'
+        text: window._voShareText || 'This document is sealed with Verum Omnis. Verify it at https://verumglobal.foundation/verify.html'
       });
     } catch (eSync) {
       zipRefused('Sharing didn’t work on this device. ', true);
@@ -35279,7 +35210,7 @@ function addShareButton() {
       sharedSep = navigator.share({
         files: files,
         title: b.name.replace(/\.zip$/i, ''),
-        text: window._voShareText || 'This document is sealed with Verum Omnis. Verify it at https://verumglobal.foundation/verify'
+        text: window._voShareText || 'This document is sealed with Verum Omnis. Verify it at https://verumglobal.foundation/verify.html'
       });
     } catch (eSync) {
       hint.style.color = '#D4A843'; hint.textContent = 'Sharing didn’t work on this device. Attach the saved ZIP in WhatsApp or email.';
@@ -35902,7 +35833,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     }
   }
 
-  if (window._voShareBytes) voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, runPacks, meta && meta.t);
+  if (window._voShareBytes) voPrepareShareBundle(runSeq, sealId, base, sealedBytes, password, encryptedBytes, meta && meta.t);
 
   document.getElementById('results').classList.add('visible');
   document.getElementById('results').scrollIntoView({behavior:'smooth'});

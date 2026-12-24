@@ -369,7 +369,7 @@ for (const page of PAGES) {
     'the pipeline retries the watermark before sealing');
 
   // Whole-bundle share: report + findings JSON ride along with the document.
-  ok(html.includes('function voShareFileList'), 'share builds the full bundle file list');
+  ok(/var extras = \(window\._voShareFiles \|\| \[\]\)\.slice\(1\)/.test(html), 'the ZIP bundle takes every file of the run from one list');
   ok(/_voShareFiles\.push\(\{ bytes: runPacks\.reportPack\.bytes/.test(html),
     'sealed forensic report is included in the share bundle (from the current run\'s isolated slot)');
   ok(/runPacks\.findingsJson/.test(html) && /-findings\.json/.test(html),

@@ -364,6 +364,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   </div>
 
   <div class="upload-zone" id="dropZone">
+    <p class="verify-steps" id="linkSealNote" style="display:none"></p>
     <p class="verify-steps" style="font-size:12px">Your file stays on this device. To check its Bitcoin timestamp, only its fingerprint (SHA-256) is sent to public OpenTimestamps servers; a sealed file with no timestamp yet gets one that way.</p>
     <p class="verify-steps">1. Get the sealed PDF (or .voice file) from the sender &middot; 2. Drop it here (or paste the QR payload) &middot; 3. Read the verdict and download your verification receipt.</p>
     <div class="icon">&#128203;</div>
@@ -501,8 +502,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     <div class="qr-display" id="qrBox">
       <p style="font-family:'Courier New',monospace;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#4A7EC7;margin-bottom:12px">QR Code — Scan to Verify</p>
-      <canvas id="qrCanvas"></canvas>
-      <p style="font-size:0.8rem;color:#666;margin-top:12px">Contains the seal ID, the SHA-512 of this sealed file as delivered, and the verification link; new codes also carry the sealing time when it is printed on the seal. Bitcoin anchor status is displayed on the verification page — recent seals show PENDING until the Bitcoin block confirms (typically 1-2 hours)</p>
+      <canvas id="qrCanvas" style="max-width:100%;height:auto"></canvas>
+      <p style="font-size:0.8rem;color:#666;margin-top:12px">Opens the Verification Hub with this seal ID and the first 32 characters of this file&rsquo;s SHA-512. The person who scans it then drops in the sealed PDF, and the page says whether it is the same file.</p>
     </div>
 
     <div class="actions" id="actionsBox" style="display:none">
@@ -545,7 +546,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button class="btn btn-outline" id="driveShareLinkBtn" style="display:none" onclick="shareDriveLink()">&#128279; Share the Drive link</button>
       </div>
       <p class="custody-caption" id="largeBundleNote" style="display:none;color:#D4A843"></p>
-      <p class="custody-caption" id="chainShareNote" style="display:none" role="status"></p>
+      <p class="custody-caption" id="chainShareNote" style="display:none;overflow-wrap:anywhere" role="status"></p>
       <p class="custody-caption">Received this document? Verify it here, then tap <strong>Send my verification back</strong> to send your certificate and .ots to the sender.</p>
     </div>
   </div>
@@ -1432,12 +1433,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { voPrepareShareCertificate(); } catch (e) {}
     try { voUpdateLargeBundleNote(); } catch (e) {}
 
-    // Build verification URL
-    var verifyBase = window.location.origin + window.location.pathname;
-    var params = new URLSearchParams();
-    if (meta && meta.sealId) params.set('seal', meta.sealId);
-    params.set('hash', hashHex.substring(0, 32));
-    currentVerifyUrl = verifyBase + '?' + params.toString();
+    // The link this page shares
+    currentVerifyUrl = buildVerifyLink(meta, hashHex, (meta && meta.timestamp) || voPrintedSealTime);
 
     // Cross-check against a scanned QR payload (?h=...&m=...), when present
     try { crossCheckQrPayload(meta, seal, hashHex); } catch (qe) { console.warn('QR cross-check failed (verification unaffected):', qe); }
@@ -1763,7 +1760,35 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     metaSection.innerHTML = '<div class="meta-grid"><div class="meta-card"><h4>File SHA-512</h4><p>' + esc(hashHex) + '</p></div></div>';
   }
 
+  // Phones have no built-in PDF viewer in the page: an iframe there is a grey box,
+  // so the first page is drawn instead.
+  async function drawFirstPage(blob) {
+    if (typeof pdfjsLib === 'undefined') throw new Error('pdf.js not loaded');
+    if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
+    var doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    var page = await doc.getPage(1);
+    var vp = page.getViewport({ scale: Math.min(2, 1000 / page.getViewport({ scale: 1 }).width) });
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+    canvas.style.cssText = 'width:100%;height:auto;border-radius:8px;display:block';
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    var note = document.createElement('p');
+    note.style.cssText = 'font-size:0.8rem;color:#666;margin-top:8px';
+    note.textContent = 'Page 1 of ' + doc.numPages;
+    if (doc.destroy) doc.destroy();
+    return [canvas, note];
+  }
+
   function showPreview(blob) {
+    if (navigator.pdfViewerEnabled === false) {
+      previewBox.classList.remove('visible');
+      drawFirstPage(blob).then(function (nodes) {
+        if (blob !== currentPdfBlob) return; // another document is on the page now
+        previewContent.replaceChildren.apply(previewContent, nodes);
+        previewBox.classList.add('visible');
+      }).catch(function (e) { console.warn('Preview failed (verification unaffected):', e); });
+      return;
+    }
     var url = URL.createObjectURL(blob);
     previewContent.innerHTML = '<iframe src="' + url + '" style="width:100%;height:400px;border:none;border-radius:8px"></iframe>';
     previewBox.classList.add('visible');
@@ -1780,12 +1805,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (qrBox) { qrBox.classList.remove('visible'); qrBox.style.display = 'none'; }
         return;
       }
-      var qrData = buildQrData(meta, hashHex);
       var qr = qrcode(0, 'M'); // type 0 = auto size, EC level M
-      // qrcode-generator maps char codes 1:1 to bytes, so hand it the payload
-      // as UTF-8 bytes in a latin1 string (encodeURIComponent trick) — scanners
-      // then decode the JSON as UTF-8.
-      qr.addData(unescape(encodeURIComponent(qrData)));
+      qr.addData(buildVerifyLink(meta, hashHex, (meta && meta.timestamp) || voPrintedSealTime));
       qr.make();
       var count = qr.getModuleCount();
       var margin = 4;
@@ -1807,26 +1828,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       console.warn('QR card rendering failed (verification unaffected):', e && e.message ? e.message : e);
       if (qrBox) { qrBox.classList.remove('visible'); qrBox.style.display = 'none'; }
     }
-  }
-
-  function buildQrData(meta, hashHex) {
-    var data = {
-      v: 'VO-DSS-1.2',
-      url: window.location.origin + '/verify.html',
-      sealId: meta && meta.sealId ? meta.sealId : null,
-      sha512: hashHex,
-      otsDigest: meta && meta.otsDigest ? meta.otsDigest : null,
-      identity: meta && (meta.sender || meta.identity) ? (meta.sender || meta.identity) : null,
-      gps: meta && meta.gps ? meta.gps : null,
-      device: meta && meta.device ? meta.device : null,
-      timestamp: (meta && meta.timestamp) ? meta.timestamp : (voPrintedSealTime || null),
-      sha512Of: 'delivered-sealed-file',
-      version: meta && meta.version ? meta.version : null
-    };
-    // Remove nulls
-    var cleaned = {};
-    for (var k in data) { if (data[k] !== null) cleaned[k] = data[k]; }
-    return JSON.stringify(cleaned);
   }
 
   // ===== Web Share API / Samsung Quick Share: share the FILES =====
@@ -2027,7 +2028,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function voCopiedNote(ok, text) {
-    return ok ? 'Verify link copied: ' + text + '. ' : 'The verify link could not be copied; here it is: ' + text + '. ';
+    return ok ? 'Verify link copied. ' : 'The verify link could not be copied; here it is: ' + text + '. ';
   }
 
   // Shared by both buttons. Never awaits before navigator.share.
@@ -2039,7 +2040,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var cert = voSettledCert();
     var parts = voBundleParts(role, cert);
     var plan = S.planShare(navigator, parts, role);
-    var info = { certificate: !!parts.certificate, ots: plan.ots, otsName: plan.otsName, verdict: lastVerifyVerdict || null };
+    var info = { certificate: plan.mode === 'files' ? plan.files.indexOf(parts.certificate) >= 0 : !!parts.certificate, ots: plan.ots, otsName: plan.otsName, verdict: lastVerifyVerdict || null };
     var sealId = voShareSealId();
     var text;
     if (role === 'recipient') {
@@ -3459,7 +3460,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (el && /^Sealed: Unknown\s*$/.test(el.textContent || '')) {
       el.textContent = 'Sealed: ' + printed + ' (as printed on the seal)';
     }
-    // Redraw the verify-page QR so a new payload carries the printed seal time.
+    // The link and its QR code carry the printed seal time too.
+    if (lastHashHex) currentVerifyUrl = buildVerifyLink(parsedMeta, lastHashHex, printed);
     try { if (parsedMeta && lastHashHex && verdict === 'MATCH') showQrCode(parsedMeta, lastHashHex); } catch (e) {}
   }
 
@@ -3809,6 +3811,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     } };
   }
 
+  // The link this page shares and draws as its QR code: the site's one verify link,
+  // verify.html?h=<first 32 hex of the SHA-512>&m=<metadata>. Here h is the SHA-512
+  // of the sealed file as delivered, and m says so. Nobody's name, place or device
+  // goes into it: a link is sent to the web server when it is opened.
+  function buildVerifyLink(meta, hashHex, sealedTime) {
+    var m = { sealId: (meta && meta.sealId) || undefined, sha512Of: 'delivered-sealed-file',
+      timestamp: sealedTime || undefined, otsDigest: (meta && meta.otsDigest) || undefined };
+    return 'https://verumglobal.foundation/verify.html?h=' + String(hashHex).substring(0, 32).toLowerCase() +
+      '&m=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(m)))));
+  }
+
+  // Reads the parameters of a verify link. Links shared before 24 December 2026 named
+  // them seal= and hash= (the delivered file), which this page did not read.
+  function linkPayloadFromParams(qs, source) {
+    if (qs.get('hash') && !qs.get('h') && !qs.get('m')) {
+      var old = normalizeLinkPayload(qs.get('hash'), null, source, qs.get('seal'));
+      if (old.ok) old.payload.meta = Object.assign({}, old.payload.meta, { sha512Of: 'delivered-sealed-file' });
+      return old;
+    }
+    return normalizeLinkPayload(qs.get('h'), qs.get('m'), source, qs.get('s'));
+  }
+
   // Normalise the link form (?h=...&m=...) — from the page URL or a paste.
   function normalizeLinkPayload(hr, mr, source, sr) {
     var h = null;
@@ -3874,13 +3898,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         var qs;
         try { qs = new URLSearchParams(s.substring(qIdx + 1)); }
         catch (qe) { return { ok: false, error: 'Could not read the link parameters.' }; }
-        return normalizeLinkPayload(qs.get('h'), qs.get('m'), 'paste-link', qs.get('s'));
+        return linkPayloadFromParams(qs, 'paste-link');
       }
-      if (/^(h|m)=/i.test(s)) {
+      if (/^(h|m|seal|hash)=/i.test(s)) {
         var qs2;
         try { qs2 = new URLSearchParams(s); }
         catch (qe2) { return { ok: false, error: 'Could not read the payload parameters.' }; }
-        return normalizeLinkPayload(qs2.get('h'), qs2.get('m'), 'paste-link', qs2.get('s'));
+        return linkPayloadFromParams(qs2, 'paste-link');
       }
       // Bare m= blob (base64/base64url, possibly percent-encoded).
       if (/^[A-Za-z0-9+/=_%.-]{8,}$/.test(s)) {
@@ -3918,15 +3942,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       html += row('SHA-512 (sealed file as delivered)', hashRef);
     } else if (hashRef) html += row('Original Content SHA-512', hashRef);
     else if (payload.h) {
-      html += row('Original Content SHA-512 (first 32 hex)', payload.h + '…');
+      html += row((meta.sha512Of === 'delivered-sealed-file' ? 'SHA-512 (sealed file as delivered, first 32 hex)' : 'Original Content SHA-512 (first 32 hex)'), payload.h + '…');
       html += '<p class="qr-seal-note">This link carries the first 32 characters of the fingerprint, not the whole ' +
-        'payload. Drop the sealed PDF below and the page compares the file against this prefix.</p>';
+        'payload. Drop the sealed PDF in the box at the top of this page and it is compared with this prefix.</p>';
     }
     if (meta.otsDigest) html += row('OTS Digest (Bitcoin)', meta.otsDigest);
     var sealed = null;
     if (typeof meta.t === 'number' && isFinite(meta.t)) sealed = formatUtcFromEpoch(meta.t);
     if (!sealed && typeof meta.timestamp === 'string' && meta.timestamp.trim()) sealed = meta.timestamp.trim();
-    if (sealed) html += row('Sealed (UTC)', sealed);
+    // A time printed on a seal is the sealing device's local time, with its zone.
+    if (sealed) html += row(/(?:Z|UTC)$/.test(sealed) ? 'Sealed (UTC)' : 'Sealed (as printed on the seal)', sealed);
     if (!sealed && typeof meta.sealedAsPrinted === 'string' && meta.sealedAsPrinted.trim()) {
       html += row('Sealed (as printed on the cover)', meta.sealedAsPrinted.trim());
     }
@@ -3950,7 +3975,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (idRows) html += '<details class="qr-seal-details"><summary>Identity &amp; location</summary>' + idRows + '</details>';
 
     if (meta.verificationHint) html += '<p class="qr-seal-note">Note from the sealer: ' + esc(meta.verificationHint) + '</p>';
-    html += '<p class="qr-seal-caption">Payload read from a scanned QR code &mdash; not yet checked against a document. Upload the sealed PDF below to verify it against this payload.</p>';
+    html += '<p class="qr-seal-caption">Payload read from a scanned QR code &mdash; not yet checked against a document. Drop the sealed PDF in the box at the top of this page to check it against this payload.</p>';
     html += '<div id="qrCrossBlocks"></div>';
     html += '<p class="share-meta-note" id="qrParamNote" style="margin:12px 0 0"></p>';
     html += '</div>';
@@ -4000,10 +4025,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       // not the original-content hash. Compare it with the uploaded file's own
       // SHA-512 instead of reporting a false mismatch.
       var delivered = typeof deliveredSha512 === 'string' && /^[0-9a-fA-F]{128}$/.test(deliveredSha512) ? deliveredSha512.toLowerCase() : null;
-      var qrIsDelivered = !!(expectedHash && delivered && (qMeta.sha512Of === 'delivered-sealed-file' ||
+      var qrIsDelivered = !!(delivered && (qMeta.sha512Of === 'delivered-sealed-file' ||
         (qMeta.fromVerifyPageQr && expectedHash === delivered)));
       if (qrIsDelivered) {
-        if (expectedHash === delivered) {
+        if (expectedHash ? expectedHash === delivered : delivered.indexOf(prefix) === 0) {
           blocks.push({ cls: 'match', label: 'Match — Sealed file SHA-512', text: 'QR hash matches the SHA-512 of the uploaded sealed file as delivered.' });
           msgs.push('✓ QR hash matches the uploaded sealed file.');
         } else {
@@ -4040,8 +4065,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try {
       var search = typeof window.location.search === 'string' ? window.location.search : '';
       var qs = new URLSearchParams(search);
-      if (qs.get('h') || qs.get('m')) {
-        var r = normalizeLinkPayload(qs.get('h'), qs.get('m'), 'link', qs.get('s'));
+      if (qs.get('h') || qs.get('m') || qs.get('hash')) {
+        var r = linkPayloadFromParams(qs, 'link');
         if (r.ok) {
           qrPayloadInputText = search;
           return r.payload;
@@ -4087,6 +4112,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       qrPasteInput.value = qrPayloadInputText;
     }
     var meta = qrPayload.meta || {};
+    var linkNote = document.getElementById('linkSealNote');
+    if (linkNote) {
+      linkNote.textContent = 'This link is for ' + (meta.sealId ? 'seal ' + meta.sealId : 'one sealed file') + '. Choose the sealed PDF you were sent, and the page checks that it is the same file.';
+      linkNote.style.display = '';
+      linkNote.style.scrollMarginTop = '110px';
+      linkNote.scrollIntoView({ block: 'start' }); // on a phone the box is below the first screen
+    }
     if (typeof meta.otsDigest === 'string' && /^[0-9a-fA-F]{64}$/.test(meta.otsDigest)) {
       if (typeof runOtsAnchorCheck === 'function') {
         try {

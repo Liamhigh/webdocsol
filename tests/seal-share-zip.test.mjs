@@ -44,7 +44,7 @@ ok(existsSync('vendor/zipjs/LICENSE') && /BSD 3-Clause/.test(read('vendor/zipjs/
 ok(/<script src="\/vendor\/zipjs\/zip\.min\.js"><\/script>/.test(seal), 'seal page loads zip.js from the site itself');
 ok(/<script src="\/seal-share-bundle\.js\?v=[^"]+"><\/script>/.test(seal), 'seal page loads seal-share-bundle.js from the site itself');
 const CDN = /https?:\/\/(cdn\.|cdnjs|unpkg|jsdelivr|esm\.sh|ajax\.googleapis)/i;
-ok(!CDN.test(bundleSrc) && !/importScripts|https?:\/\//.test(bundleSrc.replace(/https:\/\/verumglobal\.foundation\/verify/g, '')), 'seal-share-bundle.js references no CDN or remote script');
+ok(!CDN.test(bundleSrc) && !/importScripts|https?:\/\//.test(bundleSrc.replace(/https:\/\/verumglobal\.foundation\/verify\.html/g, '')), 'seal-share-bundle.js references no CDN or remote script');
 const zipScripts = [...seal.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((s) => /zip/i.test(s));
 ok(zipScripts.length === 1 && zipScripts[0] === '/vendor/zipjs/zip.min.js', 'the only ZIP library script on the seal page is the vendored one: ' + JSON.stringify(zipScripts));
 ok(!/\bimport\s*\(|fetch\s*\(/.test(bundleSrc), 'seal-share-bundle.js loads nothing at runtime');
@@ -87,12 +87,12 @@ const names = (e) => e.map((x) => x.name);
   ok(!n.some((x) => /private|do-not-share/i.test(x)), 'no entry is named as a private certificate');
   ok(B.bundleName('VO-TESTTESTTEST') === 'VO-TESTTESTTEST-sealed-bundle.zip', 'bundle name is <SealID>-sealed-bundle.zip');
   const readme = new TextDecoder().decode(e.find((x) => x.name === 'README.txt').bytes);
-  ok(/https:\/\/verumglobal\.foundation\/verify/.test(readme), 'README points to the verify page');
+  ok(/https:\/\/verumglobal\.foundation\/verify\.html /.test(readme), 'README points to the verify page');
   ok(/record-sealed\.pdf/.test(readme), 'README names the actual delivered document');
   ok(/Upload the \.ots receipt/.test(readme) && /record-VO-TESTTESTTEST\.ots/.test(readme), 'README tells recipients to attach the named .ots receipt with the Hub upload button');
-  ok(/A seal proves the truth of the record/.test(readme), 'README keeps the Alibi Lock seal wording');
+  ok(/A seal proves the truth of the record: the sealed file is an exact,\r\nbyte-for-byte copy of the evidence as it stood when it was sealed\. Any later\r\nchange gives the file a different SHA-512, so it no longer matches its seal\./.test(readme), 'README uses the Report\'s own sentence about the seal');
+  ok(!/can never be changed/.test(readme), 'README does not call a seal unchangeable');
   ok(!/does not prove|does not verify/i.test(readme), 'README never says a seal does not prove truth or authenticity');
-  ok(!/cannot prove the record is true|tamper-evident/.test(readme), 'README does not deny the truth of the record');
   ok(/Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later/.test(readme) &&
     /pending or absent proof does not establish/.test(readme), 'README distinguishes a confirmed timestamp from pending or absent proof');
 }
@@ -127,6 +127,11 @@ const names = (e) => e.map((x) => x.name);
   const e2 = B.collectEntries(Object.assign({}, base, { sealedBytes: priv, sealedName: 'private-contract-sealed.pdf' }));
   ok(!e2.some((x) => Buffer.from(x.bytes).equals(Buffer.from(priv))), 'private certificate bytes dropped even under a "private" document name');
   ok(typeof B.sameBytes === 'function' && B.sameBytes(priv, priv) && !B.sameBytes(priv, cert), 'sameBytes exported for the page-level private-certificate check');
+}
+{
+  const twin = [1, 2, 3].map((n) => ({ name: 'witness-sealed.pdf', bytes: u8('%PDF-1.7 earlier file ' + n) }));
+  const e = B.collectEntries(Object.assign({}, base, { extraFiles: twin }));
+  ok(names(e).filter((n) => /^witness/.test(n)).join() === 'witness-sealed.pdf,witness-sealed (2).pdf,witness-sealed (3).pdf', 'files of the same name are numbered, never left out');
 }
 {
   const voiceName = 'voice-note-sealed.voice';
@@ -234,6 +239,11 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   const sealTime = new Date(2026, 11, 23, 22, 0, 18, 537).getTime(); // seal VO-6AB34363A676, 23/12/2026 22:00:18 SAST
   const dir = mkdtempSync(join(tmpdir(), 'vo-zip-dates-'));
   const save = (name, bytes) => { const f = join(dir, name); writeFileSync(f, Buffer.from(bytes)); return f; };
+  // unzip and 7-Zip are independent readers, used when the machine has them. The
+  // same facts are always checked from the ZIP bytes and with the bundled zip.js.
+  const has = (cmd, args) => { try { execFileSync(cmd, args, { stdio: 'pipe' }); return true; } catch (e) { return e.code !== 'ENOENT'; } };
+  const hasUnzip = has('unzip', ['-v']), has7z = has('7z', ['i']);
+  console.log('  independent readers here: unzip ' + (hasUnzip ? 'yes' : 'no') + ', 7-Zip ' + (has7z ? 'yes' : 'no'));
   const unzipDates = (f, pw) => execFileSync('unzip', pw ? ['-l', '-P', pw, f] : ['-l', f], { encoding: 'utf8' })
     .split('\n').map((l) => l.match(/^\s*\d+\s+(\d{4}-\d\d-\d\d \d\d:\d\d)\s+/)).filter(Boolean).map((m) => m[1]);
   // Walk local and central headers: [{ where, name, date, time, extras: {id: Buffer} }]
@@ -272,10 +282,13 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   const plainSeal = await B.buildBundle(B.collectEntries(Object.assign({}, base, { sealTime })), '');
   const encSeal = await B.buildBundle(B.collectEntries(Object.assign({}, base, { sealTime, passwordProtected: true })), PW);
   for (const [label, bytes, pw] of [['plain', plainSeal, null], ['password-locked', encSeal, PW]]) {
-    const dates = unzipDates(save(label + '.zip', bytes), pw);
+    const path = save(label + '.zip', bytes);
+    if (hasUnzip) {
+    const dates = unzipDates(path, pw);
     ok(dates.length === 5 && dates.every((d) => d === localStamp(new Date(sealTime))),
       label + ' ZIP: unzip -l shows the seal date and time ' + localStamp(new Date(sealTime)) + ' for every entry: ' + JSON.stringify(dates));
     ok(dates.every((d) => !d.startsWith('1980')), label + ' ZIP: no entry shows 1980');
+    }
     const hs = headers(bytes);
     ok(hs.length === 10, label + ' ZIP: 5 local and 5 central headers read: ' + hs.length);
     ok(hs.every((h) => h.date === sealDos.date && h.time === sealDos.time), label + ' ZIP: DOS date/time in every local and central header is the seal time in local time');
@@ -287,7 +300,7 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
     }
   }
   const plainReadme = new TextDecoder().decode(await readZipEntry(plainSeal, 'README.txt'));
-  ok(/A seal proves the truth of the record/.test(plainReadme) && !/does not prove|does not verify/i.test(plainReadme), 'README keeps the Alibi Lock wording');
+  ok(/A seal proves the truth of the record/.test(plainReadme) && !/does not prove|does not verify/i.test(plainReadme), 'README keeps the seal wording');
 
   // No seal time supplied: the time the bundle is built.
   const before = Math.floor(Date.now() / 1000) - 2;
@@ -301,6 +314,7 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   }
 
   // 7-Zip still opens the locked ZIP with the password and restores the seal time.
+  if (has7z) {
   const encPath = save('locked-7z.zip', encSeal);
   let wrong = false;
   try { execFileSync('7z', ['x', '-y', '-pWrong-password', '-o' + join(dir, 'w'), encPath], { stdio: 'pipe' }); } catch (e) { wrong = true; }
@@ -309,6 +323,7 @@ const encZip = await B.buildBundle(B.collectEntries(Object.assign({}, base, { pa
   const right = readdirSync(join(dir, 'r'));
   ok(right.includes('record-sealed.pdf') && right.includes('record-VO-TESTTESTTEST.ots') && right.includes('README.txt'), '7-Zip extracts the locked ZIP with the password: ' + JSON.stringify(right));
   ok(readFileSync(join(dir, 'r', 'record-sealed.pdf')).equals(Buffer.from(sealed)), '7-Zip decrypted sealed PDF bytes are exact');
+  }
 }
 
 // ---- seal page wiring ----------------------------------------------------------
@@ -342,7 +357,7 @@ ok(/borrowBytes: !zipLocked/.test(prepSrc) && /B\.buildPlainZipParts\(entries\)/
 }
 {
   const readme = B.readmeText('VO-X', ['a-sealed.pdf', 'receipt.ots'], false, true);
-  ok(/https:\/\/verumglobal\.foundation\/verify\b/.test(readme) && !/verify\.html/.test(readme), 'README verify link is /verify, matching the sealed footer');
+  ok(/https:\/\/verumglobal\.foundation\/verify\.html in any browser/.test(readme), 'README verify link is the Verification Hub, as printed in the sealed footer');
   ok(/Upload the \.ots receipt/.test(readme) && /receipt\.ots/.test(readme), 'direct README generation gives the receipt upload instruction and actual filename');
 }
 ok(/if \(!b\.encrypted && b\.loose && canWebShare/.test(addSrc), '"Share files separately" is offered only when no password is set');
@@ -367,8 +382,11 @@ ok(/function archiveContains\(name, value\)/.test(prepSrc) && /if \(!archiveCont
 ok(/hasCertificate: certificateOk/.test(prepSrc) && /otsOk = otsOk && archiveContains\(oBtn\.getAttribute\('download'\), window\._voOtsReceiptBytes\)/.test(prepSrc) &&
   /anchorOk = anchorOk && archiveContains\(aBtn\.getAttribute\('download'\), window\._voAnchorCert\.bytes\)/.test(prepSrc),
   'page reports certificate, OTS and anchor only when the exact named bytes are in the archive');
+ok(/var extras = \(window\._voShareFiles \|\| \[\]\)\.slice\(1\)/.test(prepSrc) && /recordReportPack\.bytes, name: base \+ '-record-report-sealed\.pdf'/.test(seal), 'the bundle carries every checked file of the run: reports, record report, and files that came in sealed');
+ok(/extras: entries\.filter/.test(prepSrc) && /\(L\.extras \|\| \[\]\)\.forEach/.test(sepSrc), 'the same files can be shared separately where a ZIP cannot');
+ok((addSrc.match(/verumglobal\.foundation\/verify\.html'/g) || []).length === 2, 'both share texts name the Verification Hub');
 ok(/if \(window\._voShareBytes\) voPrepareShareBundle\(/.test(seal), 'the ZIP is prepared when the results appear');
-ok(/sealTime: typeof sealTime === 'number' \? sealTime : null/.test(prepSrc) && /runPacks, meta && meta\.t\);/.test(seal), 'page passes the seal time from the seal record (meta.t) to the ZIP bundle');
+ok(/sealTime: typeof sealTime === 'number' \? sealTime : null/.test(prepSrc) && /meta && meta\.t\);/.test(seal), 'page passes the seal time from the seal record (meta.t) to the ZIP bundle');
 
 console.log('\n[seal-share-zip] PASS=' + pass + ' FAIL=' + fail);
 if (fail > 0) { console.log('[seal-share-zip] FAILURES'); process.exit(1); }

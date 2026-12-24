@@ -7,8 +7,9 @@
  *   - the shareable seal certificate
  *   - the OpenTimestamps receipt (.ots, pending is fine)
  *   - the anchor certificate (PDF), when one was made
- *   - any sealed forensic report / review PDFs and findings JSON the run produced
- *   - README.txt explaining how to verify at https://verumglobal.foundation/verify
+ *   - any sealed forensic report / review PDFs and findings JSON the run produced,
+ *     and the files that came in already sealed, unchanged
+ *   - README.txt explaining how to verify at https://verumglobal.foundation/verify.html
  *
  * If the user chose password protection when sealing, the ZIP is encrypted with
  * that same password using AES-256 in the WinZip AE-2 format (@zip.js/zip.js,
@@ -22,7 +23,7 @@
 (function (root) {
   'use strict';
 
-  var VERIFY_URL = 'https://verumglobal.foundation/verify';
+  var VERIFY_URL = 'https://verumglobal.foundation/verify.html';
   // The PRIVATE certificate is recognised by its own download name only
   // ("<base>-seal-certificate-PRIVATE-do-not-share.pdf"), never by a loose
   // "private" match, so a document legitimately named e.g.
@@ -85,8 +86,11 @@
     var extras = input.extraFiles || [];
     for (var i = 0; i < extras.length; i++) {
       if (!extras[i]) continue;
-      // Findings JSON and other extras keep their download names.
-      add(extras[i].name, extras[i].bytes, 'extra-' + (i + 1));
+      // Findings JSON and other extras keep their download names. A second file of
+      // the same name is numbered, never left out.
+      var en = safeName(extras[i].name, 'extra-' + (i + 1)), dot = en.lastIndexOf('.'), free = en;
+      for (var k = 2; used[free.toLowerCase()]; k++) free = dot > 0 ? en.slice(0, dot) + ' (' + k + ')' + en.slice(dot) : en + ' (' + k + ')';
+      add(free, extras[i].bytes, free);
     }
     var otsEntry = null;
     if (input.otsBytes) {
@@ -157,7 +161,7 @@
       lines.push('   record. A self-check confirms that the file bytes match the sealed hash.');
     }
     if (hasOts) {
-      lines.push('5. After loading the document, use “Upload the .ots receipt” and select');
+      lines.push('5. After loading the document, use "Upload the .ots receipt" and select');
       lines.push('   ' + (otsName || 'the included .ots receipt') + '. Do not drop the receipt as the document.');
       lines.push('   Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later');
       lines.push('   than the confirming Bitcoin block. A pending or absent proof does not establish');
@@ -168,9 +172,9 @@
       lines.push('   this receipt alone does not show whether another proof exists.');
     }
     lines.push('');
-    lines.push('A seal proves the truth of the record: the sealed original is an exact,');
-    lines.push('byte-for-byte copy of the evidence as it existed at the anchored timestamp,');
-    lines.push('and it can never be changed.');
+    lines.push('A seal proves the truth of the record: the sealed file is an exact,');
+    lines.push('byte-for-byte copy of the evidence as it stood when it was sealed. Any later');
+    lines.push('change gives the file a different SHA-512, so it no longer matches its seal.');
     lines.push('');
     lines.push('The private certificate stays with the sender and is not included in this bundle.');
     lines.push('');

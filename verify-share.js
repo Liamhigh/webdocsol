@@ -135,6 +135,10 @@
     if (base.length && canShareFiles(nav, base)) {
       return { mode: 'files', files: base, ots: otsState || 'unshared', otsName: parts.ots ? parts.ots.name : null, omitted: omitted };
     }
+    // A share sheet that takes one file only gets the document (or, for a recipient, the certificate).
+    if (base.length > 1 && canShareFiles(nav, [base[0]])) {
+      return { mode: 'files', files: [base[0]], ots: otsState || 'unshared', otsName: parts.ots ? parts.ots.name : null, omitted: omitted.concat(['certificate']) };
+    }
     return { mode: 'download', files: base.concat(parts.ots ? [parts.ots] : []), ots: parts.ots ? 'native' : (otsState || 'none'), otsName: parts.ots ? parts.ots.name : null, omitted: omitted };
   }
 
