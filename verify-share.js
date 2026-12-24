@@ -22,7 +22,7 @@
 (function (global) {
   'use strict';
 
-  var SITE = 'https://www.verumglobal.foundation';
+  var SITE = 'https://verumglobal.foundation';
 
   function safeName(n, fallback) {
     n = String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
@@ -243,7 +243,7 @@
   }
 
   var LARGE_BUNDLE_NOTE = 'Too big for email? Choose Drive (or any cloud app) in the share sheet, then send the recipient the Drive link. ' +
-    'The recipient should download the original file from Drive (not a preview or a printed copy) and verify it on this site. Drive keeps the file\'s bytes unchanged. ' +
+    'The recipient should download the original file from Drive (not a preview or a printed copy) and verify it on this site. ' +
     'You can also tap Download all and upload the files to your cloud storage yourself.';
 
   function largeBundleNote(files) {
@@ -253,18 +253,19 @@
 
 
   // ===== "Upload to my Google Drive" (no backend) =====
-  // The one config constant. Empty until the Google OAuth client ID exists;
-  // while empty the button stays hidden and the share-sheet Drive path is used.
+  // The public OAuth client ID of the web app (not a secret). While it is empty the
+  // button stays hidden and the share-sheet Drive path is used.
   var VO_GOOGLE_CLIENT_ID = '715952346786-v3ip0s8jlomvdpemi70ntu6mu78035mm.apps.googleusercontent.com';
   var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  var DRIVE_LINK_TEXT = 'Download the original sealed file from Drive and verify it at verumglobal.foundation/verify';
+  var DRIVE_LINK_TEXT = 'Download the original file from Drive and check it at verumglobal.foundation/verify.html';
 
   function driveEnabled(clientId) {
     return typeof clientId === 'string' && clientId.trim().length > 0;
   }
 
-  function driveLinkText(link, sealId) {
-    return DRIVE_LINK_TEXT + (sealId && sealId !== 'NONE' ? ' (seal ' + sealId + ')' : '') + '\n' + link;
+  // Named from the verdict on the page: a PDF with no seal is not called sealed.
+  function driveLinkText(link, sealId, verdict) {
+    return documentPhrase(sealId, verdict) + '. ' + DRIVE_LINK_TEXT + '\n' + link;
   }
 
   // Every Drive request is bounded: a request that hangs is aborted and
@@ -278,7 +279,8 @@
     return e;
   }
 
-  async function driveFetch(fetchImpl, url, opts, what, timeoutMs) {
+  // With `json`, the reply is read inside the time limit too.
+  async function driveFetch(fetchImpl, url, opts, what, timeoutMs, json) {
     var ms = timeoutMs || DRIVE_TIMEOUT_MS;
     opts = opts || {};
     var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
@@ -299,7 +301,7 @@
         try { detail = String(await Promise.race([res.text(), timeout])).slice(0, 200); } catch (e) { if (e && e.driveTimeout) throw e; }
         throw new Error(what + ' failed (HTTP ' + res.status + ')' + (detail ? ': ' + detail : ''));
       }
-      return res;
+      return json ? await Promise.race([res.json(), timeout]) : res;
     } catch (e) {
       if (ctrl && e && e.name === 'AbortError') throw driveTimeoutError(what, ms);
       throw e;
@@ -308,13 +310,9 @@
     }
   }
 
-  async function driveJson(fetchImpl, url, opts, what, timeoutMs) {
-    return driveFetch(fetchImpl, url, opts, what, timeoutMs);
-  }
-
   // Resumable upload of one file's exact bytes into a folder.
   async function driveUploadFile(fetchImpl, token, folderId, file) {
-    var start = await driveJson(fetchImpl,
+    var start = await driveFetch(fetchImpl,
       'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink,webContentLink',
       {
         method: 'POST',
@@ -327,12 +325,11 @@
       }, 'Starting the Drive upload of ' + file.name);
     var location = start.headers && typeof start.headers.get === 'function' ? start.headers.get('Location') : null;
     if (!location) throw new Error('Drive did not return an upload address for ' + file.name);
-    var put = await driveJson(fetchImpl, location, {
+    return driveFetch(fetchImpl, location, {
       method: 'PUT',
       headers: { 'Content-Type': file.type || 'application/octet-stream' },
       body: file
-    }, 'Uploading ' + file.name + ' to Drive', DRIVE_UPLOAD_TIMEOUT_MS);
-    return put.json();
+    }, 'Uploading ' + file.name + ' to Drive', DRIVE_UPLOAD_TIMEOUT_MS, true);
   }
 
   // Best effort: delete a folder this app created (drive.file lets the app
@@ -370,17 +367,17 @@
     var folder = null;
     var uploaded = [];
     try {
-      folder = await (await driveJson(fetchImpl, 'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink', {
+      folder = await driveFetch(fetchImpl, 'https://www.googleapis.com/drive/v3/files?fields=id,webViewLink', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + opts.token, 'Content-Type': 'application/json; charset=UTF-8' },
         body: JSON.stringify({ name: opts.folderName || 'Verum Omnis sealed document', mimeType: 'application/vnd.google-apps.folder' })
-      }, 'Creating the Drive folder')).json();
+      }, 'Creating the Drive folder', DRIVE_TIMEOUT_MS, true);
       for (var i = 0; i < files.length; i++) {
         if (opts.onProgress) { try { opts.onProgress(i, files.length, files[i].name); } catch (e) {} }
         uploaded.push(await driveUploadFile(fetchImpl, opts.token, folder.id, files[i]));
       }
       if (shareWithLink) {
-        await driveJson(fetchImpl, 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folder.id) + '/permissions', {
+        await driveFetch(fetchImpl, 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folder.id) + '/permissions', {
           method: 'POST',
           headers: { 'Authorization': 'Bearer ' + opts.token, 'Content-Type': 'application/json; charset=UTF-8' },
           body: JSON.stringify({ role: 'reader', type: 'anyone' })
@@ -409,7 +406,8 @@
     };
   }
 
-  global.VoVerifyShare = {    VO_GOOGLE_CLIENT_ID: VO_GOOGLE_CLIENT_ID,
+  global.VoVerifyShare = {
+    VO_GOOGLE_CLIENT_ID: VO_GOOGLE_CLIENT_ID,
     DRIVE_SCOPE: DRIVE_SCOPE,
     DRIVE_LINK_TEXT: DRIVE_LINK_TEXT,
     driveEnabled: driveEnabled,
