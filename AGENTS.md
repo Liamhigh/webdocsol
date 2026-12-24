@@ -14,7 +14,9 @@ uppercase kicker labels, sans body) and its component anatomy (cards with id-fie
 rows, gold CTAs, honesty-note callouts, seal-footer strips). Web surfaces import
 [`verum-ui.css`](./verum-ui.css) directly; native surfaces port the same tokens.
 Document verification is ALWAYS a link to the Verification Hub
-(verumglobal.foundation/verify.html) — no surface verifies locally.
+(verumglobal.foundation/verify.html) — no surface verifies locally. One exception, by founder
+ruling 27 (24 December 2026): the seal page recomputes the SHA-512 of a sealed document that is put
+back in, to decide whether to seal it. It says so in one line and links to the Hub (`ENGINE.md` §13.12).
 
 **Engine work (binding):** [`ENGINE.md`](./ENGINE.md) is the definitive reference for the
 forensic engine — every contradiction type, every detector, and **why each false-positive guard
@@ -579,6 +581,12 @@ marked.
 - 24 December 2026: **the founder settled the seal sentence**: "A seal proves the truth of the record"
   stays in the Report, with its explanation. The first live scan was read through and six faults in
   the Report were corrected. `ENGINE.md` §13.11.
+- 24 December 2026: **founder ruling 27, sealed documents put back in.** Evidence comes in slowly. A
+  sealed document that still matches its SHA-512 is read without a question and never sealed again.
+  It can go in with new documents: only those are sealed, all pages are read together, and the Report
+  closes with every seal, the original bundle first. So nothing can be backdated. The founder had
+  taken this to be live: it was built once, in PR #457 (23 December 2026), which was never merged.
+  `ENGINE.md` §13.12.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -605,7 +613,7 @@ failure looks like).
 
 ## Quick facts
 - Static site + one Cloudflare Worker (`worker/verum-rules.js`, `static-proxy.js`, `site-assets.js`). No servers, no database, no deploy build step; the site ships as the Worker's static assets. `forensic-engine-page.js` is assembled from `src/engine/` parts by `npm run build:engine` before commit (founder approval, 17 December 2026; `ENGINE.md` §12.50), and the assembled file is what is committed and served. A Pages Function, `functions/[[path]].js`, runs only on the Pages project and has been dormant since 27 September.
-- Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.6-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.6-web`, report builder v1.3.1); production findings JSON is 1.14.0 (`extraction_gaps` disclose the run's extraction limits for human review, never as findings; the `constitution` block carries the governing rules in-band; `advisory_layer_disclosure` and `b9_candidates_evaluated` disclose B9 without adopting its raw recommendations) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
+- Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.6-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.6-web`, report builder v1.3.1); production findings JSON is 1.15.0 (`source_files` names the sealed files of a run when one came in already sealed; `extraction_gaps` disclose the run's extraction limits for human review, never as findings; the `constitution` block carries the governing rules in-band; `advisory_layer_disclosure` and `b9_candidates_evaluated` disclose B9 without adopting its raw recommendations) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
 - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
 - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. The engine is edited in `src/engine/` and assembled with `npm run build:engine` before the re-splice. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
 - Tests: `node tests/run-all.js` — **90 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 34 added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite and 1 mode-disclosure suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.

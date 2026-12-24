@@ -1496,6 +1496,62 @@ function voSast(d) {
   var t = new Date(d.getTime() + 2 * 3600000), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return pad2(t.getUTCDate()) + ' ' + M[t.getUTCMonth()] + ' ' + t.getUTCFullYear() + ' ' + t.toISOString().substring(11, 19) + ' SAST';
 }
+// ---- The sealed files a report rests on (founder ruling 27, 24 December 2026) ----
+// Evidence comes in slowly. A bundle sealed before is read again as it is, never
+// sealed again, and only the new documents get a seal. `opts.sources` lists every
+// file of such a run in page order; it is absent when nothing came in sealed.
+function voSources(x) { return x && Array.isArray(x.sources) && x.sources.length ? x.sources : null; }
+function voEarlierSources(x) { return (voSources(x) || []).filter(function (s) { return s.before; }); }
+function voSourceTitle(opts, doc0) {
+  var src = voSources(opts);
+  return !src || src.length < 2 ? doc0.name || 'document.pdf' : src[0].name + ' and ' + (src.length - 1) + ' more sealed ' + (src.length === 2 ? 'file' : 'files');
+}
+function voPageSpan(a, b) { return a === b ? String(a) : a + '-' + b; }
+// The reports number the pages of all the files as one run. `front` is how many pages
+// the seal put before the document (its cover), so a page can be found in the file.
+function voOwnPages(s) { return voPageSpan(1 + (s.front || 0), s.to - s.from + 1 + (s.front || 0)); }
+function voSourceTable(ctx, sources) {
+  ctx.table([{ key: 'f', title: 'Sealed file', w: 170 }, { key: 's', title: 'Seal', w: 98 }, { key: 'p', title: 'PDF pages here', w: 80 }, { key: 'o', title: 'Pages in file', w: 72 }, { key: 'w', title: 'Sealed', w: 84 }], sources.map(function (s) {
+    return { f: san(s.name), s: s.sealId, p: voPageSpan(s.from, s.to), o: voOwnPages(s), w: s.before ? 'Before this run' : 'In this run' };
+  }), { size: 9 });
+}
+// A report counts the pages of the upload; the sealed copy has the seal's cover first.
+function voPageNumbersNote(front) {
+  return 'Counted in the document as it was uploaded. The sealed copy opens with ' + (front === 1 ? 'a seal page' : front + ' seal pages') + ', so PDF page 1 here is page ' + (front + 1) + ' there.';
+}
+// The anchoring line of a run. A file sealed before has its own receipt, which this
+// run did not look at.
+function voAnchoringLine(state, opts) {
+  var early = voEarlierSources(opts).length, all = early && early === voSources(opts).length;
+  if (!early) return state;
+  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + (early === 1 ? 'The file sealed before this run has its' : 'The files sealed before this run have their') + ' own OpenTimestamps receipt' + (early === 1 ? '' : 's') + ', not checked in this run';
+}
+function voSealedSources(ctx, sources) {
+  var early = sources.filter(function (s) { return s.before; }), fresh = sources.filter(function (s) { return !s.before; }), first = early[0];
+  if (first) ctx.para(fresh.length
+    ? 'This report rests on ' + (early.length === 1 ? 'the original sealed bundle, ' + first.sealId : 'the ' + early.length + ' bundles sealed before, ' + early.map(function (s) { return s.sealId; }).join(', ')) + ', and on the new documents sealed in this run as ' + fresh[0].sealId + '. ' + (early.length === 1 ? 'The original bundle was' : 'The earlier bundles were') + ' not changed and not sealed again. Only the new documents were sealed.'
+    : (early.length === 1 ? 'The document was put in already sealed, as ' + first.sealId + '. It was' : 'The documents were put in already sealed. They were') + ' read as sealed, not changed and not sealed again.', { size: 10.5, after: 8 });
+  sources.forEach(function (s) {
+    var when = s.sealedAt ? new Date(s.sealedAt) : null;
+    var rows = [
+      { k: 'Seal', v: s.sealId + (s.before ? '' : ' (sealed in this run)') },
+      { k: 'SHA-512 of the sealed file', v: s.sha512 || 'not recorded' },
+      { k: 'Sealed at', v: when && isFinite(when) ? voSast(when) + ', by the clock of the device that sealed it' : 'not recorded' },
+      { k: 'PDF pages in this report', v: voPageSpan(s.from, s.to) + (s.from === 1 && !s.front ? '' : '. In that file they are pages ' + voOwnPages(s)) }
+    ];
+    if (s.before) rows.push({ k: 'Check in this run', v: s.state === 'MATCHES' ? 'The SHA-512 was recomputed. The file matches its seal.' : 'The seal is of the older kind. It does not hold the hash of the sealed file, so the match could not be recomputed.' });
+    if (s.own) rows.push({ k: 'What it is', v: 'An earlier output of Verum Omnis. It is not evidence and was not read as evidence.' });
+    (s.files || []).forEach(function (f, i, l) {
+      if (l.length > 1 || f.names) rows.push({ k: l.length > 1 ? 'Document ' + (i + 1) : 'Document', v: san(f.name) + (f.from ? ', PDF page' + (f.from === f.to ? ' ' : 's ') + voPageSpan(f.from, f.to) : '') + (f.names ? '. The file names seal ' + f.names + ' and does not match it, so it was sealed as a new document' : '') + '. SHA-512 before sealing: ' + (f.sha512 || 'not recorded') });
+    });
+    ctx.subHeading(san(s.name), { keepWith: 90 });
+    ctx.table([{ key: 'k', title: 'Item', w: 130 }, { key: 'v', title: 'Record', w: 374 }], rows, { size: 9 });
+    ctx.gap(6);
+  });
+  if (first && fresh.length) ctx.para('The new documents carry the date of their own seal. They are not part of the earlier seal, so nothing added in this run can pass as part of the original bundle.', { size: 10, after: 6 });
+  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check the OpenTimestamps receipt that was given with it.', { size: 10, after: 6 });
+  if (first) ctx.para('Pages are counted in the sealed file as it stands, with its seal page. A report made when that file was first sealed counted the document without it, so its page numbers can be one lower.', { size: 10, after: 6 });
+}
 function drawCover(ctx, data, omitGps, deferProvenance) {
   var pg = ctx.doc.addPage([PW, PH]);
   // navy full bleed
@@ -1554,9 +1610,16 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
   // page footer and the certification section.
   if (data.coverDates) cLine('Prepared: ' + voSast(data.generatedAt), ctx.f.courier, 8.5, COVER_TXT, 15);
   else cLine('Timestamp: ' + data.generatedAt.toISOString() + ' (UTC)', ctx.f.courier, 8.5, COVER_TXT, 15);
+  var coverSrc = voSources(data);
+  if (coverSrc && coverSrc.length > 1) {
+    cLine('Source: ' + coverSrc.length + ' sealed files  (' + data.pageCount + ' pages)', ctx.f.times, 10, COVER_TXT, 15);
+    coverSrc.slice(0, 5).forEach(function (s) { cLine(s.sealId + '  ' + (s.before ? 'sealed before this run' : 'sealed in this run') + '  SHA-512 ' + truncHash(s.sha512, 16, 8), ctx.f.courier, 7.5, LGRAY, 13); });
+    if (coverSrc.length > 5) cLine('and ' + (coverSrc.length - 5) + ' more, listed inside', ctx.f.courier, 7.5, LGRAY, 13);
+  } else {
   cLine('Source Document: ' + data.docName + '  (' + data.pageCount + ' page' + (data.pageCount === 1 ? '' : 's') + (data.sourceBytes ? ', ' + fmtBytes(data.sourceBytes) : '') + ')', ctx.f.times, 10, COVER_TXT, 15);
   cLine('Source SHA-512: ' + truncHash(data.sha512, 24, 12), ctx.f.courier, 7.5, LGRAY, 15);
   if (data.sourceSealId) cLine('Source Seal ID: ' + data.sourceSealId, ctx.f.courier, 8, LGRAY, 15);
+  }
   var cj = detectJurisdictions(data);
   // detectJurisdictions reads the entered field, the findings, their parties
   // and the engine notes, not every page: the label says which.
@@ -1909,11 +1972,12 @@ function secExecSummary(ctx, data, opts) {
       { key: 'v', title: 'Value', w: 324 }
     ],
     [
-      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? ' file, ' + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
-      { k: 'Pages', v: String(doc0.pageCount || data.pageCount || 'n/a') },
+      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? (data.documents.length === 1 ? ' file, ' : ' files, ') + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
+      { k: 'Pages', v: String(data.pageCount || doc0.pageCount || 'n/a') }
+    ].concat(data.documents.length > 1 ? [{ k: 'Seals and SHA-512', v: 'listed for each file in the Document & Evidence Index' }] : [
       { k: 'Size', v: fmtBytes(doc0.bytes) },
       { k: 'SHA-512', v: doc0.sha512 || 'n/a' }
-    ],
+    ]),
     { size: 8.5 }
   );
 
@@ -1948,6 +2012,7 @@ function secEvidenceIndex(ctx, data) {
     { size: 8 }
   );
 
+  if (voSources(data)) { ctx.subHeading('How the files were sealed'); voSealedSources(ctx, voSources(data)); }
   ctx.subHeading('Full SHA-512 fingerprints');
   for (var j = 0; j < data.documents.length; j++) {
     var d2 = data.documents[j];
@@ -2635,7 +2700,8 @@ function secMethodology(ctx, data) {
   }
 
   ctx.subHeading('OpenTimestamps status');
-  if (data.ots && data.ots.submitted) {
+  if (voEarlierSources(data).length) ctx.bullet(withPeriod(voAnchoringLine('delivered-file digest ' + (data.ots && data.ots.submitted ? 'submitted to an OpenTimestamps calendar, Bitcoin confirmation PENDING' : 'not submitted, calendar unreachable; the SHA-256 digest was recorded for retry'), data)), { size: 9.5 });
+  else if (data.ots && data.ots.submitted) {
     ctx.bullet('Source document delivered-file digest: submitted to OpenTimestamps calendar (' + (data.ots.calendar || 'public calendar') + ') — Bitcoin confirmation PENDING. Not yet anchored.', { size: 9.5 });
   } else {
     ctx.bullet('Source document delivered-file digest: OpenTimestamps submission OFFLINE — calendar unreachable; the SHA-256 digest was recorded for retry.', { size: 9.5 });
@@ -5156,7 +5222,7 @@ function secDocumentsInBundle(ctx, data) {
   ctx.gap(6);
   // Pages no stated document covers are named, so the ranges and the page
   // count never disagree in silence (p.576 of evidence-bundle-4).
-  var totalPages = (data.documents && data.documents[0] && data.documents[0].pageCount) || data.pageCount || 0;
+  var totalPages = (voSources(data) && data.pageCount) || (data.documents && data.documents[0] && data.documents[0].pageCount) || data.pageCount || 0;
   if (totalPages > 0) {
     var uncovered = [];
     for (var pg = 1; pg <= totalPages; pg++) {
@@ -5614,7 +5680,7 @@ async function build(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf');
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0));
 
   var data = {
     findings: fr,
@@ -5622,8 +5688,9 @@ async function build(opts) {
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -5911,15 +5978,16 @@ async function buildNarrative(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf');
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0));
   var data = {
     findings: fr,
     documents: docs,
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -6430,7 +6498,7 @@ async function buildHumanReport(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Forensic Ledger' });
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0), { headerTitle: 'Verum Omnis Forensic Ledger' });
   if (!identity.subtitle) identity.subtitle = 'Every finding, entry and line, whatever its tier';
   var data = {
     findings: fr,
@@ -6438,8 +6506,9 @@ async function buildHumanReport(opts) {
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -6630,6 +6699,7 @@ async function buildHumanReport(opts) {
   var otsState = (data.ots && data.ots.confirmed) ? 'ANCHORED: Bitcoin confirmation recorded'
     : (data.ots && data.ots.submitted) ? 'SUBMITTED: calendar receipt held; Bitcoin confirmation outstanding'
     : 'Anchoring: not performed';
+  otsState = voAnchoringLine(otsState, data);
   var upAll = data.unreadPages || {};
   var unreadN = (upAll.capped || []).length + (upAll.noText || []).length + (upAll.renderFailed || []).length + (upAll.timedOut || []).length;
   var gapsAll = Array.isArray(fr.extractionGaps) ? fr.extractionGaps : [];
@@ -6815,7 +6885,8 @@ async function buildHumanReport(opts) {
   ctx.subHeading('Engagement scope');
   ctx.para('A documentary review of the uploaded compilation as sealed: what its pages state, where two passages cannot both stand, and what the record does not contain. No interview, site visit, native-file acquisition or second analysis was part of it.', { size: 10, after: 6 });
   ctx.subHeading('Source identity');
-  ctx.table([
+  if (voSources(data)) voSealedSources(ctx, voSources(data));
+  else ctx.table([
     { key: 'k', title: 'Item', w: 120 },
     { key: 'v', title: 'Value', w: 384, font: ctx.f.courier }
   ], [
@@ -6825,7 +6896,7 @@ async function buildHumanReport(opts) {
     { k: 'SHA-512', v: data.sha512 || 'not recorded' },
     { k: 'SHA-256', v: doc0.sha256 || 'not computed in this run' },
     { k: 'Source Seal ID', v: srcSeal }
-  ], { size: 8 });
+  ].concat(opts.sealFrontPages ? [{ k: 'Page numbers', v: voPageNumbersNote(opts.sealFrontPages) }] : []), { size: 8 });
   ctx.subHeading('Material limitations');
   ctx.bullet('The compilation can mix primary exhibits, screenshots, narratives and AI analyses. Each page is read for what it states; a page the engine reads as secondary or analysis material is marked and weighed down.', { size: 9.5 });
   ctx.bullet('No native file was acquired: no original email, device export or file metadata beyond the uploaded compilation.', { size: 9.5 });
@@ -6839,7 +6910,7 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('5. METHODOLOGY AND CORPUS CONTROL');
   ctx.subHeading('Workflow: Ingest -> Scan -> Classify -> Verify -> Report -> Seal');
-  ctx.bullet('Ingest: the compilation is hashed (SHA-512) and sealed before analysis; every page\'s text is extracted, with on-device OCR for image-only pages.', { size: 9.5 });
+  ctx.bullet('Ingest: the compilation is hashed (SHA-512) and sealed before analysis' + (voEarlierSources(data).length ? '. A file that came in sealed is checked against its seal and read as it is' : '') + '; every page\'s text is extracted, with on-device OCR for image-only pages.', { size: 9.5 });
   ctx.bullet('Scan: the deterministic engine (v' + ENGINE_VERSION + ') runs its fixed detection rules over the sealed text.', { size: 9.5 });
   ctx.bullet('Classify: each finding is a contradiction, tension, completeness issue, examination limit or behavioural indicator; this review tags them [D], [I] or [E] (Section 1).', { size: 9.5 });
   ctx.bullet('Verify: each quotation is located in the sealed page text at its page. A located passage is a documented statement; a contradiction also needs its second side located on a different page. Anything not located, and every reading rejected, is kept in Section 7 with the reason.', { size: 9.5 });
@@ -7591,12 +7662,13 @@ var VO_EXAMINER = {
   img: 'a forensic image examiner, against the original image', dig: 'a digital forensics examiner, against the original file'
 };
 var VO_EXAMINER_OF_CT = { CT23: 'hand', CT24: 'dig', CT25: 'doc', CT26: 'doc', CT27: 'doc', CT28: 'img', CT29: 'dig', CT30: 'dig', CT53: 'doc' };
-function voIntegrityIndicators(ri, reg, statements) {
+function voIntegrityIndicators(ri, reg, statements, sources) {
   var out = [];
   function add(what, page, who) { out.push({ o: withPeriod(what), p: String(page), x: 'Recommended examination: ' + VO_EXAMINER[who] + '.' }); }
   ri = ri || {};
   var seal = ri.fileSeal, runs = (ri.sealRuns || []).filter(function (r) { return seal && r.sealId === seal.sealId; });
   if (seal && seal.state === 'DIFFERS') add('The file\'s own data names seal ' + seal.sealId + ', but the file as supplied does not match that seal', 'whole file', 'dig');
+  if (!seal) (sources || []).forEach(function (s) { (s.files || []).forEach(function (f) { if (f.names) add('The file ' + san(f.name) + ' names seal ' + f.names + ', but as supplied it does not match that seal', f.from ? voPageSpan(f.from, f.to) : 'whole file', 'dig'); }); });
   // A merged file can inherit the seal of one of the documents inside it.
   if (seal && runs.length && !runs.some(function (r) { return r.complete && r.total === ri.pagesTotal; })) add('Seal ' + seal.sealId + ' is the seal the file names, but its page numbers run ' + runs.map(function (r) { return r.first + '/' + r.total + ' to ' + r.last + '/' + r.total; }).slice(0, 4).join(', ') + ' in a file of ' + ri.pagesTotal + ' pages. That seal numbers part of this file, not all of it', runs.map(function (r) { return r.from === r.to ? r.from : r.from + '-' + r.to; }).slice(0, 4).join(', '), 'dig');
   (ri.weekdays || []).forEach(function (w) { add('The page reads "' + san(w.text) + '". That date was a ' + w.actual + (w.ocr ? '. The page was read by OCR, so check the image first' : ''), w.page, 'doc'); });
@@ -7679,11 +7751,11 @@ async function buildRecordReport(opts) {
   var wmBytes = (opts.images && opts.images.watermark) || await fetchPng('/images/watermark_portrait.png');
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e2) { images.watermark = null; } }
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Forensic Report' });
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0), { headerTitle: 'Verum Omnis Forensic Report' });
   var data = {
     findings: fr, documents: opts.documents || [doc0], identity: identity, generatedAt: generatedAt,
     reference: identity.reference || ('VO-REC-' + fmtDateStamp(generatedAt) + '-' + (doc0.sealId ? String(doc0.sealId).replace(/^VO-/, '').substring(0, 8) : voDeterministicRefHex(doc0, generatedAt))),
-    docName: doc0.name || 'document.pdf', pageCount: doc0.pageCount || 'n/a', sha512: doc0.sha512 || '', sourceBytes: doc0.bytes || null, sourceSealId: doc0.sealId || null,
+    docName: voSourceTitle(opts, doc0), pageCount: opts.pageCount || doc0.pageCount || 'n/a', sources: voSources(opts), sha512: doc0.sha512 || '', sourceBytes: doc0.bytes || null, sourceSealId: doc0.sealId || null,
     unreadPages: opts.unreadPages || null, quoteSources: qs, ots: opts.ots || null, gps: opts.gps || null,
     coverTitle: 'FORENSIC REPORT', coverTitleSize: 25, coverDates: true, coverReportType: 'What the sealed record shows happened'
   };
@@ -7703,6 +7775,8 @@ async function buildRecordReport(opts) {
   var background = air.statements.filter(function (x) { return full.indexOf(x) < 0; });
   var printed = { full: 0, clause: 0, more: 0 }, wentIn = air.statements.length + regS.length, any = wentIn > 0;
   var anchoring = data.ots && data.ots.confirmed ? 'Anchored: OpenTimestamps receipt held, Bitcoin confirmation recorded' : data.ots && data.ots.submitted ? 'OpenTimestamps receipt held; Bitcoin confirmation outstanding' : 'Anchoring: not performed';
+  var src = voSources(data), several = src && src.length > 1;
+  anchoring = voAnchoringLine(anchoring, data);
 
   // A part follows the one before it on the same page while a third of the page is
   // left, so a line or two carried over does not leave a page empty.
@@ -7722,18 +7796,21 @@ async function buildRecordReport(opts) {
   air.statements.forEach(function (x) { var j = san((x.document && x.document.jurisdiction) || ''); if (!j) return; if (!juris[j.toLowerCase()]) { juris[j.toLowerCase()] = { name: j, pages: [] }; jurisList.push(juris[j.toLowerCase()]); } var pg = juris[j.toLowerCase()].pages; if (pg.indexOf(x.page) < 0) pg.push(x.page); });
   var home = detectJurisdictions(data);
   ctx.subHeading('Source and status');
-  ctx.table([{ key: 'k', title: 'Item', w: 150 }, { key: 'v', title: 'Record', w: 354 }], [
+  // Which file a cited page is in. The full record of each file closes the report.
+  if (src) { voSourceTable(ctx, src); ctx.gap(6); }
+  ctx.table([{ key: 'k', title: 'Item', w: 150 }, { key: 'v', title: 'Record', w: 354 }], (several ? [] : [
     { k: 'Source file', v: san(data.docName) },
     { k: 'Source SHA-512', v: data.sha512 || 'not recorded' },
-    { k: 'Source seal', v: data.sourceSealId || 'not recorded' },
+    { k: 'Source seal', v: data.sourceSealId || 'not recorded' }
+  ].concat(!src && opts.sealFrontPages ? [{ k: 'Page numbers', v: voPageNumbersNote(opts.sealFrontPages) }] : [])).concat([
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
     { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
-    { k: 'Pages examined', v: 'The bundle has ' + data.pageCount + ' pages. ' + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
+    { k: 'Pages examined', v: (several ? 'The files have ' + data.pageCount + ' pages together. ' : 'The bundle has ' + data.pageCount + ' pages. ') + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
     { k: 'Candidate law', v: (opts.ledgerAbsent ? 'The technical report' : 'The Ledger') + ' lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
-  ], { size: 9 });
+  ]), { size: 9 });
   ctx.gap(8);
   ctx.subHeading('Reading convention');
   [
@@ -7875,7 +7952,7 @@ async function buildRecordReport(opts) {
   gone.forEach(function (t) { ctx.bullet(t, { size: 10 }); });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
-  var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements);
+  var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements, src);
   if (ind.length) {
     ctx.para('What looks irregular in the file, and who should examine it. None of these is a finding that a document was forged or altered, or that any person did so.', it);
     ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
@@ -7966,6 +8043,13 @@ async function buildRecordReport(opts) {
   else ctx.para('No page coverage was recorded in this run.', { size: 9.5, after: 8 });
   ctx.gap(8);
   ctx.para('The AI read the sealed text and explained it. The engine located every quotation at its page. It does not judge meaning, so a wrong pairing of two real passages is possible. ' + ledger.charAt(0).toUpperCase() + ledger.slice(1) + ' holds the complete record.', { size: 9.5, after: 6 });
+
+  // ---- The seals, at the end (founder ruling 27) ------------------------------
+  if (src) {
+    var restsOn = several ? 'THE SEALED FILES THIS REPORT RESTS ON' : 'THE SEALED FILE THIS REPORT RESTS ON';
+    part(restsOn, { label: restsOn });
+    voSealedSources(ctx, src);
+  }
 
   // ---- Release metadata, last --------------------------------------------------
   voReleaseMetadata(ctx, any, anchoring);
@@ -8061,13 +8145,17 @@ async function buildForensicNarrative(opts) {
       : 'Prepared by Verum Omnis — AI forensic narrator over the sealed record');
   var coverDetails = [
     'Report Reference: ' + String(identity.reference || identity.caseRefs || (sourceDoc.sealId ? 'VO-NARRATIVE-' + sourceDoc.sealId : 'n/a')),
-    'Source document: ' + String(sourceDoc.name || 'document') + ' (' + (sourceDoc.pageCount || 'n/a') + ' pages)',
+    'Source document: ' + voSourceTitle(opts, sourceDoc) + ' (' + (opts.pageCount || sourceDoc.pageCount || 'n/a') + ' pages)'
+  ].concat((voSources(opts) || []).length > 1 ? voSources(opts).map(function (s) {
+    return s.sealId + (s.before ? ' (sealed before this run)' : ' (sealed in this run)') + ', SHA-512 ' + truncHash(s.sha512, 24, 12);
+  }) : [
     'Source SHA-512: ' + truncHash(sourceDoc.sha512, 24, 12),
-    'Source seal: ' + String(sourceDoc.sealId || 'n/a'),
+    'Source seal: ' + String(sourceDoc.sealId || 'n/a')
+  ]).concat([
     'Generated: ' + String(opts.generatedAt || 'n/a'),
     preparationLine,
     'Advisory — the findings and their anchors are the evidence; the verdict belongs to the court.'
-  ];
+  ]);
   var coverY = PH * 0.46 - 30 - subtitleLines.length * 18 - 10;
   for (var cd = 0; cd < coverDetails.length; cd++) {
     var detailLines = wrapText(coverDetails[cd], fonts.times, 9, PW - 80);

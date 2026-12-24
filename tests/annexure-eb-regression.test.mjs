@@ -258,7 +258,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
   ok(/async function voPreflightForensicService/.test(page) && /var _pre = await voPreflightForensicService\(\);/.test(page) && /no forensic report was produced and nothing was sealed/.test(page),
     'forensic mode pre-flights the service and refuses to produce an unreviewed forensic report on a host with no API');
   ok(/function voOcrAskToContinue/.test(page) && /candidates = candidates\.concat\(cappedIdx\);/.test(page), 'the OCR cap asks once whether to read the remaining scanned pages');
-  ok(/findings_json_version: '1\.14\.0'/.test(page) && !/verification:\s*f\.verification/.test(page) && !/analysis_extensions\s*:/.test(page.slice(page.indexOf('function buildFindingsJson'), page.indexOf('function buildLocalNarrative'))) && /candidate_law: candidateLawOf\(f\)/.test(page) && /review_status: /.test(page) && /ocr_provenance: /.test(page) && /secondary_capped: /.test(page) && /ocr_anchored: /.test(page) && /ocr_held: /.test(page) && /triple_verification: /.test(page) && /ai_review_note: /.test(page) && /brain: /.test(page) && /display_name: /.test(page) && /cross_document_observations: /.test(page) && /wellformedness: /.test(page) && /serial_trace: /.test(page) && /conduct_ledger: /.test(page) && /conduct_vs_pleading: /.test(page) && /benefit_burden: /.test(page) && /horns: /.test(page), 'Findings JSON is 1.14.0 with no verifier fields or analysis_extensions');
+  ok(/findings_json_version: '1\.15\.0'/.test(page) && !/verification:\s*f\.verification/.test(page) && !/analysis_extensions\s*:/.test(page.slice(page.indexOf('function buildFindingsJson'), page.indexOf('function buildLocalNarrative'))) && /candidate_law: candidateLawOf\(f\)/.test(page) && /review_status: /.test(page) && /ocr_provenance: /.test(page) && /secondary_capped: /.test(page) && /ocr_anchored: /.test(page) && /ocr_held: /.test(page) && /triple_verification: /.test(page) && /ai_review_note: /.test(page) && /brain: /.test(page) && /display_name: /.test(page) && /cross_document_observations: /.test(page) && /wellformedness: /.test(page) && /serial_trace: /.test(page) && /conduct_ledger: /.test(page) && /conduct_vs_pleading: /.test(page) && /benefit_burden: /.test(page) && /horns: /.test(page), 'Findings JSON is 1.15.0 with no verifier fields or analysis_extensions');
   // Behavioural: the pre-flight against stubbed answers.
   const preSrc = page.slice(page.indexOf('var VO_PREFLIGHT_TIMEOUT_MS'), page.indexOf('function voShowPreflightBlock'));
   const mk = new Function('AbortController', 'setTimeout', 'clearTimeout', preSrc + '\nreturn { voPreflightForensicService, voPreflightMessage };');
@@ -1088,7 +1088,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     // segments; and Brain 9 swept pages 4-65 of 382 while every finding sat at
     // pages 245-376, because flagged pages were queued last behind a 16-window
     // cap.
-    ok(/Documents analysed', v: String\(data\.documents\.length\) \+ \(segCount \? ' file, ' \+ segCount \+ ' document segment/.test(pageSrc),
+    ok(/Documents analysed', v: String\(data\.documents\.length\) \+ \(segCount \? \(data\.documents\.length === 1 \? ' file, ' : ' files, '\) \+ segCount \+ ' document segment/.test(pageSrc),
       'the evidence statistics state the file and the documents inside it');
     // Behaviour, not a source grep: Brain 9's windows must start on the pages
     // that carry findings, and must still reserve part of the capped budget for
@@ -1206,7 +1206,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
   const fnBody = engSrc.slice(engSrc.indexOf('function voDatedAfterReference('), engSrc.indexOf('function voDateSortKey('));
   ok(!/Date\.now\(\)|new Date\(\)|Math\.random\(\)/.test(fnBody) && /async function runForensicEngine\(pdfBytes, pdfDoc, onProgress, opts\)/.test(engSrc), 'the dated-after note reads no clock: the instant is the caller\'s input');
   const pageSrc = fs.readFileSync(path.join(process.cwd(), 'seal-document.html'), 'utf8');
-  ok(/runForensicEngine\(fileBytes, pdfDocForForensics[\s\S]{0,500}?referenceTime: new Date\(\)\.toISOString\(\)/.test(pageSrc), 'the seal page passes the analysis instant into the engine');
+  ok(/runForensicEngine\(scanBytes, pdfDocForForensics[\s\S]{0,500}?referenceTime: new Date\(\)\.toISOString\(\)/.test(pageSrc), 'the seal page passes the analysis instant into the engine');
 
   // 18f. A submission about other sealed records is an account of them, not the record.
   const sub = [p1, 'This is documented in the sealed Thongasi-AllFuels contract (Seal ID: VO- 210B029F1A0B) and the Timol email.', p13];

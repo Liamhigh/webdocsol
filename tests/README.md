@@ -4,7 +4,7 @@ The Node test suite for WebDocSol uses Node built-ins plus the browser libraries
 `vendor/` (pdf-lib, pdf.js, Tesseract, qrcode, QPDF-WASM). There are no production dependencies.
 CI pins Node 22 LTS and installs development-only Playwright and QPDF-WASM packages with `npm ci`.
 Current status and source-derived counts: [`STATUS.md`](../STATUS.md). The browser gate has
-36 Playwright tests across Chromium, Firefox and WebKit.
+39 Playwright tests across Chromium, Firefox and WebKit.
 
 ```bash
 # from the repository root
@@ -79,14 +79,14 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 6 | `voice-crypto` | `voice-crypto.test.mjs` | 7 | `.voice` encryption round trip between `seal-document.html` and `verify.html` |
 | 7 | `pdf-encrypt` | `pdf-encrypt.test.mjs` | 8 | `pdf-encrypt.js` output opened by the vendored pdf.js |
 | 8 | `find-seal` | `find-seal.test.mjs` | 8 | The sealed-document finder in `verify.html` |
-| 9 | `seal-guard` | `seal-guard.test.mjs` | 31 | `seal-guard.js`: no unsealed PDF leaves the page; the re-seal guard blocks sealing an already-sealed document |
+| 9 | `seal-guard` | `seal-guard.test.mjs` | 52 | `seal-guard.js`: no unsealed PDF leaves the page; a sealed document put back in is recognised by its SHA-512, read as it is and never sealed again, and only new documents are sealed (`ENGINE.md` §13.12); a changed one stops the run |
 | 10 | `franchise-lease` | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | 11 | `role-capacity` | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
 | 12 | `detector-recall` | `detector-recall.test.mjs` | 128 | Detector recall and the §4 false-positive guards |
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 28 | `voDigitalForensicsScan` (raw PDF structure); revision history read from structure, not a %%EOF count (§12.46) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 76 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
-| 16 | `findings-json` | `findings-json.test.mjs` | 97 | `buildFindingsJson`, Findings JSON v1.14.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
+| 16 | `findings-json` | `findings-json.test.mjs` | 99 | `buildFindingsJson`, Findings JSON v1.15.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 91 | WHO / WHERE / WHAT / WHEN anchoring per finding |
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 40 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
 | 19 | `crop-normalize` | `crop-normalize.test.mjs` | 186 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
@@ -141,7 +141,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 88 | `hybrid-protocol` | `hybrid-protocol.test.mjs` | 28 | **Hybrid Protocol / AI Paralegal Protocol** (20 December 2026): the canonical five-step text and one-sentence version are present verbatim on `hybrid-protocol.html`, the homepage methodology section and the report methodology; the homepage links the page; the sitemap lists it. |
 | 89 | `ots-upgrade-receipt` | `ots-upgrade-receipt.test.mjs` | 23 | **Pending `.ots` upload on `verify.html`** (21 December 2026): a calendar receipt's pending attestation sits after the calendar's own nonce, hash and merkle operations, and the calendar files the upgraded proof under the commitment reached there. The page asked about the bare file digest (never found) and its CSP blocked the calendar the receipt names (`alice.btc.calendar.opentimestamps.org`), so every upload read "could not be reached". Guards `VoOts.upgradeReceipt`: it asks the receipt's own calendar for the commitment, grafts the answer after the pending attestation, is idempotent on a complete receipt, reports pending and offline honestly; and the page's `connect-src` allows the public calendars. |
 | 90 | `preliminary-review` | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (21 December 2026, founder rulings 22 and 23; `ENGINE.md` §13.8): a verbatim passage located in the sealed page text is a [D] documented statement; a [D] documented contradiction is two different located passages on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]; the fact check; duplicate control and its log; the not-found, rejected or not-read ledger; sections 0–13 and Appendices A–G read back from the rendered PDF; Section 0's principle, seal statement, Constitution seals and narrator model; independence PENDING and the final submission gate CLOSED; no severity band; the masthead pattern recognises a re-uploaded review. |
-| 91 | `ai-reading` | `ai-reading.test.mjs` | 182 | **The AI reads, the engine confirms** (`ENGINE.md` §13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| 91 | `ai-reading` | `ai-reading.test.mjs` | 187 | **The AI reads, the engine confirms** (`ENGINE.md` §13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 

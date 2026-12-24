@@ -28,7 +28,7 @@ ok(/\/images\/logo-full\.png/.test(builder) && /doc\.embedPng\(logoBytes\)/.test
 ok(/FORENSIC NARRATIVE/.test(builder) && /PART '\s*\+ roman/.test(builder) &&
   /From '\s*\+ first\.startDate/.test(builder), 'the title page and chronological PART headings are rendered');
 ok(/Report Reference: '\s*\+ String\(identity\.reference/.test(builder) &&
-  /Source document: '\s*\+ String\(sourceDoc\.name/.test(builder) &&
+  /Source document: '\s*\+ voSourceTitle\(opts, sourceDoc\)/.test(builder) &&
   /Source SHA-512: '\s*\+ truncHash\(sourceDoc\.sha512, 24, 12\)/.test(builder) &&
   /Advisory — the findings and their anchors are the evidence; the verdict belongs to the court\./.test(builder),
   'the cover carries its report reference, source anchor, preparation, and advisory lines');
