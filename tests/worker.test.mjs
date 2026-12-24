@@ -635,8 +635,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   const dayPuts = puts.filter((p) => /^feedback:/.test(p.key));
   ok(dayPuts.length === 1 && /^feedback:\d{4}-\d{2}-\d{2}$/.test(dayPuts[0].key),
     'feedback is stored in a day bucket (' + (dayPuts[0] && dayPuts[0].key) + ')');
-  ok(puts.filter((p) => /^b9share:pack:v/.test(p.key)).length === 1,
-    'a new versioned shared rule pack is written');
+  ok(puts.length === 1, 'a public submission writes its day bucket and nothing else (' + puts.map((p) => p.key).join(' ') + ')');
   ok(dayPuts[0] && dayPuts[0].opts && dayPuts[0].opts.expirationTtl === 90 * 24 * 60 * 60,
     'feedback auto-deletes after 90 days');
   {
@@ -1730,8 +1729,8 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     ok(r.status === 405, 'GET on the admin trigger -> 405 (known path)');
     // 8. a model failure changes nothing
     delete store['rules:changelog']; // reset for a clean read
-    store['feedback:2026-09-06'] = JSON.stringify([rec([{ detectorId: 'AI_IDENTIFIED', type: 'NEW_TACTIC', severity: 3, pageCount: 5 }, { detectorId: 'AI_IDENTIFIED', type: 'NEW_TACTIC', severity: 3, pageCount: 5 }])]);
-    store['feedback:2026-09-04'] = JSON.stringify([rec([{ detectorId: 'AI_IDENTIFIED', type: 'NEW_TACTIC', severity: 3, pageCount: 5 }])]);
+    store['feedback:2026-09-06'] = JSON.stringify([rec([{ detectorId: 'AI_IDENTIFIED', type: 'BACKDATING', severity: 3, pageCount: 5 }, { detectorId: 'AI_IDENTIFIED', type: 'BACKDATING', severity: 3, pageCount: 5 }])]);
+    store['feedback:2026-09-04'] = JSON.stringify([rec([{ detectorId: 'AI_IDENTIFIED', type: 'BACKDATING', severity: 3, pageCount: 5 }])]);
     r = await admin('/api/v1/admin/curate-publish', undefined, mkEnv(async () => { throw new Error('model down'); }));
     out = await r.json();
     ok(out.run.status === 'failed' && /model unavailable: model down/.test(out.run.reason) && out.run.signals === 1, 'a failing model records its reason and publishes nothing');
@@ -1748,7 +1747,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
       put: async (k, v) => { if (mode === 'put' && k === 'rules:changelog') throw new Error('kv write down'); store[k] = v; }
     });
     const modelNewTactic = async () => ({ response: JSON.stringify({ rules: [
-      { type: 'NEW_TACTIC', group: 'backdated_approval', phrases: ['backdated approval', 'signed retrospectively', 'approval after payment', 'retroactive authorisation'], min_cooccur: 2, rationale: 'An approval is recorded after the payment it authorises.' }
+      { type: 'BACKDATING', group: 'backdated_approval', phrases: ['backdated approval', 'signed retrospectively', 'approval after payment', 'retroactive authorisation'], min_cooccur: 2, rationale: 'An approval is recorded after the payment it authorises.' }
     ] }) });
     store['rules:changelog'] = JSON.stringify([{ version: '1.0.1', previous: '1.0.0', trigger: 'admin', added: [] }]); // an existing log that must survive
     r = await admin('/api/v1/admin/curate-publish', undefined, mkEnv(modelNewTactic, { RULES_KV: kvFailing('get') }));

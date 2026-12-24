@@ -1,7 +1,7 @@
-// Privacy-safe contradiction learning (GB-92, 21 Dec 2026).
-// Proves: identifying content sent in feedback is dropped and never stored;
-// the shared rule store holds abstract pattern types, features and counts only;
-// shared packs are versioned and never overwritten; the pull endpoint serves them.
+// Privacy-safe contradiction learning (21 December 2026, PR #455).
+// Proves: identifying content sent in feedback is dropped and never stored, and never
+// reaches the trainer; the shared pack holds pattern types, features and counts only;
+// only the weekly run writes a pack; published versions are never overwritten.
 // Run: node tests/contradiction-learning.test.mjs
 
 import path from 'node:path';
@@ -79,49 +79,65 @@ const SECRETS = ['John Smith', 'JOHN_SMITH', 'Lappeman', 'R50,000', '50000', '15
   ok(rec.dropped === 6 && rec.patterns.length === 3, 'day bucket keeps the dropped COUNT only');
   ok(Object.keys(rec).every((k) => ['received_at', 'count', 'patterns', 'dropped'].includes(k)), 'day bucket record has no extra fields');
 
-  // shared pack
+  // shared pack: the weekly run writes it, a public request never does
+  ok(!Object.keys(kv.store).some((k) => k.startsWith('b9share:')) && (await (await get(kv)).json()).pack.version === 0, 'a submission writes no pack');
+  const weekly = async () => { const w = []; await worker.scheduled({}, { RULES_KV: kv }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
+  await weekly();
   const g = await get(kv);
   const gj = await g.json();
   ok(g.status === 200 && gj.pack.version === 1 && gj.pack.schema === 'vo-b9-shared-rules/1', 'shared pack v1 served');
   const rules = gj.pack.rules;
   ok(rules.length === 3, 'three abstract rules (' + rules.length + ')');
-  ok(rules.some((x) => x.signal === 'ai-found' && x.patternType === 'CT05' && x.feature === 'selective-quotation' && x.count === 1), 'AI-found CT05 counted with its structural feature');
-  ok(rules.every((x) => Object.keys(x).every((k) => ['id', 'signal', 'patternType', 'feature', 'count', 'days', 'avgSeverity', 'pageCountClasses'].includes(k))), 'rules carry only abstract fields');
+  ok(rules.some((x) => x.signal === 'ai-found' && x.patternType === 'CT05' && x.feature === 'causation' && x.taxonomy === 'CT' && x.count === 1), 'AI-found CT05 counted with its structural feature');
+  ok(rules.every((x) => Object.keys(x).every((k) => ['id', 'signal', 'patternType', 'taxonomy', 'feature', 'count', 'days', 'avgSeverity', 'pageCountClasses'].includes(k))), 'rules carry only abstract fields');
   ok(gj.pack.droppedUnlisted === 6, 'pack reports dropped count');
   const served = JSON.stringify(gj);
   for (const s of SECRETS) ok(!served.toLowerCase().includes(s.toLowerCase()), 'shared pack serves no identifying string: ' + s);
 
-  // 3. versioning: identical aggregate -> no new version; changed -> new version; old never overwritten
+  // 3. versioning: same counts -> no new version; changed -> a new one; published ones stay
+  await weekly();
+  ok(kv.store['b9share:latest'] === '1', 'the same counts make no new version');
   await post(kv, { patterns: [{ detectorId: 'ZZZ_NEW', type: 'NOT_A_CODE', severity: 1, pageCount: 1 }] });
-  let latest = Number(kv.store['b9share:latest']);
-  ok(latest === 2, 'a submission that only adds dropped patterns changes the dropped count -> v2 (' + latest + ')');
+  await weekly();
   await post(kv, { patterns: [{ detectorId: 'CT03', type: 'CT03', severity: 5, pageCount: 42 }] });
-  latest = Number(kv.store['b9share:latest']);
-  ok(latest === 3, 'new counts -> v3 (' + latest + ')');
-  const packWrites = kv.writes.filter((w) => /^b9share:pack:v/.test(w.k));
-  ok(packWrites.length === 3 && packWrites.every((w) => !w.existed), 'every pack version written once, none overwritten');
-  const v1 = await (await get(kv, '?version=1')).json();
+  kv.store['b9share:pack:v000003'] = '{"version":3,"orphan":true}'; // a pack whose pointer was never written
+  ok((await get(kv, '?version=3')).status === 404, 'a pack that was never published is not served');
+  await weekly();
+  ok(kv.store['b9share:latest'] === '3', 'changed counts -> v2, then v3 (' + kv.store['b9share:latest'] + ')');
+  const v1 = await (await get(kv, '?version=1')).json(), v3 = await (await get(kv, '?version=3')).json();
   ok(v1.pack.version === 1 && v1.pack.rules.find((x) => x.patternType === 'CT03').count === 1, 'v1 still readable and unchanged');
-  ok((await get(kv, '?version=99')).status === 404, 'unknown version -> 404');
+  ok(v3.pack.parent === 2 && v3.pack.rules.find((x) => x.patternType === 'CT03').count === 2, 'v3 names its parent and counts both reports');
+  ok(kv.writes.filter((w) => w.k === 'b9share:pack:v000001').length === 1, 'a published version is written once');
+  for (const q of ['?version=99', '?version=0', '?version=x']) ok((await get(kv, q)).status === 404, 'no such version -> 404: ' + q);
+  delete kv.store['b9share:pack:v000003'];
+  ok((await (await get(kv)).json()).pack.version === 2, 'a pointer that arrives before its pack serves the version before it');
 }
 
-// 4. Legacy buckets written before this change (free-label types) are re-sanitised on read
+// 4. Buckets written before the allow-list
 {
-  const kv = memKV({
-    'feedback:2026-12-01': JSON.stringify([{ received_at: 'x', count: 2, patterns: [
-      { detectorId: 'AI_IDENTIFIED', type: 'INVOICE_SPLITTING', severity: 4, pageCount: 12 },
-      { detectorId: 'AI_IDENTIFIED', type: 'John Smith', severity: 4, pageCount: 12 },
-      { detectorId: 'CT01', type: 'CT01', severity: 5, pageCount: 12 }
-    ] }])
-  });
-  const res = await L.refreshSharedPack(kv);
-  ok(res.written === 'b9share:pack:v000001', 'legacy buckets folded into v1');
-  const all = JSON.stringify(kv.store).replace(/feedback:[^]*?feedback:/, '');
-  const pack = kv.store['b9share:pack:v000001'];
-  ok(!/John Smith/i.test(pack), 'legacy free-text labels never enter the shared pack');
-  ok(/INVOICE_SPLITTING/.test(pack) && JSON.parse(pack).rules.some((x) => x.patternType === 'INVOICE_SPLITTING' && x.feature === 'amount'), 'legacy generic tactic label INVOICE_SPLITTING kept as an abstract rule');
-  ok(JSON.parse(pack).droppedUnlisted === 1 && JSON.parse(pack).rules.length === 2, 'legacy free-text label counted as dropped');
-  void all;
+  const old = [{ received_at: 'x', count: 3, patterns: [
+    { detectorId: 'AI_IDENTIFIED', type: 'INVOICE_SPLITTING', severity: 4, pageCount: 12 },
+    { detectorId: 'AI_IDENTIFIED', type: 'John Smith', severity: 4, pageCount: 12 },
+    { detectorId: 'CT01', type: 'CT01', severity: 5, pageCount: 12 }] }];
+  const kv = memKV({ 'feedback:2026-12-01': JSON.stringify(old), 'feedback:2026-12-02': JSON.stringify(old.concat(old)), 'feedback:2026-12-24': JSON.stringify(old) });
+  const seen = [];
+  await worker.fetch(new Request('https://verumglobal.foundation/api/v1/ai/curate', { method: 'POST', headers: { 'x-admin-token': 't', 'content-type': 'application/json' }, body: '{}' }),
+    { RULES_KV: kv, ADMIN_TOKEN: 't', AI: { run: async (m, o) => { seen.push(JSON.stringify(o)); return { response: '{"candidates":[]}' }; } } }, {}).then(async (r) => seen.push(await r.text()));
+  ok(seen.length > 1 && !seen.some((x) => /john smith/i.test(x)) && seen.some((x) => /INVOICE_SPLITTING/.test(x)), 'an old free label never reaches the trainer, its AI or its answer');
+  kv.list = async ({ prefix }) => ({ keys: Object.keys(kv.store).filter((k) => k.startsWith(prefix)).map((name) => ({ name, expiration: 1800000000 })), list_complete: true });
+  const now = () => new Date('2026-12-24T03:00:00Z');
+  ok((await L.refreshSharedPack(kv, now)).version === 1, 'old buckets are counted');
+  const pack = JSON.parse(kv.store['b9share:pack:v000001']);
+  ok(!/John Smith/i.test(JSON.stringify(pack)) && pack.droppedUnlisted === 4 && pack.rules.length === 2, 'an old free label is counted as dropped and not named');
+  ok(pack.rules.some((x) => x.patternType === 'INVOICE_SPLITTING' && x.taxonomy === 'LABEL' && x.feature === 'amount'), 'a generic label is kept and is not presented as a CT type');
+  const put = kv.writes.filter((w) => w.k === 'feedback:2026-12-02');
+  ok(!/John Smith/.test(kv.store['feedback:2026-12-01'] + kv.store['feedback:2026-12-02']) && put.length === 1 && put[0].opts.expiration === 1800000000, 'the old label is removed from the bucket, which keeps its expiry date');
+  ok(/John Smith/.test(kv.store['feedback:2026-12-24']), 'a bucket still being written today is left for the next run');
+  ok((await L.refreshSharedPack(kv, now)).written === null, 'cleaning a bucket does not change the counts');
+  kv.store['feedback:2026-12-03'] = '{broken';
+  let stopped = false;
+  try { await L.refreshSharedPack(kv, now); } catch { stopped = true; }
+  ok(stopped && kv.store['b9share:latest'] === '1', 'a bucket that cannot be read stops the refresh: no partial pack');
 }
 
 // 5. All-dropped submission stores nothing identifying and does not fail

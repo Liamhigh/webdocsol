@@ -1,33 +1,22 @@
-// Privacy-safe contradiction learning for the website Worker (GB-92, 21 Dec 2026).
+// Privacy-safe contradiction learning (21 December 2026). The founder: when people
+// verify, the workers "mustn't take data, but they must just update contradictions".
 //
-// Liam Highcock, 21 Dec 2026 23:08 SAST: "the workers in the website, when people
-// verify, they mustn't take data, but they must just update contradictions, so
-// the engine gets better and better all the time."
+//   1. sanitizeLearningPattern(): a strict ALLOW-LIST. A feedback pattern survives only
+//      if its detectorId AND its type are codes the engine or the pages emit (CT01-CT62,
+//      SP01-SP17, fixed markers) or one of ten generic labels. Free text, names, quotes,
+//      amounts, dates and file names are dropped and never stored; only their NUMBER is.
+//      The trainer (aggregateFeedback) reads old buckets through the same list.
+//   2. refreshSharedPack(): once a week, the counts per (signal, pattern type) become a
+//      new version, b9share:pack:vNNNNNN, when they changed. b9share:latest names the
+//      newest one. A public request never writes a pack.
+//   3. GET /api/v1/rules/contradiction-learning serves the newest pack, or ?version=N.
 //
-// What this module does:
-//   1. sanitizeLearningPattern(): a strict ALLOW-LIST sanitiser. A feedback
-//      pattern survives only if its detectorId AND its type are codes the
-//      engine / pages are known to emit (CT01-CT62, SP01-SP17 serial names,
-//      fixed markers). Anything else -- free text, names, quotes, amounts,
-//      dates, emails, file names -- is dropped and never stored. A dropped
-//      pattern is counted under the fixed label DROPPED_UNLISTED; the dropped
-//      value itself is never written anywhere.
-//   2. The shared rule store: aggregate COUNTS per (signal, pattern type) are
-//      written as a new versioned KV record  b9share:pack:vNNNNNN  whenever the
-//      aggregate changes. Earlier versions are never overwritten or deleted.
-//      b9share:latest only points at the newest version number.
-//   3. GET /api/v1/rules/contradiction-learning returns the newest shared pack
-//      (abstract pattern types, structural features and counts only), which the
-//      forensic engine pulls into its cross-check. It is never an AI prompt.
-//
-// Shared pack rules are ABSTRACT: a pattern type, the structural feature it
-// concerns and counts. No document text, quote, name, amount, date, page
-// content, file, seal id, hash, IP address or anything identifying is stored.
+// Groundwork: nothing reads the pack yet. The engine's rules come from the signed rule
+// package only. The counts are what browsers reported, not checked observations.
 
 export const SHARE_SCHEMA = "vo-b9-shared-rules/1";
 export const SHARE_PACK_PREFIX = "b9share:pack:v";
 export const SHARE_LATEST_KEY = "b9share:latest";
-export const DROPPED_LABEL = "DROPPED_UNLISTED";
 
 // ---- Allow-lists -----------------------------------------------------------
 
@@ -78,10 +67,10 @@ const TYPES = new Set([
   ...CT_CODES, ...SERIAL_CODES, ...SERIAL_NAMES, ...MARKERS, ...TACTIC_LABELS
 ]);
 
-// Structural feature each abstract pattern type concerns (for the engine).
+// Structural feature of the statement-level types, from their taxonomy names.
 const CT_FEATURE = {
-  CT01: "statement-pair", CT02: "amount", CT03: "date", CT04: "negation",
-  CT05: "selective-quotation", CT06: "signature", CT07: "identity", CT08: "sequence"
+  CT01: "statement-pair", CT02: "amount", CT03: "date", CT04: "sequence",
+  CT05: "causation", CT06: "logic", CT07: "scope", CT08: "definition"
 };
 
 // Structural feature each generic tactic label concerns.
@@ -166,10 +155,17 @@ export function featureOf(type) {
   return "marker";
 }
 
+// Which list a pattern type comes from: only CT codes are contradiction types.
+export function taxonomyOf(type) {
+  if (/^CT\d{2}$/.test(type)) return "CT";
+  if (/^SP\d{2}/.test(type)) return "SP";
+  return TACTICS.has(type) ? "LABEL" : "MARKER";
+}
+
 /**
- * Build the abstract shared pack body from feedback day buckets.
- * Every stored pattern is re-sanitised on read, so buckets written before this
- * change (which could hold free-label types) cannot leak into the shared pack.
+ * Build the pack body from feedback day buckets. Every stored pattern is
+ * sanitised again on read: buckets written before 24 December 2026 can hold
+ * free labels.
  */
 export function buildSharedRules(bucketsByDay) {
   const agg = new Map();
@@ -203,6 +199,7 @@ export function buildSharedRules(bucketsByDay) {
       id: "WS-" + String(i + 1).padStart(3, "0"),
       signal: e.signal,
       patternType: e.patternType,
+      taxonomy: taxonomyOf(e.patternType),
       feature: e.feature,
       count: e.count,
       days: e.days.size,
@@ -214,71 +211,85 @@ export function buildSharedRules(bucketsByDay) {
 
 const packKey = (v) => SHARE_PACK_PREFIX + String(v).padStart(6, "0");
 
-export async function readLatestSharedPack(kv) {
-  const latest = Number(await kv.get(SHARE_LATEST_KEY)) || 0;
-  if (!latest) return null;
-  const raw = await kv.get(packKey(latest));
+const readPack = async (kv, v) => {
+  const raw = await kv.get(packKey(v));
   return raw ? JSON.parse(raw) : null;
+};
+const latestVersion = async (kv) => Number(await kv.get(SHARE_LATEST_KEY)) || 0;
+
+// The newest pack. KV is eventually consistent, so the pointer can arrive before
+// the pack it names: the version before it is served until then.
+export async function readLatestSharedPack(kv) {
+  const latest = await latestVersion(kv);
+  return latest ? await readPack(kv, latest) || (latest > 1 ? await readPack(kv, latest - 1) : null) : null;
 }
 
+// Every stored day. A bucket that cannot be read stops the refresh: a pack that
+// silently leaves out a day would understate its counts.
 async function readFeedbackDays(kv) {
-  const out = {};
+  const out = [];
   let cursor;
-  for (let guard = 0; guard < 50; guard++) {
+  do {
     const listed = await kv.list(cursor ? { prefix: "feedback:", cursor } : { prefix: "feedback:" });
     for (const k of listed.keys || []) {
-      try {
-        const raw = await kv.get(k.name);
-        if (raw) out[k.name.slice("feedback:".length)] = JSON.parse(raw);
-      } catch { /* unreadable bucket skipped */ }
+      const raw = await kv.get(k.name);
+      if (raw) out.push({ key: k.name, day: k.name.slice("feedback:".length), expiration: k.expiration, bucket: JSON.parse(raw) });
     }
-    if (listed.list_complete === false && listed.cursor) cursor = listed.cursor; else break;
-  }
+    cursor = listed.list_complete === false ? listed.cursor : null;
+  } while (cursor);
   return out;
 }
 
+// Labels stored before the allow-list are removed from the bucket itself, which
+// keeps its own expiry date. Today's bucket is still being written, so it waits.
+async function cleanOldBuckets(kv, days, today) {
+  for (const d of days) {
+    if (d.day >= today || !d.expiration || !Array.isArray(d.bucket)) continue;
+    let changed = false;
+    const clean = d.bucket.map((rec) => {
+      const s = sanitizeLearningPatterns(rec && rec.patterns);
+      if (!s.dropped) return rec;
+      changed = true;
+      return { received_at: rec.received_at, count: s.kept.length, patterns: s.kept, dropped: s.dropped + (Number.isInteger(rec.dropped) ? rec.dropped : 0) };
+    });
+    if (changed) await kv.put(d.key, JSON.stringify(clean), { expiration: d.expiration });
+  }
+}
+
 /**
- * Recompute the shared pack; if its abstract content differs from the newest
- * stored version, write a NEW version. Never overwrites an existing version.
+ * The weekly run: recompute the counts and, if they differ from the newest
+ * version, write a NEW version, then the pointer. A pack whose pointer was never
+ * written was never served, so the next run writes over it.
  */
 export async function refreshSharedPack(kv, now = () => new Date()) {
   const days = await readFeedbackDays(kv);
-  const body = buildSharedRules(days);
-  const latest = Number(await kv.get(SHARE_LATEST_KEY)) || 0;
-  let prev = null;
-  if (latest) {
-    try { prev = JSON.parse(await kv.get(packKey(latest))); } catch { prev = null; }
-  }
-  const same = prev && JSON.stringify({ r: prev.rules, d: prev.droppedUnlisted }) === JSON.stringify({ r: body.rules, d: body.droppedUnlisted });
-  if (same) return { written: null, version: latest };
-  let v = latest + 1;
-  // Never overwrite: skip any version key that already exists.
-  for (let guard = 0; guard < 1000 && (await kv.get(packKey(v))) !== null; guard++) v++;
-  const pack = {
+  const body = buildSharedRules(Object.fromEntries(days.map((d) => [d.day, d.bucket])));
+  await cleanOldBuckets(kv, days, now().toISOString().slice(0, 10));
+  const latest = await latestVersion(kv);
+  const prev = latest ? await readPack(kv, latest) : null;
+  if (prev && JSON.stringify([prev.rules, prev.droppedUnlisted]) === JSON.stringify([body.rules, body.droppedUnlisted])) return { written: null, version: latest };
+  const v = latest + 1;
+  await kv.put(packKey(v), JSON.stringify({
     schema: SHARE_SCHEMA,
     version: v,
     parent: latest || null,
     createdAt: now().toISOString(),
-    privacy: "Abstract contradiction-learning signals only: pattern type, structural feature and counts. No document text, quotes, names, amounts, dates, page content, files or identifiers.",
-    use: "For the forensic engine cross-check only. Never an AI prompt. Never a finding by itself.",
+    privacy: "Pattern types and counts only. No document text, quotes, names, amounts, dates, page content, files or identifiers.",
+    use: "Counts reported by browsers, not checked. Never an AI prompt. Never a finding by itself.",
     daysCovered: body.daysCovered,
     droppedUnlisted: body.droppedUnlisted,
     rules: body.rules
-  };
-  await kv.put(packKey(v), JSON.stringify(pack));
+  }));
   await kv.put(SHARE_LATEST_KEY, String(v));
   return { written: packKey(v), version: v };
 }
 
+// null: no published version has that number.
 export async function handleSharedPackGet(kv, url) {
-  const want = url && url.searchParams ? Number(url.searchParams.get("version")) : 0;
-  let pack = null;
-  if (Number.isInteger(want) && want > 0) {
-    const raw = await kv.get(packKey(want));
-    pack = raw ? JSON.parse(raw) : null;
-    if (!pack) return null;
-  } else {
-    pack = await readLatestSharedPack(kv);
+  const asked = url && url.searchParams ? url.searchParams.get("version") : null;
+  if (asked !== null) {
+    const want = Number(asked);
+    return Number.isInteger(want) && want > 0 && want <= await latestVersion(kv) ? readPack(kv, want) : null;
   }
-  return pack || { schema: SHARE_SCHEMA, version: 0, parent: null, rules: [], droppedUnlisted: 0, daysCovered: 0 };
+  return await readLatestSharedPack(kv) || { schema: SHARE_SCHEMA, version: 0, parent: null, rules: [], droppedUnlisted: 0, daysCovered: 0 };
 }

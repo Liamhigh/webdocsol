@@ -1,5 +1,5 @@
 import { serveSite, serveFromAssets, serveFromRepo, REPO_RAW_ORIGIN, ORIGIN } from './static-proxy.js';
-import { sanitizeLearningPatterns, refreshSharedPack, handleSharedPackGet } from './contradiction-learning.js';
+import { sanitizeLearningPattern, sanitizeLearningPatterns, refreshSharedPack, handleSharedPackGet } from './contradiction-learning.js';
 import { LOGO_FULL_PNG_B64, WATERMARK_PNG_B64, b64ToBytes } from './site-assets.js';
 
 var __defProp = Object.defineProperty;
@@ -404,9 +404,8 @@ async function handleFeedback(request, env2) {
       return err(400, "invalid_pattern", "patterns[" + i + "]: " + problem);
     }
   }
-  // Privacy-safe learning (21 Dec 2026): strict allow-list sanitiser. Only known
-  // engine / page codes survive; any other detectorId or type (free text, names,
-  // quotes, amounts) is dropped and never stored. Only the NUMBER dropped is kept.
+  // Only codes the engine and the pages emit are stored (contradiction-learning.js).
+  // Anything else is dropped; only the NUMBER dropped is kept.
   const learning = sanitizeLearningPatterns(data.patterns);
   const sanitized = learning.kept;
   const droppedUnlisted = learning.dropped;
@@ -425,14 +424,7 @@ async function handleFeedback(request, env2) {
     bucket = bucket.slice(bucket.length - MAX_FEEDBACK_RECORDS_PER_DAY);
   }
   await env2.RULES_KV.put(key, JSON.stringify(bucket), { expirationTtl: FEEDBACK_TTL_SECONDS });
-  // Versioned shared rule store (abstract counts only). A failure here never fails the feedback.
-  let sharedVersion = null;
-  try {
-    sharedVersion = (await refreshSharedPack(env2.RULES_KV)).version;
-  } catch {
-    sharedVersion = null;
-  }
-  return json({ ok: true, stored: sanitized.length, dropped_unlisted: droppedUnlisted, bucket: day, shared_rule_pack_version: sharedVersion });
+  return json({ ok: true, stored: sanitized.length, dropped_unlisted: droppedUnlisted, bucket: day });
 }
 __name(handleFeedback, "handleFeedback");
 var SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -4041,9 +4033,11 @@ async function aggregateFeedback(env2) {
       const pats = rec && Array.isArray(rec.patterns) ? rec.patterns : [];
       for (const p of pats) {
         if (!p || typeof p !== "object") continue;
-        const d = asStr(p.detectorId, 64);
-        const t = asStr(p.type, 64);
-        if (!d && !t) continue;
+        // Labels stored before the allow-list never reach the trainer or its AI.
+        const known = sanitizeLearningPattern(p).kept;
+        if (!known) continue;
+        const d = known.detectorId;
+        const t = known.type;
         totalPatterns++;
         if (d) byDetectorId[d] = (byDetectorId[d] || 0) + 1;
         if (t) byType[t] = (byType[t] || 0) + 1;
@@ -4446,8 +4440,8 @@ const verum_rules_default = {
   // outcome is recorded under rules:auto-curate:last-run.
   async scheduled(event, env2, ctx) {
     const p = runAutoCuration(env2, "cron").catch(() => null);
-    // Weekly: fold the stored feedback buckets into the versioned shared rule store.
-    const s = refreshSharedPack(env2.RULES_KV).catch(() => null);
+    // Weekly: the stored counts become a new version of the shared pack.
+    const s = refreshSharedPack(env2.RULES_KV).catch((e) => console.error("Shared pack not refreshed:", e && e.message));
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(Promise.all([p, s]));
     return p;
   }
