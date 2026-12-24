@@ -6,6 +6,7 @@
     "02-document-boundaries.js",
     "03-oath-context.js",
     "04-firewall-parity.js",
+    "05-record-integrity.js",
     "10-detectors-d01.js",
     "11-detectors-d02-d03.js",
     "12-detectors-d04b-d07b.js",
@@ -28,6 +29,7 @@
     "29-fact-index.js",
     "30-cross-document.js",
     "31-page-extraction.js",
+    "32-ai-confirmation.js",
     "32-wellformedness-gate.js",
     "33-main-engine.js",
     "34-export-and-rule-packages.js"

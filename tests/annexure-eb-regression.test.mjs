@@ -648,7 +648,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     ok(/set aside before contradiction scanning/.test(T) && !/Every page of this bundle was read\./.test(T) && /Prior Verum Omnis report: 5 page/.test(T),
       'excluded pages are disclosed on the unread-pages page; "every page was read" is never printed beside an exclusion');
     ok(!/[　-鿿]/.test(T), 'the report\'s own text reads back through the extractor without CJK');
-    ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(N) && (N.match(/PAGES READ THROUGH OCR/g) || []).length === 1, 'the preliminary review prints the OCR-provenance block once (' + (N.match(/PAGES READ THROUGH OCR/g) || []).length + ')');
+    ok(/FORENSIC LEDGER/.test(N) && (N.match(/PAGES READ THROUGH OCR/g) || []).length === 1, 'the Ledger prints the OCR-provenance block once (' + (N.match(/PAGES READ THROUGH OCR/g) || []).length + ')');
     const nAnchor = N.slice(N.lastIndexOf('STATUTORY ANCHORING'), N.lastIndexOf('APPENDIX D. QA EXCEPTIONS'));
     ok(nAnchor.length > 0 && !/DOMAIN_TYPO/.test(nAnchor) && /Numerical Discrepancy/.test(nAnchor) && /AI candidate:\s+DOMAIN_TYPO/.test(N),
       'the narrative maps engine findings to candidate law and labels the AI candidate in its appendix');
@@ -1039,7 +1039,7 @@ ok(!/\b(?:CRITICAL|HIGH|MODERATE|LOW)\b/.test(require('fs').readFileSync(require
     // Hybrid Protocol step 1 (20 December 2026) describes the seal in general
     // ("The seal (SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps)");
     // that canonical method sentence is set aside before this status check.
-    const TN_status = (T + N).replace(/The seal \(SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps\)/g, 'The seal');
+    const TN_status = (T + N).replace(/The seal \(SHA-512, anchored to the Bitcoin blockchain via OpenTimestamps when an OpenTimestamps \(\.ots\) receipt exists; otherwise the record states "Anchoring: not performed"\)/g, 'The seal');
     ok(!/anchored (?:via|through|to) (?:the Bitcoin|OpenTimestamps)/.test(TN_status) && /recorded without a blockchain anchor/.test(T), 'a report sealed without an OpenTimestamps record never claims a Bitcoin anchor, in any sentence of either report');
     ok(R._anchorQuote({ evidence: 'The document both affirms and negates "goodwill": "…tive attorneys, provides that goodwill of R3,800,000 is recognised as payab…" vs "…see. No goodwill shall be payable"' }) === '…tive attorneys, provides that goodwill of R3,800,000 is recognised as payab… … …see. No goodwill shall be payable' && R._anchorQuote({ evidence: 'VAT mismatch: calculated R150.00 but stated R120.00' }) === null, 'the anchor quote carries every passage the record states, both halves of a contradiction, and a computation has none');
     ok(R._anchorQuote({ type: 'CT02', evidence: '"purchase price" is stated as R1,250,000.00 and as R1,520,000.00 (variance: 19%)' }) === '"purchase price" is stated as R1,250,000.00 and as R1,520,000.00' && R._anchorQuote({ type: 'CT01', evidence: 'The record carries an explicit admission ("i acknowledge that"): "Affidavit. 4. I acknowledge that the deposit of R50 000 was never paid" — read the full passage' }) === 'Affidavit. 4. I acknowledge that the deposit of R50 000 was never paid', 'a label ("purchase price" is stated as …) and the engine\'s cue ("i acknowledge that") are never the record; the stated figures and the admission passage are');

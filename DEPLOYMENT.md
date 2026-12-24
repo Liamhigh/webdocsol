@@ -346,6 +346,7 @@ POST /api/v1/ai/assess            — AI review of candidate findings (forensic 
 POST /api/v1/ai/verify-findings   — bounded DeepSeek + Mistral assessments (forensic mode)
 POST /api/v1/ai/verify-law        — bounded legal-citation checks (forensic mode)
 POST /api/v1/ai/sweep             — Brain 9 sweep of the sealed text: anchored recommendations, never findings (forensic mode)
+POST /api/v1/ai/read              — the AI's reading of the sealed text: proposals the engine confirms in the browser (forensic mode)
 POST /api/v1/ai/narrate           — AI narrative (forensic mode)
 POST /api/v1/ai/human-report      — court-ready narrative, one gated section per call (forensic mode)
 POST /api/v1/ai/transcribe        — voice-note transcription, a machine reading aid, never evidence (forensic mode)
@@ -544,7 +545,7 @@ Worker **with** the repo root as its static assets. There is no separate site de
 
 | What | Deployed by | Trigger |
 |---|---|---|
-| The Worker (`worker/`) and the site (`index.html`, `seal-document.html`, `verify.html`, `images/`, `vendor/`, …) | **Cloudflare Workers Builds** | push to `main` (it also builds every push to any other branch; whether those builds deploy is open, see below) |
+| The Worker (`worker/`) and the site (`index.html`, `seal-document.html`, `verify.html`, `images/`, `vendor/`, …) | **Cloudflare Workers Builds** | push to `main` (a push to any other branch is built **and deployed** too, see below) |
 | (legacy) the Cloudflare Pages project `verumglobal` | still connected to the repo, builds on every push, **not** the origin the site is served from | push |
 
 **The checks, as they are since 2026-09-27.** Every push to any branch, with or without a pull
@@ -557,14 +558,12 @@ signal" dates from then. From PR #210 on, every run checked (last on 2026-10-03)
 and printed a `Version ID`, on branches as on `main`, and the Cloudflare bot comments "Deployment successful!"
 on the pull request. A red Workers Builds check is now a real failure: read its log.
 
-**Open with the founder (since 2026-10-03): does a branch build deploy?** On 2026-10-03 the
-connector's `workers_list` gave `webdocsol.modified_on` = 2026-10-03T00:18:48Z. That was the
-build of branch commit `72e391b`, and nothing had merged since 2026-10-02T10:22Z.
-`workers_get_worker_code` returned code that exists only on that branch. Either branch builds
-deploy to the live Worker, or they upload versions that the connector cannot tell apart from a
-deploy. That choice is a Workers Builds setting in the Cloudflare dashboard, not something in
-this repository. Until the founder confirms it, push to any branch only what could go live:
-tests green, `npm run check` clean, inline copies re-spliced.
+**A branch build deploys to the live site (proved 2026-12-24).** The live
+`verumglobal.foundation/seal-document.html` served the text of branch commit `c2baac4` (PR #464, not
+merged): it differed from that commit in 4 lines and from `main` in 480. Its Workers Builds check had
+completed at 2026-12-23T22:08Z. This answers the question open since 2026-10-03. The setting is in
+the Cloudflare dashboard (Workers Builds, non-production branches), not in this repository. Until the
+founder changes it, a push to any branch is a release: push only what may go live.
 
 **Confirming that a merge deployed.** (1) `gh api
 repos/Liamhigh/webdocsol/commits/<merge-sha>/check-runs`: "Workers Builds: webdocsol" is

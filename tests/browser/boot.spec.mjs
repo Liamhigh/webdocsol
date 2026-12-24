@@ -112,3 +112,20 @@ test('local PDF analysis is deterministic and all new flags stay off', async ({ 
   expect(errors).toEqual([]);
   expectNoDocumentEgress(expect, external, SYNTHETIC_TEXT);
 });
+
+test('the page builds, seals and checks the layout of the Forensic Report', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.goto('/seal-document.html');
+  const result = await page.evaluate(async () => {
+    const pages = ['I paid the full deposit on 4 March 2025.', 'We never received any deposit from you.'];
+    const statements = voConfirmAiStatements(pages.map((quote, i) => ({ quote, page: i + 1, document: {} })), pages, {}).statements;
+    const bytes = await VerumReport.buildRecordReport({
+      findings: { findings: [] }, documents: [{ name: 'synthetic.pdf', pageCount: 2, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }],
+      generatedAt: '2026-12-24T10:00:00Z', quoteSources: pages, aiReading: { ran: true, statements, pairs: [], rejected: [], coverage: {} }
+    });
+    const sealed = await VerumReport.seal(bytes, { sealId: 'VO-EFEFEFEFEFEF', sha512: 'cd'.repeat(64), sealedLine: true, sealLabel: voSealLabel() });
+    return { good: await voLayoutCheck(sealed, 'VO-EFEFEFEFEFEF', [], 'Report'), bad: await voLayoutCheck(sealed, 'VO-000000000000', [], 'Report') };
+  });
+  expect(result.good).toEqual([]);
+  expect(result.bad.length).toBeGreaterThan(1);
+});

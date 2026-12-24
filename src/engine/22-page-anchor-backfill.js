@@ -171,7 +171,7 @@ var VO_SECONDARY_REPORT_REF_RE = /Report\s+Reference\s*:\s*VO-/i;
 // case. The 27 Sep 2026 evidence-bundle-2-docs run excluded its first 38
 // pages (an email chain, statements, an affidavit) on those footers alone and
 // then reported that every page had been read.
-var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
+var VO_SECONDARY_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-–—:·•]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+ANALYSIS|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|FORENSIC\s+LEDGER|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
 var VO_SECONDARY_SPACED_REPORT_RE = /\bF\s+O\s+R\s+E\s+N\s+S\s+I\s+C\s+R\s+E\s+P\s+O\s+R\s+T\b/i;
 var VO_SECONDARY_FACTUAL_RECORD_RE = /\bComplete\s+Factual\s+Record\b/i;
 var VO_SECONDARY_CONTRADICTION_SCHEDULE_RE = /\bSchedule\s+of\s+Contradictions\b/i;
@@ -404,10 +404,11 @@ function voIsFooterOnlyPage(text) {
     .replace(/\bpage \d+ of \d+\b/gi, ' ')
     .replace(/\bVO-[0-9A-F]{6,}\b/gi, ' ')
     .replace(/\b(?:SHA-?512|SHA-?256|BLOCKCHAIN ANCHORED|SEALED (?:ORIGINAL|DOCUMENT)|seal-[0-9a-f]{8,})\b/gi, ' ')
-    .replace(/[0-9a-f]{10,}/gi, ' ')
+    .replace(/[0-9a-f]{10,}(?:…[0-9a-f]{8}\b)?/gi, ' ') // a shortened hash, its tail included
     .replace(/\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/g, ' ')
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?/g, ' ') // the footer's own "04/08/2026 12:41:58"
-    .replace(/\b\d{1,4}\s*\/\s*\d{1,4}\b/g, ' ')
+    .replace(/\b\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2}/g, ' ')
+    .replace(/\b(?:page\s+)?\d{1,4}\s*\/\s*\d{1,4}\b/gi, ' ')
     .replace(/[|…–—]/g, ' ');
   // Any word of three letters or any run of three digits outside the footer
   // is evidence: a signature line, a figures-only table, an account number,

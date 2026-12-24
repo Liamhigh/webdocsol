@@ -106,7 +106,7 @@ ok(R._subjectOf({ type: 'CT18' }) === 'FINANCIAL', 'subjectOf: CT18 -> FINANCIAL
   const fin = R._statutesForSubject('FINANCIAL', jur);
   ok(fin.length === 2, 'statutesForSubject: FINANCIAL returns ZA + AE');
   ok(fin[0].jur === 'ZA' && /Organised Crime Act 121 of 1998/.test(fin[0].provisions.join(' ')), 'statutesForSubject: ZA cites POCA');
-  ok(fin[1].jur === 'AE' && /Anti-Money Laundering Law \(Federal Decree-Law 20 of 2018\)/.test(fin[1].provisions.join(' ')), 'statutesForSubject: AE cites AML Law 20/2018');
+  ok(fin[1].jur === 'AE' && /Anti-Money Laundering Law \(Federal Decree-Law 10 of 2025, in force 14 October 2025; before that, Federal Decree-Law 20 of 2018\)/.test(fin[1].provisions.join(' ')), 'statutesForSubject: AE cites the AML law in force and the one before it');
   const homeOnly = R._statutesForSubject('TAMPERING', { home: 'ZA', foreign: [], isCrossBorder: false });
   ok(homeOnly.length === 1 && homeOnly[0].jur === 'ZA', 'statutesForSubject: home-only when not cross-border');
 }

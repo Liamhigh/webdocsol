@@ -64,9 +64,9 @@ Read the PR checks honestly: the **Workers Builds** check passed through #184
 (6 September), failed on every merge commit from #185 to #209 (the deploy's triggers step could
 not bind the declared zone routes and then, from #195, the Custom Domains; the code still
 uploaded), and has passed on every PR head and merge commit since #210 (27 September; GitHub
-check runs, read 3 October 2026), so a red check is now a real signal. A PR-branch build uploads
-a version; the build that deploys runs on the merge commit to `main` (branch settings are
-dashboard state, not in this repository). Confirm a deploy with the Workers Builds check on the
+check runs, read 3 October 2026), so a red check is now a real signal. **A push to a PR branch
+also deploys to the live site** (proved 24 December 2026, `DEPLOYMENT.md`), so push to a branch only
+what may go live, until the founder changes the branch setting in the Cloudflare dashboard. Confirm a deploy with the Workers Builds check on the
 merge commit and by reading `/api/v1/site/health` from outside (the probe). The connector's
 `webdocsol.modified_on` is not proof on its own: it also moves when a branch build uploads a
 version: on 3 October 2026 the connector read 00:18:48 UTC, the branch build of 72e391b (its
@@ -561,6 +561,21 @@ marked.
     each repeat.
   - The remaining clauses, and four conflicts with older rules, are recorded in that file, not
     changed (PR #453).
+- 23 December 2026: **founder ruling 24, the Hybrid Protocol v1.** The AI now reads the sealed
+  bundle itself, raises statements and contradictions, and tries to explain each contradiction
+  away; the engine confirms every quotation, page, figure and speaker before any of it prints
+  (`/api/v1/ai/read`, `src/engine/32-ai-confirmation.js`, `ENGINE.md` §13.9). The detectors, the
+  Findings JSON and the sealed technical report are unchanged. Not yet run against a live model.
+- 24 December 2026: **founder ruling 25, Hybrid Protocol v3-4.** Each run makes the Forensic Report
+  (four parts: what happened, what the documents say, where they contradict, what is missing) and
+  the Ledger (the former stand-alone review). `ENGINE.md` §13.10.
+- 24 December 2026: **the founder's report instructions (AI Rules v5.2.7, v3-4 aligned).** The Report
+  gains integrity indicators, a seal audit, a fuller verification table and "Who was told what, and
+  when". Three replaced UAE laws are corrected. Three points conflict with v3-4 and are open with the
+  founder. `ENGINE.md` §13.11.
+- 24 December 2026: **founder ruling 26.** A missing record prints "INDETERMINATE DUE TO CONCEALMENT"
+  and what is missing, as the Fraud Firewall does. Hidden text and damaged PDF data become integrity
+  indicators. `ENGINE.md` §13.11.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -971,6 +986,44 @@ and in `ENGINE.md` §12.12–§12.15.
        adding such gates. Whether the existing ones are removed is open, and none was
        loosened;
      - the narrator reading the compacted v6.1 rather than v8.0.
+24. **The Hybrid Protocol v1: the AI is the contradiction engine, the forensic engine is the
+   confirmation engine (2026-12-23).** The founder supplied the sealed protocol with the words
+   "This is how the ai and forensic engine must work". It answers conflict 1 of ruling 23.
+   - **The order.** The human seals; the AI reads and extracts; the engine double-checks; the
+     human reviews and takes responsibility; the court decides.
+   - **Two gates.** (a) Every quotation, date, figure and page the AI gives is relocated in the
+     sealed text or never enters the report. (b) A forgery suggestion stays a signal until the
+     file's own structure proves it.
+   - **Status discipline.** The gate relocates text and does not adjudicate meaning.
+     Engine-accepted, constitutionally verified and legally material are never merged. The label
+     is `ENGINE-ACCEPTED — CONSTITUTIONAL REVIEW PENDING`, never "fully verified". No court
+     endorsement is claimed.
+   - **The seal, in the founder's words** (23 December 2026): what is sealed on the record can
+     never be changed; a re-sealed alteration is a different fingerprint that comes after, and
+     cannot be backdated. `hybrid-protocol.html` says it with the mechanism beside it (a changed
+     byte changes the fingerprint; comparison with the anchored original exposes it). It is said
+     of the record, not of every copy of the file.
+   - **Built** in the Preliminary Review: `ENGINE.md` §13.9, `tests/ai-reading.test.mjs`.
+   - **Open with the founder.** The detectors still run and print apart, as the engine's own
+     record: retiring them would undo rulings 3 and 16, which the protocol does not name. The AI
+     is still given the compacted v6.1.
+25. **Hybrid Protocol v3-4 and what the report is for (2026-12-24).** v3-4 (`VO-33126E9986AC`) governs;
+   v1 to v3-3 are superseded. In the founder's words: "The report must explain what the sealed
+   record shows happened: clear chronology, anchored quotes, side-by-side contradictions where the
+   record cannot both be true, and what is missing. No verdict. End with 'The verdict on any named
+   person is reserved for the court.'"
+   - Two documents: the short Report and the complete Ledger. No "pending" or "preliminary" label
+     stands in front of a finding. The release metadata, last, records the closed gate.
+   - A contradiction is [D] only with "these cannot both be true because ...". Otherwise it is kept
+     as [I] with the reason. Nothing is deleted: a line that cannot be located goes to the not-found
+     register, and the count in equals the count out.
+   - Whether a clause is material or background is decided by a fixed rule, not by the AI.
+   - Every page carries the same footer band. No percentages. `ENGINE.md` §13.10.
+26. **A missing record (2026-12-24).** In the founder's words: "for a missing record, print
+   'INDETERMINATE DUE TO CONCEALMENT' followed by what is missing, the same as the Fraud Firewall ...
+   It describes the record, not a person, so it is not an accusation." The Report prints that
+   meaning beside the phrase. The ruling also adds [E] indicators for hidden OCR text and damaged
+   PDF streams. `ENGINE.md` §13.11.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

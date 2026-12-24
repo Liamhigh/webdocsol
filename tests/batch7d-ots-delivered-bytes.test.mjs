@@ -76,8 +76,8 @@ t.ok(!/computeSHA256\(new TextEncoder\(\)\.encode\(sha512\)\)/.test(intake),
 t.ok(!/computeSHA256\(new TextEncoder\(\)\.encode\((?:rSha512|hSha512|fnSha512)\)\)/.test(pipeline) &&
   !/submitToOTS\(/.test(pipeline),
   'the main and report pipelines never submit the legacy digest or bypass the delivered-byte helper');
-t.ok((pipeline.match(/voSubmitDeliveredFileOTS\(/g) || []).length === 4,
-  'the main document, technical report, court-ready narrative and forensic narrative all use the helper');
+t.ok((pipeline.match(/voSubmitDeliveredFileOTS\(/g) || []).length === 5,
+  'the main document, technical report, Forensic Report, court-ready narrative and forensic narrative all use the helper');
 const deliveredPos = pipeline.indexOf('var _deliveredBytes = (password && encryptedBytes) ? encryptedBytes : sealedBytes;');
 const mainSubmitPos = pipeline.indexOf('voSubmitDeliveredFileOTS(_deliveredBytes)');
 t.ok(deliveredPos >= 0 && mainSubmitPos > deliveredPos &&
