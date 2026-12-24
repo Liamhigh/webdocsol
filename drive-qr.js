@@ -31,8 +31,9 @@
     if (!found || (before && !/[\s<("'\[:]/.test(before))) {
       return no('This is not a Google Drive link. In Google Drive, open the file\u2019s menu, tap Share, then Copy link.');
     }
-    var u;
-    try { u = new URL(found[0].replace(/^http:/i, 'https:').replace(/^(?!https:)/i, 'https://')); } catch (e) {
+    // The full stop or bracket of the sentence around the link is not part of it.
+    var u, address = found[0].replace(/[^A-Za-z0-9_\/=-]+$/, '');
+    try { u = new URL(address.replace(/^http:/i, 'https:').replace(/^(?!https:)/i, 'https://')); } catch (e) {
       return no('This link could not be read. Copy it again from Google Drive.');
     }
     var path = u.pathname, m, id = null, kind = 'file', url = null;
@@ -119,8 +120,8 @@
     var bold = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
     var mono = await doc.embedFont(PDFLib.StandardFonts.Courier);
     var serif = await doc.embedFont(PDFLib.StandardFonts.TimesRomanBold);
-    // The palette of the verification certificate.
-    var NAVY = rgb(0x0e / 255, 0x1a / 255, 0x2b / 255), GOLD = rgb(0xc9 / 255, 0xa2 / 255, 0x27 / 255);
+    // The binding navy and gold (VERUM_UI_TOKENS.md).
+    var NAVY = rgb(0x04 / 255, 0x0d / 255, 0x1b / 255), GOLD = rgb(0xd4 / 255, 0xa8 / 255, 0x43 / 255);
     var LIGHT = rgb(0.85, 0.88, 0.92), MUTE = rgb(0.62, 0.69, 0.77), WHITE = rgb(1, 1, 1);
     page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: NAVY });
     page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: GOLD });

@@ -510,13 +510,13 @@ for (const f of ['verify.html', 'verify-share.js']) {
     [file + '?usp=sharing', file], ['http://drive.google.com/file/d/' + id + '/edit', file], ['drive.google.com/file/u/0/d/' + id, file],
     ['Here is the file: ' + file + '?usp=drive_link Thanks', file], ['https://drive.google.com/uc?export=download&id=' + id, file],
     ['https://drive.google.com/open?id=' + id, 'https://drive.google.com/open?id=' + id],
-    [file + '?usp=sharing&resourcekey=0-aB_c', file + '?resourcekey=0-aB_c'],
+    [file + '?usp=sharing&resourcekey=0-aB_c', file + '?resourcekey=0-aB_c'], ['It is here (' + file + '?resourcekey=0-aB_c).', file + '?resourcekey=0-aB_c'],
     ['https://drive.google.com/drive/u/1/folders/' + id + '?usp=sharing', 'https://drive.google.com/drive/folders/' + id],
     ['https://docs.google.com/document/d/' + id + '/edit#heading=h.1', 'https://docs.google.com/document/d/' + id + '/view']
   ];
   const wrong = good.filter(([a, b]) => D.parseDriveLink(a).url !== b);
   ok(!wrong.length, 'every form of a Google Drive link is read and written again from its parts: ' + JSON.stringify(wrong));
-  ok(D.parseDriveLink(good[7][0]).kind === 'folder' && D.parseDriveLink(file).kind === 'file', 'a folder is told from a file');
+  ok(D.parseDriveLink(good[8][0]).kind === 'folder' && D.parseDriveLink(file).kind === 'file', 'a folder is told from a file');
   const bad = ['', null, 'https://example.com/file/d/' + id, 'https://evil-drive.google.com/file/d/' + id, 'https://drive.google.com.example.com/file/d/' + id, 'https://example.com/drive.google.com/file/d/' + id,
     'https://example.com?u=' + file, 'https://drive.google.com@example.com/file/d/' + id, 'https://x@drive.google.com/file/d/' + id, 'javascript:alert(1)//drive.google.com/file/d/' + id,
     'https://drive.google.com/drive/my-drive', 'https://drive.google.com/', 'https://docs.google.com/forms/d/' + id, 'https://drive.google.com/file/d/short/view'];
