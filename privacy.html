@@ -47,7 +47,6 @@
     color: #4A7EC7; text-decoration: none;
   }
   .topnav-links a:hover { color: #F8F9FA; }
-  .topnav-links a.active { color: #D4A843; }
 
   .header { text-align: center; margin: 108px 0 36px; }
   .header .logo-main { margin: 0 auto 20px; max-width: min(280px, 68vw); height: auto; }
@@ -72,36 +71,6 @@
     max-width: 720px; line-height: 1.7;
   }
 
-  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 28px 0 8px; }
-  .pillar {
-    background: rgba(15, 52, 96, 0.12);
-    border: 1px solid rgba(212, 168, 67, 0.35);
-    border-radius: 12px; padding: 18px 16px; text-align: center;
-  }
-  .pillar .n {
-    width: 36px; height: 36px; margin: 0 auto 10px;
-    border: 1px solid #D4A843; border-radius: 50%;
-    color: #D4A843; font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.15rem; line-height: 34px;
-  }
-  .pillar h2 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500; color: #D4A843; margin-bottom: 8px;
-  }
-  .pillar p { font-size: 0.88rem; color: #D5D8DD; line-height: 1.55; margin: 0; }
-
-  .toc {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
-    margin: 22px 0 8px; padding-top: 16px;
-    border-top: 1px solid rgba(212, 168, 67, 0.35);
-  }
-  .toc a {
-    font-family: 'Courier New', monospace; font-size: 12px;
-    text-decoration: none; color: #D5D8DD; letter-spacing: 0.02em;
-  }
-  .toc a span { color: #D4A843; margin-right: 6px; }
-  .toc a:hover { color: #F8F9FA; }
-
   section.block { margin-top: 56px; scroll-margin-top: 96px; }
   section.block h2 {
     font-family: 'Cormorant Garamond', Georgia, serif;
@@ -113,30 +82,12 @@
     font-size: 0.85rem; letter-spacing: 0.12em; color: #D4A843; margin-bottom: 6px;
   }
   .gold-rule { height: 1px; background: linear-gradient(90deg, #D4A843 0%, rgba(212,168,67,0.1) 100%); border: none; margin: 12px 0 18px; }
-  .lead { font-size: 1.05rem; color: #F8F9FA; margin-bottom: 16px; }
   section.block p { font-size: 1rem; line-height: 1.7; margin-bottom: 12px; }
   section.block h3 {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-size: 1.35rem; font-weight: 500; color: #F8F9FA; margin: 22px 0 8px;
   }
   .mono { font-family: 'Courier New', monospace; font-size: 0.86em; color: #E4C97A; word-break: break-word; }
-  .url { color: #D4A843; font-weight: 600; text-decoration: none; }
-  .url:hover { color: #E8C567; }
-
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .card {
-    background: rgba(15, 52, 96, 0.08);
-    border: 1px solid rgba(26, 46, 82, 0.5);
-    border-left: 3px solid #D4A843;
-    border-radius: 12px; padding: 18px 18px 16px;
-  }
-  .card.full { grid-column: 1 / -1; }
-  .card h3 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500; color: #D4A843;
-    margin: 0 0 8px;
-  }
-  .card p { font-size: 0.95rem; color: #D5D8DD; margin: 0; line-height: 1.65; }
 
   .callout {
     background: #0A1628; color: #E6EAF1;
@@ -160,39 +111,6 @@
   .note p:last-child { margin-bottom: 0; }
   .note ul { margin: 8px 0 10px 1.2rem; }
   .note li { margin-bottom: 6px; }
-
-  .shots { display: flex; gap: 18px; align-items: flex-start; justify-content: center; margin-top: 8px; }
-  .fig { flex: 1; min-width: 0; max-width: 360px; text-align: center; }
-  .fig img {
-    display: block; width: 100%; margin: 0 auto;
-    border: 1px solid rgba(212, 168, 67, 0.55); border-radius: 10px;
-    background: #0A1628;
-  }
-  .fig .cap { font-size: 0.86rem; color: #94a3b8; margin-top: 8px; line-height: 1.45; text-align: left; }
-  .fig .cap b { color: #F8F9FA; font-weight: 600; }
-  .arrow {
-    align-self: center; color: #D4A843;
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 2rem; line-height: 1; padding-bottom: 48px; flex-shrink: 0;
-  }
-
-  .split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 22px; align-items: start; }
-  .ots-fig { max-width: 280px; margin: 0 auto; }
-  ol.vsteps { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: v; }
-  ol.vsteps li {
-    position: relative; padding: 0 0 12px 36px; counter-increment: v; font-size: 0.98rem;
-  }
-  ol.vsteps li::before {
-    content: counter(v); position: absolute; left: 0; top: 0;
-    width: 24px; height: 24px; border-radius: 50%;
-    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
-    text-align: center; line-height: 22px;
-    font-family: 'Courier New', monospace; font-size: 12px;
-  }
-
-  .certs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 18px; }
-  .certs .fig { max-width: none; }
-  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
   th {
     background: #0A1628; color: #D4A843; text-align: left; font-weight: 600;
@@ -205,58 +123,6 @@
     border: 1px solid rgba(26, 46, 82, 0.5); color: #D5D8DD;
   }
   tr:nth-child(even) td { background: rgba(15, 52, 96, 0.12); }
-  td.file { color: #F8F9FA; font-weight: 600; width: 28%; }
-  td.who { white-space: nowrap; }
-
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 8px 0 16px; }
-  .step {
-    background: rgba(15, 52, 96, 0.08);
-    border: 1px solid rgba(26, 46, 82, 0.5);
-    border-top: 3px solid #D4A843;
-    border-radius: 12px; padding: 14px 12px; text-align: center;
-  }
-  .step .k {
-    display: inline-block; width: 28px; height: 28px; border-radius: 50%;
-    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
-    font-family: 'Courier New', monospace; font-size: 13px; line-height: 26px;
-    margin-bottom: 8px;
-  }
-  .step h3 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.15rem; color: #F8F9FA; font-weight: 500; margin: 0 0 6px;
-  }
-  .step p { font-size: 0.86rem; margin: 0; color: #D5D8DD; line-height: 1.5; }
-
-  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .way { border: 1px solid rgba(26, 46, 82, 0.5); border-radius: 12px; overflow: hidden; background: rgba(15, 52, 96, 0.08); }
-  .way .hd { background: #0A1628; color: #D4A843; padding: 12px 14px; }
-  .way .hd small {
-    display: block; font-family: 'Courier New', monospace; color: #94a3b8;
-    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px;
-  }
-  .way .hd strong {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500;
-  }
-  .way .bd { padding: 14px; }
-  .way .bd p { font-size: 0.92rem; margin-bottom: 10px; }
-  .way .bd p:last-child { margin-bottom: 0; }
-
-  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
-  .btn-gold {
-    display: inline-block; padding: 14px 22px; border-radius: 10px; text-decoration: none;
-    background: linear-gradient(135deg, #D4A843 0%, #b8942a 100%);
-    color: #040D1B; font-family: 'Courier New', monospace; font-size: 12px;
-    font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
-  }
-  .btn-gold:hover { background: #E8C567; color: #040D1B; box-shadow: 0 0 20px rgba(212,168,67,0.3); }
-  .btn-outline {
-    display: inline-block; padding: 13px 22px; border-radius: 10px; text-decoration: none;
-    border: 1px solid #4A7EC7; color: #4A7EC7;
-    font-family: 'Courier New', monospace; font-size: 12px;
-    text-transform: uppercase; letter-spacing: 0.08em;
-  }
-  .btn-outline:hover { border-color: #D4A843; color: #D4A843; }
 
   .site-footer {
     margin-top: 64px; padding: 28px 20px 48px;
@@ -265,18 +131,9 @@
     font-family: 'Courier New', monospace; text-transform: uppercase;
     letter-spacing: 0.08em; line-height: 2;
   }
-  .small { text-align: center; color: #94a3b8; font-size: 0.9rem; margin-top: 16px; }
 
   @media (max-width: 800px) {
-    .pillars, .ways, .certs { grid-template-columns: 1fr; }
-    .steps { grid-template-columns: 1fr 1fr; }
-    .split { grid-template-columns: 1fr; }
-    .ots-fig { max-width: 320px; }
-    .shots { flex-direction: column; align-items: center; }
-    .arrow { padding: 0; transform: rotate(90deg); }
-    .fig { max-width: 420px; width: 100%; }
     section.block { scroll-margin-top: 132px; }
-    .tablewrap { overflow: visible; }
     table thead { display: none; }
     table, tbody, tr, td { display: block; width: auto; }
     table tr {
@@ -287,10 +144,8 @@
     }
     table td { border: none; border-bottom: 1px solid rgba(26, 46, 82, 0.35); }
     table tr td:last-child { border-bottom: none; }
-    td.file, td.who { width: auto; white-space: normal; }
   }
   @media (max-width: 560px) {
-    .grid2, .steps { grid-template-columns: 1fr; }
     .header { margin-top: 128px; }
     .topnav-links { gap: 8px 14px; }
     .topnav-links a { font-size: 11px; }
@@ -322,7 +177,7 @@
     <div class="label">Privacy</div>
     <h1>Privacy Policy</h1>
     <p class="sub">How Verum Omnis handles documents and information</p>
-    <p class="intro">Last updated: 23 December 2026</p>
+    <p class="intro">Last updated: 24 December 2026</p>
   </header>
 
   <section class="block" id="summary">
@@ -330,7 +185,7 @@
     <hr class="gold-rule">
     <div class="callout">
       <div class="lbl">In short</div>
-      <p>Sealing and verification run in your own browser. Your documents are not uploaded to Verum Omnis, and Verum Omnis does not keep servers that store your documents. Some optional features send limited information to other services, as described below.</p>
+      <p>Sealing and verification run in your own browser. Your files are not uploaded to Verum Omnis, and Verum Omnis does not keep servers that store your documents. The optional forensic report sends parts of a document&rsquo;s text to be read by AI, and some other features send limited information, as described below.</p>
     </div>
     <p>This policy explains what happens to information when you use the Verum Omnis website at verumglobal.foundation, including the Seal Document and Verify Seal pages. It is operated by Verum Omnis, based in Margate, KwaZulu-Natal, South Africa.</p>
   </section>
@@ -348,7 +203,8 @@
   <section class="block" id="ots">
     <h2><span class="secno">03</span>OpenTimestamps (Bitcoin) anchoring</h2>
     <hr class="gold-rule">
-    <p>To anchor a seal or a verification record in time, the page sends only a hash (a digest) to public OpenTimestamps calendar servers, such as a.pool.opentimestamps.org, b.pool.opentimestamps.org and a.pool.eternitywall.com. The document itself is never sent to them. To check an anchor, the page may also ask public Bitcoin explorers (mempool.space and blockstream.info) about a block.</p>
+    <p>To anchor a seal in time, the page sends only a hash (a digest) to public OpenTimestamps calendar servers, such as a.pool.opentimestamps.org, b.pool.opentimestamps.org and a.pool.eternitywall.com. The document itself is never sent to them. To check an anchor, the page may also ask public Bitcoin explorers (mempool.space and blockstream.info) about a block.</p>
+    <p>The Verify Seal page does this on each check, without a separate button: it asks the calendars about the file&rsquo;s SHA-256, it asks for a timestamp if a sealed file has none yet, and it timestamps the record of your check. The digest of that record does not show what the file is or who checked it.</p>
   </section>
 
   <section class="block" id="location">
@@ -356,7 +212,8 @@
     <hr class="gold-rule">
     <ul>
       <li><strong>Location on the verification record.</strong> On the Verify Seal page, your device-reported location is added to the verification record only if you tick &ldquo;Include my device-reported location in the verification record&rdquo;. It is off by default and asked again each session. It stays in the record on your device; it is sent to the recipient only if you share that record or certificate.</li>
-      <li><strong>Identity in the QR code.</strong> On the Seal Document page, identity details and GPS are put in the public QR code only if you tick that option, which is off by default.</li>
+      <li><strong>Identity in the QR code.</strong> On the Seal Document page, identity details and GPS are put in the public QR code only if you tick that option, which is off by default. If your browser gives the page your location, it is written in the private certificate that stays with you.</li>
+      <li><strong>Verify links.</strong> A link you share from the Verify Seal page holds the seal ID, the first part of the file&rsquo;s SHA-512 and the sealing time. Whoever opens it sends those to this website, as with any web address. It holds no name, location or file.</li>
     </ul>
   </section>
 
@@ -365,7 +222,7 @@
     <hr class="gold-rule">
     <p>On the Verify Seal page you can choose &ldquo;Upload to my Google Drive&rdquo;. If you do:</p>
     <ul>
-      <li>You sign in with Google. The app asks only for the <span class="mono">drive.file</span> permission (<span class="mono">https://www.googleapis.com/auth/drive.file</span>), which lets it see and change only the files and folders that this app itself creates in your Drive. It cannot see the rest of your Drive.</li>
+      <li>Nothing for this feature is loaded from Google until you tap the button. You sign in with Google. The app asks only for the <span class="mono">drive.file</span> permission (<span class="mono">https://www.googleapis.com/auth/drive.file</span>), which lets it see and change only the files and folders that this app itself creates in your Drive. It cannot see the rest of your Drive.</li>
       <li>The sealed PDF, the verification certificate and the verification .ots go straight from your browser into a new folder in your own Google Drive. Verum Omnis never receives your Google access token or the files.</li>
       <li>Before uploading, the page asks whether to create a link. If you agree, the folder is shared so that anyone with the link can view and download the files. If you do not agree, the files stay private in your Drive.</li>
       <li>You can remove this app&rsquo;s access at any time at <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>, and you can delete the uploaded folder from your Drive.</li>
@@ -381,7 +238,7 @@
     <hr class="gold-rule">
     <ul>
       <li><strong>&ldquo;Seal document with forensic report&rdquo;</strong> is an optional mode. In this mode the page sends bounded parts of the document text, finding details and nearby quotes to the Verum Omnis service on this website, which passes them to AI providers (including DeepSeek and Mistral, or Cloudflare Workers AI) for review. Voice notes in this mode are sent to the same service for transcription. Those providers may keep submitted text under their own terms. The plain &ldquo;Seal document&rdquo; mode does not do this.</li>
-      <li><strong>Anonymous engine feedback.</strong> In forensic report mode, and on the Verify Seal page only if you tick &ldquo;Share anonymous verification metadata&rdquo;, the page sends detector IDs, finding or outcome types, severity numbers and page counts to this website&rsquo;s service, which stores them for up to 90 days. No document content, hashes, file names or identity details are sent.</li>
+      <li><strong>Anonymous engine feedback.</strong> In forensic report mode, and on the Verify Seal page only if you tick &ldquo;Share anonymous verification metadata&rdquo;, the page sends detector IDs, finding or outcome types, severity numbers and page counts to this website&rsquo;s service, which stores them for up to 90 days. Once a week they are added up into totals per type, which are kept, are public, and are used to improve the detection rules. No document content, hashes, file names or identity details are sent.</li>
       <li><strong>Report Verification Data form.</strong> If you submit the optional report form, it sends the seal ID (if given), the category you choose, the outcome, your notes, the device category (mobile or desktop) and, if your browser allows it, your location rounded to about 1 km.</li>
     </ul>
   </section>
@@ -389,14 +246,14 @@
   <section class="block" id="cookies">
     <h2><span class="secno">07</span>Cookies, storage and advertising</h2>
     <hr class="gold-rule">
-    <p>The website does not use advertising cookies or advertising trackers, and it has no analytics scripts. Your browser may keep a few settings on your own device, such as your choice about anonymous verification metadata, a cached copy of the signed detection rules, and your verification chain for a document.</p>
+    <p>The website does not use advertising cookies or advertising trackers, and it has no analytics scripts. Your browser may keep a few settings on your own device, such as your choice about anonymous verification metadata, a cached copy of the signed detection rules, the record of your checks of a document, and any timestamp receipt this page obtained for you.</p>
   </section>
 
   <section class="block" id="contact">
     <h2><span class="secno">08</span>Contact and changes</h2>
     <hr class="gold-rule">
     <p>Questions about this policy: <a href="mailto:liam@verumglobal.foundation">liam@verumglobal.foundation</a>. Verum Omnis, Margate, KwaZulu-Natal, South Africa.</p>
-    <p>Last updated: 23 December 2026.</p>
+    <p>Last updated: 24 December 2026.</p>
   </section>
 
   <div class="site-footer">

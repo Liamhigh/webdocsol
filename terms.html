@@ -47,7 +47,6 @@
     color: #4A7EC7; text-decoration: none;
   }
   .topnav-links a:hover { color: #F8F9FA; }
-  .topnav-links a.active { color: #D4A843; }
 
   .header { text-align: center; margin: 108px 0 36px; }
   .header .logo-main { margin: 0 auto 20px; max-width: min(280px, 68vw); height: auto; }
@@ -72,36 +71,6 @@
     max-width: 720px; line-height: 1.7;
   }
 
-  .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 28px 0 8px; }
-  .pillar {
-    background: rgba(15, 52, 96, 0.12);
-    border: 1px solid rgba(212, 168, 67, 0.35);
-    border-radius: 12px; padding: 18px 16px; text-align: center;
-  }
-  .pillar .n {
-    width: 36px; height: 36px; margin: 0 auto 10px;
-    border: 1px solid #D4A843; border-radius: 50%;
-    color: #D4A843; font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.15rem; line-height: 34px;
-  }
-  .pillar h2 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500; color: #D4A843; margin-bottom: 8px;
-  }
-  .pillar p { font-size: 0.88rem; color: #D5D8DD; line-height: 1.55; margin: 0; }
-
-  .toc {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
-    margin: 22px 0 8px; padding-top: 16px;
-    border-top: 1px solid rgba(212, 168, 67, 0.35);
-  }
-  .toc a {
-    font-family: 'Courier New', monospace; font-size: 12px;
-    text-decoration: none; color: #D5D8DD; letter-spacing: 0.02em;
-  }
-  .toc a span { color: #D4A843; margin-right: 6px; }
-  .toc a:hover { color: #F8F9FA; }
-
   section.block { margin-top: 56px; scroll-margin-top: 96px; }
   section.block h2 {
     font-family: 'Cormorant Garamond', Georgia, serif;
@@ -113,30 +82,12 @@
     font-size: 0.85rem; letter-spacing: 0.12em; color: #D4A843; margin-bottom: 6px;
   }
   .gold-rule { height: 1px; background: linear-gradient(90deg, #D4A843 0%, rgba(212,168,67,0.1) 100%); border: none; margin: 12px 0 18px; }
-  .lead { font-size: 1.05rem; color: #F8F9FA; margin-bottom: 16px; }
   section.block p { font-size: 1rem; line-height: 1.7; margin-bottom: 12px; }
   section.block h3 {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-size: 1.35rem; font-weight: 500; color: #F8F9FA; margin: 22px 0 8px;
   }
   .mono { font-family: 'Courier New', monospace; font-size: 0.86em; color: #E4C97A; word-break: break-word; }
-  .url { color: #D4A843; font-weight: 600; text-decoration: none; }
-  .url:hover { color: #E8C567; }
-
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .card {
-    background: rgba(15, 52, 96, 0.08);
-    border: 1px solid rgba(26, 46, 82, 0.5);
-    border-left: 3px solid #D4A843;
-    border-radius: 12px; padding: 18px 18px 16px;
-  }
-  .card.full { grid-column: 1 / -1; }
-  .card h3 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500; color: #D4A843;
-    margin: 0 0 8px;
-  }
-  .card p { font-size: 0.95rem; color: #D5D8DD; margin: 0; line-height: 1.65; }
 
   .callout {
     background: #0A1628; color: #E6EAF1;
@@ -149,50 +100,6 @@
     color: #D4A843; margin-bottom: 8px;
   }
   .callout p { margin: 0; font-size: 0.98rem; line-height: 1.65; color: #E6EAF1; }
-  .note {
-    background: rgba(212, 168, 67, 0.06);
-    border: 1px solid rgba(212, 168, 67, 0.35);
-    border-left: 3px solid #D4A843;
-    border-radius: 0 12px 12px 0;
-    padding: 16px 18px; margin: 16px 0;
-  }
-  .note p { margin: 0 0 10px; font-size: 0.98rem; }
-  .note p:last-child { margin-bottom: 0; }
-  .note ul { margin: 8px 0 10px 1.2rem; }
-  .note li { margin-bottom: 6px; }
-
-  .shots { display: flex; gap: 18px; align-items: flex-start; justify-content: center; margin-top: 8px; }
-  .fig { flex: 1; min-width: 0; max-width: 360px; text-align: center; }
-  .fig img {
-    display: block; width: 100%; margin: 0 auto;
-    border: 1px solid rgba(212, 168, 67, 0.55); border-radius: 10px;
-    background: #0A1628;
-  }
-  .fig .cap { font-size: 0.86rem; color: #94a3b8; margin-top: 8px; line-height: 1.45; text-align: left; }
-  .fig .cap b { color: #F8F9FA; font-weight: 600; }
-  .arrow {
-    align-self: center; color: #D4A843;
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 2rem; line-height: 1; padding-bottom: 48px; flex-shrink: 0;
-  }
-
-  .split { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 22px; align-items: start; }
-  .ots-fig { max-width: 280px; margin: 0 auto; }
-  ol.vsteps { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: v; }
-  ol.vsteps li {
-    position: relative; padding: 0 0 12px 36px; counter-increment: v; font-size: 0.98rem;
-  }
-  ol.vsteps li::before {
-    content: counter(v); position: absolute; left: 0; top: 0;
-    width: 24px; height: 24px; border-radius: 50%;
-    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
-    text-align: center; line-height: 22px;
-    font-family: 'Courier New', monospace; font-size: 12px;
-  }
-
-  .certs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 18px; }
-  .certs .fig { max-width: none; }
-  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
   th {
     background: #0A1628; color: #D4A843; text-align: left; font-weight: 600;
@@ -205,58 +112,6 @@
     border: 1px solid rgba(26, 46, 82, 0.5); color: #D5D8DD;
   }
   tr:nth-child(even) td { background: rgba(15, 52, 96, 0.12); }
-  td.file { color: #F8F9FA; font-weight: 600; width: 28%; }
-  td.who { white-space: nowrap; }
-
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 8px 0 16px; }
-  .step {
-    background: rgba(15, 52, 96, 0.08);
-    border: 1px solid rgba(26, 46, 82, 0.5);
-    border-top: 3px solid #D4A843;
-    border-radius: 12px; padding: 14px 12px; text-align: center;
-  }
-  .step .k {
-    display: inline-block; width: 28px; height: 28px; border-radius: 50%;
-    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
-    font-family: 'Courier New', monospace; font-size: 13px; line-height: 26px;
-    margin-bottom: 8px;
-  }
-  .step h3 {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.15rem; color: #F8F9FA; font-weight: 500; margin: 0 0 6px;
-  }
-  .step p { font-size: 0.86rem; margin: 0; color: #D5D8DD; line-height: 1.5; }
-
-  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .way { border: 1px solid rgba(26, 46, 82, 0.5); border-radius: 12px; overflow: hidden; background: rgba(15, 52, 96, 0.08); }
-  .way .hd { background: #0A1628; color: #D4A843; padding: 12px 14px; }
-  .way .hd small {
-    display: block; font-family: 'Courier New', monospace; color: #94a3b8;
-    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px;
-  }
-  .way .hd strong {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.25rem; font-weight: 500;
-  }
-  .way .bd { padding: 14px; }
-  .way .bd p { font-size: 0.92rem; margin-bottom: 10px; }
-  .way .bd p:last-child { margin-bottom: 0; }
-
-  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
-  .btn-gold {
-    display: inline-block; padding: 14px 22px; border-radius: 10px; text-decoration: none;
-    background: linear-gradient(135deg, #D4A843 0%, #b8942a 100%);
-    color: #040D1B; font-family: 'Courier New', monospace; font-size: 12px;
-    font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
-  }
-  .btn-gold:hover { background: #E8C567; color: #040D1B; box-shadow: 0 0 20px rgba(212,168,67,0.3); }
-  .btn-outline {
-    display: inline-block; padding: 13px 22px; border-radius: 10px; text-decoration: none;
-    border: 1px solid #4A7EC7; color: #4A7EC7;
-    font-family: 'Courier New', monospace; font-size: 12px;
-    text-transform: uppercase; letter-spacing: 0.08em;
-  }
-  .btn-outline:hover { border-color: #D4A843; color: #D4A843; }
 
   .site-footer {
     margin-top: 64px; padding: 28px 20px 48px;
@@ -265,18 +120,9 @@
     font-family: 'Courier New', monospace; text-transform: uppercase;
     letter-spacing: 0.08em; line-height: 2;
   }
-  .small { text-align: center; color: #94a3b8; font-size: 0.9rem; margin-top: 16px; }
 
   @media (max-width: 800px) {
-    .pillars, .ways, .certs { grid-template-columns: 1fr; }
-    .steps { grid-template-columns: 1fr 1fr; }
-    .split { grid-template-columns: 1fr; }
-    .ots-fig { max-width: 320px; }
-    .shots { flex-direction: column; align-items: center; }
-    .arrow { padding: 0; transform: rotate(90deg); }
-    .fig { max-width: 420px; width: 100%; }
     section.block { scroll-margin-top: 132px; }
-    .tablewrap { overflow: visible; }
     table thead { display: none; }
     table, tbody, tr, td { display: block; width: auto; }
     table tr {
@@ -287,10 +133,8 @@
     }
     table td { border: none; border-bottom: 1px solid rgba(26, 46, 82, 0.35); }
     table tr td:last-child { border-bottom: none; }
-    td.file, td.who { width: auto; white-space: normal; }
   }
   @media (max-width: 560px) {
-    .grid2, .steps { grid-template-columns: 1fr; }
     .header { margin-top: 128px; }
     .topnav-links { gap: 8px 14px; }
     .topnav-links a { font-size: 11px; }
@@ -322,7 +166,7 @@
     <div class="label">Terms</div>
     <h1>Terms of Use</h1>
     <p class="sub">Terms for using the Verum Omnis website</p>
-    <p class="intro">Last updated: 23 December 2026</p>
+    <p class="intro">Last updated: 24 December 2026</p>
   </header>
 
   <section class="block" id="service">
@@ -348,8 +192,9 @@
     <hr class="gold-rule">
     <div class="callout">
       <div class="lbl">The seal</div>
-      <p>A seal proves the truth of the record: it proves that the record is an exact byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.</p>
+      <p>A seal proves the truth of the record: the sealed file is an exact, byte-for-byte copy of the evidence as it stood when it was sealed. Any later change gives the file a different SHA-512, so it no longer matches its seal.</p>
     </div>
+    <p>The seal carries the date and time of the device that made it. A confirmed OpenTimestamps proof shows that the file&rsquo;s fingerprint existed no later than the Bitcoin block it names; until a proof is confirmed, there is no public timestamp.</p>
   </section>
 
   <section class="block" id="neutral">
@@ -363,7 +208,7 @@
     <hr class="gold-rule">
     <p>These terms are governed by the law of South Africa.</p>
     <p>Contact: <a href="mailto:liam@verumglobal.foundation">liam@verumglobal.foundation</a>.</p>
-    <p>Last updated: 23 December 2026. See also the <a href="/privacy.html">Privacy Policy</a>.</p>
+    <p>Last updated: 24 December 2026. See also the <a href="/privacy.html">Privacy Policy</a>.</p>
   </section>
 
   <div class="site-footer">
