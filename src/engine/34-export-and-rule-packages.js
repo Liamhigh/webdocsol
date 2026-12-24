@@ -732,6 +732,7 @@ if (typeof module !== 'undefined' && module.exports) {
     _voMergeGlyphRuns: _voMergeGlyphRuns,
     voDetectSelectiveQuotations: voDetectSelectiveQuotations,
     voAnalyseBundleSealIntegrity: voAnalyseBundleSealIntegrity,
+    voSealRuns: voSealRuns, voWeekdayMismatches: voWeekdayMismatches, voChatExportSigns: voChatExportSigns, voFileSeal: voFileSeal, voRecordIntegrity: voRecordIntegrity,
     voAnalyseTemporalNormalisation: voAnalyseTemporalNormalisation,
     VO_SELECTIVE_QUOTATION_NOTE: VO_SELECTIVE_QUOTATION_NOTE,
     VO_BUNDLE_SEAL_INTEGRITY_NOTE: VO_BUNDLE_SEAL_INTEGRITY_NOTE,

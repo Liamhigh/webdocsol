@@ -10,6 +10,7 @@
  *   - every page, comparison and pair that was not completed is recorded;
  *   - the three states print apart, and the detectors' findings are not touched.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -328,7 +329,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/\[Person: Thandi M\] 1 \(F-001\)/.test(part(3)) && /\(date: PDF 2\) \[Person: not stated in document\]/.test(part(3)), 'each event names its person and page, and a date outside the words says where it stands');
   ok(/From: Thandi M\. To: Sipho K, Lerato P\. Date: 5 March 2025\. 'Deposit - unit 4' \(PDF p\. 1\) Person: Thandi M PDF page: 1 /.test(part(4)) && /Author: not stated in document/.test(part(4)), 'the anchor gives every field the page has and says which it has not');
   ok(/Why material: /.test(part(4)) && !part(4).includes(register.id + ' [D]'), 'a material clause is in full with its reason; a background clause is not');
-  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Source present Context present Quote A Yes, at PDF p\. 1 Yes/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
+  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Result PDF page Quote A: source present Yes\. Context present: yes 1 Quote B: source present Yes\. Context present: yes 2 Different pages Yes 1 and 2 Person and date Quote A: Thandi M, .*Second source None recorded in this run none Quorum Met: three engine checks passed/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
   ok(/Not-found register/.test(part(6)) && /the quotation is not in the sealed bundle/.test(part(6)) && /The verdict on any named person is reserved for the court\.(?: Verum Omnis Forensic Report Source: a\.pdf)? ?$/.test(part(6)), 'part 4 holds the not-found register and closes with the verdict line');
   ok(/5 documented findings in, 5 documented findings out: 4 in full, 1 in the background clause schedule, 0 in the additional schedule\./.test(part(7)) && /keeps the shareholder register/.test(part(7)), 'the count of findings in equals the count out, and the background clause is in its schedule');
   ok(['Duplicate map', 'Financial reconciliation', 'Engine verification ledger', 'Coverage ledger'].every(h => part(7).includes(h)), 'every schedule is present');
@@ -344,6 +345,27 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(R._voLayoutProblems(["'Notice of a\ntransfer' (PDF p. 1)\nends here -\nEmail. PDF page: 1" + band(2, 2), 'x'], 'VO-AB12AB12AB12', ['Notice of a transfer']).length === 6, 'a split title, a line ending in a dash, a merged page field, a wrong band, a missing band and a wrong last line are each caught');
   ok(R._voLayoutProblems(['Verum Omnis Forensic Report\n[Person: A One]\n5 May 2025 x [Person: A; B;]\nx (PDF p. 9). (date: PDF 9)\n' + last]).length === 3, 'a parted [Person] tag, a trailing separator and doubled brackets are each caught');
   ok(await R.seal(await R.seal(bytes, { sealId: 'VO-EFEFEFEFEFEF', sha512: 'cd'.repeat(64) }), { sealId: 'VO-1', sha512: 'ab'.repeat(64) }).then(() => false, (e) => /already carry a seal/.test(e.message)), 'sealed bytes are never sealed again');
+  // The founder's report instructions, 24 December 2026 (sections 03, 04.2, 04.4, 04.6 and 04.7).
+  const foot = (id, n, of) => ' VERUM OMNIS SEALED ORIGINAL | Seal: ' + id + ' | SHA-512: ab12ab12ab12ab12... | 24/12/2026 06:40:26 Africa/Johannesburg | ' + n + '/' + of;
+  const nested = [1, 2, 3, 4].map(n => 'Words.' + (n > 1 && n < 4 ? foot('VO-111111111111', n - 1, 2) : '') + foot('VO-222222222222', n, 4));
+  const runs = E.voSealRuns(nested);
+  ok(runs.length === 2 && runs.every(r => r.complete) && runs[0].to === 4 && runs[1].from === 2 && runs[1].to === 3 && runs[0].stamp === '24/12/2026 06:40:26', 'a sealed document inside a sealed bundle is two complete runs, not a broken one');
+  ok(E.voSealRuns(['a | Seal: VO-222222222222 | SHA-512: ab | 24 Dec 2026 06:40:26 SAST | page 1/1'])[0].complete && !E.voSealRuns([nested[0], nested[2]])[0].complete, 'the current footer is read too, and a run with a page missing is not complete');
+  const wd = (t) => E.voWeekdayMismatches([t]).map(x => x.actual).join();
+  ok(wd('Mon. Mar 28. 2024') === 'Thursday' && wd('Friday, 4 April 2025, and Tues 1 Apr 2025') === '' && wd('We met on Monday. March 28, 2024 was the last day.') === '' && wd('Wednesday 31 February 2025') === '' && wd('Monday 03/04/2025') === '', 'a weekday that is not the weekday of its written date is caught, and nothing that can be read another way is');
+  const chat = E.voChatExportSigns(['2026/08/25, 08:47 2026/08/25, 08:47 - A: Hi', '2026/08/25, 08:47 - A: <Media omitted> 2026/08/25, 08:48 - B: IMG-20260825-WA0001.jpg (file attached)']);
+  ok(chat.doubledStamps.length === 1 && chat.doubledStamps[0].page === 1 && chat.media[0].page === 2 && chat.media[0].omitted === 1 && chat.media[0].names[0] === 'IMG-20260825-WA0001.jpg', 'a timestamp printed twice and media the export names or leaves out are read from the export\'s own tokens');
+  const zero = 'VO-SEAL2|' + '0'.repeat(128) + '|VO-222222222222', hex = (s) => [...s].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('').toUpperCase();
+  const plain = Buffer.from('%PDF /Subject <FEFF' + hex(zero) + '> %%EOF'), h = createHash('sha512').update(plain).digest('hex');
+  const claimed = 'VO-SEAL2|' + h + '|VO-222222222222', file = Buffer.from(plain.toString().replace(hex(zero), hex(claimed)));
+  const altered = Buffer.from(file); altered[1] ^= 1;
+  ok((await E.voFileSeal(file, claimed)).state === 'MATCHES' && (await E.voFileSeal(altered, claimed)).state === 'DIFFERS' && (await E.voFileSeal(Buffer.from('%PDF'), claimed)).state === 'NOT_CHECKED' && await E.voFileSeal(file, 'Lease') === null, 'the seal the file names is recomputed as verify.html does it');
+  const ri = { pagesTotal: 4, sealRuns: E.voSealRuns(['x', 'x', 'x' + foot('VO-333333333333', 1, 2), 'x' + foot('VO-333333333333', 2, 2)]), fileSeal: { sealId: 'VO-333333333333', state: 'DIFFERS' }, weekdays: E.voWeekdayMismatches(['Mon. Mar 28. 2024']), doubledStamps: chat.doubledStamps, media: chat.media };
+  const W = await textOf(await make(air(pair('one was paid')), { findings: { findings: [], recordIntegrity: ri } }));
+  ok(/does not match that seal/.test(W) && /numbers part of this file, not all of it/.test(W) && /That date was a Thursday/.test(W) && /3-4 VO-333333333333 24\/12\/2026 06:40:26 1\/2 to 2\/2 Yes/.test(W), 'a bundle that carries the seal of one of its parts is said to, in the indicators and in the seal audit');
+  ok((W.match(/FI-\d\d /g) || []).length === 4 && (W.match(/Recommended examination: a (?:digital forensics|forensic document) examiner/g) || []).length === 4 && /None of these is a finding that a document was forged or altered/.test(W), 'every indicator ends in an examination and none is a finding');
+  ok(/INDETERMINATE: the chat export at PDF p\. 2 says that media was left out 1 time and names 1 media file/.test(W) && !/CONCEALMENT/i.test(W), 'a gap is stated as a gap: concealment is never asserted from silence (Constitution v8.0)');
+  ok(/Who was told what, and when \[I\]/.test(W) && /Thandi M to Sipho K, Lerato P/.test(W) && /A seal proves the truth of the record/.test(W) && !/None was recorded in this run\. That does not show/.test(W) && /None was recorded in this run\. That does not show/.test(T), 'who was told what is [I], the seal is described, and a clean file says what that does not show');
   const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';
   ok(JSON.stringify(R._voDuplicatePages([long + 'one', long + 'two', 'short', long + 'ONE', long + 'two', 'short'])) === JSON.stringify([{ from: 4, to: 5, ofFrom: 1, ofTo: 2 }]), 'repeated pages are mapped as ranges, and near-empty pages are never matched');
   const I = await textOf(await make(air(pair('one was paid', 'EXPLAINED', 'They concern different deposits.'))));

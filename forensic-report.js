@@ -330,20 +330,24 @@ var DISHONESTY_MEAN = {
 // statute here does not assert that any offence was committed (Prime Directive
 // 4). ZA = South Africa (home base of Verum Omnis); AE = United Arab Emirates.
 // Add a jurisdiction by adding its two-letter key to each subject.
+// A provision that replaced another names both, with the date, because the law in
+// force when a thing was done is usually the one that applies to it. Checked
+// 24 December 2026. The South African Electronic Communications and Transactions
+// Act ss 85-88 were repealed on 1 December 2021 and are never cited here.
 var STATUTES = {
   CONTRADICTION: {
     ZA: ['Common-law fraud (a misrepresentation causing actual or potential prejudice)',
          'Companies Act 71 of 2008 - s76 (directors\' good-faith duty); s214/s215 (false or misleading statements)'],
     AE: ['Penal Code (Federal Decree-Law 31 of 2021) - fraud / breach of trust',
-         'Civil Transactions Law (Federal Law 5 of 1985) - Art 246 (performance in good faith); misrepresentation']
+         'Civil Transactions Law (Federal Decree-Law 25 of 2025, in force 1 June 2026) - good faith; misrepresentation. Before that date, Federal Law 5 of 1985, Art 246']
   },
   FINANCIAL: {
     ZA: ['Common-law theft (unlawful appropriation of money or property with intent to permanently deprive)',
          'Prevention of Organised Crime Act 121 of 1998 - ss 4-6 (money laundering); Ch 3 (proceeds of crime)',
          'Financial Intelligence Centre Act 38 of 2001 - suspicious & unusual transaction reporting',
          'Prevention and Combating of Corrupt Activities Act 12 of 2004 (corruption)'],
-    AE: ['Anti-Money Laundering Law (Federal Decree-Law 20 of 2018)',
-         'Combating Commercial Fraud Law (Federal Law 19 of 2016)',
+    AE: ['Anti-Money Laundering Law (Federal Decree-Law 10 of 2025, in force 14 October 2025; before that, Federal Decree-Law 20 of 2018)',
+         'Combating Commercial Fraud Law (Federal Decree-Law 42 of 2023, which replaced Federal Law 19 of 2016)',
          'Penal Code (Federal Decree-Law 31 of 2021) - embezzlement / breach of trust']
   },
   MISREP: {
@@ -351,7 +355,7 @@ var STATUTES = {
          'Prevention and Combating of Corrupt Activities Act 12 of 2004',
          'Consumer Protection Act 68 of 2008 - s41 (false, misleading or deceptive representations, where in trade)'],
     AE: ['Penal Code (Federal Decree-Law 31 of 2021) - cheating / fraud',
-         'Combating Commercial Fraud Law (Federal Law 19 of 2016)']
+         'Combating Commercial Fraud Law (Federal Decree-Law 42 of 2023, which replaced Federal Law 19 of 2016)']
   },
   TAMPERING: {
     ZA: ['Cybercrimes Act 19 of 2020 - ss 8-9 (forgery & uttering of a data message)',
@@ -383,7 +387,7 @@ var STATUTES = {
     ZA: ['Common law of contract (misrepresentation, breach, rectification)',
          'For leases: common-law lease principles',
          'Petroleum Products Act 120 of 1977 - s12B (unfair or unreasonable contractual practices in petroleum retail; referral to arbitration by the Controller)'],
-    AE: ['Civil Transactions Law (Federal Law 5 of 1985) - contract formation & good faith (Art 246)',
+    AE: ['Civil Transactions Law (Federal Decree-Law 25 of 2025, in force 1 June 2026) - contract formation & good faith. Before that date, Federal Law 5 of 1985, Art 246',
          'Commercial Transactions Law (Federal Decree-Law 50 of 2022)']
   }
 };
@@ -395,7 +399,7 @@ var CROSS_BORDER = [
   { area: 'Jurisdiction over foreign parties', note: 'SA: attachment to found or confirm jurisdiction over a foreign peregrinus. UAE: jurisdiction under the Civil Procedure Law (Federal Decree-Law 42 of 2022); the DIFC Courts may apply where a DIFC nexus exists.' },
   { area: 'Mutual legal assistance (criminal)', note: 'SA: International Co-operation in Criminal Matters Act 75 of 1996. SA-UAE bilateral treaties on mutual legal assistance and extradition (signed 2018), routed through the central authorities.' },
   { area: 'Recognition & enforcement (civil)', note: 'SA: Enforcement of Foreign Civil Judgments Act 32 of 1988 (and common-law enforcement). UAE: enforcement of foreign judgments under the Civil Procedure Law (Federal Decree-Law 42 of 2022), subject to reciprocity.' },
-  { area: 'Asset tracing & recovery', note: 'SA: POCA 121 of 1998 (preservation & forfeiture). UAE: AML Law (Federal Decree-Law 20 of 2018) freezing powers. Cross-border cooperation via FATF/Egmont and INTERPOL channels.' },
+  { area: 'Asset tracing & recovery', note: 'SA: POCA 121 of 1998 (preservation & forfeiture). UAE: AML Law (Federal Decree-Law 10 of 2025; before 14 October 2025, Federal Decree-Law 20 of 2018) freezing powers. Cross-border cooperation via FATF/Egmont and INTERPOL channels.' },
   { area: 'Extradition', note: 'SA: Extradition Act 67 of 1962 with the SA-UAE extradition treaty (2018), where criminal conduct is alleged and a person is in the other state.' }
 ];
 
@@ -7472,6 +7476,31 @@ function voDuplicatePages(pageTexts) {
   });
   return out;
 }
+// What looks irregular in the file, each with the examination that would settle
+// it (the founder's report instructions, 24 December 2026, section 04.6). These
+// are [E] entries: no line says that a document was forged or altered, or by whom.
+var VO_EXAMINER = {
+  hand: 'a forensic handwriting examiner, against the signed original', doc: 'a forensic document examiner, against the original document',
+  img: 'a forensic image examiner, against the original image', dig: 'a digital forensics examiner, against the original file'
+};
+var VO_EXAMINER_OF_CT = { CT23: 'hand', CT24: 'dig', CT25: 'doc', CT26: 'doc', CT27: 'doc', CT28: 'img', CT29: 'dig', CT30: 'dig', CT53: 'doc' };
+function voIntegrityIndicators(ri, reg, statements) {
+  var out = [];
+  function add(what, page, who) { out.push({ o: withPeriod(what), p: String(page), x: 'Recommended examination: ' + VO_EXAMINER[who] + '.' }); }
+  ri = ri || {};
+  var seal = ri.fileSeal, runs = (ri.sealRuns || []).filter(function (r) { return seal && r.sealId === seal.sealId; });
+  if (seal && seal.state === 'DIFFERS') add('The file\'s own data names seal ' + seal.sealId + ', but the file as supplied does not match that seal', 'whole file', 'dig');
+  // A merged file can inherit the seal of one of the documents inside it.
+  if (seal && runs.length && !runs.some(function (r) { return r.complete && r.total === ri.pagesTotal; })) add('Seal ' + seal.sealId + ' is the seal the file names, but its page numbers run ' + runs.map(function (r) { return r.first + '/' + r.total + ' to ' + r.last + '/' + r.total; }).slice(0, 4).join(', ') + ' in a file of ' + ri.pagesTotal + ' pages. That seal numbers part of this file, not all of it', runs.map(function (r) { return r.from === r.to ? r.from : r.from + '-' + r.to; }).slice(0, 4).join(', '), 'dig');
+  (ri.weekdays || []).forEach(function (w) { add('The page reads "' + san(w.text) + '". That date was a ' + w.actual + (w.ocr ? '. The page was read by OCR, so check the image first' : ''), w.page, 'doc'); });
+  (ri.doubledStamps || []).forEach(function (d) { add('The same timestamp is printed twice in a row: "' + san(d.text) + '"', d.page, 'dig'); });
+  reg.documentary.concat(reg.inference, reg.examination).forEach(function (e) {
+    var k = VO_EXAMINER_OF_CT[e.f && e.f.type];
+    if (k) add(e.id + ': ' + capText(cleanQuote(e.f.evidence), 240, '...'), String(e.location || '').replace(/^pp?\.\s*/i, ''), isUnsignedStatement(e.f) ? 'doc' : k);
+  });
+  statements.forEach(function (x) { if (x.integritySignal) add(x.id + ': the AI raised a question about whether this document is in its original state. The engine did not establish it', x.page, 'doc'); });
+  return out;
+}
 // Release metadata comes last (sections 11, 13 and 15): the three states apart,
 // and the closed gate. Nothing in front of a finding repeats it.
 function voReleaseMetadata(ctx, any, ots) {
@@ -7572,13 +7601,16 @@ async function buildRecordReport(opts) {
   var home = detectJurisdictions(data);
   ctx.subHeading('Source and status');
   ctx.table([{ key: 'k', title: 'Item', w: 150 }, { key: 'v', title: 'Record', w: 354 }], [
+    { k: 'Source file', v: san(data.docName) },
+    { k: 'Source SHA-512', v: data.sha512 || 'not recorded' },
     { k: 'Source seal', v: data.sourceSealId || 'not recorded' },
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
     { k: 'Seal of the Ledger', v: opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
     { k: 'Pages examined', v: 'The bundle has ' + data.pageCount + ' pages. ' + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
-    { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' }
+    { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
+    { k: 'Candidate law', v: 'The Ledger lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
   ], { size: 9 });
   ctx.gap(8);
   ctx.subHeading('Reading convention');
@@ -7617,6 +7649,18 @@ async function buildRecordReport(opts) {
   } else ctx.para('No event with a full date was located in the sealed bundle.', { size: 10.5, after: 6 });
   var undated = air.statements.filter(function (x) { return !x.dateKey; }).length;
   if (undated) ctx.para(n(undated, 'finding') + (undated === 1 ? ' carries' : ' carry') + ' no full date and cannot be placed in order. Part 2 lists ' + (undated === 1 ? 'it' : 'them') + ' by page.', { size: 10, after: 6 });
+
+  // Section 04.4 of the report instructions: who was told what, and when. [I],
+  // because a message shows what was sent, not what its reader took in.
+  var told = air.statements.filter(function (x) { return x.dateKey && x.document && x.document.sender && x.document.recipient; }).sort(function (a, b) { return a.dateKey - b.dateKey || a.page - b.page; });
+  if (told.length) {
+    ctx.gap(6);
+    ctx.subHeading('Who was told what, and when [I]', { keepWith: 70 });
+    ctx.para('A message shows what was sent to a person. That the person read it, or knew it, is an inference.', it);
+    ctx.table([{ key: 'd', title: 'Date', w: 84 }, { key: 'f', title: 'From and to', w: 130 }, { key: 'w', title: 'What it said', w: 220 }, { key: 'p', title: 'PDF page', w: 70 }], told.map(function (x) {
+      return { d: san(x.date) + (x.dateAmbiguous ? ' #' : ''), f: san(x.document.sender) + ' to ' + san(x.document.recipient), w: q(x.quote, 200), p: x.page + ' (' + x.id + ')' };
+    }), { size: 9 });
+  }
 
   // ---- Part 2 ----------------------------------------------------------------
   ctx.newBodyPage();
@@ -7658,9 +7702,15 @@ async function buildRecordReport(opts) {
       { a: q(a.quote), b: q(b.quote) }, { a: 'Person: ' + voPersonOf(a), b: 'Person: ' + voPersonOf(b) }, { a: 'PDF p. ' + a.page, b: 'PDF p. ' + b.page }
     ], { size: 9.5 });
     ctx.para(voBecauseLine(x.t.because), { size: 11, font: ctx.f.timesBold, after: 5 });
-    ctx.table([{ key: 's', title: 'Verification', w: 104 }, { key: 'p', title: 'Source present', w: 200 }, { key: 'c', title: 'Context present', w: 200 }], [a, b].map(function (y, k) {
-      return { s: k ? 'Quote B' : 'Quote A', p: 'Yes, at PDF p. ' + y.page, c: y.contextLimited ? 'Yes, on a page read by OCR' : y.context ? 'Yes' : 'No surrounding text' };
-    }), { size: 9 });
+    var who = [a, b].map(function (y) { return voPersonOf(y) + ', ' + san(y.date || (y.document && y.document.date) || 'date not stated'); });
+    ctx.table([{ key: 's', title: 'Verification', w: 150 }, { key: 'r', title: 'Result', w: 254 }, { key: 'p', title: 'PDF page', w: 100 }], [a, b].map(function (y, k) {
+      return { s: 'Quote ' + 'AB'[k] + ': source present', r: 'Yes. Context present: ' + (y.contextLimited ? 'yes, on a page read by OCR' : y.context ? 'yes' : 'no surrounding text'), p: String(y.page) };
+    }).concat([
+      { s: 'Different pages', r: 'Yes', p: a.page + ' and ' + b.page },
+      { s: 'Person and date', r: 'Quote A: ' + who[0] + '. Quote B: ' + who[1] + '.', p: a.page + ' and ' + b.page },
+      { s: 'Second source', r: 'None recorded in this run', p: 'none' },
+      { s: 'Quorum', r: 'Met: three engine checks passed (A present, B present, different pages)', p: a.page + ' and ' + b.page }
+    ]), { size: 9 });
     ctx.gap(8);
   });
   if (!dPairs.length) ctx.para('No pair of passages met the test in this run.' + (air.ran ? '' : ' The AI reading that looks for them did not run.'), { size: 10.5, after: 6 });
@@ -7681,13 +7731,24 @@ async function buildRecordReport(opts) {
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   missing.forEach(function (e) { ctx.bullet(e.id + ' [E] ' + san(e.name) + ' (' + e.location + '): ' + capText(cleanQuote(e.f.evidence), 240, '...'), { size: 10 }); });
   if (!missing.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
+  var ri = fr.recordIntegrity || {};
+  (ri.media || []).forEach(function (m) {
+    ctx.bullet('[E] INDETERMINATE: the chat export at PDF p. ' + m.page + (m.omitted ? ' says that media was left out ' + n(m.omitted, 'time') : '') + (m.omitted && m.names.length ? ' and' : '') + (m.names.length ? ' names ' + n(m.names.length, 'media file') + ' (' + m.names.slice(0, 12).map(san).join(', ') + (m.names.length > 12 ? ' and ' + (m.names.length - 12) + ' more' : '') + ')' : '') + '. The engine cannot tell whether the bundle holds ' + (m.omitted + m.names.length === 1 ? 'it' : 'them') + '.', { size: 10 });
+  });
+  ctx.gap(8);
+  ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
+  var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements);
+  if (ind.length) {
+    ctx.para('What looks irregular in the file, and who should examine it. None of these is a finding that a document was forged or altered, or that any person did so.', it);
+    ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
+  } else ctx.para('None was recorded in this run. That does not show the documents are genuine.', { size: 10.5, after: 6 });
   ctx.gap(8);
   ctx.subHeading('Unanswered questions');
   var asked = 0;
   dPairs.forEach(function (x) { asked++; ctx.bullet('Which is right: the passage at PDF p. ' + x.p.pageA + ' or the one at PDF p. ' + x.p.pageB + ' (' + x.p.id + ')?', { size: 10 }); });
   iPairs.forEach(function (x) {
     if (x.p.antithesis.outcome === 'EXPLAINED') return;
-    asked++; ctx.bullet('Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (' + x.p.id + ')? The text read here does not settle it.', { size: 10 });
+    asked++; ctx.bullet('Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (' + x.p.id + ')? INDETERMINATE: the text read here does not settle it.', { size: 10 });
   });
   reg.inference.forEach(function (e) { asked++; ctx.bullet(e.id + ' [I] ' + san(e.name) + ' (' + e.location + '): ' + withPeriod(hintFor(e.f)), { size: 10 }); });
   if (!asked) ctx.para('None was recorded in this run.', { size: 10.5, after: 6 });
@@ -7726,6 +7787,14 @@ async function buildRecordReport(opts) {
   ctx.subHeading('Findings reconciliation');
   var cameOut = printed.full + printed.clause + printed.more;
   ctx.para(n(wentIn, 'documented finding') + ' in, ' + n(cameOut, 'documented finding') + ' out: ' + printed.full + ' in full, ' + printed.clause + ' in the background clause schedule, ' + printed.more + ' in the additional schedule.' + (cameOut === wentIn ? '' : ' THE COUNTS DIFFER. This is a defect to be found and explained.') + (air.duplicates ? ' The AI put forward ' + n(air.duplicates, 'repeat') + ' of an earlier line, counted once.' : ''), { size: 9.5, after: 8 });
+  ctx.subHeading('Seal audit');
+  var runs = ri.sealRuns || [];
+  if (runs.length) ctx.table([{ key: 'p', title: 'PDF pages', w: 70 }, { key: 's', title: 'Seal printed there', w: 120 }, { key: 't', title: 'Seal time printed', w: 124 }, { key: 'c', title: 'Its own page numbers', w: 110 }, { key: 'w', title: 'Complete', w: 80 }], runs.slice(0, 60).map(function (r) {
+    return { p: r.from === r.to ? String(r.from) : r.from + '-' + r.to, s: r.sealId, t: r.stamp || 'not read', c: r.first + '/' + r.total + ' to ' + r.last + '/' + r.total, w: r.complete ? 'Yes' : 'No' };
+  }), { size: 9 });
+  ctx.para((runs.length ? 'These are the seals already printed on the pages when the bundle was supplied.' + (runs.length > 60 ? ' ' + (runs.length - 60) + ' more are not listed.' : '') + ' ' : 'No earlier seal was read on any page. ') +
+    (ri.fileSeal ? 'The file names seal ' + ri.fileSeal.sealId + '. ' + ({ MATCHES: 'The engine recomputed it and the file matches.', DIFFERS: 'The engine recomputed it and the file does not match.' }[ri.fileSeal.state] || 'It could not be recomputed on this file.') + ' ' : '') +
+    'A seal proves the truth of the record: the sealed file is an exact, byte-for-byte copy of the evidence as it stood when it was sealed. Any later change gives the file a different SHA-512, so it no longer matches its seal.', { size: 9.5, after: 8 });
   ctx.subHeading('Duplicate map');
   var dup = voDuplicatePages(opts.quoteSources);
   function rng(a, b) { return a === b ? String(a) : a + '-' + b; }
@@ -8019,7 +8088,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
-  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
+  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 

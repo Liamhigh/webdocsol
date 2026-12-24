@@ -569,6 +569,10 @@ marked.
 - 24 December 2026: **founder ruling 25, Hybrid Protocol v3-4.** Each run makes the Forensic Report
   (four parts: what happened, what the documents say, where they contradict, what is missing) and
   the Ledger (the former stand-alone review). `ENGINE.md` §13.10.
+- 24 December 2026: **the founder's report instructions (AI Rules v5.2.7, v3-4 aligned).** The Report
+  gains integrity indicators, a seal audit, a fuller verification table and "Who was told what, and
+  when". Three replaced UAE laws are corrected. Four points conflict with v3-4 or the Constitution
+  and are open with the founder. `ENGINE.md` §13.11.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

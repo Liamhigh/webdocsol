@@ -895,6 +895,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
       }
     }
   } catch (_hashErr) { /* ignore if SHA-512 unavailable */ }
+  var _recordIntegrity = await voRecordIntegrity(_sweepOriginalPages, textBlocks, pdfBytes, _paritySubject);
   var _selectiveQuotationSignals = voDetectSelectiveQuotations(textBlocks);
   var _bundleSealIntegrity = voAnalyseBundleSealIntegrity(_sweepOriginalPages, {
     metadataSubject: _paritySubject,
@@ -964,6 +965,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     selectiveQuotationSignals: _selectiveQuotationSignals,
     bundleSealIntegrity: _bundleSealIntegrity,
     temporalNormalisation: _temporalNormalisation,
+    recordIntegrity: _recordIntegrity,
     summary: unreadable
       ? 'UNREADABLE: the document has no usable machine-readable text (scanned or image-only PDF). ' +
         'No contradiction analysis was performed. This is NOT a clean result -- it is an unread document. ' +
