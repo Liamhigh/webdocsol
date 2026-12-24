@@ -34,7 +34,7 @@ node tests/<file>       # one suite, e.g. node tests/worker.test.mjs
   ```
 
 - `npm run check` runs `node --check` on `seal-guard.js`, `forensic-engine-page.js`,
-  `forensic-report.js`, `ots-proof.js`, `pdf-encrypt.js`, `later-anchor.js`, `verify-share.js`,
+  `forensic-report.js`, `ots-proof.js`, `pdf-encrypt.js`, `later-anchor.js`, `verify-share.js`, `drive-qr.js`,
   `seal-share-bundle.js`, `scan-awake.js`, `worker/contradiction-learning.js`, `nine-brain-contracts.js`,
   `nine-brain-source-register.js`, `nine-brain-preview.js`, every module under
   `development/nine-brain/`, `worker/verum-rules.js`,
@@ -145,7 +145,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 91 | `ai-reading` | `ai-reading.test.mjs` | 188 | **The AI reads, the engine confirms** (`ENGINE.md` §13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | 93 | `contradiction-learning` | `contradiction-learning.test.mjs` | 89 | Feedback allow-list, the weekly pack and its endpoint (`ENGINE.md` §13.13): a public request writes nothing, free text is never stored |
 | 94 | `later-anchor` | `later-anchor.test.mjs` | 117 | A file sealed offline is timestamped when it is checked: only its SHA-256 is sent, SUBMITTED only with a calendar's receipt |
-| 95 | `quick-share-files` | `quick-share-files.test.mjs` | 168 | Verify page sharing: the exact sealed bytes, phones that share one file, the verify link, Drive consent, the policy pages |
+| 95 | `quick-share-files` | `quick-share-files.test.mjs` | 179 | Verify page sharing: the exact sealed bytes, phones that share one file, the verify link, Drive consent, the policy pages |
 | 96 | `seal-share-zip` | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP: contents, never the PRIVATE certificate, AES-256 with a password; 117 where 7-Zip is installed |
 | 97 | `scan-awake` | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps or loses its connection waits and carries on (`ENGINE.md` §13.14) |
 | 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |

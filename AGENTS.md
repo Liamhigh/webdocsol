@@ -599,6 +599,9 @@ marked.
   sealed PDF is called changed; voice notes and locked PDFs are checked against their certificate; the sealer's
   position and device no longer reach the AI; voice-note ZIPs take the password; page codes scan. Never commit a
   page saved from the live site: it carries Cloudflare's injected script. `ENGINE.md` §13.15.
+- **24 December 2026, two requests of the founder.** "Download all" failed on the founder's phone: a file held back by
+  the phone was gone after ten seconds; it now waits. New: a Google Drive link becomes a one-page PDF with a QR code
+  (`drive-qr.js`, on the verify page). `ENGINE.md` §13.15, §13.16.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

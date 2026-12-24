@@ -20,7 +20,8 @@ founder rulings and dated history. Then, by area:
   instructions added to it, and the missing-record phrase (ruling 26), and the three points open with the founder → §13.11;
   a sealed document put back in is read, never sealed again (ruling 27) → §13.12; checking and sharing on the
   verify page, the seal page's ZIP, later anchoring → §13.13; a scan on a phone that sleeps, evidence behind an earlier
-  report, words drawn in pieces → §13.14; the seal and verify audit → §13.15
+  report, words drawn in pieces → §13.14; the seal and verify audit → §13.15;
+  the QR page for a Google Drive file → §13.16
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`
