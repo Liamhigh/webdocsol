@@ -191,6 +191,23 @@ let reading;
   const plan = c.plan(241), pairs = new Set(); plan.forEach(b => b.forEach(x => b.forEach(y => pairs.add(x + '-' + y))));
   ok(plan.length === 10 && pairs.size === 25 && c.plan(60).length === 1 && c.plan(1).length === 0, 'the comparison plan puts every two statements in one call');
 }
+// Calls made again after a phone slept may be counted twice by the Worker (§13.14).
+{
+  const run = async (repeats) => {
+    const n = { read: 0, compare: 0, antithesis: 0 };
+    const c = pageRun(async (p, body, ms, calls) => {
+      n[body.mode]++;
+      if (body.mode === 'read' && n.read === 1) calls.repeats += repeats;
+      if (body.mode === 'read') return { answered: true, model: 'm', findings: body.pages.map(x => ({ quote: x.text, page: x.page })) };
+      if (body.mode === 'compare') return { answered: true, model: 'm', pairs: [{ a: 'F-001', b: 'F-002', reading: 'The two amounts differ.', because: 'one says the rent was paid and the other says it was not.' }] };
+      return model(body);
+    }, ';AI_READ_MAX_CALLS=30;AI_READ_COMPARE_BLOCK=2;AI_READ_MIN_WINDOWS=12;');
+    const r = await c.run(Array.from({ length: 12 }, (_, i) => 'The rent for unit ' + (i + 1) + (i ? ' was never paid to the landlord.' : ' was paid in full to the landlord.')), {});
+    return { ...n, planned: r.coverage.comparisonsPlanned, sent: n.read + n.compare + n.antithesis + repeats };
+  };
+  const calm = await run(0), slept = await run(5), often = await run(40);
+  ok(calm.read === 12 && calm.compare === 14 && slept.read === 12 && slept.compare === 9 && slept.planned > 14 && slept.sent <= 30 && slept.antithesis === 1 && often.read === 12 && often.compare === 1, 'calls made again come off the comparisons, not the pages or the antithesis pass (' + JSON.stringify([calm, slept, often]) + ')');
+}
 // The limits the page keeps, the Worker accepts and the panel states.
 {
   const num = (n) => Number((new RegExp('var ' + n + ' = ([0-9e.]+)')).exec(html)[1]);

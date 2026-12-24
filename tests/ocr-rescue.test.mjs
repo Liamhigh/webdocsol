@@ -373,7 +373,7 @@ function fakeDom(behaviours, state) {
   ok(/voOcrDeadline\(Tesseract\.createWorker/.test(src), 'worker creation is bounded');
   ok(/deadWorkers\.indexOf\(job\.worker\) === -1/.test(src) && /workers\.splice\(di, 1\)/.test(src),
     'a worker that blows its deadline is retired from the pool');
-  ok(/if \(!workers\.length\)/.test(src) && /timedOut\.push\(candidates\[rem\] \+ 1\)/.test(src),
+  ok(/if \(!workers\.length\)/.test(src) && /timedOut\.push\(queue\[rem\] \+ 1\)/.test(src),
     'if every worker wedges the remaining pages are recorded, not looped over');
   ok(/timedOut: timedOut\.slice\(\)/.test(src), 'timed-out pages reach the report disclosure');
   ok(/2200 \/ Math\.max/.test(src), 'the raster is capped so one huge page cannot exhaust memory');
@@ -397,6 +397,38 @@ function fakeDom(behaviours, state) {
   let passErr = null;
   await dl(Promise.reject(new Error('render blew up')), 5000, 'render-p9').catch((e) => { passErr = e; });
   ok(passErr && /render blew up/.test(passErr.message), 'a real failure is passed through unchanged');
+}
+
+// ---- readers that stop answering are replaced, and no page is lost to a pause ----
+// 24 December 2026: a phone slept during a scan of 59 scanned pages. Every limit had
+// run out when it woke, all four readers were given up, and 49 pages stayed unread.
+{
+  const image = 'Legible synthetic scan text with enough characters for the OCR candidate threshold.';
+  const run = async (answers, count) => {
+    let made = 0;
+    const reads = [];
+    const pdfjsLib = {
+      GlobalWorkerOptions: {},
+      getDocument: () => ({ promise: Promise.resolve({ destroy: async () => {}, getPage: async (n) => ({
+        getViewport: () => ({ width: 10, height: 10 }), render: (o) => { o.canvasContext.canvas.page = n; return { promise: Promise.resolve() }; } }) }) })
+    };
+    const Tesseract = { createWorker: async () => { const id = ++made; return {
+      recognize: (canvas) => { reads.push([id, canvas.page]); return answers(id, canvas.page, reads) ? Promise.resolve({ data: { text: image + ' ' + canvas.page, confidence: 90 } }) : new Promise(() => {}); },
+      terminate: async () => {} }; } };
+    const document = { createElement: () => { const c = {}; c.getContext = () => ({ canvas: c }); return c; } };
+    const limits = { limit: (ms, late) => { const t = setTimeout(late, 5); return () => clearTimeout(t); } }; // every limit is short here
+    const fn = new Function('document', 'updateStep', 'pdfjsLib', 'Tesseract', 'window', 'navigator', '_voRunEvidenceSnapshot', 'VoAwake',
+      '"use strict";' + src + '\nreturn voOcrRescuePages;');
+    const rescue = fn(document, () => {}, pdfjsLib, Tesseract, {}, { hardwareConcurrency: 5 }, null, limits);
+    const out = await rescue(new Uint8Array([1]), Array(count).fill(''), () => {});
+    return { made, reads, unread: out.unreadPages.timedOut, read: out.ocrPages };
+  };
+  const slept = await run((id, page, reads) => !(id <= 4 && reads.length > 8), 59);
+  ok(slept.unread.length === 0 && slept.read.length === 59 && slept.made === 5, 'all four readers stop after 8 pages: a new one reads the other 51, the interrupted pages included (' + slept.read.length + ' read, ' + slept.made + ' readers)');
+  const bad = await run((id, page) => page !== 7, 20);
+  ok(bad.unread.join() === '7' && bad.read.length === 19 && bad.reads.filter((r) => r[1] === 7).length === 2, 'a page no reader can finish is tried twice, then named; the rest are read');
+  const dead = await run(() => false, 30);
+  ok(dead.unread.length === 30 && dead.made <= 6, 'a device that reads nothing is not asked for ever: every page is named as unread');
 }
 
 console.log(`\n[ocr-rescue] PASS=${pass} FAIL=${fail}`);
