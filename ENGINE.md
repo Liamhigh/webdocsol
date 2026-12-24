@@ -972,7 +972,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
 | `contradiction-learning.test.mjs` | 89 | Feedback allow-list, weekly pack and its public endpoint (§13.13): nothing written by a public request, free text never stored |
 | `later-anchor.test.mjs` | 117 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
-| `quick-share-files.test.mjs` | 164 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
+| `quick-share-files.test.mjs` | 168 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
@@ -4381,6 +4381,10 @@ private certificate, merging, sealing with no connection, ruling 27, and the for
   policy blocks. It now goes to the page's own address, only when the box is ticked.
 - **Files that are not PDFs.** Their fingerprint is looked up at the calendars only once a certificate names them,
   and they are only hashed, never also turned into text, so a long video does not run a phone out of memory.
+- **Download all failed on a phone (the founder, 24 December 2026).** Quick Share saves a ZIP; Download all then saved
+  one of the same name, and the page took each file away after ten seconds (the `.ots` after a tenth of one). A download
+  held back longer than that failed; this was reproduced in an emulated phone. A waiting file now stays, a second copy
+  gets its own name, and the files are offered one at a time below the button.
 - **Words.** "Nothing leaves this device" is now "your document is never sent": the fingerprint does go to
   OpenTimestamps. A locked PDF no longer shows "Sealing failed". Damaged and empty files are named as that. The
   licence button showed setup notes for a programmer. The privacy page names the scripts Cloudflare adds.

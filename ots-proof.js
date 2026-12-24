@@ -750,10 +750,9 @@
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 100);
+    document.body.removeChild(a);
+    // A phone may ask before it saves; the receipt must still be there after the answer.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 600000);
   }
 
   async function fetchChainConfirmation(otsBytes, digestHex, height) {

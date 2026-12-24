@@ -319,7 +319,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      parses block attestations, and serves .ots downloads. Same module the seal
      page uses. Plain script, no build step; every use below is typeof-guarded
      so a missing module can never break verification. -->
-<script src="/ots-proof.js?v=1.5.0-20261127-chain"></script>
+<script src="/ots-proof.js?v=1.5.0-20261224-hold"></script>
 <script src="/later-anchor.js?v=1.12.2-20261011"></script>
 <!-- Human verification certificate (window.VoVerifyCert): turns the facts this
      page already established into a printable, signable PDF. The model is pure
@@ -558,6 +558,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       </div>
       <p class="custody-caption" id="largeBundleNote" style="display:none;color:#D4A843"></p>
       <p class="custody-caption" id="chainShareNote" style="display:none;overflow-wrap:anywhere" role="status"></p>
+      <div id="saveEachBox" style="display:none;overflow-wrap:anywhere"></div>
       <p class="custody-caption">Received this document? Verify it here, then tap <strong>Send my verification back</strong> to send your certificate and .ots to the sender.</p>
     </div>
   </div>
@@ -782,7 +783,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     voDownloadAllWaiting = false;
     voDriveLink = null;
     try { voShowDriveLinkButton(false); } catch (e) {}
-    try { voChainNote(''); } catch (e) {}
+    try { voChainNote(''); voShowSaveEach(null); } catch (e) {}
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
     voAsIsFile = null;
@@ -2095,15 +2096,47 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '';
   }
 
+  // A phone may hold a download back until the person answers "download again?"
+  // or picks a folder. The file must still be there when they do, so no timer
+  // takes it away: only the oldest of more than six saved files is let go. A name
+  // already saved from this page gets a number, so the phone has nothing to ask.
+  var voKeptUrls = [], voSavedNames = {};
   function voDownloadFile(file) {
     var url = URL.createObjectURL(file);
+    voKeptUrls.push(url);
+    if (voKeptUrls.length > 6) URL.revokeObjectURL(voKeptUrls.shift());
+    var times = voSavedNames[file.name] = (voSavedNames[file.name] || 0) + 1;
+    var name = times > 1 ? file.name.replace(/(\.[^.]+)?$/, '-' + times + '$1') : file.name;
     var a = document.createElement('a');
     a.href = url;
-    a.download = file.name;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return name;
+  }
+
+  // The same files one at a time, for a phone that would not save the ZIP.
+  function voShowSaveEach(files) {
+    var box = document.getElementById('saveEachBox');
+    if (!box) return;
+    box.textContent = '';
+    box.style.display = files && files.length > 1 ? 'block' : 'none';
+    if (!files || files.length < 2) return;
+    var p = document.createElement('p');
+    p.className = 'custody-caption';
+    p.textContent = 'If your phone did not save the ZIP, save the files one at a time:';
+    box.appendChild(p);
+    files.forEach(function (f) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-outline';
+      b.style.textTransform = 'none'; // a file name is shown as it is saved
+      b.style.maxWidth = '100%';
+      b.textContent = '\u2B07 ' + f.name;
+      b.addEventListener('click', function () { voDownloadFile(f); });
+      box.appendChild(b);
+    });
   }
 
   // Save files to the device in ONE download: a single file as itself, several
@@ -2113,14 +2146,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function voSaveBundle(files, role) {
     files = (files || []).filter(Boolean);
     if (!files.length) return null;
-    if (files.length === 1) { voDownloadFile(files[0]); return files[0].name; }
+    if (files.length === 1) return voDownloadFile(files[0]);
+    try { voShowSaveEach(files); } catch (e) { console.warn('Separate files not offered:', e); }
     var entries = [];
     for (var i = 0; i < files.length; i++) {
       entries.push({ name: files[i].name, bytes: files[i].voBytes });
     }
     var name = window.VoVerifyShare.bundleZipName(voShareSealId(), role);
-    voDownloadFile(new File([window.VoVerifyShare.zipBundle(entries)], name, { type: 'application/zip' }));
-    return name;
+    return voDownloadFile(new File([window.VoVerifyShare.zipBundle(entries)], name, { type: 'application/zip' }));
   }
 
   function voTextareaCopy(text) {
@@ -2264,7 +2297,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var bundle = [parts.pdf, parts.certificate, parts.ots].filter(Boolean), savedName = null;
     try { savedName = voSaveBundle(bundle, 'sender'); } catch (e) { voChainNote('The bundle could not be saved on this device (' + (e && e.message ? e.message : e) + ').'); return; }
     var big = window.VoVerifyShare.isLargeBundle(bundle);
-    voChainNote('Downloaded: ' + (savedName || 'nothing') + ' (' + bundle.map(function (f) { return f.name; }).join(', ') + '). ' +
+    voChainNote('Sent to your downloads: ' + (savedName || 'nothing') + ' (' + bundle.map(function (f) { return f.name; }).join(', ') + '). ' +
       voOtsMissingNote(parts) +
       (big ? 'Too big for email? Upload these files to your Google Drive (or any cloud storage) and send the recipient the link. The recipient should download the original file and verify it on this site.'
            : 'Attach these files to your email, WhatsApp or other message, or upload them to your cloud storage and send the link.'));
@@ -2944,15 +2977,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function downloadCustodyReceipt() {
     try {
       if (!currentCustodyReceipt) return;
-      var blob = new Blob([JSON.stringify(currentCustodyReceipt, null, 2)], { type: 'application/json' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = currentCustodyFilename || 'vo-custody-receipt.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function() { URL.revokeObjectURL(url); }, 5000);
+      voDownloadFile(new File([JSON.stringify(currentCustodyReceipt, null, 2)], currentCustodyFilename || 'vo-custody-receipt.json', { type: 'application/json' }));
     } catch (e) { console.warn('Custody receipt download failed:', e); }
   }
   window.downloadCustodyReceipt = downloadCustodyReceipt;
@@ -3057,16 +3082,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var PDFLib = await voLoadPdfLib();
       var facts = voCertificateFacts();
       var bytes = await window.VoVerifyCert.render(PDFLib, facts);
-      var blob = new Blob([bytes], { type: 'application/pdf' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
       var base = (facts.sealId && facts.sealId !== 'NONE') ? facts.sealId : 'unsealed';
-      a.href = url;
-      a.download = base + '-verification-certificate.pdf';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+      voDownloadFile(new File([bytes], base + '-verification-certificate.pdf', { type: 'application/pdf' }));
     } catch (e) {
       console.warn('Certificate download failed:', e);
       alert('The certificate could not be built: ' + (e && e.message ? e.message : e));

@@ -239,6 +239,12 @@ test('the verify page shares the document itself, and its link opens the check i
   expect(first.files.map((f) => f.name)).toEqual(['record-sealed.pdf', `${sealId}-verification-certificate.pdf`]);
   expect(Buffer.from(first.files[0].bytes).equals(sealed), 'the shared document is the verified file').toBeTruthy();
 
+  // Quick Share saved the ZIP already: Download all saves its own copy, and each file can be saved alone.
+  const again = page.waitForEvent('download');
+  await page.locator('#downloadAllBtn').click();
+  expect((await again).suggestedFilename()).toMatch(/-sealed-bundle-\d+\.zip$/);
+  expect((await download(page.locator('#saveEachBox button', { hasText: 'record-sealed.pdf' }))).equals(sealed), 'the file saved alone is the verified file').toBeTruthy();
+
   await page.getByRole('button', { name: 'Share Link Only' }).click();
   const link = await page.evaluate(() => window.shares.at(-1).url);
   expect(link).toMatch(/^https:\/\/verumglobal\.foundation\/verify\.html\?h=[0-9a-f]{32}&m=/);

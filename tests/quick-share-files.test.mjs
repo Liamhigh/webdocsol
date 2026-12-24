@@ -466,6 +466,19 @@ for (const f of ['verify.html', 'verify-share.js']) {
   p = await page();
   await p.c.t.cert(); p.c.t.all();
   ok(await zipNames(p.log[0][1]) === 3 && Buffer.from(await p.log[0][1].arrayBuffer()).includes(Buffer.from([1, 2, 3, 4])), 'Download all writes the PDF bytes, the certificate and the .ots into one ZIP');
+  { // A phone that asks "download again?" was left with a file already taken away (24 December 2026).
+    const saved = [], gone = [];
+    p = await page();
+    p.c.URL.revokeObjectURL = (u) => gone.push(u);
+    const make = p.c.document.createElement;
+    p.c.document.createElement = (t) => { const a = make(t), c = a.click; a.click = () => { saved.push(a.download); c(); }; return a; };
+    await p.c.t.cert(); p.c.t.share('sender'); p.c.t.all(); p.c.t.all();
+    ok(saved.join() === 'VO-0123456789AB-sealed-bundle.zip,VO-0123456789AB-sealed-bundle-2.zip,VO-0123456789AB-sealed-bundle-3.zip', 'a second copy gets its own name, so the phone has nothing to ask (' + saved + ')');
+    ok(/sealed-bundle-3\.zip/.test(p.notes.at(-1)), 'and the page names the copy it saved');
+    for (let i = 0; i < 5; i++) p.c.t.all();
+    ok(gone.length === 2 && !/setTimeout\([^\n]*revokeObjectURL/.test(verify), 'no timer takes a waiting download away; only the oldest of more than six is let go');
+    ok(!/revokeObjectURL\(url\);\s*\}, \d{1,5}\)/.test(read('ots-proof.js')), 'nor the .ots receipt');
+  }
   p = await page({ fail: true });
   p.c.t.all(); await settle();
   ok(p.c.renders === 1 && !p.log.length && /Tap Download all to try again/.test(p.notes.at(-1)), 'a certificate that cannot be built is not tried again by itself (' + p.c.renders + ')');
