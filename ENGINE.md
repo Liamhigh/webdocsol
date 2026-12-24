@@ -962,7 +962,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
-| `findings-json.test.mjs` | 99 | Production Findings JSON v1.15.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
+| `findings-json.test.mjs` | 100 | Production Findings JSON v1.15.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
 | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | `wrangler-config.test.mjs` | 40 | **Deploy config drift**: top-level and `[env.production]` bindings match, including the verifier usage Durable Object and SQLite migration; exactly two zone routes, `verumglobal.foundation/*` and `www.verumglobal.foundation/*`, in both environments, zone named, no `custom_domain` |
 | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
@@ -4260,6 +4260,10 @@ to warn that the document was already sealed, ask for a tick, scan again and sta
   "THE SEALED FILES THIS REPORT RESTS ON": the seal, SHA-512, sealing time, pages and check of every file,
   the original bundle first. The Ledger, the technical report and the narrative name them too, and the
   Findings JSON has `source_files` (1.15.0). The sealing time is the clock of the device that sealed it.
+  The AI writers get the Findings JSON without `source_files` (`voFindingsJsonForAi`).
+- **A locked copy** (`…-sealed-protected.pdf`) hides its seal and its pages, so the run stops and asks for the
+  sealed copy without the password. A locked file under another name cannot be told apart from any other
+  locked PDF; the note shown when it is chosen says the same.
 - **Page numbers.** A report on a new document counts its pages as uploaded; the sealed copy opens
   with a seal page, so page 1 there is page 2 in the file. The reports now say so. A sealed file put back
   in is counted as it stands, with its seal page, so its numbers can be one higher than in the first report.

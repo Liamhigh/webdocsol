@@ -514,6 +514,10 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
   ok(base.source_files.length === 0 && j.source_files.map((x) => [x.seal_id, x.sealed_before_this_run, x.seal_check, x.first_page, x.last_page, x.pages_before_in_file].join(' ')).join() ===
     'VO-AAAA11112222 true MATCHES 1 3 0,VO-BBBB33334444 false SEALED_IN_THIS_RUN 4 4 1', 'source_files names every sealed file of the run and its pages; [] when nothing came in sealed');
   ok(JSON.stringify(Object.assign({}, j, { source_files: [], generated_utc: base.generated_utc })) === JSON.stringify(base), 'source_files is additive: every other field is the same with or without it');
+  const forAi = new Function(html.slice(html.indexOf('function voFindingsJsonForAi('), html.indexOf('async function aiHumanReport(')) + 'return voFindingsJsonForAi;')();
+  const sent = forAi(j);
+  ok(forAi(null) === '' && !/source_files|bundle-sealed\.pdf|VO-AAAA11112222/.test(sent) && JSON.parse(sent).source_bundle === j.source_bundle && Object.keys(JSON.parse(sent)).length === Object.keys(j).length - 1 && j.source_files.length === 2 &&
+    html.split('findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),').length === 3, 'the AI writers get the findings without the names, hashes and seals of the files sealed before');
 }
 
 console.log(`\n[findings-json] PASS=${pass} FAIL=${fail}`);

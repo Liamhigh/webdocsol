@@ -374,7 +374,7 @@
     <div id="fileList" style="margin-top:10px;font-size:13px;color:#D5D8DD;line-height:1.7;"></div>
   </div>
   <div id="zipNote" style="display:none;margin:0 0 14px;background:rgba(74,126,199,0.08);border:1px solid rgba(74,126,199,0.35);border-radius:10px;padding:12px 14px;font-size:13px;color:#D5D8DD;line-height:1.6;"></div>
-  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and remains fully verifiable. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that.</div>
+  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and remains fully verifiable. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that. If this file was already sealed here, put in the sealed copy without the password instead: a locked file hides its seal.</div>
 
   <!-- Seal Type Toggle -->
   <div class="seal-type">
@@ -27106,6 +27106,7 @@ async function voMergeBundle(files, ranges) {
 // that names a seal and no longer matches it has changed since it was sealed, so
 // the run stops before the scan and says so.
 var _pipelineIntake = null;
+var VO_LOCKED_COPY_NAME_RE = /-sealed-protected(?:[ _-]?\(?\d+\)?)?\.pdf$/i; // the name the locked copy is downloaded under
 
 // Reads the chosen files. `kept`: sealed before, and left as they are. `fresh`:
 // the documents to seal. `changed`: the fresh ones that name a seal they do not match.
@@ -27119,6 +27120,11 @@ async function voReadIntake(files) {
       when = d.getCreationDate();
     } catch (e) { /* the merge or the scan says what is wrong with the file */ }
     var it = { file: files[i], name: files[i].name, seal: await window.VoSealGuard.checkSeal(bytes, subject), own: voIsOwnOutputFileName(files[i].name) };
+    // A locked copy hides its seal and its pages from this page. The sealed copy
+    // without the password is the same document, and it is the one to put in.
+    if (!it.seal && VO_LOCKED_COPY_NAME_RE.test(files[i].name) && voPdfIsEncrypted(bytes)) {
+      throw new Error('"' + files[i].name + '" is the password-protected copy of a sealed document. Its seal and its pages cannot be read here while it is locked. Put in the sealed copy without the password instead (the one kept for verification). It will not be sealed again.');
+    }
     if (it.seal && it.seal.state !== 'DIFFERS') {
       it.bytes = bytes;
       it.sealedAt = when && isFinite(when) ? when.toISOString() : null; // the sealing device's clock, inside the hashed bytes
@@ -32332,6 +32338,12 @@ async function voTechnicalReportTextForNarrative(pdfBytes, maxChars, maxPages) {
 // Drive the writer sections one call at a time. Returns everything the PDF
 // builder needs. Never throws for a failed section — that section simply
 // records generated:false and the builder prints its deterministic twin.
+// The findings JSON as the AI writer gets it: without `source_files`, the names,
+// hashes and seals of the files sealed before, which it has no use for.
+function voFindingsJsonForAi(json) {
+  return json ? JSON.stringify(Object.assign({}, json, { source_files: undefined }), null, 2) : '';
+}
+
 async function aiHumanReport(findings, ctxIn) {
   // Hard ordering rule (founder, 2026-10-11): the narrator sees the record only
   // AFTER the technical report exists under seal. The caller passes that seal's
@@ -34539,7 +34551,7 @@ async function runSealingPipeline() {
             technicalSealId: reportPack.sealId,
             technicalSha512: reportPack.sha512,
             technicalReport: technicalReportContext,
-            findingsJsonText: runPacks.findingsJson ? JSON.stringify(runPacks.findingsJson, null, 2) : '',
+            findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),
             onProgress: function (i, n, sec) { updateStep(7, 'processing', 'Court-ready narrative: section ' + i + ' of ' + n + ' (' + String(sec).replace(/_/g, ' ') + ')...'); }
           });
           var humanSuppression = typeof window.VerumReport._voHumanNarratorSuppression === 'function'
@@ -34647,7 +34659,7 @@ async function runSealingPipeline() {
               technicalSealId: runPacks.reportPack.sealId,
               technicalSha512: runPacks.reportPack.sha512,
               technicalReport: technicalReportContext,
-              findingsJsonText: runPacks.findingsJson ? JSON.stringify(runPacks.findingsJson, null, 2) : '',
+              findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),
               runInput: runPacks.forensicNarrativeInput,
               onProgress: function (i, n) { updateStep(7, 'processing', 'Writing the standalone forensic narrative: part ' + i + ' of ' + n + '...'); }
             }, narrativePlan);

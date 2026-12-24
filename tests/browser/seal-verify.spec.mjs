@@ -187,4 +187,12 @@ test('a sealed PDF put back in is recognised and not sealed again; only the new 
   expect(later.id).not.toBe(first.id);
   const pages = await page.evaluate(async (b64) => (await PDFLib.PDFDocument.load(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))).getPageCount(), later.bytes.toString('base64'));
   expect(pages, 'the new seal covers its cover and the one new page').toBe(2);
+
+  // The password-protected copy hides its seal: the run stops and names the copy to use.
+  const locked = await page.evaluate((b64) => Array.from(window.VOEncryptPDF(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'synthetic-pass', null, 'deadbeef00112233445566778899aabb')), first.bytes.toString('base64'));
+  await page.goto('/seal-document.html');
+  await page.locator('#fileInput').setInputFiles([file('original-sealed-protected.pdf', Buffer.from(locked))]);
+  const [said] = await Promise.all([page.waitForEvent('dialog').then(async (d) => { const m = d.message(); await d.accept(); return m; }), page.locator('#sealBtn').click()]);
+  expect(said).toContain('sealed copy without the password');
+  await expect(page.locator('#results')).not.toHaveClass(/visible/);
 });

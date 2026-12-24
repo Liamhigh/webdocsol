@@ -86,7 +86,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 13 | `digital-forensics` | `digital-forensics.test.mjs` | 28 | `voDigitalForensicsScan` (raw PDF structure); revision history read from structure, not a %%EOF count (§12.46) |
 | 14 | `ocr-rescue` | `ocr-rescue.test.mjs` | 76 | The page's OCR fallback, loader and deadline helper |
 | 15 | `rule-classify` | `rule-classify.test.mjs` | 9 | The deterministic classification fallback in `seal-document.html` |
-| 16 | `findings-json` | `findings-json.test.mjs` | 99 | `buildFindingsJson`, Findings JSON v1.15.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
+| 16 | `findings-json` | `findings-json.test.mjs` | 100 | `buildFindingsJson`, Findings JSON v1.15.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 91 | WHO / WHERE / WHAT / WHEN anchoring per finding |
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 40 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
 | 19 | `crop-normalize` | `crop-normalize.test.mjs` | 186 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
