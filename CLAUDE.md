@@ -17,7 +17,7 @@ founder rulings and dated history. Then, by area:
 - How the AI and the engine divide the work (ruling 24, 23 December 2026: the AI reads and raises
   contradictions, the engine confirms every passage before it prints) → `ENGINE.md` §13.9
 - What the report is for, and the Report and Ledger split (ruling 25, 24 December 2026) → `ENGINE.md` §13.10; the report
-  instructions added to it, and the four points open with the founder → §13.11
+  instructions added to it, and the missing-record phrase (ruling 26), and the three points open with the founder → §13.11
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`

@@ -48,6 +48,8 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _hostUnreadPages = null, _ocrFailed = false, _ocrFailedReason = null, _ocrFailedPages = [];
   // Pages whose text layer carries text painted over by a dark rectangle.
   var _voCoveredPages = [];
+  // Characters a page draws invisibly (text rendering mode 3), by page.
+  var _voHiddenChars = {};
   // Pages that draw text in more than one subset of the same font.
   var _voFontSubsetPages = [];
   try {
@@ -55,6 +57,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     for (var i = 0; i < pages.length; i++) {
       var texts = await extractPageText(pdfBytes, i, pdfDoc);
       if (texts.voFontSubsets) _voFontSubsetPages.push({ page: i + 1, groups: texts.voFontSubsets });
+      if (texts.voHiddenChars) _voHiddenChars[i + 1] = texts.voHiddenChars;
       if (texts.voCovered) _voCoveredPages.push({ page: i + 1, runs: texts.voCovered.coveredRuns, chars: texts.voCovered.coveredChars });
       textBlocks.push(texts.join(' '));
       // Hand the main thread back periodically. `await` on an already-resolved
@@ -895,7 +898,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
       }
     }
   } catch (_hashErr) { /* ignore if SHA-512 unavailable */ }
-  var _recordIntegrity = await voRecordIntegrity(_sweepOriginalPages, textBlocks, pdfBytes, _paritySubject);
+  var _recordIntegrity = await voRecordIntegrity(_sweepOriginalPages, textBlocks, pdfBytes, _paritySubject, pdfDoc, _voHiddenChars);
   var _selectiveQuotationSignals = voDetectSelectiveQuotations(textBlocks);
   var _bundleSealIntegrity = voAnalyseBundleSealIntegrity(_sweepOriginalPages, {
     metadataSubject: _paritySubject,

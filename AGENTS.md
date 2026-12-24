@@ -571,8 +571,11 @@ marked.
   the Ledger (the former stand-alone review). `ENGINE.md` §13.10.
 - 24 December 2026: **the founder's report instructions (AI Rules v5.2.7, v3-4 aligned).** The Report
   gains integrity indicators, a seal audit, a fuller verification table and "Who was told what, and
-  when". Three replaced UAE laws are corrected. Four points conflict with v3-4 or the Constitution
-  and are open with the founder. `ENGINE.md` §13.11.
+  when". Three replaced UAE laws are corrected. Three points conflict with v3-4 and are open with the
+  founder. `ENGINE.md` §13.11.
+- 24 December 2026: **founder ruling 26.** A missing record prints "INDETERMINATE DUE TO CONCEALMENT"
+  and what is missing, as the Fraud Firewall does. Hidden text and damaged PDF data become integrity
+  indicators. `ENGINE.md` §13.11.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -1016,6 +1019,11 @@ and in `ENGINE.md` §12.12–§12.15.
      register, and the count in equals the count out.
    - Whether a clause is material or background is decided by a fixed rule, not by the AI.
    - Every page carries the same footer band. No percentages. `ENGINE.md` §13.10.
+26. **A missing record (2026-12-24).** In the founder's words: "for a missing record, print
+   'INDETERMINATE DUE TO CONCEALMENT' followed by what is missing, the same as the Fraud Firewall ...
+   It describes the record, not a person, so it is not an accusation." The Report prints that
+   meaning beside the phrase. The ruling also adds [E] indicators for hidden OCR text and damaged
+   PDF streams. `ENGINE.md` §13.11.
 
 ### How the Constitution's standing may be described (v8.0 §12)
 

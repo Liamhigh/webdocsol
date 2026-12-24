@@ -321,7 +321,7 @@ function _voInitialFill(space) {
 
 function voCoveredTextScan(src, opts) {
   opts = opts || {};
-  var out = { coveredRuns: 0, coveredChars: 0, darkRects: 0, textRuns: 0 };
+  var out = { coveredRuns: 0, coveredChars: 0, darkRects: 0, textRuns: 0, hiddenChars: 0 };
   var s = String(src || '');
   if (!s) return out;
   if (s.length > VO_COVER_SCAN_MAX_CHARS) { s = s.slice(0, VO_COVER_SCAN_MAX_CHARS); out.truncated = true; }
@@ -370,6 +370,7 @@ function voCoveredTextScan(src, opts) {
       w += (g * 0.5 * gs.fs + g * gs.tc + sp * gs.tw) * gs.th;
     }
     tm = _voMatMul([1, 0, 0, 1, w, 0], tm);
+    if (gs.tr === 3) out.hiddenChars += chars; // drawn invisibly: an OCR layer behind a scan
     if (!glyphs || !chars || gs.tr === 3 || gs.tr === 7 || !(gs.fs > 0)) return;
     var box = _voBoxThrough(_voMatMul(start, gs.ctm), Math.min(0, w), gs.rise - 0.2 * gs.fs, Math.max(0, w), gs.rise + 0.8 * gs.fs);
     if (!(box.x1 > box.x0 && box.y1 > box.y0)) return;
@@ -818,6 +819,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
         }
       });
       if (_cov && _cov.coveredRuns > 0) texts.voCovered = _cov;
+      if (_cov && _cov.hiddenChars) texts.voHiddenChars = _cov.hiddenChars;
     } catch (eCov) {}
     try {
       var _used = [];

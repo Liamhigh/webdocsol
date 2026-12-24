@@ -7036,9 +7036,10 @@ async function buildHumanReport(opts) {
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   if (missing.length) {
     ctx.para('Documents, clauses, signatures or references the record points to and does not contain. Each is something to obtain, not a finding against anyone.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
+    if (missing.some(voMissingRecord)) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
     for (var mi = 0; mi < missing.length && mi < 40; mi++) {
       var me = missing[mi];
-      ctx.bullet(me.id + ' [E] ' + san(me.name) + ' (' + me.location + '): ' + capText(cleanQuote(me.f.evidence), 240, '...') + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
+      ctx.bullet(voMissingLine(me) + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
     }
   } else {
     ctx.para('The engine recorded no reference to a document absent from the bundle. That does not establish that the bundle is complete.', { size: 10, after: 6 });
@@ -7476,11 +7477,27 @@ function voDuplicatePages(pageTexts) {
   });
   return out;
 }
+// The founder's phrase for a missing record (ruling of 24 December 2026, the same
+// as the Fraud Firewall): it is always followed by what is missing, and it
+// describes the record, never a person. Only an entry that names something the
+// bundle does not hold takes it: a document or source the record cites (CT31,
+// CT32) and media a chat export names or leaves out.
+var VO_MISSING_PHRASE = 'INDETERMINATE DUE TO CONCEALMENT';
+var VO_MISSING_NOTE = '"' + VO_MISSING_PHRASE + '" describes the record: something it refers to was not found in the bundle. It does not say that any person hid it.';
+function voMissingRecord(e) {
+  var t = e.f && e.f.type;
+  return t === 'CT32' || (t === 'CT31' && /^Referenced\b/.test(String(e.f.evidence || '')));
+}
+// The bullet for one completeness entry, in the Report and in the Ledger.
+function voMissingLine(e) {
+  return e.id + ' [E] ' + (voMissingRecord(e) ? VO_MISSING_PHRASE + ': ' : '') + san(e.name) + ' (' + e.location + '): ' + capText(cleanQuote(e.f.evidence), 240, '...');
+}
 // What looks irregular in the file, each with the examination that would settle
 // it (the founder's report instructions, 24 December 2026, section 04.6). These
 // are [E] entries: no line says that a document was forged or altered, or by whom.
 var VO_EXAMINER = {
   hand: 'a forensic handwriting examiner, against the signed original', doc: 'a forensic document examiner, against the original document',
+  ocr: 'a forensic document examiner, comparing the hidden words with the page image',
   img: 'a forensic image examiner, against the original image', dig: 'a digital forensics examiner, against the original file'
 };
 var VO_EXAMINER_OF_CT = { CT23: 'hand', CT24: 'dig', CT25: 'doc', CT26: 'doc', CT27: 'doc', CT28: 'img', CT29: 'dig', CT30: 'dig', CT53: 'doc' };
@@ -7494,6 +7511,12 @@ function voIntegrityIndicators(ri, reg, statements) {
   if (seal && runs.length && !runs.some(function (r) { return r.complete && r.total === ri.pagesTotal; })) add('Seal ' + seal.sealId + ' is the seal the file names, but its page numbers run ' + runs.map(function (r) { return r.first + '/' + r.total + ' to ' + r.last + '/' + r.total; }).slice(0, 4).join(', ') + ' in a file of ' + ri.pagesTotal + ' pages. That seal numbers part of this file, not all of it', runs.map(function (r) { return r.from === r.to ? r.from : r.from + '-' + r.to; }).slice(0, 4).join(', '), 'dig');
   (ri.weekdays || []).forEach(function (w) { add('The page reads "' + san(w.text) + '". That date was a ' + w.actual + (w.ocr ? '. The page was read by OCR, so check the image first' : ''), w.page, 'doc'); });
   (ri.doubledStamps || []).forEach(function (d) { add('The same timestamp is printed twice in a row: "' + san(d.text) + '"', d.page, 'dig'); });
+  var hid = ri.hiddenText || [], dam = ri.damaged || [];
+  if (hid.length) add('These pages carry text that does not show on the page. Scanning and OCR programs add such a layer so that a picture can be searched, and its words may differ from the words in the picture', pageRanges(hid.map(function (h) { return h.page; })), 'ocr');
+  [['content', 'Part of the page data is damaged: it does not unpack, or it fails its own checksum. Words or lines may be missing or wrong on the page and in this reading'], ['font', 'An embedded font is damaged in the same way, so letters may be missing or wrong'], ['picture', 'A picture is damaged: it does not unpack, or it fails its own checksum. Part of it may be missing or wrong']].forEach(function (d) {
+    var pp = dam.filter(function (x) { return x.kinds.indexOf(d[0]) >= 0; }).map(function (x) { return x.page; });
+    if (pp.length) add(d[1] + '. A faulty program or a bad copy can cause this', pageRanges(pp), 'dig');
+  });
   reg.documentary.concat(reg.inference, reg.examination).forEach(function (e) {
     var k = VO_EXAMINER_OF_CT[e.f && e.f.type];
     if (k) add(e.id + ': ' + capText(cleanQuote(e.f.evidence), 240, '...'), String(e.location || '').replace(/^pp?\.\s*/i, ''), isUnsignedStatement(e.f) ? 'doc' : k);
@@ -7729,11 +7752,12 @@ async function buildRecordReport(opts) {
   ctx.heading('4. WHAT THE RECORD DOES NOT SHOW');
   ctx.subHeading('Missing documents');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
-  missing.forEach(function (e) { ctx.bullet(e.id + ' [E] ' + san(e.name) + ' (' + e.location + '): ' + capText(cleanQuote(e.f.evidence), 240, '...'), { size: 10 }); });
-  if (!missing.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
   var ri = fr.recordIntegrity || {};
+  if (missing.some(voMissingRecord) || (ri.media || []).length) ctx.para(VO_MISSING_NOTE, it);
+  missing.forEach(function (e) { ctx.bullet(voMissingLine(e), { size: 10 }); });
+  if (!missing.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
   (ri.media || []).forEach(function (m) {
-    ctx.bullet('[E] INDETERMINATE: the chat export at PDF p. ' + m.page + (m.omitted ? ' says that media was left out ' + n(m.omitted, 'time') : '') + (m.omitted && m.names.length ? ' and' : '') + (m.names.length ? ' names ' + n(m.names.length, 'media file') + ' (' + m.names.slice(0, 12).map(san).join(', ') + (m.names.length > 12 ? ' and ' + (m.names.length - 12) + ' more' : '') + ')' : '') + '. The engine cannot tell whether the bundle holds ' + (m.omitted + m.names.length === 1 ? 'it' : 'them') + '.', { size: 10 });
+    ctx.bullet('[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + n(m.omitted, 'time') : '') + (m.omitted && m.names.length ? ' and' : '') + (m.names.length ? ' names ' + n(m.names.length, 'media file') + ' (' + m.names.slice(0, 12).map(san).join(', ') + (m.names.length > 12 ? ' and ' + (m.names.length - 12) + ' more' : '') + ')' : '') + '.' + (m.names.length ? ' The engine cannot match a file name to a picture, so check whether the bundle holds ' + (m.names.length === 1 ? 'it' : 'them') + '.' : ''), { size: 10 });
   });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
@@ -7742,13 +7766,15 @@ async function buildRecordReport(opts) {
     ctx.para('What looks irregular in the file, and who should examine it. None of these is a finding that a document was forged or altered, or that any person did so.', it);
     ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
   } else ctx.para('None was recorded in this run. That does not show the documents are genuine.', { size: 10.5, after: 6 });
+  if (ri.streamsNotChecked) ctx.para('The file could not be checked for hidden text or damaged data.', { size: 9.5, after: 6 });
+  else if (ri.picturesNotChecked) ctx.para(n(ri.picturesNotChecked, 'picture') + (ri.picturesNotChecked === 1 ? ' was' : ' were') + ' not checked for damage, because of the size of the file.', { size: 9.5, after: 6 });
   ctx.gap(8);
   ctx.subHeading('Unanswered questions');
   var asked = 0;
   dPairs.forEach(function (x) { asked++; ctx.bullet('Which is right: the passage at PDF p. ' + x.p.pageA + ' or the one at PDF p. ' + x.p.pageB + ' (' + x.p.id + ')?', { size: 10 }); });
   iPairs.forEach(function (x) {
     if (x.p.antithesis.outcome === 'EXPLAINED') return;
-    asked++; ctx.bullet('Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (' + x.p.id + ')? INDETERMINATE: the text read here does not settle it.', { size: 10 });
+    asked++; ctx.bullet('Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (' + x.p.id + ')? The text read here does not settle it.', { size: 10 });
   });
   reg.inference.forEach(function (e) { asked++; ctx.bullet(e.id + ' [I] ' + san(e.name) + ' (' + e.location + '): ' + withPeriod(hintFor(e.f)), { size: 10 }); });
   if (!asked) ctx.para('None was recorded in this run.', { size: 10.5, after: 6 });

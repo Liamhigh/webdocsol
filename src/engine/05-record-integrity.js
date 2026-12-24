@@ -91,10 +91,110 @@ async function voSha512Hex(bytes) {
   return require('crypto').createHash('sha512').update(bytes).digest('hex');
 }
 
+// Hidden text and damaged data (founder ruling, 24 December 2026). Walks what
+// each page uses: its content, its fonts, its pictures and the forms inside it.
+// Hidden text is text a page draws invisibly (rendering mode 3); an OCR layer
+// behind a scan is made that way, so its presence is ordinary and its words may
+// differ from the picture. A stream is damaged when it does not unpack, or when
+// what comes out fails the checksum the stream carries: pdf-lib unpacks most
+// damaged data without an error, so the checksum is what finds it. Neither says
+// that anyone changed the file.
+var VO_HIDDEN_TEXT_MIN = 20;
+// Unpacked size of the pictures checked in one run. The rest are counted.
+var VO_PICTURE_CHECK_BYTES = 200000000;
+// Adler-32, the checksum at the end of a zlib stream (RFC 1950).
+function voAdler32(b) {
+  var a = 1, c = 0;
+  for (var i = 0; i < b.length;) {
+    for (var e = Math.min(i + 3800, b.length); i < e; i++) { a += b[i]; c += a; }
+    a %= 65521; c %= 65521;
+  }
+  return ((c << 16) | a) >>> 0;
+}
+// packed: the stream's bytes; plain: what it unpacked to. Up to three bytes of
+// line ending may follow the checksum. A stream that ends in 00 00 FF FF was
+// flushed and never closed, so it carries no checksum: Adobe Fill & Sign writes
+// signatures that way, and they are sound.
+function voChecksumFails(packed, plain) {
+  var want = voAdler32(plain);
+  for (var k = 0; k <= 3 && packed.length - k >= 4; k++) {
+    var at = packed.length - k - 4, v = ((packed[at] << 24) | (packed[at + 1] << 16) | (packed[at + 2] << 8) | packed[at + 3]) >>> 0;
+    if (v === want || v === 0x0000FFFF) return false;
+  }
+  return true;
+}
+async function voFileStreams(doc, hiddenByPage) {
+  var out = { hiddenText: [], damaged: [], picturesNotChecked: 0 };
+  if (!doc || !doc.context || typeof PDFLib === 'undefined' || typeof doc.getPages !== 'function') return out;
+  if (doc.isEncrypted) { out.notChecked = true; return out; } // every stream of a protected file is scrambled
+  var ctx = doc.context, seen = new Map(), spent = 0, N = function (s) { return PDFLib.PDFName.of(s); };
+  function look(v) { try { return ctx.lookup(v); } catch (e) { return undefined; } }
+  function get(o, k) { var d = o && o.dict && o.contents !== undefined ? o.dict : o; try { return d && typeof d.get === 'function' ? look(d.get(N(k))) : undefined; } catch (e) { return undefined; } }
+  function num(o, k) { var v = get(o, k); return v && typeof v.asNumber === 'function' ? v.asNumber() : 0; }
+  function values(o) { try { return o && typeof o.entries === 'function' ? o.entries().map(function (e) { return look(e[1]); }) : []; } catch (e) { return []; } }
+  // { bad, bytes }. Only a stream packed once, with Flate, is judged: a JPEG or a
+  // fax image is another format, and an empty stream has nothing to unpack.
+  function packedOnce(st) {
+    var f = get(st, 'Filter');
+    if (f instanceof PDFLib.PDFArray) f = f.size() === 1 ? look(f.get(0)) : undefined;
+    return f === N('FlateDecode') && st.contents.length > 0;
+  }
+  function unpack(st) {
+    if (!packedOnce(st)) return { bad: false, bytes: null };
+    try { var plain = PDFLib.decodePDFRawStream(st).decode(); return { bad: voChecksumFails(st.contents, plain), bytes: plain }; } catch (e) { return { bad: true, bytes: null }; }
+  }
+  // What one object adds to the pages that use it, worked out once.
+  function visit(st, kind, depth) {
+    if (!(st instanceof PDFLib.PDFRawStream)) return { kinds: {}, hidden: 0 };
+    if (seen.has(st)) return seen.get(st);
+    var r = { kinds: {}, hidden: 0 };
+    seen.set(st, r);
+    if (kind === 'picture' && get(st, 'Subtype') !== N('Form')) {
+      if (packedOnce(st)) {
+        var size = num(st, 'Width') * num(st, 'Height') * (num(st, 'BitsPerComponent') || 1) * 3 / 8;
+        if (spent + size > VO_PICTURE_CHECK_BYTES) out.picturesNotChecked++;
+        else { spent += size; if (unpack(st).bad) r.kinds.picture = 1; }
+      }
+      merge(r, visit(get(st, 'SMask'), 'picture', depth));
+      return r;
+    }
+    var u = unpack(st);
+    if (u.bad) r.kinds[kind === 'picture' ? 'content' : kind] = 1;
+    if (kind === 'picture' && depth < 6) { // a form: a page drawn inside the page
+      if (u.bytes) { try { r.hidden += voCoveredTextScan(new TextDecoder('utf-8', { fatal: false }).decode(u.bytes)).hiddenChars; } catch (e) { /* unreadable form: nothing counted */ } }
+      merge(r, resources(get(st, 'Resources'), depth + 1));
+    }
+    return r;
+  }
+  function merge(a, b) { Object.keys(b.kinds).forEach(function (k) { a.kinds[k] = 1; }); a.hidden += b.hidden; }
+  function resources(res, depth) {
+    var r = { kinds: {}, hidden: 0 };
+    values(get(res, 'XObject')).forEach(function (x) { merge(r, visit(x, 'picture', depth)); });
+    values(get(res, 'Font')).forEach(function (f) {
+      var below = get(f, 'DescendantFonts'), d = below instanceof PDFLib.PDFArray && below.size() ? look(below.get(0)) : f, fd = get(d, 'FontDescriptor');
+      [get(f, 'ToUnicode'), get(fd, 'FontFile'), get(fd, 'FontFile2'), get(fd, 'FontFile3')].forEach(function (s) { merge(r, visit(s, 'font', depth)); });
+    });
+    return r;
+  }
+  var pages = doc.getPages();
+  for (var i = 0; i < pages.length; i++) {
+    var node = pages[i].node, r = { kinds: {}, hidden: 0 }, c = get(node, 'Contents');
+    (c instanceof PDFLib.PDFArray ? c.asArray().map(look) : [c]).forEach(function (s) { merge(r, visit(s, 'content', 0)); });
+    merge(r, resources(typeof node.Resources === 'function' ? node.Resources() : get(node, 'Resources'), 0));
+    var hidden = r.hidden + ((hiddenByPage && hiddenByPage[i + 1]) || 0), kinds = Object.keys(r.kinds).sort();
+    if (hidden >= VO_HIDDEN_TEXT_MIN) out.hiddenText.push({ page: i + 1, chars: hidden });
+    if (kinds.length) out.damaged.push({ page: i + 1, kinds: kinds });
+    if ((i & 7) === 7) await _voYield();
+  }
+  return out;
+}
+
 // rawPages still carry the seal footers; cleanPages are the record the engine read.
-async function voRecordIntegrity(rawPages, cleanPages, pdfBytes, subject) {
-  var chat = voChatExportSigns(cleanPages);
+async function voRecordIntegrity(rawPages, cleanPages, pdfBytes, subject, pdfDoc, hiddenByPage) {
+  var chat = voChatExportSigns(cleanPages), files = { hiddenText: [], damaged: [], picturesNotChecked: 0 };
+  try { files = await voFileStreams(pdfDoc, hiddenByPage); } catch (e) { files.notChecked = true; }
   return { sealRuns: voSealRuns(rawPages), fileSeal: await voFileSeal(pdfBytes, subject), pagesTotal: (rawPages || []).length,
-    weekdays: voWeekdayMismatches(cleanPages), doubledStamps: chat.doubledStamps, media: chat.media };
+    weekdays: voWeekdayMismatches(cleanPages), doubledStamps: chat.doubledStamps, media: chat.media,
+    hiddenText: files.hiddenText, damaged: files.damaged, picturesNotChecked: files.picturesNotChecked, streamsNotChecked: files.notChecked === true };
 }
 
