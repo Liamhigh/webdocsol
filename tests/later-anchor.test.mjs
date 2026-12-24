@@ -307,6 +307,8 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(/maybeOlderSealLaterAnchor\(view, sealId, deliveredBytes, generation\)/.test(v), 'verify.html tries the later anchor for older seals');
   ok(/digestHex = await LA\.deliveredFileDigestHex\(bytes\)/.test(v), 'older-seal later anchor uses the SHA-256 of the exact delivered file');
   ok(/later anchor of this file\\'s bytes, made at the submission time/.test(v), 'older-seal later anchor is labelled as a later anchor of this file\'s bytes');
+  ok(/submission time shown above, by this device\\'s own clock\. That clock proves nothing on its own: only the Bitcoin block/.test(v) && !/existed no later than that submission/.test(v), 'the submission time is a device clock, never the independent bound');
+  ok(/by the submitting device\\'s clock\. Only the Bitcoin block, once confirmed, shows independently/.test(readFileSync(new URL('../verify-certificate.js', import.meta.url), 'utf8')), 'the certificate says the same');
   ok(/separate from the seal time and does not change it/.test(v), 'older-seal later anchor is kept separate from the seal time');
   ok(/NO RECEIPT — not anchored now/.test(v), 'a failed older-seal later anchor is shown as having no receipt');
   ok(/window\.downloadOlderLaterReceipt = downloadOlderLaterReceipt/.test(v), 'later anchor receipt download is reachable from the button');

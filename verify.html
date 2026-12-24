@@ -3394,10 +3394,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     html += otsRow('Later Anchor Digest (SHA-256 of this delivered file)', otsEsc(rec.digestHex));
     if (rec.sealTime) html += otsRow('Seal Time (as printed on the seal)', otsEsc(rec.sealTime));
-    if (rec.ok && rec.submittedAtUtc) html += otsRow('Later Anchor Submitted (UTC)', otsEsc(rec.submittedAtUtc));
+    if (rec.ok && rec.submittedAtUtc) html += otsRow('Later Anchor Submitted (UTC, this device\'s clock)', otsEsc(rec.submittedAtUtc));
     if (rec.ok && rec.calendar) html += otsRow('Calendar', otsEsc(rec.calendar));
     html += '<p class="custody-caption">' + (rec.ok
-      ? 'This seal was made without the delivered-file anchor marker, so this is a later anchor of this file\'s bytes, made at the submission time shown above. It records that these exact bytes existed no later than that submission, and no later than its Bitcoin block once confirmed. It is separate from the seal time and does not change it. The anchor status above is for the digest this seal itself recorded.'
+      ? 'This seal was made without the delivered-file anchor marker, so this is a later anchor of this file\'s bytes, made at the submission time shown above, by this device\'s own clock. That clock proves nothing on its own: only the Bitcoin block, once confirmed, shows that these exact bytes existed no later than that block. It is separate from the seal time and does not change it. The anchor status above is for the digest this seal itself recorded.'
       : 'This seal was made without the delivered-file anchor marker. A later anchor of this file\'s bytes was tried, but no receipt could be made for it now (' + otsEsc(rec.error || 'not submitted') + '). The file was not changed; try again later.') + '</p>';
     if (rec.ok && rec.receiptBytes) {
       voOlderLaterReceipt = { bytes: rec.receiptBytes, filename: rec.filename };
@@ -3513,7 +3513,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (view.state === 'chain-unavailable') {
         anchorSummaryText = 'Bitcoin anchor: calendar attestation received — independent chain check unavailable';
       } else if (view.state === 'submitted') {
-        anchorSummaryText = 'Bitcoin anchor: SUBMITTED — an OpenTimestamps calendar accepted this digest' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc : '') + '; Bitcoin confirmation outstanding. The sealed file itself was not changed.';
+        anchorSummaryText = 'Bitcoin anchor: SUBMITTED — an OpenTimestamps calendar accepted this digest' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : '') + '; Bitcoin confirmation outstanding. The sealed file itself was not changed.';
       } else if (view.state === 'pending') {
         anchorSummaryText = 'Bitcoin anchor: no confirmed proof found yet — pending, or this digest was not submitted. A new submission is typically confirmed within 1-2 hours; re-scan the QR later to see the block.';
       } else if (view.state === 'offline') {
@@ -3539,7 +3539,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       caption = 'The independent chain check could not be completed. The calendar attestation remains unconfirmed; the integrity verdict is unaffected.';
     } else if (view.state === 'submitted') {
       badge = '<span class="custody-badge seal_found">SUBMITTED — accepted by an OpenTimestamps calendar; Bitcoin confirmation outstanding</span>';
-      caption = 'This file was already sealed by Verum Omnis, so it was not sealed again and no watermark was added: its bytes are unchanged. Only its SHA-256 digest was sent to the OpenTimestamps calendars. The seal time is the sealing device\'s clock; the anchor submission time is when a calendar accepted the digest, which can be later when a file sealed offline is anchored afterwards. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block. A seal proves the truth of the record.';
+      caption = 'This file was already sealed by Verum Omnis, so it was not sealed again and no watermark was added: its bytes are unchanged. Only its SHA-256 digest was sent to the OpenTimestamps calendars. The seal time is the sealing device\'s clock; the anchor submission time is when a calendar accepted the digest, by this device\'s clock, which can be later when a file sealed offline is anchored afterwards. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block. A seal proves the truth of the record.';
     } else if (view.state === 'pending') {
       badge = '<span class="custody-badge no_seal">PENDING — no confirmed proof found: pending, or this digest was not submitted</span>';
       caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent submission may still be pending, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves that the fingerprint existed no later than its Bitcoin block. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';
@@ -3562,7 +3562,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     if (view.state === 'submitted') {
       if (view.sealTimePrinted) html += otsRow('Seal Time (as printed on the seal)', otsEsc(view.sealTimePrinted));
-      if (view.submittedAtUtc) html += otsRow('Anchor Submitted (UTC)', otsEsc(view.submittedAtUtc));
+      if (view.submittedAtUtc) html += otsRow('Anchor Submitted (UTC, this device\'s clock)', otsEsc(view.submittedAtUtc));
       if (view.submittedCalendar) html += otsRow('Calendar', otsEsc(view.submittedCalendar));
     } else if ((view.state === 'pending' || view.state === 'offline') && view.laterAnchorError) {
       html += '<p class="custody-caption">' + 'This sealed file has no Bitcoin attestation yet, and no receipt could be made for it now (' + otsEsc(view.laterAnchorError) + '). The file was not changed; try again later.</p>';

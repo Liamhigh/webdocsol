@@ -123,7 +123,7 @@
       } else {
         row('LATER ANCHOR STATUS', 'NO RECEIPT: no OpenTimestamps receipt could be obtained when this file was checked');
       }
-      row('LATER ANCHOR NOTE', 'This seal was made without the delivered-file anchor marker. This row records a later anchor of this file\'s bytes, made at the submission time above. It is separate from the seal time and from the seal anchor digest, and it does not change the seal time.');
+      row('LATER ANCHOR NOTE', 'This seal was made without the delivered-file anchor marker. This row records a later anchor of this file\'s bytes, made at the submission time above, by the submitting device\'s clock. Only the Bitcoin block, once confirmed, shows independently that these bytes existed no later than that block. It is separate from the seal time and from the seal anchor digest, and it does not change the seal time.');
     }
     if (opts.location && isFinite(opts.location.lat) && isFinite(opts.location.lon)) {
       row('CHECKED AT (DEVICE-REPORTED LOCATION)',
@@ -138,7 +138,7 @@
           ', not independently re-checked from this device'
         : anchorState === 'submitted'
           ? 'SUBMITTED — an OpenTimestamps calendar accepted this digest' +
-            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) : '') +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (submitting device\'s clock)' : '') +
             '; Bitcoin confirmation outstanding (typically within 1-2 hours of submission)'
         : anchorState === 'pending'
           ? 'PENDING — the calendars hold no Bitcoin attestation for this digest yet; pending, or not submitted'
@@ -167,7 +167,7 @@
           ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + va.blockHeight + ', not independently re-checked from this device'
           : vaState === 'submitted'
             ? 'SUBMITTED — an OpenTimestamps calendar accepted the verification custody digest' +
-              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) : '') + '; Bitcoin confirmation outstanding'
+              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) + ' (this device\'s clock)' : '') + '; Bitcoin confirmation outstanding'
             : vaState === 'offline'
               ? 'not submitted — the calendars could not be reached when this verification ran'
               : 'not established by this check');
@@ -221,7 +221,7 @@
           '. That block proves the fingerprint existed no later than its block time.'
         : anchorState === 'submitted'
           ? 'An OpenTimestamps calendar accepted this fingerprint' +
-            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (UTC)' : '') +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (UTC, submitting device\'s clock)' : '') +
             '; the Bitcoin confirmation was outstanding when this certificate was made. Once confirmed, ' +
             'the Bitcoin block proves the fingerprint existed no later than that block\'s time. The seal ' +
             'time and the anchor submission time are separate facts, printed in separate rows above.'
