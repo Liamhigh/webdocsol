@@ -289,8 +289,10 @@ function voClassifyClauses(statements, pageTexts) {
   list.forEach(function (s) { var d = s.document || {}; [d.sender, d.recipient, d.author, s.speaker].forEach(function (t) { addNames(t, names); }); });
   clauses.forEach(function (c) { clausePage[c.page] = true; });
   list.forEach(function (s) {
-    var d = s.document || {};
-    if (s.contractClause === true || clausePage[s.page] || pages[s.page] || !(d.sender || d.author || s.speaker)) return;
+    // A name the page does not give in that place makes no dispute document.
+    var d = s.document || {}, loose = s.documentUnconfirmed || [];
+    var named = s.speaker || (d.sender && loose.indexOf('sender') < 0) || (d.author && loose.indexOf('author') < 0);
+    if (s.contractClause === true || clausePage[s.page] || pages[s.page] || !named) return;
     pages[s.page] = { by: s.id, words: voSubjectWords((pageTexts || [])[s.page - 1]) };
   });
   var subjects = clauses.map(function (c) {

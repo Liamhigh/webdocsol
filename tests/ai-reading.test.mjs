@@ -308,6 +308,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
     ok(n1 === 1 && st2[3].raisedBy.map(r => r.page).join() === '2,3' && st2.slice(0, 3).every(x => !x.raisedBy.length), 'the officer\'s title is no clause\'s subject, and a page with no named person is no dispute document');
     E.voClassifyClauses(st2, pg);
     ok(JSON.stringify(st2) === first, 'the rule gives the same answer every time');
+    const raised = (extra) => { const s = JSON.parse(first); Object.assign(s[6], extra); E.voClassifyClauses(s, pg); return s[3].raisedBy.map(r => r.page).join(); };
+    ok(raised({ document: { author: 'A One' }, documentUnconfirmed: ['author'] }) === '2,3' && raised({ document: { sender: 'A One' }, documentUnconfirmed: ['sender'] }) === '2,3' && raised({ document: { author: 'A One' }, documentUnconfirmed: [] }) === '2,3,4', 'a name that is not confirmed makes no dispute document');
   }
   const pair = (because, outcome = 'REMAINS', explanation = 'No other deposit is mentioned.') => {
     const p = E.voConfirmAiPairs([{ a: paid.id, b: denied.id, reading: 'One records payment, the other denies receipt.', because }], got, mail).pairs;
@@ -419,6 +421,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
     who('I, the undersigned, Sipho K, state:' + cash, { author: 'Sipho K' }), who('2025/03/10, 08:47 - Thandi M: The deposit was paid in cash at the office', { sender: 'Thandi M' }, 'Thandi M')].every(x => x.documentUnconfirmed.length === 0), 'a name the page labels as author, sender or recipient is confirmed');
   const loose = who(cash + ' I gave it to Sipho K.', { type: 'letter', author: 'Sipho K' });
   ok(loose.document.author === 'Sipho K' && loose.documentUnconfirmed.join() === 'author' && who('From: Thandi M To: Sipho K' + cash, { sender: 'Sipho K', recipient: 'Thandi M' }).documentUnconfirmed.join() === 'sender,recipient', 'a name that only stands on the page, or stands in the other place, is not');
+  const noType = (page, d) => R._voAnchorLines(who(page, d)).map(l => l.title || l).join(' ');
+  ok(/Document: not stated in document\. From: Sipho K \(NOT CONFIRMED\)/.test(noType(cash + ' I gave it to Sipho K.', { sender: 'Sipho K' })) && /Document: email\. From: Sipho K\./.test(noType('From: Sipho K' + cash, { sender: 'Sipho K' })), 'an unconfirmed name does not make a document an email');
   const LO = await textOf(await make({ ...air(pair('one was paid')), statements: [{ ...loose, id: 'F-001' }], pairs: [] }));
   ok(/Author: Sipho K \(NOT CONFIRMED\)\./.test(LO) && /Person: Sipho K \(NOT CONFIRMED\)/.test(LO) && /NOT CONFIRMED after a name: the AI gave the name/.test(LO) && !/\w \(NOT CONFIRMED\)/.test(T), 'the Report marks the name wherever it prints it, and says what the mark means');
   const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';

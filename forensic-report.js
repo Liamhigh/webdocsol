@@ -7433,7 +7433,9 @@ function voIsEmail(x) { var d = x.document || {}; return !!(d.sender || d.recipi
 function voAnchorLines(x) {
   var d = x.document || {}, ns = 'not stated in document', out = [];
   if (voIsEmail(x)) {
-    out.push('Document: ' + san(d.type || 'email') + '. From: ' + (voRoleName(x, 'sender') || ns) + '. To: ' + (voRoleName(x, 'recipient') || ns) + '. Date: ' + san(d.date || ns) + '.');
+    // Without a type, only a name the page gives as sender or recipient makes it an email.
+    var mail = ['sender', 'recipient'].some(function (k) { return d[k] && (x.documentUnconfirmed || []).indexOf(k) < 0; });
+    out.push('Document: ' + san(d.type || (mail ? 'email' : ns)) + '. From: ' + (voRoleName(x, 'sender') || ns) + '. To: ' + (voRoleName(x, 'recipient') || ns) + '. Date: ' + san(d.date || ns) + '.');
     out.push(d.subject ? { title: '\'' + san(d.subject) + '\' (PDF p. ' + x.page + ')' } : 'Subject: ' + ns + '.');
   } else {
     out.push('Document: ' + san(d.type || ns) + '. Author: ' + (voRoleName(x, 'author') || ns) + '. Date: ' + san(d.date || ns) + '. Clause or paragraph: ' + san(d.clause || ns) + '.');
@@ -8141,7 +8143,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
-  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
+  _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
