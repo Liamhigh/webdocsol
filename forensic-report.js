@@ -6321,6 +6321,18 @@ function voAiReadingView(air, quoteSources) {
   });
   return v;
 }
+// Details the AI gave about located statements that the page does not carry (a
+// date, a speaker, an author). None is used; each goes to the not-found register.
+function voLostDetails(statements, quoteSources) {
+  var out = [];
+  statements.forEach(function (x) {
+    (x.detailsNotFound || []).forEach(function (d) {
+      var v = voAiPrintable(d.value, [x.page], quoteSources) ? '"' + capText(san(d.value), 220, '...') + '"' : '(wording withheld by the §15.2 language gate)';
+      out.push({ id: x.id, page: x.page, field: d.field, event: d.field === 'date of the event', text: d.field + ' ' + v, reason: d.reason });
+    });
+  });
+  return out;
+}
 // The AI's own sentence, only if the §15.2 render gate passes the whole of it.
 function voAiPrintable(text, pages, quoteSources) {
   var t = String(text || '').trim();
@@ -6926,6 +6938,12 @@ async function buildHumanReport(opts) {
     var airRs = air.rejected.filter(function (x) { return x.kind === 'statement'; }), airRp = air.rejected.filter(function (x) { return x.kind === 'contradiction'; });
     for (var ar1 = 0; ar1 < airRs.length; ar1++) ctx.bullet('Proposed (' + (airRs[ar1].page ? 'PDF ' + airRs[ar1].page : 'no page given') + '): ' + quoteOf(airRs[ar1].quote, 300) + ' — rejected at the ' + airRs[ar1].stage + ': ' + airRs[ar1].reason + '.' + closestOf(airRs[ar1].quote), { size: 9 });
     if (!airRs.length) ctx.para(!air.ran ? 'The AI reading did not run.' : air.submitted ? 'Every statement the AI put forward was located.' : 'The AI put forward no statement.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 6 });
+    var lostD = voLostDetails(air.statements, data.quoteSources);
+    if (lostD.length) {
+      ctx.subHeading('Details the AI gave that are not on the page');
+      ctx.para('The statement itself was located. The detail beside it was not, so the entry does not use it.', { size: 9.5, after: 4 });
+      for (var ld = 0; ld < lostD.length; ld++) ctx.bullet(lostD[ld].id + ' (PDF ' + lostD[ld].page + '): ' + lostD[ld].text + ' — ' + lostD[ld].reason + '.', { size: 9 });
+    }
     if (airRp.length) {
       ctx.subHeading('AI contradictions rejected by the engine');
       for (var ar2 = 0; ar2 < airRp.length; ar2++) ctx.bullet(san(airRp[ar2].a || '?') + ' against ' + san(airRp[ar2].b || '?') + ' — rejected at the ' + airRp[ar2].stage + ': ' + airRp[ar2].reason + '.' + (voAiPrintable(airRp[ar2].proposed, [1], data.quoteSources) ? ' Proposed reading, not accepted: "' + san(airRp[ar2].proposed) + '"' : ''), { size: 9 });
@@ -7819,11 +7837,14 @@ async function buildRecordReport(opts) {
   if (!gaps.length) ctx.para('No unread page was recorded.', { size: 10.5, after: 6 });
   ctx.gap(8);
   ctx.subHeading('Not-found register', { keepWith: 40 });
+  // Event dates are listed here. The details of a source are listed in the Ledger, or here when there is none.
+  var lostD = voLostDetails(air.statements, qs), lostHere = lostD.filter(function (d) { return d.event || opts.ledgerAbsent; }), lostMore = lostD.length - lostHere.length;
   var nf = air.rejected.map(function (x) {
     return { l: x.kind === 'statement' ? q(x.quote, 300) + (x.page ? ' (given as PDF p. ' + x.page + ')' : '') : 'Pair ' + san((x.a || '?') + ' against ' + (x.b || '?')), r: san(x.reason || 'no reason was recorded') };
-  }).concat(reg.inference.filter(function (e) { return e.reasons.length; }).map(function (e) { return { l: e.id + ' ' + san(e.name) + ' (' + e.location + ')', r: san(e.reasons.join('; ')) }; }));
+  }).concat(reg.inference.filter(function (e) { return e.reasons.length; }).map(function (e) { return { l: e.id + ' ' + san(e.name) + ' (' + e.location + ')', r: san(e.reasons.join('; ')) }; })).concat(lostHere.map(function (d) { return { l: d.id + ', ' + d.text + ' (PDF p. ' + d.page + ')', r: d.reason + '; the statement itself was located' }; }));
   if (nf.length) ctx.table([{ key: 'l', title: 'Line or entry', w: 304 }, { key: 'r', title: 'Reason', w: 200 }], nf, { size: 9 });
-  else ctx.para('Empty: every line put forward was located.', { size: 10.5, after: 6 });
+  else if (!lostMore) ctx.para('Empty: every line put forward was located.', { size: 10.5, after: 6 });
+  if (lostMore) ctx.para('The AI also gave ' + n(lostMore, 'detail') + ' about a source, such as an author, a type or a subject, that ' + (lostMore === 1 ? 'is' : 'are') + ' not on the page. None is used. Section 7 of ' + ledger + ' lists ' + (lostMore === 1 ? 'it' : 'each one') + '.', { size: 10, after: 6 });
   ctx.gap(12);
   ctx.para(VO_VERDICT_LINE, verdict);
 

@@ -222,13 +222,23 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var key = page + '|' + needle;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
+    // What the AI said about the passage and the page does not carry: kept, with the reason.
+    var lost = [], given = p.document && typeof p.document === 'object' ? p.document : {};
+    function lose(field, value, why) { lost.push({ field: field, value: voAiClean(value, 300), reason: why }); }
     var speaker = voAiClean(p.speaker, 80);
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
     var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
     var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : ''), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    var names = voAiDocumentOn({ author: p.names }, pages[page - 1]);
+    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, voDateSortKey(voAiClean(p.date, 40)) ? 'the date is not on this page' : 'it is not a full date the engine can read');
+    if (speaker && !named) lose('speaker', speaker, 'the name does not stand near the passage');
+    // An email seldom calls itself one. With a sender or recipient the page gives, the Report says email.
+    var mail = ['sender', 'recipient'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0; });
+    src.notFound.forEach(function (k) { if (!(mail && k === 'type' && /^e-?mail$/i.test(voAiClean(given[k], 40)))) lose(k === 'date' ? 'date of the document' : k === 'type' ? 'type of the document' : k, given[k], 'it is not on this page'); });
+    if (names.notFound.length) lose('who the clause names', p.names, 'it is not on this page');
     out.statements.push({
-      document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: voAiDocumentOn({ author: p.names }, pages[page - 1]).fields.author || '', raisedBy: [],
+      document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
