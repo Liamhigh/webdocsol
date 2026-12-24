@@ -16,6 +16,8 @@ founder rulings and dated history. Then, by area:
   map of what this repository does and does not do yet, and the conflicts with older rules
 - How the AI and the engine divide the work (ruling 24, 23 December 2026: the AI reads and raises
   contradictions, the engine confirms every passage before it prints) → `ENGINE.md` §13.9
+- What the report is for, and the Report and Ledger split (ruling 25, 24 December 2026) → `ENGINE.md` §13.10; the report
+  instructions added to it, and the missing-record phrase (ruling 26), and the three points open with the founder → §13.11
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`
@@ -83,7 +85,8 @@ Non-negotiables, in one place:
    SHA-512>&m=<metadata>` are contracts with the Android app (`Liamhigh/1verum`) and the
    fraud-firewall (`Liamhigh/firebase`); they never move.
 7. Merge to `main` is the deploy: Cloudflare Workers Builds builds the merge commit. The Workers
-   Builds check on a pull-request branch is not the deploy. It failed on every build, branch and
+   Builds build of a pull-request branch **also reaches the live site** (proved 24 December 2026,
+   `DEPLOYMENT.md`), so push to a branch only what may go live. The check failed on every build, branch and
    merge commit alike, until #209, and has passed on every PR head and merge commit since #210
    (27 September 2026; last checked through the GitHub API on 3 October 2026), so a red check
    is now a real signal. Confirm a deploy with the Workers Builds check on the merge commit and

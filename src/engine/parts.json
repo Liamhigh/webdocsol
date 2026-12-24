@@ -6,6 +6,7 @@
     "02-document-boundaries.js",
     "03-oath-context.js",
     "04-firewall-parity.js",
+    "05-record-integrity.js",
     "10-detectors-d01.js",
     "11-detectors-d02-d03.js",
     "12-detectors-d04b-d07b.js",

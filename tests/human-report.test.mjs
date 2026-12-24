@@ -68,8 +68,8 @@ ok(/scrubNarrative\(sec\.text,/.test(bodyBH) && /voGatePasses\(scrub\)/.test(bod
   'every AI section passes the render-time §15.2 gate (scrubNarrative + voGatePasses)');
 ok(/sec\.provenance === 'ai'/.test(bodyBH), 'only a genuine AI telling (provenance ai) can print as AI-written');
 ok(/nothing here is machine-written/.test(bodyBH), 'a deterministic fallback is labelled as NOT machine-written');
-ok(/PRELIMINARY FORENSIC DOCUMENTARY REVIEW/.test(bodyBH) && !/VERUM OMNIS FORENSIC REPORT/.test(bodyBH),
-  'the document is titled as a preliminary documentary review, never as the constitutional forensic report');
+ok(/coverTitle: 'FORENSIC LEDGER'/.test(bodyBH) && !/VERUM OMNIS FORENSIC REPORT/.test(bodyBH),
+  'the document is titled as the Ledger, never as the constitutional forensic report');
 ok(/The verdict on any named person is reserved for the court\./.test(bodyBH), 'verdict reservation sentence is printed');
 ok(/sealed under SHA-512 and ' \+ anchorPhrase\(data\) \+ '/.test(bodyBH) && /function anchorPhrase/.test(report), 'certification sentence is printed');
 ok(/independent model assessments recorded in the technical report are advisory only; they do not determine whether a finding is correct, true or legally established/.test(bodyBH),
@@ -95,7 +95,7 @@ for (const fn of ['secStatutoryAnchoring', 'secEvidenceIndex', 'secDocumentsInBu
 ok(!/secSealExplainer|HOW ANY CHANGE TO THIS RECORD IS DETECTED/.test(bodyBH), 'the court-ready narrative carries no "how any change is detected" explainer (a user manual, PD20)');
 ok(/function engineUnder\(fn, o\)/.test(bodyBH) && /ctx\.subHeading\(t, \{ keepWith: [^}]*toc: true \}\)/.test(bodyBH),
   'engineUnder demotes the engine heading to a sub-heading and restores ctx.heading');
-ok(/headerTitle: 'Verum Omnis Preliminary Documentary Review'/.test(bodyBH), 'every body page is headed as the preliminary review, never "Forensic Report"');
+ok(/headerTitle: 'Verum Omnis Forensic Ledger'/.test(bodyBH), 'every body page is headed as the Ledger, never "Forensic Report"');
 ok(/headerTitle: \(ctxOpts && ctxOpts\.headerTitle\) \|\| 'Verum Omnis Forensic Report'/.test(report) && /san\(ctx\.headerTitle\)/.test(report),
   'makeCtx keeps the forensic header by default and draws the title it is given');
 ok(/sec\.reason === 'not_applicable'/.test(bodyBH) && /the AI narrator was not asked to write it/.test(bodyBH),
@@ -104,7 +104,7 @@ ok(!/\(ptOk \? '' : ''\)/.test(bodyBH), 'no dead no-op in the plain-terms line')
 ok(/page-anchored and cited as \[F#\] in this review/.test(bodyBH), 'the findings count distinguishes the sealed total from the page-anchored subset');
 // cover/seal hooks: options with the old defaults intact
 ok(/data\.coverTitle \|\| 'FORENSIC EVIDENCE REPORT'/.test(report), 'drawCover keeps its default title when no coverTitle is given');
-ok(/sealOpts\.tag \|\| 'FORENSIC REPORT'/.test(report), 'seal() keeps its default footer tag when no tag is given');
+ok(/sealOpts\.sealLabel \|\| 'PRIVATE SEAL — FREE TIER'/.test(report), 'seal() opens its footer band with the free-tier line when no label is given');
 ok((report.match(/not the opinion of a generative AI|not by a generative AI/g) || []).length >= 3,
   'the deterministic-provenance statement still appears at least three times');
 

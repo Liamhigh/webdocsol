@@ -13,7 +13,7 @@ var VO_AI_READ_MIN_QUOTE = 12;
 var VO_AI_CONTEXT_CHARS = 140;
 // Wording in the AI's OWN reading that says a document was forged or altered.
 // It is a signal, never a statement of fact (step 3, gate b).
-var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified)|(?:may|might|could)\s+be\s+(?:altered|edited))\b/i;
+var VO_AI_INTEGRITY_RE = /\b(?:forg(?:ed|ery|eries|ing)|falsif\w*|tamper\w*|doctored|fabricat\w*|back-?dat\w*|photoshop\w*|counterfeit\w*|manipulat\w*|(?:was|were|been|is|are|appears?|seems?|looks?)\s+(?:to\s+(?:be|have\s+been)\s+)?(?:altered|edited|modified)|(?:may|might|could)\s+be\s+(?:altered|edited)(?!\s+(?:only\s+)?by\s+(?:the\s+parties|(?:written\s+|mutual\s+)?agreement))|(?:may|might|could)\s+have\s+been\s+changed)\b/i;
 
 // The page text as a string the quote can be searched in, with a map back to the
 // source's own characters. Only what a PDF text layer and a model write
@@ -56,6 +56,7 @@ function voAiLocateOn(folded, needle) {
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
       fragment: /[A-Za-z0-9,;]$/.test(lead),
+      before: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], a),
       context: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], folded.end[Math.min(hay.length, j + VO_AI_CONTEXT_CHARS) - 1]).replace(/\s+/g, ' ').trim()
     };
   }
@@ -95,35 +96,100 @@ function voAiFigureNotIn(words, sourceText, pages) {
 function voAiClean(v, max) {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
-// The first passage the AI's own words put in quotation marks that the cited text
-// does not carry, or ''. Spacing, capitals and closing punctuation are free.
-function voAiQuotedNotIn(words, sourceText) {
-  var w = voAiFold(words).text, src = voAiFold(sourceText).text.toLowerCase(), m;
-  var re = /"([^"]+)"|(?:^|[\s(])'([^']+)'(?=[\s.,;:)!?]|$)/g;
-  while ((m = re.exec(w)) !== null) {
-    var q = (m[1] || m[2] || '').replace(/[\s.,;:]+$/, '').trim();
-    if (!/[A-Za-z0-9]/.test(q)) continue;
-    var hit = voAiLocateOn({ text: src, at: [], end: [], source: '' }, q.toLowerCase());
-    if (!hit || hit.cut) return q;
+// The first passage the AI's own words put in quotation marks that no cited page
+// carries, or ''. `sources` holds one text per cited page: words that only meet
+// where two pages are joined are on neither. Spacing, capitals and closing
+// punctuation are free. When a single quotation mark could also be an apostrophe
+// the longest reading is checked, so doubt withholds the wording.
+function voAiQuotedNotIn(words, sources) {
+  var w = voAiFold(String(words || '').replace(/[\u00ab\u00bb\u201f\u301d-\u301f\uff02]/g, '"').replace(/[\u2039\u203a\u201a\u201b]/g, "'")).text;
+  var folded = sources.map(function (t) { return { text: voAiFold(t).text.toLowerCase(), at: [], end: [], source: '' }; });
+  var found = [], m, re = /(?:^|[\s(.,;:-])'(?=[^\s'])((?:(?![\s(]'[^\s]).)*)'(?=[\s.,;:)!?-]|$)/g;
+  // A quotation left open runs to the end of the AI's text.
+  w = w.replace(/"([^"]*)(?:"|$)/g, function (all, q) { found.push(q); return ' | '; });
+  w = w.replace(re, function (all, q) { found.push(q); return ' | '; });
+  if ((m = /(?:^|[\s(.,;:-])'(?=[^\s'\d])(.+)$/.exec(w)) !== null) found.push(m[1]);
+  for (var i = 0; i < found.length; i++) {
+    var q = found[i].replace(/^[\s']+|[\s.,;:!?']+$/g, '').toLowerCase();
+    if (!/[a-z0-9]/.test(q)) continue;
+    var on = folded.some(function (f) { var hit = voAiLocateOn(f, q); return !!hit && !hit.cut; });
+    if (!on) return found[i];
   }
   return '';
 }
+// Whether the page itself labels the passage with this name, as a chat export or
+// a transcript does: "Name: words". Anything looser is about meaning, which the
+// engine does not judge; the name is then the AI's attribution, not confirmed.
+function voAiSpeakerLabelled(speaker, before, quote) {
+  var name = voAiFold(speaker).text.trim().toLowerCase();
+  if (!name) return false;
+  function labels(text) {
+    text = text.replace(/\s*(?:\([^()]{0,40}\)\s*)?:["'\s\u0001]*$/, function (all) { return all.indexOf(':') >= 0 ? '\u0000' : all; });
+    if (text.slice(-1 - name.length) !== name + '\u0000') return false;
+    // The label opens a line, a sentence or follows a timestamp: "Dear Mr Botha:" is not one.
+    return /(?:^|[\d\].!?\u0001-]|[ap]m)\s*$/.test(text.slice(0, -1 - name.length));
+  }
+  var q = voAiFold(quote).text.toLowerCase(), colon = q.indexOf(':', name.length);
+  // A line break is a boundary too; folding would lose it.
+  return labels(voAiFold(String(before).replace(/\s*\n\s*/g, ' \u0001')).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
+}
 // The AI's explanation of confirmed text: printable, withheld with a reason, or
 // an integrity signal. The confirmed quotation stands whichever it is.
-function voAiReading(words, sourceText, pages) {
+function voAiReading(words, sources, pages) {
   var text = voAiClean(words, 400);
   if (!text) return { text: '', withheld: '', signal: false };
   if (VO_AI_INTEGRITY_RE.test(text)) return { text: '', withheld: 'it suggests a document was forged or altered, which stays a signal', signal: true, proposed: text };
-  var bad = voAiFigureNotIn(text, sourceText, pages);
+  var bad = voAiFigureNotIn(text, sources.join('\n'), pages);
   if (bad) return { text: '', withheld: 'it states "' + bad + '", which is not on the cited page', signal: false, proposed: text };
-  if (voAiQuotedNotIn(text, sourceText)) return { text: '', withheld: 'it puts words in quotation marks that are not on the cited page', signal: false, proposed: text };
+  if (voAiQuotedNotIn(text, sources)) return { text: '', withheld: 'it puts words in quotation marks that are not on the cited page', signal: false, proposed: text };
   return { text: text, withheld: '', signal: false };
 }
-// R-001, RC-01: padded for reading, never cut, so no two entries share an id.
+// F-001 (documentary finding), R-01 (contradiction): padded for reading, never cut, so no two entries share an id.
 function voAiId(prefix, n, width) {
   var s = String(n);
   while (s.length < width) s = '0' + s;
   return prefix + s;
+}
+
+// What the AI says about the source of a passage: sender, recipient, date,
+// subject, type, author, clause. A field is kept only when the page carries the
+// words; one it does not carry is named in `notFound`, never filled in.
+var VO_AI_DOC_FIELDS = ['type', 'author', 'sender', 'recipient', 'date', 'subject', 'clause', 'jurisdiction'];
+// A name that merely stands on the page does not say who wrote it. The page has
+// to give the name in that place: after "From:" or "To:", before "wrote:", after a
+// sign-off, or as the label of the passage. Otherwise the name is kept and marked
+// as the AI's attribution, as an unlabelled speaker is.
+var VO_AI_ROLE_LABEL = {
+  sender: '\\b(?:from|sender|van)\\s*:\\s*', recipient: '\\b(?:to|cc|recipient|aan)\\s*:\\s*',
+  author: '\\b(?:(?:from|author|by|name|deponent|signed)\\s*:|(?:yours\\s+(?:faithfully|sincerely|truly)|(?:kind\\s+|best\\s+)?regards)[\\s,.]*|i,\\s+(?:the\\s+undersigned,?\\s+)?)\\s*'
+};
+function voAiRoleLabelled(role, name, foldedPage, speaker) {
+  var v = voAiFold(name).text.trim().toLowerCase(), esc = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), end = '(?![a-z0-9])';
+  if (!v) return false;
+  if (role !== 'recipient' && speaker && voAiFold(speaker).text.trim().toLowerCase() === v) return true;
+  if (new RegExp(VO_AI_ROLE_LABEL[role] + '["\'<(\\[]*' + esc + end).test(foldedPage)) return true;
+  return role !== 'recipient' && new RegExp(esc + end + '[^:]{0,80}\\bwrote\\s*:').test(foldedPage);
+}
+function voAiDocumentOn(raw, pageText, speaker) {
+  var d = raw && typeof raw === 'object' ? raw : {}, page = voAiFold(String(pageText || '').toLowerCase()), out = {}, notFound = [], unlabelled = [];
+  VO_AI_DOC_FIELDS.forEach(function (k) {
+    // A list of names is never cut short: the whole list is on the page or the field is not given.
+    var v = voAiClean(d[k], 4000).replace(/[\s,;]+$/, '');
+    if (!v) return;
+    var hit = voAiLocateOn(page, voAiFold(v).text.trim().toLowerCase());
+    if (hit && !hit.cut) out[k] = v; else notFound.push(k);
+    if (out[k] && VO_AI_ROLE_LABEL[k] && !voAiRoleLabelled(k, v, page.text, speaker)) unlabelled.push(k);
+  });
+  return { fields: out, notFound: notFound, unlabelled: unlabelled };
+}
+// The date of the event: the page's own words, whether they stand inside the
+// quotation, and whether day and month could be read either way.
+function voAiDateOn(raw, quote, pageText) {
+  var v = voAiClean(raw, 40), key = v ? voDateSortKey(v) : null, m;
+  var on = function (text) { var h = voAiLocateOn(voAiFold(String(text).toLowerCase()), voAiFold(v).text.trim().toLowerCase()); return !!h && !h.cut; };
+  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false };
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}$/.exec(v);
+  return { date: v, dateKey: key, dateInQuote: on(quote), dateAmbiguous: !!m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2] };
 }
 
 // Gate (a) for the AI's statements. proposals: [{ quote, page, speaker, reading }].
@@ -156,29 +222,113 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     var key = page + '|' + needle;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
+    // What the AI said about the passage and the page does not carry: kept, with the reason.
+    var lost = [], given = p.document && typeof p.document === 'object' ? p.document : {};
+    function lose(field, value, why) { lost.push({ field: field, value: voAiClean(value, 300), reason: why }); }
     var speaker = voAiClean(p.speaker, 80);
-    // The name must stand beside the passage. Elsewhere on the page it may belong
-    // to somebody else's words.
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
-    var reading = voAiReading(p.reading, pages[page - 1], [page]);
+    var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
+    var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
+    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : ''), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    var names = voAiDocumentOn({ author: p.names }, pages[page - 1]);
+    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, voDateSortKey(voAiClean(p.date, 40)) ? 'the date is not on this page' : 'it is not a full date the engine can read');
+    if (speaker && !named) lose('speaker', speaker, 'the name does not stand near the passage');
+    // An email seldom calls itself one. With a sender or recipient the page gives, the Report says email.
+    var mail = ['sender', 'recipient'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0; });
+    src.notFound.forEach(function (k) { if (!(mail && k === 'type' && /^e-?mail$/i.test(voAiClean(given[k], 40)))) lose(k === 'date' ? 'date of the document' : k === 'type' ? 'type of the document' : k, given[k], 'it is not on this page'); });
+    if (names.notFound.length) lose('who the clause names', p.names, 'it is not on this page');
     out.statements.push({
+      document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
+      documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
+      date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
       quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
-      speaker: speakerAt && !speakerAt.cut ? speaker : '',
-      speakerRejected: speaker && !(speakerAt && !speakerAt.cut) ? speaker : '',
+      speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled ? speaker : '', speakerRejected: speaker && !named ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
       integritySignal: reading.signal, contextLimited: ocr.indexOf(page) >= 0 || /^\s*\[OCR\]/.test(pages[page - 1]),
       state: VO_AI_READ_STATE
     });
   });
   out.statements.sort(function (a, b) { return a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
-  out.statements.forEach(function (s, n) { s.id = voAiId('R-', n + 1, 3); });
+  out.statements.forEach(function (s, n) { s.id = voAiId('F-', n + 1, 3); });
   return out;
 }
 
 // The AI's contradictions: pairs of statements the engine has already located.
 // pairs: [{ a, b, reading }] by statement id. The engine checks that both sides
 // are confirmed, different and on different pages. It does not judge the pairing.
+// Material or background (protocol v3-4, section 16), as a fixed rule. A charter,
+// contract or memorandum clause is material when a dispute document raises the
+// subject of its duty or right:
+//   1. The clause's subjects are its pairs of neighbouring content words, less
+//      grammar words, the names in the bundle's anchors and who the clause names.
+//   2. A pair that stands in three or more clauses and in over a third of them is
+//      the instrument's common wording, not one clause's subject.
+//   3. A dispute document is a page the reading located a named person's own
+//      statement on, and no clause.
+//   4. The clause is material when both words of one of its pairs stand within
+//      four words of each other on such a page, in either order.
+// The AI does not decide it. The rule compares words, not meaning: the same
+// subject in other words is not matched, and the Report says so.
+var VO_GRAMMAR_WORDS = ' shall must will would should could have been being were with from that this these those such their there them they then than which when where while what whose upon within under over into onto about after before between during through every each either other another same also only both more most less least here hereby hereof herein hereto thereof therein thereto unless until without against because made make given give including include includes case cases time times ';
+function voSubjectWords(text) {
+  var re = /[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'\u2019-]*|[.;:!?]/g, m, out = [], n = 0;
+  while ((m = re.exec(String(text || '')))) {
+    var w = m[0].toLowerCase().replace(/['\u2019]s?$/, '');
+    if (/^[.;:!?]$/.test(w)) { out.push({ stop: true, at: n, from: m.index, to: m.index + 1 }); continue; }
+    n++;
+    var stem = w.length < 4 || VO_GRAMMAR_WORDS.indexOf(' ' + w + ' ') >= 0 ? '' : w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
+    if (stem.length > 6) stem = stem.replace(/(?:ing|ed)$/, '').replace(/([b-df-hj-np-tv-z])\1$/, '$1');
+    out.push({ stem: stem, at: n, from: m.index, to: m.index + m[0].length });
+  }
+  return out;
+}
+function voSubjectPairs(text, skip) {
+  var last = null, seen = {}, out = [];
+  voSubjectWords(text).forEach(function (w) {
+    if (w.stop) { last = null; return; }
+    if (!w.stem || skip[w.stem]) return;
+    if (last && last !== w.stem) { var k = last < w.stem ? last + ' ' + w.stem : w.stem + ' ' + last; if (!seen[k]) { seen[k] = true; out.push(k); } }
+    last = w.stem;
+  });
+  return out;
+}
+function voClassifyClauses(statements, pageTexts) {
+  var list = statements || [], clauses = list.filter(function (s) { return s.contractClause === true; }), names = {}, clausePage = {}, pages = {}, count = {};
+  function addNames(t, into) { voSubjectWords(t).forEach(function (w) { if (w.stem) into[w.stem] = true; }); }
+  list.forEach(function (s) { var d = s.document || {}; [d.sender, d.recipient, d.author, s.speaker].forEach(function (t) { addNames(t, names); }); });
+  clauses.forEach(function (c) { clausePage[c.page] = true; });
+  list.forEach(function (s) {
+    // A name the page does not give in that place makes no dispute document.
+    var d = s.document || {}, loose = s.documentUnconfirmed || [];
+    var named = s.speaker || (d.sender && loose.indexOf('sender') < 0) || (d.author && loose.indexOf('author') < 0);
+    if (s.contractClause === true || clausePage[s.page] || pages[s.page] || !named) return;
+    pages[s.page] = { by: s.id, words: voSubjectWords((pageTexts || [])[s.page - 1]) };
+  });
+  var subjects = clauses.map(function (c) {
+    var skip = Object.assign({}, names); addNames(c.clauseNames, skip);
+    var k = voSubjectPairs(c.quote, skip);
+    k.forEach(function (x) { count[x] = (count[x] || 0) + 1; });
+    return k;
+  });
+  clauses.forEach(function (c, i) {
+    c.raisedBy = [];
+    var keys = {};
+    subjects[i].forEach(function (k) { if (!(count[k] >= 3 && count[k] * 3 > clauses.length)) keys[k] = true; });
+    Object.keys(pages).map(Number).sort(function (a, b) { return a - b; }).forEach(function (pg) {
+      var w = pages[pg].words.filter(function (x) { return x.stem; }), text = String(pageTexts[pg - 1]);
+      for (var a = 0; a < w.length; a++) for (var b = a + 1; b < w.length && w[b].at - w[a].at <= 4; b++) {
+        if (!keys[w[a].stem < w[b].stem ? w[a].stem + ' ' + w[b].stem : w[b].stem + ' ' + w[a].stem]) continue;
+        // The page's own words, from two words before the pair to its end.
+        var from = w[a].from, back = pages[pg].words.filter(function (x) { return !x.stop && x.at < w[a].at && x.at >= w[a].at - 2; });
+        if (back.length && !/[.;:!?\n]/.test(text.slice(back[0].from, from))) from = back[0].from;
+        c.raisedBy.push({ id: pages[pg].by, page: pg, words: text.slice(from, w[b].to).replace(/\s+/g, ' ') });
+        return;
+      }
+    });
+  });
+  return clauses.filter(function (c) { return c.raisedBy.length; }).length;
+}
 function voConfirmAiPairs(pairs, statements, pageTexts) {
   var byId = {}, order = {}, out = { pairs: [], rejected: [], duplicates: 0 }, seen = {};
   (statements || []).forEach(function (s, n) { byId[s.id] = s; order[s.id] = n; });
@@ -193,16 +343,17 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
     if (fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
-    if (a.page === b.page) return reject('both sides stand on the same page (p. ' + a.page + ')');
     var key = a.id + '|' + b.id;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
-    var reading = voAiReading(p.reading, pageTexts[a.page - 1] + '\n' + pageTexts[b.page - 1], [a.page, b.page]);
-    out.pairs.push({ a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
-      readingProposed: reading.proposed || '', integritySignal: reading.signal,
+    var reading = voAiReading(p.reading, [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
+    // Why both cannot be true: the [D] test needs it, and it passes the same checks.
+    var because = voAiReading(voAiClean(p.because, 400).replace(/^(?:these|both|the two)\b[^.]{0,40}?\bbecause\s+/i, ''), [pageTexts[a.page - 1], pageTexts[b.page - 1]], [a.page, b.page]);
+    out.pairs.push({ samePage: a.page === b.page, because: because.text, becauseWithheld: because.withheld, a: a.id, b: b.id, pageA: a.page, pageB: b.page, reading: reading.text, readingWithheld: reading.withheld,
+      readingProposed: reading.proposed || '', integritySignal: reading.signal || because.signal,
       contextLimited: a.contextLimited || b.contextLimited, antithesis: { outcome: 'NOT_RUN', text: '' }, state: VO_AI_READ_STATE });
   });
-  out.pairs.forEach(function (p, n) { p.id = voAiId('RC-', n + 1, 2); });
+  out.pairs.forEach(function (p, n) { p.id = voAiId('R-', n + 1, 2); });
   return out;
 }
 
@@ -215,7 +366,7 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
   (pairs || []).forEach(function (p) {
     var r = byId[p.id], o = r && String(r.outcome || '').toUpperCase();
     if (o !== 'REMAINS' && o !== 'EXPLAINED' && o !== 'UNCLEAR') return;
-    var said = voAiReading(r.explanation, pageTexts[p.pageA - 1] + '\n' + pageTexts[p.pageB - 1], [p.pageA, p.pageB]);
+    var said = voAiReading(r.explanation, [pageTexts[p.pageA - 1], pageTexts[p.pageB - 1]], [p.pageA, p.pageB]);
     // "Explained" sets a contradiction aside, so it needs an explanation the
     // engine can print. Without one the pair stays open.
     if (o === 'EXPLAINED' && !said.text) o = 'UNCLEAR';

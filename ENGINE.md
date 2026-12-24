@@ -921,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 79 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 160 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -4054,7 +4054,8 @@ unread or pairs untested; the review names them.
 **The engine's part (`src/engine/32-ai-confirmation.js`).** Pure functions, no clock, no network:
 - `voConfirmAiStatements`: gate (a). A quotation must be located in the sealed page text; if it is on
   another page the page is corrected and the correction recorded. A speaker
-  whose name does not stand beside the passage is left off and recorded; a reading that states a
+  is confirmed only where the page labels the passage with the name ("Name: words"); a name that
+  merely stands near prints as the AI's attribution, NOT CONFIRMED, and any other is left off; a reading that states a
   figure, or puts words in quotation marks, that the page does not carry is withheld and kept on the record, while the located quotation stands. A statement about forgery is an `integritySignal`,
   gate (b): never a finding of tampering.
 - `voConfirmAiPairs`: both sides located, two different passages, two different pages.
@@ -4076,10 +4077,129 @@ print after the AI's, headed as the engine's own.
 aside on an empty or withheld explanation, took a name anywhere on the page as the speaker, printed
 words in quotation marks inside a reading without locating them, repeated ids past 999 statements or
 99 pairs, and produced no review when every proposal was rejected. Each is fixed and pinned.
+After the PR #463 review: quoted words inside a reading are also checked in guillemets, around an
+apostrophe, when left open, and page by page; "could have been changed" is a signal, and "may be
+altered by agreement" is not; and the review is built when any page was unread, partly read or without
+text, even with the AI service down and no finding (`voReviewHasContent`). A list of document words to
+tell a document from a contract term was tried and removed: it missed "It could be altered", and
+ruling 23 forbids adding keyword lists. A term flagged by mistake only withholds the AI's comment.
 
 **Not done.** An exportable human-review record; a structural check that can upgrade a forgery
 signal; a check of scanned pictures (only their OCR text is read); no run against a live model is
 recorded yet. Tests: `tests/ai-reading.test.mjs`.
+
+### 13.10 The Report and the Ledger (founder ruling 25, 24 December 2026)
+
+Hybrid Protocol **v3-4** (seal `VO-33126E9986AC`, 24 December 2026 02:19:44 SAST) governs and replaces
+v1 to v3-3. Each run makes two documents, each with its own seal, apart from the source seal.
+
+**The Report** (`buildRecordReport`, `-record-report-sealed.pdf`) keeps the fixed order of protocol
+section 11: status line; source and status; reading convention; opening synthesis; part 1 what
+happened; part 2 what the documents say; part 3 where the record contradicts itself; part 4 what the
+record does not show, with the not-found register; the verdict line; schedules; release metadata; the
+verdict line again.
+
+**The Ledger** (`buildHumanReport`) is the former Preliminary Documentary Review: every entry whatever
+its tier. No "preliminary", "pending" or "provisional" label stands in front of an entry in either.
+Independence and the closed gate are in the release metadata at the end (`voReleaseMetadata`).
+
+| Protocol rule | Where |
+|---|---|
+| IDs: F- a documentary finding, R- a contradiction, [I] context, [E] the bundle itself | `voAiId`, reading convention |
+| [D] only with "These cannot both be true because ...", different pages, antithesis REMAINS | `voAiPairTier` |
+| Detector pairs carry no such reason, so they print as [I] | part 3, lower register |
+| Anchors: a field to a line, names whole, missing fields named, titles unbroken | `voAnchorLines`, `ctx.titleLine`, `voAiDocumentOn` |
+| Count in equals count out; a difference prints as a defect | "Findings reconciliation" |
+| Material or background clause (section 16) | `voClassifyClauses`, below |
+| The same three-line footer band on every page | `seal()` |
+| Prepared and Sealed, both in SAST, on both covers | `drawCover`, `seal({ sealedLine })` |
+| Layout check on the text of every finished page | `voLayoutProblems`, `voLayoutCheck` in the page |
+| Sealed bytes are never sealed again | `seal()` throws |
+
+**Section 16 as a fixed rule.** The AI says only that a passage is a clause. `voClassifyClauses` decides
+whether it is material. A clause's subjects are its pairs of neighbouring content words, less grammar
+words and the names in the bundle's anchors. A pair standing in three or more clauses and in over a third of them is common
+wording and is dropped. A dispute document is a page that carries no clause and a located statement
+by a person the page itself gives as author, sender or speaker; a name marked NOT CONFIRMED does not count. The clause is material when both words of a pair stand within four words of each
+other on such a page. The rule compares words, not meaning: the same subject in other words is
+missed, the clause goes to the schedule, and the Report says so. It deletes nothing. Its only list is
+grammar words, so it adds no subject vocabulary (ruling 23).
+
+The layout check reports and withholds nothing; a problem shows on the download button.
+
+**Not done.**
+- A quotation that runs across a page break is not located, so no continuation note is ever printed. It
+  goes to the not-found register.
+- The protocol gives GreenSky F-01 to F-03 reasons of their own (shareholding, appointment, signing
+  authority). There is no general rule for these, so none is coded.
+- The sealed technical report still prints severity bands. Section 13 ("no finding is rated Critical
+  while independence is pending") is applied to the Report and the Ledger only.
+- The financial table lists stated figures; no account is reconciled.
+- Passages picked out by the engine's own detectors keep their Ledger number (D-), not an F- number. The
+  reading convention says so.
+- Master Prompt v3, which the protocol cites, is not in this repository.
+- No run against a live model, or on a real bundle, is recorded yet.
+
+### 13.11 The founder's report instructions (AI Rules v5.2.7, v3-4 aligned, 24 December 2026)
+
+The founder supplied an instruction set for the website and Android (sealed in the bundle
+`VO-6AE3D1034652`). v3-4 still sets the order of the Report; the instructions add to it:
+
+- **Record integrity** (`src/engine/05-record-integrity.js`, result key `recordIntegrity`). Every
+  seal footer on every page, as runs, so a sealed document inside a sealed bundle reads as two
+  complete runs; the seal the file names, recomputed as `verify.html` does it; a weekday that is
+  not the weekday of its written date; a timestamp printed twice in a row; the media a chat
+  export names or leaves out. `voAnalyseBundleSealIntegrity` reads one seal per page and compares
+  the seal's hash with the plain hash of the file, so it calls a sound nested bundle broken. It is
+  kept for parity with the firewall and is not printed.
+- **Report.** Source file and SHA-512; "Who was told what, and when" as [I]; a verification table
+  with source, pages, person and date, second source and quorum; integrity indicators [E], each
+  ending in "Recommended examination:"; a seal audit; the seal wording.
+- **A missing record (founder ruling 26, 24 December 2026).** The Report and the Ledger print
+  "INDETERMINATE DUE TO CONCEALMENT" and then what is missing, the same as the Fraud Firewall. It
+  marks a document the record cites and the engine did not find (CT31) and media a chat export names
+  or leaves out. A source cited once (CT32) may still be in the bundle under other words, and a blank
+  signature, a high section number and an open question are not missing records: none carries it. The Constitution v8.0 says the engine never asserts
+  concealment from silence alone, so one fixed sentence stands with the phrase: it describes the
+  record and does not say that any person hid anything.
+- **Hidden text and damaged data (ruling 26).** `voFileStreams` walks what each page uses: content,
+  fonts, pictures and the forms inside it. Text drawn invisibly (rendering mode 3), however
+  short, is an indicator, with the note that OCR programs add such a layer as a matter of course. A
+  stream is damaged when it does not unpack or fails its own Adler-32 checksum. The checksum is
+  needed: in a trial, pdf-lib unpacked 197 of 200 damaged streams without an error. A stream that
+  ends in a sync flush carries no checksum and is not called damaged; Adobe Fill & Sign writes
+  signatures that way (`constitution-v8.pdf` has four). A part that carries no checksum (a JPEG, fax
+  or JPEG 2000 picture, a filter chain, unpacked data) is counted, and the Report says that damage
+  there may not show. Unpacking stops at 200 MB for the run, as the data grows, so a small file that
+  unpacks without end cannot exhaust the browser; what was stopped is counted. A protected file is
+  reported as not checked.
+- **Author, sender and recipient.** A name the AI gives must stand on the page, and the page must give
+  it in that place: after "From:" or "To:", before "wrote:", after a sign-off, after "I,", or as the
+  label of the passage. Otherwise the Report prints the name with NOT CONFIRMED. On a page that holds
+  several messages, a name from another message can still pass.
+- **A detail that is not on the page.** The AI gives a date, a speaker and the source's details beside each
+  passage. One the page does not carry is not used, and is kept in `detailsNotFound` with the reason.
+  The Report's not-found register lists every such date and counts the rest; Ledger section 7 lists
+  them all, and so does the Report when no Ledger was made.
+- **Every run makes a Report.** It is built after the Ledger on a path of its own. When the Ledger
+  fails, or there is nothing to list in one, the Report says so and still prints the integrity
+  indicators and the seal audit. A Report that fails is announced on the page. The files and the
+  seal label of a run cannot change while it runs.
+- **Law.** Three UAE provisions had been replaced. Each entry names the law in force and the one
+  before it, with the date, because conduct is usually judged by the law of its time.
+
+Not adopted, and open with the founder:
+
+- **"Validated History" in the two prompts.** It says that police, a registry and a court validated
+  or accepted AI evidence, and names a blockchain transaction. v3-4 section 15 and the
+  institutional-honesty rule forbid that. The prompt files (`services/aiService.ts`,
+  `services/geminiService.ts`) are not in this repository; its own prompts carry no such text.
+- **"Preliminary" on the face of the report** (04, T7). v3-4 section 13 forbids it before the findings.
+- **"Not stated on PDF page: N"** (05). v3-4 section 17 keeps "PDF page: N" on a line of its own, so
+  the anchor says "not stated in document".
+
+Not built: whether the hidden words agree with the picture is not compared, and text hidden by other
+means (white on white, off the page) is not reported.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
