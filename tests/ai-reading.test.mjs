@@ -500,6 +500,20 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/reportInput = Object\.assign\(\{\}, hInput, \{ ledgerSealId: hSealId \}\)/.test(html) && /-record-report-sealed\.pdf/.test(html) && (html.match(/await voLayoutCheck\(/g) || []).length === 2, 'the page builds, seals, checks and offers the Report beside the Ledger');
   ok(E.voIsFooterOnlyPage('PRIVATE SEAL — FREE TIER verumglobal.foundation/verify.html | Anchoring: not performed | Patent Pending VERUM OMNIS SEALED ORIGINAL | Seal: VO-EFEFEFEFEFEF | SHA-512: cdcdcdcdcdcdcdcd…cdcdcdcd | 24 Dec 2026 12:00:05 SAST | page 1/9') === true, 'the engine still knows a page that carries only the new band');
 }
+// Founder ruling 27: a report made from a bundle sealed before and new documents names every seal, at the end.
+{
+  const src = [
+    { name: 'bundle-sealed.pdf', sealId: 'VO-AAAA11112222', sha512: 'a1'.repeat(64), sealedAt: '2026-12-01T08:00:00.000Z', before: true, state: 'MATCHES', own: false, from: 1, to: 3 },
+    { name: 'witness-sealed.pdf', sealId: 'VO-BBBB33334444', sha512: 'b2'.repeat(64), sealedAt: '2026-12-24T10:00:00.000Z', before: false, own: false, front: 1, from: 4, to: 4, files: [{ name: 'witness.pdf', sha512: 'c3'.repeat(64), from: null, to: null, names: null }] }];
+  const make = (extra) => R.buildRecordReport({ findings: { findings: [], totalFindings: 0 }, aiReading: { ran: false, reason: 'test', statements: [], pairs: [], coverage: {} }, documents: [{ name: 'witness.pdf', pageCount: 1, sha512: 'c3'.repeat(64), sealId: 'VO-BBBB33334444' }], generatedAt: '2026-12-24T10:00:00Z', quoteSources: ['one', 'two', 'three', 'four'], ledgerSealId: 'VO-CDCDCDCDCDCD', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) }, pageCount: 4, ...extra });
+  const T = await textOf(await make({ sources: src })), end = T.slice(T.lastIndexOf('THE SEALED FILES THIS REPORT RESTS ON'));
+  ok(/rests on the original sealed bundle, VO-AAAA11112222, and on the new documents sealed in this run as VO-BBBB33334444/.test(end) && /not changed and not sealed again/.test(end) && end.replace(/\s/g, '').includes('a1'.repeat(64)), 'the Report closes with the original sealed bundle, by its seal and SHA-512');
+  ok(end.indexOf('VO-AAAA11112222') < end.indexOf('RELEASE METADATA') && /The verdict on any named person is reserved for the court\.[^.]*$/.test(end), 'the verdict line is still the last sentence');
+  ok(/01 Dec 2026 10:00:00 SAST/.test(end) && /nothing added in this run can pass as part of the original bundle/.test(end), 'each file carries the date of its own seal');
+  ok(/bundle-sealed\.pdf VO-AAAA11112222 1-3 1-3 Before this run/.test(T) && /witness-sealed\.pdf VO-BBBB33334444 4 2 In this run/.test(T), 'the Report says which file each page is in');
+  const only = await textOf(await make({ sources: null, sealFrontPages: 1 }));
+  ok(!/RESTS ON/.test(only) && /PDF page 1 here is page 2 there/.test(only), 'a run with nothing sealed before has no such part, and says how its page numbers relate to the sealed copy');
+}
 // The review is built on the AI's reading alone; the detectors' findings are not touched.
 ok(/voReviewHasContent\(reportFraudResult\.findings, aiReading\) &&/.test(html), 'the page asks voReviewHasContent whether to build the review');
 ok(!/findings[^;\n]*(?:push|concat)\([^;\n]*aiReading/.test(html), 'AI entries are never merged into the detectors\' findings');

@@ -123,8 +123,8 @@ ok(narrativeAt, 'the Court-Ready Narrative carries the same rules (it is the adv
 const jsonStart = html.indexOf('// contract v1.0.0 \u2014 reports and exports speak in ordinals');
 const jsonEnd = html.indexOf('function buildLocalNarrative', jsonStart);
 const jsonSrc = html.slice(jsonStart, jsonEnd);
-ok(/findings_json_version: '1\.14\.0'/.test(jsonSrc),
-  'production Findings JSON is 1.14.0 with sealed B9 disclosure and outcomes');
+ok(/findings_json_version: '1\.15\.0'/.test(jsonSrc),
+  'production Findings JSON is 1.15.0 with sealed B9 disclosure and outcomes');
 ok(/constitution: \(function/.test(jsonSrc) && /binding_rules: rules/.test(jsonSrc),
   'the findings contract carries the instrument and its binding rules');
 ok(/_constitutionIdentity/.test(jsonSrc) && /_constitutionBinding/.test(jsonSrc),

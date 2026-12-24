@@ -31,7 +31,7 @@
 
 **Repository:** `Liamhigh/webdocsol`  
 **Sealing standard:** VO-DSS-1.2 ([`seal-module/SPEC.md`](./seal-module/SPEC.md)); QR payload `v: "1.2"`; sealed PDFs carry a `VO-SEAL2|…` Subject (Producer `Verum Omnis Document Sealing Service v1.3.0`); site package version 1.2.5 (`package.json`)  
-**Engine:** `VO_ENGINE_VERSION 5.7.6-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.14.0 (adds `extraction_gaps` and `extraction_gap_count`; 1.13.0 added `advisory_layer_disclosure` and `b9_candidates_evaluated`; verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
+**Engine:** `VO_ENGINE_VERSION 5.7.6-web` (report `ENGINE_VERSION` the same; report builder v1.3.1) — CT01–CT62, 64 registered detector entries; production Findings JSON 1.15.0 (adds `source_files`, the sealed files of a run when one came in already sealed; 1.14.0 added `extraction_gaps` and `extraction_gap_count`; 1.13.0 added `advisory_layer_disclosure` and `b9_candidates_evaluated`; verifier provenance is report-only; proposed `analysis_extensions` v0.1.0 is not emitted)<br>
 **Constitution:** v8.0 (governance charter, seal `VO-9A4F3C5E825C`); v6.1 (engine operating instrument, seal `VO-9E51D3F507E6`)  
 **Current-state reconciliation:** 2026-12-14; see [`STATUS.md`](./STATUS.md). Constitution v8.0 was sealed on 2026-08-05.<br>
 **Integrity model:** tamper-evident (SHA-512 + OpenTimestamps) — never "immutable". **Licence:** none in the repository (open with the founder).  
@@ -52,7 +52,7 @@
 **What the site does today:**
 - **Two choices only** (since #200, 2026-09-07). **Seal document** (the default) preserves the exact document state and supports time-of-existence verification: SHA-512 fingerprint, OpenTimestamps submission, the sealed PDF, the shareable Seal Certificate, the PRIVATE certificate (see below) and, when a calendar accepted the digest, the anchor certificate; the engine does not run and no document content leaves the device. **Seal document with forensic report** also runs the deterministic engine on the device and the AI review on Cloudflare Workers AI, and seals a technical report, a court-ready narrative and findings JSON beside the original, plus the anchor certificate; it does not produce the Seal Certificate (see Architecture Overview and Forensic analysis below).
 - **Voice notes and WhatsApp chat exports** -- a voice note seals exactly as it is (the original bytes, never altered); a whole chat export (`.zip`, Export chat → Include media) is unpacked on the device and its recordings, images and chat text seal together, with a Voice-Note Evidence Report tying each note to its sender and time in WhatsApp's own words (voice notes since 2026-08-22, #178, then up to ten per batch; the chat-export `.zip` and up to 25 per batch since 2026-09-06, #190). Transcription runs only in "Seal document with forensic report", after every recording is sealed.
-- **Seal Chain of Custody** -- detects previous seals when re-sealing merged documents (see below)
+- **Seal Chain of Custody** -- a sealed document put back in is recognised by its SHA-512, read as it is and never sealed again; only new documents are sealed (see below)
 
 ---
 
@@ -111,7 +111,7 @@ User chooses a PDF (or voice notes / a WhatsApp chat export .zip)
        |
        +--> forensic mode only: AI review through the Worker (assess, Brain 9 sweep,
        |    court-ready narrative), then the sealed technical report, the sealed
-       |    court-ready narrative and findings JSON 1.14.0; each report's OTS digest
+       |    court-ready narrative and findings JSON 1.15.0; each report's OTS digest
        |    is likewise computed after its own sealing
        v
 [Out]  both modes: sealed PDF, .ots receipt, anchor certificate (if a calendar accepted)
@@ -180,7 +180,7 @@ tolerate missing and unknown keys.
 | `otsDigestScheme` | string | New PDF seals | `delivered-file-sha256`: the receipt digest is SHA-256 of the exact delivered bytes, including encryption when used. The PDF Subject also carries `OTS:DELIVERED-FILE-SHA256`, so verification still works if the QR was omitted |
 | `otsStatus` | boolean | Legacy PDFs and voice notes | Whether an OpenTimestamps calendar accepted the digest. New PDF QRs are sealed before submission, so their runtime status belongs to the receipt/certificate instead |
 | `sealId` | string | When available | `VO-` + first 12 hex of `sha512`, upper case |
-| `chain` | string[] | No | Previous seal IDs, when the input was already sealed |
+| `chain` | string[] | No | Previous seal IDs, when the input named a seal it no longer matched and was sealed as a new document |
 | `id.n` | string | No — opt-in only (default off) | Sender full name |
 | `id.id` | string | No — opt-in only (default off) | ID/Passport number |
 | `id.a` | string | No — opt-in only (default off) | Physical address |
@@ -256,15 +256,19 @@ Region comes from the sealing GPS fix (bounding boxes); with GPS declined the pr
 
 ## Seal Chain of Custody
 
-When investigations evolve and documents are merged, the seal chain preserves the full audit trail:
+Evidence comes in slowly. A bundle that was sealed before goes back in with the new documents, and the original is never sealed again (founder ruling 27, `ENGINE.md` §13.12):
 
 ```
-Day 1:  Seal original report        -> VO-A
-Day 5:  Merge + add evidence         -> VO-B (CHAIN:VO-A)
-Day 12: Add witness statements       -> VO-C (CHAIN:VO-A,VO-B)
+Day 1:  Seal the original bundle                -> VO-A
+Day 5:  Put VO-A in with new evidence           -> VO-A unchanged, new evidence sealed as VO-B
+Day 12: Put VO-A and VO-B in with a statement   -> VO-A and VO-B unchanged, the statement sealed as VO-C
 ```
 
-Each seal makes its own OpenTimestamps submission, which stays pending until a Bitcoin block confirms it; once confirmed, that anchor proves the version existed no later than the block. The new seal records the earlier seal IDs in its Subject (`VO-SEAL2|<sealed-file SHA-512>|<seal ID>|ORIG:<original SHA-512>|CHAIN:VO-A,VO-B|OTS:DELIVERED-FILE-SHA256`), its footer (`Chain: n prev`) and its QR (`chain`), and the verify page names them as text (they are not links). Each earlier version is verified by opening its own file there. The chain is tamper-evident, not immutable; what weight it carries is for the court.
+The page recomputes the SHA-512 of each sealed file. When it still matches its seal, the page asks nothing and goes on: it reads the sealed and the new pages together, seals only the new documents, and closes the Report with every seal, its SHA-512, its date and its pages. So nothing added later can pass as part of the original bundle. The check compares a file with the seal inside it; it cannot show that a copy was not altered and sealed again with its own hash. The SHA-512 recorded on the day, or the OpenTimestamps receipt, shows that.
+
+Each seal makes its own OpenTimestamps submission, which stays pending until a Bitcoin block confirms it; once confirmed, that anchor proves the version existed no later than the block.
+
+A file that names a seal and no longer matches it stops the run before the scan. The person can choose the original file, or confirm that it is to be sealed as a new document. That new seal records the earlier seal IDs in its Subject (`VO-SEAL2|<sealed-file SHA-512>|<seal ID>|ORIG:<original SHA-512>|CHAIN:VO-A,VO-B|OTS:DELIVERED-FILE-SHA256`), its footer (`Chain: n prev`) and its QR (`chain`), and the verify page names them as text (they are not links). Each earlier version is verified by opening its own file there. The chain is tamper-evident, not immutable; what weight it carries is for the court.
 
 `seal-module/SPEC.md` §8 has the full chain format: the current `VO-SEAL2|<sealed-file SHA-512>|<seal ID>|ORIG:<original SHA-512>[|CHAIN:…]` Subject and the legacy `VO-SEAL|<original SHA-512>|<seal ID>[|CHAIN:…]`, now written only when the VO-SEAL2 hash cannot be patched in (`verify.html` `parseSealSubject` reads both).
 
@@ -425,7 +429,7 @@ since, read `git log main` and AGENTS.md "Start here". The available git history
 - **Design lock established** -- visual standard documented and locked
 
 **What's New in v1.2:**
-- **Seal Chain of Custody** -- detects previous seals when re-sealing merged documents
+- **Seal Chain of Custody** -- detected previous seals when re-sealing merged documents (since 24 December 2026 a sealed document that still matches its seal is not sealed again)
 - **Per-page error recovery** -- individual pages that fail to embed get error notices instead of crashing the whole seal
 - **Proper error messages** -- clear explanations and recovery steps when sealing fails
 - **Verify page rewrite** (superseded) -- uses pdf-lib metadata extraction (no more "No Seal Found" false negatives). Today `verify.html` loads pdf.js (not pdf-lib) and scans the file's raw bytes for the `VO-SEAL2` / `VO-SEAL` / `SEAL-CERT` / `ANCHOR-CERT` markers.

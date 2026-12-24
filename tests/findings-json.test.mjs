@@ -48,7 +48,7 @@ const json = buildFindingsJson(result, 'bundle.pdf', 'a'.repeat(128), 100, { cas
 
 ok(buildFindingsJson(Object.assign({}, result, { referenceTime: '2026-10-02T20:11:36.233Z' }), 'bundle.pdf', 'a'.repeat(128), 100, {}).analysis_reference_utc === '2026-10-02T20:11:36.233Z' && json.analysis_reference_utc === null,
   'analysis_reference_utc records the instant the engine was given (null when none), so the dated-after note is reproducible');
-ok(json.findings_json_version === '1.14.0', 'production Findings JSON is 1.14.0 with sealed B9 disclosure and evaluation outcomes');
+ok(json.findings_json_version === '1.15.0', 'production Findings JSON is 1.15.0 with sealed B9 disclosure and evaluation outcomes');
 ok(json.advisory_layer_disclosure === null && Array.isArray(json.b9_candidates_evaluated) && json.b9_candidates_evaluated.length === 0,
   'a run without B9 handoff data exports null disclosure and an empty evaluation array');
 // v1.12.0: the governing instrument travels in the machine-readable record, from
@@ -108,9 +108,9 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
 }
 {
   const legacy = JSON.parse(JSON.stringify(json));
-  ok(legacy.findings_json_version === '1.14.0' && !Object.hasOwn(legacy, 'verification') &&
+  ok(legacy.findings_json_version === '1.15.0' && !Object.hasOwn(legacy, 'verification') &&
     legacy.contradictions.every((finding) => !Object.hasOwn(finding, 'verification')),
-    'v1.14.0 retains the legacy per-finding shape without verifier fields');
+    'v1.15.0 retains the legacy per-finding shape without verifier fields');
 }
 
 // v1.9.0 (Sourcery #5, 10 October 2026): cross-document observations are exported
@@ -203,10 +203,10 @@ ok(!json.constitution.binding_rules.some((line) => /Constitutional severity|swor
   const legacyBase = JSON.parse(JSON.stringify(legacyEquivalent));
   delete verifiedBase.generated_utc;
   delete legacyBase.generated_utc;
-  ok(verifiedJson.findings_json_version === '1.14.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
+  ok(verifiedJson.findings_json_version === '1.15.0' && !Object.hasOwn(verifiedRecord, 'verification') &&
     !Object.hasOwn(verifiedJson, 'verification') && !Object.hasOwn(verifiedJson, 'analysis_extensions') &&
     verifiedRecord.triple_verification.independent_verifiers === 1,
-    'production v1.14.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
+    'production v1.15.0 exports no verifier fields or analysis_extensions, even when verifier metadata is supplied');
   ok(JSON.stringify(verifiedRecord) === JSON.stringify(legacyRecord),
     'model adjudication leaves every existing finding field byte-identical');
   ok(JSON.stringify(verifiedBase) === JSON.stringify(legacyBase),
@@ -464,9 +464,9 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
 
   // The Findings JSON carries the list and its count, and nothing else changes.
   const gj = buildFindingsJson(Object.assign({}, result, { extractionGaps: gaps }), 'bundle.pdf', 'a'.repeat(128), 100, {});
-  ok(gj.findings_json_version === '1.14.0' && gj.extraction_gap_count === gaps.length && gj.extraction_gaps === gaps &&
+  ok(gj.findings_json_version === '1.15.0' && gj.extraction_gap_count === gaps.length && gj.extraction_gaps === gaps &&
      gj.contradictions.length === json.contradictions.length && gj.engine_verified_count === json.engine_verified_count,
-    'Findings JSON 1.14.0 exports extraction_gaps and extraction_gap_count without touching the findings or their counts');
+    'Findings JSON 1.15.0 exports extraction_gaps and extraction_gap_count without touching the findings or their counts');
   ok(Array.isArray(json.extraction_gaps) && json.extraction_gaps.length === 0 && json.extraction_gap_count === 0, 'a run without gaps exports an empty list and a zero count');
 
   // End to end: the engine receives the host's unread groups and OCR confidence,
@@ -503,6 +503,21 @@ ok(mismatches === 0, 'every glossary entry byte-matches the engine map (' + mism
   const noGaps = await read(await RPTpdf.build(Object.assign({}, base, { findings: { clean: true, findings: [], totalFindings: 0, extractionGaps: [] } })));
   ok(!/EXTRACTION GAPS/.test(noGaps), 'a run with no gaps prints no gap section');
   globalThis.PDFLib = stubPdfLib;
+}
+
+{
+  // Founder ruling 27: page numbers count through every sealed file of the run, so
+  // the file names them. Nothing else in the JSON changes, and [] when none came in sealed.
+  const src = [{ name: 'bundle-sealed.pdf', sealId: 'VO-AAAA11112222', sha512: 'a'.repeat(128), sealedAt: '2026-12-01T08:00:00.000Z', before: true, state: 'MATCHES', own: false, from: 1, to: 3 },
+    { name: 'new-sealed.pdf', sealId: 'VO-BBBB33334444', sha512: 'b'.repeat(128), sealedAt: '2026-12-24T08:00:00.000Z', before: false, own: false, front: 1, from: 4, to: 4, files: [{ name: 'new.pdf', sha512: 'c'.repeat(128), from: null, to: null, names: null }] }];
+  const j = buildFindingsJson(result, 'new.pdf', 'a'.repeat(128), 4, {}, src), base = buildFindingsJson(result, 'new.pdf', 'a'.repeat(128), 4, {});
+  ok(base.source_files.length === 0 && j.source_files.map((x) => [x.seal_id, x.sealed_before_this_run, x.seal_check, x.first_page, x.last_page, x.pages_before_in_file].join(' ')).join() ===
+    'VO-AAAA11112222 true MATCHES 1 3 0,VO-BBBB33334444 false SEALED_IN_THIS_RUN 4 4 1', 'source_files names every sealed file of the run and its pages; [] when nothing came in sealed');
+  ok(JSON.stringify(Object.assign({}, j, { source_files: [], generated_utc: base.generated_utc })) === JSON.stringify(base), 'source_files is additive: every other field is the same with or without it');
+  const forAi = new Function(html.slice(html.indexOf('function voFindingsJsonForAi('), html.indexOf('async function aiHumanReport(')) + 'return voFindingsJsonForAi;')();
+  const sent = forAi(j);
+  ok(forAi(null) === '' && !/source_files|bundle-sealed\.pdf|VO-AAAA11112222/.test(sent) && JSON.parse(sent).source_bundle === j.source_bundle && Object.keys(JSON.parse(sent)).length === Object.keys(j).length - 1 && j.source_files.length === 2 &&
+    html.split('findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),').length === 3, 'the AI writers get the findings without the names, hashes and seals of the files sealed before');
 }
 
 console.log(`\n[findings-json] PASS=${pass} FAIL=${fail}`);

@@ -151,3 +151,48 @@ test('synthetic PDF seals with QR and manifest metadata, then verifies at root v
   expect(wrongDigestRejected, 'a different 32-byte payload cannot satisfy the OTS digest gate').toBeTruthy();
   expectNoDocumentEgress(expect, external, SYNTHETIC_TEXT, expectedOtsDigest);
 });
+
+test('a sealed PDF put back in is recognised and not sealed again; only the new document is', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => (/opentimestamps\.org|eternitywall\.com/.test(typeof input === 'string' ? input : input.url)
+      ? Promise.reject(new TypeError('Offline test: no timestamping')) : nativeFetch(input, init));
+  });
+  const file = (name, buffer) => ({ name, mimeType: 'application/pdf', buffer });
+  const seal = async (files) => {
+    await page.goto('/seal-document.html');
+    await page.locator('#fileInput').setInputFiles(files);
+    await expect(page.locator('#sealBtn')).toBeEnabled();
+    await page.locator('#sealBtn').click();
+    await expect(page.locator('#results')).toHaveClass(/visible/, { timeout: 90000 });
+    await expect(page.locator('#resealGuard')).not.toHaveClass(/visible/);
+    const event = page.waitForEvent('download');
+    await page.locator('#downloadSealedPdf').click();
+    const chunks = [];
+    for await (const chunk of await (await event).createReadStream()) chunks.push(chunk);
+    return { bytes: Buffer.concat(chunks), id: await page.locator('#sealIdDisplay').textContent() };
+  };
+  await page.goto('/seal-document.html');
+  const first = await seal([file('original.pdf', await makeSyntheticPdf(page, SYNTHETIC_TEXT))]);
+
+  const back = await seal([file('original-sealed.pdf', first.bytes)]);
+  await expect(page.locator('#keptSealNote')).toContainText('matches that seal');
+  expect(back.id).toBe(first.id);
+  expect(back.bytes.equals(first.bytes), 'the sealed file comes back byte for byte').toBeTruthy();
+
+  const later = await seal([file('original-sealed.pdf', first.bytes), file('later.pdf', await makeSyntheticPdf(page, 'Synthetic later record dated 9 January 2026.'))]);
+  await expect(page.locator('#keptSealNote')).toContainText(first.id);
+  await expect(page.locator('#downloadSealedPdf')).toHaveAttribute('download', 'later-sealed.pdf');
+  expect(later.id).not.toBe(first.id);
+  const pages = await page.evaluate(async (b64) => (await PDFLib.PDFDocument.load(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))).getPageCount(), later.bytes.toString('base64'));
+  expect(pages, 'the new seal covers its cover and the one new page').toBe(2);
+
+  // The password-protected copy hides its seal: the run stops and names the copy to use.
+  const locked = await page.evaluate((b64) => Array.from(window.VOEncryptPDF(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'synthetic-pass', null, 'deadbeef00112233445566778899aabb')), first.bytes.toString('base64'));
+  await page.goto('/seal-document.html');
+  await page.locator('#fileInput').setInputFiles([file('original-sealed-protected.pdf', Buffer.from(locked))]);
+  const [said] = await Promise.all([page.waitForEvent('dialog').then(async (d) => { const m = d.message(); await d.accept(); return m; }), page.locator('#sealBtn').click()]);
+  expect(said).toContain('sealed copy without the password');
+  await expect(page.locator('#results')).not.toHaveClass(/visible/);
+});

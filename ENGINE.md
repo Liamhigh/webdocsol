@@ -7,8 +7,8 @@
 
 **Engine:** `forensic-engine-page.js` — `VO_ENGINE_VERSION = '5.7.6-web'`
 **Report:** `forensic-report.js` — `ENGINE_VERSION = '5.7.6-web'`, report builder v1.3.1.
-**Findings JSON:** v1.14.0, built by `buildFindingsJson` in `seal-document.html`, not by either
-script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.14.0 adds `extraction_gaps` and `extraction_gap_count`, the run's extraction limits for human review, never findings (§12.45); 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
+**Findings JSON:** v1.15.0, built by `buildFindingsJson` in `seal-document.html`, not by either
+script (verifier provenance is report-only; the proposed `analysis_extensions` v0.1.0 is not emitted in production; 1.15.0 adds `source_files`, the sealed files of the run in page order when one of them came in already sealed, `[]` otherwise (§13.12); 1.14.0 adds `extraction_gaps` and `extraction_gap_count`, the run's extraction limits for human review, never findings (§12.45); 1.13.0 adds `advisory_layer_disclosure` and `b9_candidates_evaluated`, sealing the B9 file hash and deterministic outcomes without adopting raw recommendations; 1.12.0 adds the `constitution` block - the instrument, the governance charter and the sixteen binding rules plus Article X - under the founder ruling of 8 December 2026, §12.31; 1.11.0 adds the sealed conduct ledger and structured conduct-finding payloads; 1.10.0 added
 the well-formedness gate and serial-stage trace; 1.9.0 added `cross_document_observations` with a
 byte-faithful `quote_verbatim`; 1.8.0 added `candidate_law`)
 **Host page:** `seal-document.html` (the engine, the report, two analysis contracts and three helper scripts are
@@ -89,7 +89,7 @@ PDF bytes + pdf-lib PDFDocument (+ opts.referenceTime from the seal page)
   ├─ false-clean guard               zero findings at < 200 characters a page over >= 3 pages is UNREADABLE, never clean
   └─ generateSummary()               the count and a read-against-the-page instruction, or the clean sentence (never the score, §12.16)
         ↓
-   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.14.0; verifier provenance is report-only)
+   result → seal page: applyBundleMode (§4.8) → AI review / Brain 9 / bounded DeepSeek and Mistral adjudication → buildFindingsJson (v1.15.0; verifier provenance is report-only)
           → forensic-report.js build() → seal()
 ```
 
@@ -921,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 91 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 182 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 187 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -951,7 +951,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `rule-package.test.mjs` | 142 | **Signed rule packages on the website** (§12.7): canonical JSON byte-equal to the Worker's, the pinned key equals `worker/public-key.der.b64`, sign/verify with every refusal reason, compilation skips the engine's own vocabulary, additive page-local application with withholding and caps, the engine inert without a package, the page's fetch/cache/await/report wiring, and the hybrid fixes (verdict shape, anchored AI candidates, feedback). |
 | `crop-normalize.test.mjs` | 186 | CropBox normalisation, **seal band geometry** (pages extended, not overlaid), **share ordering**, ZIP validity/determinism, the **seal-certificate privacy boundary** (§12.6), and the **voice-note path** (§12.6a): as-is sealing, manifest parsing, report hard rules, transcription consent (follows the sealing mode since 2026-09-07), ordering and honesty |
 | `inline-scripts.test.mjs` | 51 | Inline copies byte-identical to source |
-| `seal-guard.test.mjs` / `ots-proof.test.js` | 31 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
+| `seal-guard.test.mjs` / `ots-proof.test.js` | 52 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
 | `ots-upgrade-receipt.test.mjs` | 23 | An uploaded pending `.ots` is upgraded at the commitment its own calendar operations reach, not the bare file digest; the answer is grafted after the pending attestation; `verify.html`'s `connect-src` allows the calendars real receipts name |
 | `digital-forensics.test.mjs` | 28 | PDF structure and digital-forensics measurements; CT30 revision history read from the file's structure (§12.46) |
@@ -962,7 +962,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `covered-text.test.mjs` | 62 | Covered text (§12.47): text under a dark box painted after it is disclosed per page as a context note, never a finding and never repeated; backgrounds, rules, outlines, clips, translucent and non-dark fills, invisible OCR layers and partial overlaps do not count |
 | `pdf-graph.test.mjs` | 28 | QPDF-WASM active graph: pinned assets, 256-MiB Wasm cap, pre-hash input limit and sentinel, input/output/object limits, worker opt-in, observations-only envelope and findings parity |
 | `narrate-excerpt.test.mjs` | 16 | AI excerpt building |
-| `findings-json.test.mjs` | 97 | Production Findings JSON v1.14.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
+| `findings-json.test.mjs` | 100 | Production Findings JSON v1.15.0 incl. the Phase 1 `extraction_gaps` (§12.45: kind order, unread-page dedupe, ambiguous dates, determinism, engine end to end, printed human-review section, never a finding) and the `constitution` block (instrument, charter, binding rules), unchanged finding shape and legacy `independent_verifiers` semantics, no verifier fields or `analysis_extensions`; cross-document observations, candidate law and structured conduct payloads |
 | `franchise-lease.test.mjs` | 17 | D38/D39 (CT44/CT45) |
 | `wrangler-config.test.mjs` | 40 | **Deploy config drift**: top-level and `[env.production]` bindings match, including the verifier usage Durable Object and SQLite migration; exactly two zone routes, `verumglobal.foundation/*` and `www.verumglobal.foundation/*`, in both environments, zone named, no `custom_domain` |
 | `role-capacity.test.mjs` | 13 | D40/CT46, no hardcoded parties |
@@ -4236,6 +4236,46 @@ Not adopted, and open with the founder:
 
 Not built: whether the hidden words agree with the picture is not compared, and text hidden by other
 means (white on white, off the page) is not reported.
+
+### 13.12 Sealed documents put back in (founder ruling 27, 24 December 2026)
+
+The founder: "whenever they've got the original pile of documents, it gets sealed ... if they want to
+update the forensic report, they can put the sealed document in with the new documents." The page used
+to warn that the document was already sealed, ask for a tick, scan again and stack a second seal on it.
+
+- **The check.** `VoSealGuard.checkSeal` (`seal-guard.js`) reads the seal the file names, writes zeros in
+  the place of the hash and hashes the file, as `verify.html` does. `MATCHES`: the file is what was
+  sealed. `DIFFERS`: it was changed, or saved again, since. `NO_FILE_HASH`: an older `VO-SEAL` seal does
+  not hold the hash of the sealed file; the file is left alone, and the page and the Report say that the
+  match could not be checked.
+- **What it does not show.** That a copy was not altered and sealed again with its own hash (§12.14 (a)).
+  The Report says so in one line and names what does show it: the SHA-512 recorded on the day, or
+  the OpenTimestamps receipt.
+- **The run** (`voReadIntake`, `voPrepareIntake`). A file that matches is never stamped, sealed or
+  submitted for a timestamp again; it is handed back byte for byte. The new documents are sealed as a
+  bundle of their own. In forensic mode the sealed and the new pages are read together, once, in a copy
+  made in memory that is never delivered. The oldest seal comes first, so the pages of the original bundle
+  keep their numbers. An earlier sealed report of ours comes last, and its pages are not evidence.
+- **The reports** (`opts.sources`). The Report shows which file each page is in, and closes with
+  "THE SEALED FILES THIS REPORT RESTS ON": the seal, SHA-512, sealing time, pages and check of every file,
+  the original bundle first. The Ledger, the technical report and the narrative name them too, and the
+  Findings JSON has `source_files` (1.15.0). The sealing time is the clock of the device that sealed it.
+  The AI writers get the Findings JSON without `source_files` (`voFindingsJsonForAi`).
+- **A locked copy** (`…-sealed-protected.pdf`) hides its seal and its pages, so the run stops and asks for the
+  sealed copy without the password. A locked file under another name cannot be told apart from any other
+  locked PDF; the note shown when it is chosen says the same.
+- **Page numbers.** A report on a new document counts its pages as uploaded; the sealed copy opens
+  with a seal page, so page 1 there is page 2 in the file. The reports now say so. A sealed file put back
+  in is counted as it stands, with its seal page, so its numbers can be one higher than in the first report.
+- **A file that no longer matches** stops the run before the scan. The person can pick the
+  original, or confirm that the copy is to be sealed as a new document. The Report then lists it under
+  integrity indicators [E] as a file that does not match the seal it names, for a forensic examiner. It
+  does not say that anyone tampered with it.
+- **Before this.** PR #457 (23 December 2026) built this on another branch and was never merged. This is a
+  new build; that review's points (page order, pages of our own outputs, a merge that fails
+  silently, a match that says too much) are covered by `tests/seal-guard.test.mjs`.
+
+Not changed: the engine reads the seal page of an earlier bundle as a page of the file, as it always has.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

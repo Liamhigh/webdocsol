@@ -126,17 +126,72 @@
     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
   }
 
+  // SHA-512 of the bytes with one stretch written over; `at` is null for none.
+  async function sha512Hex(bytes, at, fill) {
+    var b = new Uint8Array(bytes.length);
+    b.set(bytes);
+    if (at !== null && at !== undefined) for (var i = 0; i < fill.length; i++) b[at + i] = fill.charCodeAt(i);
+    var c = global.crypto && global.crypto.subtle;
+    if (!c) throw new Error('SHA-512 is not available in this browser');
+    return Array.prototype.map.call(new Uint8Array(await c.digest('SHA-512', b)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+
+  // Where `needle` stands in the bytes: its position when it is there exactly
+  // once, else -1. Hex digits are compared without regard to case.
+  function findOnce(bytes, needle) {
+    var lo = needle.toLowerCase(), hit = -1;
+    for (var p = bytes.indexOf(needle.charCodeAt(0)); p >= 0 && p <= bytes.length - needle.length; p = bytes.indexOf(needle.charCodeAt(0), p + 1)) {
+      var k = 1;
+      while (k < needle.length && (bytes[p + k] === needle.charCodeAt(k) || bytes[p + k] === lo.charCodeAt(k))) k++;
+      if (k < needle.length) continue;
+      if (hit >= 0) return -1;
+      hit = p;
+    }
+    return hit;
+  }
+
   /**
-   * The re-seal decision. A document that already carries a Verum seal is
-   * never sealed again by default: a second seal does not replace the first,
-   * it stacks over it, and the ORIGINAL seal remains the one that verifies
-   * the document. The pipeline stops on 'block'; only a deliberate per-file
-   * confirmation (keyed to the file's SHA-256, so confirming one file never
-   * blesses another) allows a chained re-seal, which the CHAIN mechanism
-   * records exactly as before. The confirmation is per page session, mirroring
-   * the payment gate's re-entry flow.
+   * Which seal a PDF carries, and whether the file still matches it (founder
+   * ruling 27, 24 December 2026: a sealed document put back in is recognised by
+   * its SHA-512 and read as it is, never sealed again). The check is the one
+   * verify.html runs. It compares the file with the seal inside it: it cannot
+   * show that a copy was not altered and sealed again with its own hash.
    *
-   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
+   * state: MATCHES, the file is byte for byte what was sealed; DIFFERS, it was
+   * changed or saved again since; NO_FILE_HASH, an older VO-SEAL seal, which
+   * does not carry the hash of the sealed file.
+   *
+   * @param {Uint8Array} bytes the whole file
+   * @param {string} subject the PDF's Subject field
+   * @returns {Promise<null|{sealId:string, state:string, fileSha512:string, origSha512:string|null, sealedHash:string|null}>}
+   */
+  async function checkSeal(bytes, subject) {
+    var part = String(subject || '').split('|'), v2 = part[0] === 'VO-SEAL2', hash = String(part[1] || '').toLowerCase();
+    if ((!v2 && part[0] !== 'VO-SEAL') || !/^[0-9a-f]{128}$/.test(hash) || !/^VO-[0-9A-F]{6,}$/i.test(part[2] || '')) return null;
+    var orig = (part.filter(function (x) { return x.indexOf('ORIG:') === 0; })[0] || '').slice(5).toLowerCase();
+    if (!v2) orig = hash;
+    var out = {
+      sealId: part[2].toUpperCase(), state: v2 ? 'DIFFERS' : 'NO_FILE_HASH', fileSha512: await sha512Hex(bytes),
+      origSha512: /^[0-9a-f]{128}$/.test(orig) ? orig : null, sealedHash: v2 ? hash : null
+    };
+    if (!v2) return out;
+    // The seal is written as a hash of zeros, the file is hashed, and the hash
+    // is written in. The same step backwards gives the same hash, or it does not.
+    var at = findOnce(bytes, utf16Hex('VO-SEAL2|' + part[1]));
+    if (at >= 0 && await sha512Hex(bytes, at + utf16Hex('VO-SEAL2|').length, utf16Hex(new Array(129).join('0'))) === hash) out.state = 'MATCHES';
+    return out;
+  }
+
+  /**
+   * The re-seal decision. A sealed document that still matches its seal never
+   * reaches this: it is left as it is. This is for a file that names a seal and
+   * no longer matches it. A second seal does not replace the first, so the run
+   * stops on 'block'; only a deliberate confirmation (keyed to the SHA-256 of
+   * the file, so confirming one file never blesses another) seals it as a new
+   * document, and the CHAIN mechanism records the seal it names. The
+   * confirmation is per page session.
+   *
+   * @param {Array<{sealId?:string}>} existingChain the seals the file names
    * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
    * @param {string} fileSha256 SHA-256 of the file being sealed now
    * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
@@ -156,6 +211,7 @@
     isPdf: isPdf,
     assertSealed: assertSealed,
     sealedObjectURL: sealedObjectURL,
+    checkSeal: checkSeal,
     resealDecision: resealDecision,
     SEAL_SCHEMES: SEAL_SCHEMES,
     _utf16Hex: utf16Hex

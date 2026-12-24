@@ -365,7 +365,7 @@ for (const page of PAGES) {
     'watermark exists at the path the page fetches (/images/watermark_portrait.png)');
   const html = readFileSync('seal-document.html', 'utf8');
   ok(html.includes('async function voEnsureWatermark'), 'watermark fetch has a retry helper');
-  ok(/await voEnsureWatermark\(\);.*\n.*buildSealedPDF/.test(html),
+  ok(/await voEnsureWatermark\(\);.*\n(?:.*\n){0,8}?.*buildSealedPDF/.test(html),
     'the pipeline retries the watermark before sealing');
 
   // Whole-bundle share: report + findings JSON ride along with the document.

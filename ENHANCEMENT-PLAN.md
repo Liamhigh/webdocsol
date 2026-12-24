@@ -13,7 +13,7 @@ Reviewed `main` baseline: **`48836bc7c2f245b00e181d66b539c199d6fcaf2d`**.
 
 At that reviewed commit: engine **`5.7.2-web`**, production Findings JSON **`1.11.0`** and
 sealing standard **VO-DSS-1.2**. Current source: engine **`5.7.6-web`**, production Findings
-JSON **`1.14.0`**; see [`STATUS.md`](./STATUS.md).
+JSON **`1.15.0`**; see [`STATUS.md`](./STATUS.md).
 
 ## At a glance
 
@@ -57,7 +57,7 @@ All eight flags are default-off. `IMPLEMENTED_MODULES` contains only `citations`
 ## Contract and compatibility state
 
 - `tests/contracts/findings-extension-proposal.json` is proposal **`0.1.0`**, marked `PROPOSED_ONLY_NOT_APPROVED_FOR_PRODUCTION`, with `next_production_version: null`.
-- Production `buildFindingsJson` is **`1.14.0`** (Phase 1 of the December 2026 contradiction-extraction audit, not the B9 evaluation Phase 1 below: `extraction_gaps` and `extraction_gap_count`, `ENGINE.md` §12.45, a pull request awaiting the founder's merge decision; 1.13.0 added the B9 advisory-layer disclosure and sealed candidate outcomes, PR #438). The unapproved extension proposal does not
+- Production `buildFindingsJson` is **`1.15.0`** (1.15.0 adds only `source_files`, the sealed files of a run, under founder ruling 27, `ENGINE.md` §13.12; 1.14.0 was Phase 1 of the December 2026 contradiction-extraction audit, not the B9 evaluation Phase 1 below: `extraction_gaps` and `extraction_gap_count`, `ENGINE.md` §12.45, a pull request awaiting the founder's merge decision; 1.13.0 added the B9 advisory-layer disclosure and sealed candidate outcomes, PR #438). The unapproved extension proposal does not
   authorise another schema change.
 - Observations remain in `result.moduleResults` and approved development/preview surfaces until coordinated website, `1verum`, `firebase` and relevant native/client review approves an additive extension version.
 - Unknown-module and unknown-extension preservation, old-producer/new-reader, new-producer/old-reader, stable ordering and duplicate-retention behaviour require versioned golden fixtures before a cross-client release.

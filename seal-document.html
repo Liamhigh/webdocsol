@@ -374,7 +374,7 @@
     <div id="fileList" style="margin-top:10px;font-size:13px;color:#D5D8DD;line-height:1.7;"></div>
   </div>
   <div id="zipNote" style="display:none;margin:0 0 14px;background:rgba(74,126,199,0.08);border:1px solid rgba(74,126,199,0.35);border-radius:10px;padding:12px 14px;font-size:13px;color:#D5D8DD;line-height:1.6;"></div>
-  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and remains fully verifiable. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that.</div>
+  <div id="protectedNote" style="display:none;margin:0 0 20px;background:rgba(212,168,67,0.08);border:1px solid rgba(212,168,67,0.3);border-radius:10px;padding:14px;font-size:13px;color:#D4A843;line-height:1.6;">&#128274; <strong>This PDF is password-protected.</strong> It can still be sealed — the seal (SHA-512 fingerprint + blockchain timestamp) will cover these exact bytes, and remains fully verifiable. But the watermark, QR code and footer cannot be stamped inside a locked file, so they will appear on your Seal Certificate instead of on the document pages. If you want a stamped copy, remove the password first (e.g. print the PDF to a new PDF), then seal that. If this file was already sealed here, put in the sealed copy without the password instead: a locked file hides its seal.</div>
 
   <!-- Seal Type Toggle -->
   <div class="seal-type">
@@ -720,17 +720,72 @@ if (!window._cdrReady.pdfLib) {
     return { url: url, revoke: function () { try { URL.revokeObjectURL(url); } catch (e) {} } };
   }
 
+  // SHA-512 of the bytes with one stretch written over; `at` is null for none.
+  async function sha512Hex(bytes, at, fill) {
+    var b = new Uint8Array(bytes.length);
+    b.set(bytes);
+    if (at !== null && at !== undefined) for (var i = 0; i < fill.length; i++) b[at + i] = fill.charCodeAt(i);
+    var c = global.crypto && global.crypto.subtle;
+    if (!c) throw new Error('SHA-512 is not available in this browser');
+    return Array.prototype.map.call(new Uint8Array(await c.digest('SHA-512', b)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+
+  // Where `needle` stands in the bytes: its position when it is there exactly
+  // once, else -1. Hex digits are compared without regard to case.
+  function findOnce(bytes, needle) {
+    var lo = needle.toLowerCase(), hit = -1;
+    for (var p = bytes.indexOf(needle.charCodeAt(0)); p >= 0 && p <= bytes.length - needle.length; p = bytes.indexOf(needle.charCodeAt(0), p + 1)) {
+      var k = 1;
+      while (k < needle.length && (bytes[p + k] === needle.charCodeAt(k) || bytes[p + k] === lo.charCodeAt(k))) k++;
+      if (k < needle.length) continue;
+      if (hit >= 0) return -1;
+      hit = p;
+    }
+    return hit;
+  }
+
   /**
-   * The re-seal decision. A document that already carries a Verum seal is
-   * never sealed again by default: a second seal does not replace the first,
-   * it stacks over it, and the ORIGINAL seal remains the one that verifies
-   * the document. The pipeline stops on 'block'; only a deliberate per-file
-   * confirmation (keyed to the file's SHA-256, so confirming one file never
-   * blesses another) allows a chained re-seal, which the CHAIN mechanism
-   * records exactly as before. The confirmation is per page session, mirroring
-   * the payment gate's re-entry flow.
+   * Which seal a PDF carries, and whether the file still matches it (founder
+   * ruling 27, 24 December 2026: a sealed document put back in is recognised by
+   * its SHA-512 and read as it is, never sealed again). The check is the one
+   * verify.html runs. It compares the file with the seal inside it: it cannot
+   * show that a copy was not altered and sealed again with its own hash.
    *
-   * @param {Array<{sealId?:string}>} existingChain prior seals from detectExistingSeal
+   * state: MATCHES, the file is byte for byte what was sealed; DIFFERS, it was
+   * changed or saved again since; NO_FILE_HASH, an older VO-SEAL seal, which
+   * does not carry the hash of the sealed file.
+   *
+   * @param {Uint8Array} bytes the whole file
+   * @param {string} subject the PDF's Subject field
+   * @returns {Promise<null|{sealId:string, state:string, fileSha512:string, origSha512:string|null, sealedHash:string|null}>}
+   */
+  async function checkSeal(bytes, subject) {
+    var part = String(subject || '').split('|'), v2 = part[0] === 'VO-SEAL2', hash = String(part[1] || '').toLowerCase();
+    if ((!v2 && part[0] !== 'VO-SEAL') || !/^[0-9a-f]{128}$/.test(hash) || !/^VO-[0-9A-F]{6,}$/i.test(part[2] || '')) return null;
+    var orig = (part.filter(function (x) { return x.indexOf('ORIG:') === 0; })[0] || '').slice(5).toLowerCase();
+    if (!v2) orig = hash;
+    var out = {
+      sealId: part[2].toUpperCase(), state: v2 ? 'DIFFERS' : 'NO_FILE_HASH', fileSha512: await sha512Hex(bytes),
+      origSha512: /^[0-9a-f]{128}$/.test(orig) ? orig : null, sealedHash: v2 ? hash : null
+    };
+    if (!v2) return out;
+    // The seal is written as a hash of zeros, the file is hashed, and the hash
+    // is written in. The same step backwards gives the same hash, or it does not.
+    var at = findOnce(bytes, utf16Hex('VO-SEAL2|' + part[1]));
+    if (at >= 0 && await sha512Hex(bytes, at + utf16Hex('VO-SEAL2|').length, utf16Hex(new Array(129).join('0'))) === hash) out.state = 'MATCHES';
+    return out;
+  }
+
+  /**
+   * The re-seal decision. A sealed document that still matches its seal never
+   * reaches this: it is left as it is. This is for a file that names a seal and
+   * no longer matches it. A second seal does not replace the first, so the run
+   * stops on 'block'; only a deliberate confirmation (keyed to the SHA-256 of
+   * the file, so confirming one file never blesses another) seals it as a new
+   * document, and the CHAIN mechanism records the seal it names. The
+   * confirmation is per page session.
+   *
+   * @param {Array<{sealId?:string}>} existingChain the seals the file names
    * @param {string|null} confirmedForSha256 the file hash the user confirmed, if any
    * @param {string} fileSha256 SHA-256 of the file being sealed now
    * @returns {{action:'proceed'}|{action:'block'|'chain', priorSeals:string[]}}
@@ -750,6 +805,7 @@ if (!window._cdrReady.pdfLib) {
     isPdf: isPdf,
     assertSealed: assertSealed,
     sealedObjectURL: sealedObjectURL,
+    checkSeal: checkSeal,
     resealDecision: resealDecision,
     SEAL_SCHEMES: SEAL_SCHEMES,
     _utf16Hex: utf16Hex
@@ -2259,6 +2315,62 @@ function voSast(d) {
   var t = new Date(d.getTime() + 2 * 3600000), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return pad2(t.getUTCDate()) + ' ' + M[t.getUTCMonth()] + ' ' + t.getUTCFullYear() + ' ' + t.toISOString().substring(11, 19) + ' SAST';
 }
+// ---- The sealed files a report rests on (founder ruling 27, 24 December 2026) ----
+// Evidence comes in slowly. A bundle sealed before is read again as it is, never
+// sealed again, and only the new documents get a seal. `opts.sources` lists every
+// file of such a run in page order; it is absent when nothing came in sealed.
+function voSources(x) { return x && Array.isArray(x.sources) && x.sources.length ? x.sources : null; }
+function voEarlierSources(x) { return (voSources(x) || []).filter(function (s) { return s.before; }); }
+function voSourceTitle(opts, doc0) {
+  var src = voSources(opts);
+  return !src || src.length < 2 ? doc0.name || 'document.pdf' : src[0].name + ' and ' + (src.length - 1) + ' more sealed ' + (src.length === 2 ? 'file' : 'files');
+}
+function voPageSpan(a, b) { return a === b ? String(a) : a + '-' + b; }
+// The reports number the pages of all the files as one run. `front` is how many pages
+// the seal put before the document (its cover), so a page can be found in the file.
+function voOwnPages(s) { return voPageSpan(1 + (s.front || 0), s.to - s.from + 1 + (s.front || 0)); }
+function voSourceTable(ctx, sources) {
+  ctx.table([{ key: 'f', title: 'Sealed file', w: 170 }, { key: 's', title: 'Seal', w: 98 }, { key: 'p', title: 'PDF pages here', w: 80 }, { key: 'o', title: 'Pages in file', w: 72 }, { key: 'w', title: 'Sealed', w: 84 }], sources.map(function (s) {
+    return { f: san(s.name), s: s.sealId, p: voPageSpan(s.from, s.to), o: voOwnPages(s), w: s.before ? 'Before this run' : 'In this run' };
+  }), { size: 9 });
+}
+// A report counts the pages of the upload; the sealed copy has the seal's cover first.
+function voPageNumbersNote(front) {
+  return 'Counted in the document as it was uploaded. The sealed copy opens with ' + (front === 1 ? 'a seal page' : front + ' seal pages') + ', so PDF page 1 here is page ' + (front + 1) + ' there.';
+}
+// The anchoring line of a run. A file sealed before has its own receipt, which this
+// run did not look at.
+function voAnchoringLine(state, opts) {
+  var early = voEarlierSources(opts).length, all = early && early === voSources(opts).length;
+  if (!early) return state;
+  return (all ? '' : 'New documents: ' + state.replace(/^Anchoring:\s*/, '') + '. ') + 'Sealed before this run: ' + (early === 1 ? 'its OpenTimestamps receipt, if it has one, was' : 'their OpenTimestamps receipts, if they have any, were') + ' not checked here';
+}
+function voSealedSources(ctx, sources) {
+  var early = sources.filter(function (s) { return s.before; }), fresh = sources.filter(function (s) { return !s.before; }), first = early[0];
+  if (first) ctx.para(fresh.length
+    ? 'This report rests on ' + (early.length === 1 ? 'the original sealed bundle, ' + first.sealId : 'the ' + early.length + ' bundles sealed before, ' + early.map(function (s) { return s.sealId; }).join(', ')) + ', and on the new documents sealed in this run as ' + fresh[0].sealId + '. ' + (early.length === 1 ? 'The original bundle was' : 'The earlier bundles were') + ' not changed and not sealed again. Only the new documents were sealed.'
+    : (early.length === 1 ? 'The document was put in already sealed, as ' + first.sealId + '. It was' : 'The documents were put in already sealed. They were') + ' read as sealed, not changed and not sealed again.', { size: 10.5, after: 8 });
+  sources.forEach(function (s) {
+    var when = s.sealedAt ? new Date(s.sealedAt) : null;
+    var rows = [
+      { k: 'Seal', v: s.sealId + (s.before ? '' : ' (sealed in this run)') },
+      { k: 'SHA-512 of the sealed file', v: s.sha512 || 'not recorded' },
+      { k: 'Sealed at', v: when && isFinite(when) ? voSast(when) + ', by the clock of the device that sealed it' : 'not recorded' },
+      { k: 'PDF pages in this report', v: voPageSpan(s.from, s.to) + (s.from === 1 && !s.front ? '' : '. In that file they are pages ' + voOwnPages(s)) }
+    ];
+    if (s.before) rows.push({ k: 'Check in this run', v: s.state === 'MATCHES' ? 'The SHA-512 was recomputed. The file matches its seal.' : 'The seal is of the older kind. It does not hold the hash of the sealed file, so the match could not be recomputed.' });
+    if (s.own) rows.push({ k: 'What it is', v: 'An earlier output of Verum Omnis. It is not evidence and was not read as evidence.' });
+    (s.files || []).forEach(function (f, i, l) {
+      if (l.length > 1 || f.names) rows.push({ k: l.length > 1 ? 'Document ' + (i + 1) : 'Document', v: san(f.name) + (f.from ? ', PDF page' + (f.from === f.to ? ' ' : 's ') + voPageSpan(f.from, f.to) : '') + (f.names ? '. The file names seal ' + f.names + ' and does not match it, so it was sealed as a new document' : '') + '. SHA-512 before sealing: ' + (f.sha512 || 'not recorded') });
+    });
+    ctx.subHeading(san(s.name), { keepWith: 90 });
+    ctx.table([{ key: 'k', title: 'Item', w: 130 }, { key: 'v', title: 'Record', w: 374 }], rows, { size: 9 });
+    ctx.gap(6);
+  });
+  if (first && fresh.length) ctx.para('The new documents carry the date of their own seal. They are not part of the earlier seal, so nothing added in this run can pass as part of the original bundle.', { size: 10, after: 6 });
+  if (first) ctx.para('The check compares a file with the seal inside it. To confirm that it is the very file sealed on that date, compare its SHA-512 with the one recorded then, or check its OpenTimestamps receipt, if it was given one.', { size: 10, after: 6 });
+  if (first) ctx.para('Pages are counted in the sealed file as it stands, with its seal page. A report made when that file was first sealed counted the document without it, so its page numbers can be one lower.', { size: 10, after: 6 });
+}
 function drawCover(ctx, data, omitGps, deferProvenance) {
   var pg = ctx.doc.addPage([PW, PH]);
   // navy full bleed
@@ -2317,9 +2429,16 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
   // page footer and the certification section.
   if (data.coverDates) cLine('Prepared: ' + voSast(data.generatedAt), ctx.f.courier, 8.5, COVER_TXT, 15);
   else cLine('Timestamp: ' + data.generatedAt.toISOString() + ' (UTC)', ctx.f.courier, 8.5, COVER_TXT, 15);
+  var coverSrc = voSources(data);
+  if (coverSrc && coverSrc.length > 1) {
+    cLine('Source: ' + coverSrc.length + ' sealed files  (' + data.pageCount + ' pages)', ctx.f.times, 10, COVER_TXT, 15);
+    coverSrc.slice(0, 5).forEach(function (s) { cLine(s.sealId + '  ' + (s.before ? 'sealed before this run' : 'sealed in this run') + '  SHA-512 ' + truncHash(s.sha512, 16, 8), ctx.f.courier, 7.5, LGRAY, 13); });
+    if (coverSrc.length > 5) cLine('and ' + (coverSrc.length - 5) + ' more, listed inside', ctx.f.courier, 7.5, LGRAY, 13);
+  } else {
   cLine('Source Document: ' + data.docName + '  (' + data.pageCount + ' page' + (data.pageCount === 1 ? '' : 's') + (data.sourceBytes ? ', ' + fmtBytes(data.sourceBytes) : '') + ')', ctx.f.times, 10, COVER_TXT, 15);
   cLine('Source SHA-512: ' + truncHash(data.sha512, 24, 12), ctx.f.courier, 7.5, LGRAY, 15);
   if (data.sourceSealId) cLine('Source Seal ID: ' + data.sourceSealId, ctx.f.courier, 8, LGRAY, 15);
+  }
   var cj = detectJurisdictions(data);
   // detectJurisdictions reads the entered field, the findings, their parties
   // and the engine notes, not every page: the label says which.
@@ -2672,11 +2791,12 @@ function secExecSummary(ctx, data, opts) {
       { key: 'v', title: 'Value', w: 324 }
     ],
     [
-      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? ' file, ' + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
-      { k: 'Pages', v: String(doc0.pageCount || data.pageCount || 'n/a') },
+      { k: 'Documents analysed', v: String(data.documents.length) + (segCount ? (data.documents.length === 1 ? ' file, ' : ' files, ') + segCount + ' document segment' + (segCount === 1 ? '' : 's') : '') },
+      { k: 'Pages', v: String(data.pageCount || doc0.pageCount || 'n/a') }
+    ].concat(data.documents.length > 1 ? [{ k: 'Seals and SHA-512', v: 'listed for each file in the Document & Evidence Index' }] : [
       { k: 'Size', v: fmtBytes(doc0.bytes) },
       { k: 'SHA-512', v: doc0.sha512 || 'n/a' }
-    ],
+    ]),
     { size: 8.5 }
   );
 
@@ -2711,6 +2831,7 @@ function secEvidenceIndex(ctx, data) {
     { size: 8 }
   );
 
+  if (voSources(data)) { ctx.subHeading('How the files were sealed'); voSealedSources(ctx, voSources(data)); }
   ctx.subHeading('Full SHA-512 fingerprints');
   for (var j = 0; j < data.documents.length; j++) {
     var d2 = data.documents[j];
@@ -3398,7 +3519,8 @@ function secMethodology(ctx, data) {
   }
 
   ctx.subHeading('OpenTimestamps status');
-  if (data.ots && data.ots.submitted) {
+  if (voEarlierSources(data).length) ctx.bullet(withPeriod(voAnchoringLine('delivered-file digest ' + (data.ots && data.ots.submitted ? 'submitted to an OpenTimestamps calendar, Bitcoin confirmation PENDING' : 'not submitted, calendar unreachable; the SHA-256 digest was recorded for retry'), data)), { size: 9.5 });
+  else if (data.ots && data.ots.submitted) {
     ctx.bullet('Source document delivered-file digest: submitted to OpenTimestamps calendar (' + (data.ots.calendar || 'public calendar') + ') — Bitcoin confirmation PENDING. Not yet anchored.', { size: 9.5 });
   } else {
     ctx.bullet('Source document delivered-file digest: OpenTimestamps submission OFFLINE — calendar unreachable; the SHA-256 digest was recorded for retry.', { size: 9.5 });
@@ -5919,7 +6041,7 @@ function secDocumentsInBundle(ctx, data) {
   ctx.gap(6);
   // Pages no stated document covers are named, so the ranges and the page
   // count never disagree in silence (p.576 of evidence-bundle-4).
-  var totalPages = (data.documents && data.documents[0] && data.documents[0].pageCount) || data.pageCount || 0;
+  var totalPages = (voSources(data) && data.pageCount) || (data.documents && data.documents[0] && data.documents[0].pageCount) || data.pageCount || 0;
   if (totalPages > 0) {
     var uncovered = [];
     for (var pg = 1; pg <= totalPages; pg++) {
@@ -6377,7 +6499,7 @@ async function build(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf');
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0));
 
   var data = {
     findings: fr,
@@ -6385,8 +6507,9 @@ async function build(opts) {
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -6674,15 +6797,16 @@ async function buildNarrative(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf');
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0));
   var data = {
     findings: fr,
     documents: docs,
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -7193,7 +7317,7 @@ async function buildHumanReport(opts) {
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e) { images.watermark = null; } }
 
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Forensic Ledger' });
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0), { headerTitle: 'Verum Omnis Forensic Ledger' });
   if (!identity.subtitle) identity.subtitle = 'Every finding, entry and line, whatever its tier';
   var data = {
     findings: fr,
@@ -7201,8 +7325,9 @@ async function buildHumanReport(opts) {
     identity: identity,
     generatedAt: generatedAt,
     reference: reference,
-    docName: doc0.name || 'document.pdf',
-    pageCount: doc0.pageCount || 'n/a',
+    docName: voSourceTitle(opts, doc0),
+    pageCount: opts.pageCount || doc0.pageCount || 'n/a',
+    sources: voSources(opts),
     sha512: doc0.sha512 || '',
     ots: opts.ots || null,
     extractionNotes: opts.extractionNotes || null,
@@ -7393,6 +7518,7 @@ async function buildHumanReport(opts) {
   var otsState = (data.ots && data.ots.confirmed) ? 'ANCHORED: Bitcoin confirmation recorded'
     : (data.ots && data.ots.submitted) ? 'SUBMITTED: calendar receipt held; Bitcoin confirmation outstanding'
     : 'Anchoring: not performed';
+  otsState = voAnchoringLine(otsState, data);
   var upAll = data.unreadPages || {};
   var unreadN = (upAll.capped || []).length + (upAll.noText || []).length + (upAll.renderFailed || []).length + (upAll.timedOut || []).length;
   var gapsAll = Array.isArray(fr.extractionGaps) ? fr.extractionGaps : [];
@@ -7578,7 +7704,8 @@ async function buildHumanReport(opts) {
   ctx.subHeading('Engagement scope');
   ctx.para('A documentary review of the uploaded compilation as sealed: what its pages state, where two passages cannot both stand, and what the record does not contain. No interview, site visit, native-file acquisition or second analysis was part of it.', { size: 10, after: 6 });
   ctx.subHeading('Source identity');
-  ctx.table([
+  if (voSources(data)) voSealedSources(ctx, voSources(data));
+  else ctx.table([
     { key: 'k', title: 'Item', w: 120 },
     { key: 'v', title: 'Value', w: 384, font: ctx.f.courier }
   ], [
@@ -7588,7 +7715,7 @@ async function buildHumanReport(opts) {
     { k: 'SHA-512', v: data.sha512 || 'not recorded' },
     { k: 'SHA-256', v: doc0.sha256 || 'not computed in this run' },
     { k: 'Source Seal ID', v: srcSeal }
-  ], { size: 8 });
+  ].concat(opts.sealFrontPages ? [{ k: 'Page numbers', v: voPageNumbersNote(opts.sealFrontPages) }] : []), { size: 8 });
   ctx.subHeading('Material limitations');
   ctx.bullet('The compilation can mix primary exhibits, screenshots, narratives and AI analyses. Each page is read for what it states; a page the engine reads as secondary or analysis material is marked and weighed down.', { size: 9.5 });
   ctx.bullet('No native file was acquired: no original email, device export or file metadata beyond the uploaded compilation.', { size: 9.5 });
@@ -7602,7 +7729,7 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('5. METHODOLOGY AND CORPUS CONTROL');
   ctx.subHeading('Workflow: Ingest -> Scan -> Classify -> Verify -> Report -> Seal');
-  ctx.bullet('Ingest: the compilation is hashed (SHA-512) and sealed before analysis; every page\'s text is extracted, with on-device OCR for image-only pages.', { size: 9.5 });
+  ctx.bullet('Ingest: the compilation is hashed (SHA-512) and sealed before analysis' + (voEarlierSources(data).length ? '. A file that came in sealed is checked against its seal and read as it is' : '') + '; every page\'s text is extracted, with on-device OCR for image-only pages.', { size: 9.5 });
   ctx.bullet('Scan: the deterministic engine (v' + ENGINE_VERSION + ') runs its fixed detection rules over the sealed text.', { size: 9.5 });
   ctx.bullet('Classify: each finding is a contradiction, tension, completeness issue, examination limit or behavioural indicator; this review tags them [D], [I] or [E] (Section 1).', { size: 9.5 });
   ctx.bullet('Verify: each quotation is located in the sealed page text at its page. A located passage is a documented statement; a contradiction also needs its second side located on a different page. Anything not located, and every reading rejected, is kept in Section 7 with the reason.', { size: 9.5 });
@@ -8354,12 +8481,13 @@ var VO_EXAMINER = {
   img: 'a forensic image examiner, against the original image', dig: 'a digital forensics examiner, against the original file'
 };
 var VO_EXAMINER_OF_CT = { CT23: 'hand', CT24: 'dig', CT25: 'doc', CT26: 'doc', CT27: 'doc', CT28: 'img', CT29: 'dig', CT30: 'dig', CT53: 'doc' };
-function voIntegrityIndicators(ri, reg, statements) {
+function voIntegrityIndicators(ri, reg, statements, sources) {
   var out = [];
   function add(what, page, who) { out.push({ o: withPeriod(what), p: String(page), x: 'Recommended examination: ' + VO_EXAMINER[who] + '.' }); }
   ri = ri || {};
   var seal = ri.fileSeal, runs = (ri.sealRuns || []).filter(function (r) { return seal && r.sealId === seal.sealId; });
   if (seal && seal.state === 'DIFFERS') add('The file\'s own data names seal ' + seal.sealId + ', but the file as supplied does not match that seal', 'whole file', 'dig');
+  if (!seal) (sources || []).forEach(function (s) { (s.files || []).forEach(function (f) { if (f.names) add('The file ' + san(f.name) + ' names seal ' + f.names + ', but as supplied it does not match that seal', f.from ? voPageSpan(f.from, f.to) : 'whole file', 'dig'); }); });
   // A merged file can inherit the seal of one of the documents inside it.
   if (seal && runs.length && !runs.some(function (r) { return r.complete && r.total === ri.pagesTotal; })) add('Seal ' + seal.sealId + ' is the seal the file names, but its page numbers run ' + runs.map(function (r) { return r.first + '/' + r.total + ' to ' + r.last + '/' + r.total; }).slice(0, 4).join(', ') + ' in a file of ' + ri.pagesTotal + ' pages. That seal numbers part of this file, not all of it', runs.map(function (r) { return r.from === r.to ? r.from : r.from + '-' + r.to; }).slice(0, 4).join(', '), 'dig');
   (ri.weekdays || []).forEach(function (w) { add('The page reads "' + san(w.text) + '". That date was a ' + w.actual + (w.ocr ? '. The page was read by OCR, so check the image first' : ''), w.page, 'doc'); });
@@ -8442,11 +8570,11 @@ async function buildRecordReport(opts) {
   var wmBytes = (opts.images && opts.images.watermark) || await fetchPng('/images/watermark_portrait.png');
   if (logoBytes) { try { images.logo = await doc.embedPng(logoBytes); } catch (e) { images.logo = null; } }
   if (wmBytes) { try { images.watermark = await doc.embedPng(wmBytes); } catch (e2) { images.watermark = null; } }
-  var ctx = makeCtx(doc, fonts, images, doc0.name || 'document.pdf', { headerTitle: 'Verum Omnis Forensic Report' });
+  var ctx = makeCtx(doc, fonts, images, voSourceTitle(opts, doc0), { headerTitle: 'Verum Omnis Forensic Report' });
   var data = {
     findings: fr, documents: opts.documents || [doc0], identity: identity, generatedAt: generatedAt,
     reference: identity.reference || ('VO-REC-' + fmtDateStamp(generatedAt) + '-' + (doc0.sealId ? String(doc0.sealId).replace(/^VO-/, '').substring(0, 8) : voDeterministicRefHex(doc0, generatedAt))),
-    docName: doc0.name || 'document.pdf', pageCount: doc0.pageCount || 'n/a', sha512: doc0.sha512 || '', sourceBytes: doc0.bytes || null, sourceSealId: doc0.sealId || null,
+    docName: voSourceTitle(opts, doc0), pageCount: opts.pageCount || doc0.pageCount || 'n/a', sources: voSources(opts), sha512: doc0.sha512 || '', sourceBytes: doc0.bytes || null, sourceSealId: doc0.sealId || null,
     unreadPages: opts.unreadPages || null, quoteSources: qs, ots: opts.ots || null, gps: opts.gps || null,
     coverTitle: 'FORENSIC REPORT', coverTitleSize: 25, coverDates: true, coverReportType: 'What the sealed record shows happened'
   };
@@ -8466,6 +8594,8 @@ async function buildRecordReport(opts) {
   var background = air.statements.filter(function (x) { return full.indexOf(x) < 0; });
   var printed = { full: 0, clause: 0, more: 0 }, wentIn = air.statements.length + regS.length, any = wentIn > 0;
   var anchoring = data.ots && data.ots.confirmed ? 'Anchored: OpenTimestamps receipt held, Bitcoin confirmation recorded' : data.ots && data.ots.submitted ? 'OpenTimestamps receipt held; Bitcoin confirmation outstanding' : 'Anchoring: not performed';
+  var src = voSources(data), several = src && src.length > 1;
+  anchoring = voAnchoringLine(anchoring, data);
 
   // A part follows the one before it on the same page while a third of the page is
   // left, so a line or two carried over does not leave a page empty.
@@ -8485,18 +8615,21 @@ async function buildRecordReport(opts) {
   air.statements.forEach(function (x) { var j = san((x.document && x.document.jurisdiction) || ''); if (!j) return; if (!juris[j.toLowerCase()]) { juris[j.toLowerCase()] = { name: j, pages: [] }; jurisList.push(juris[j.toLowerCase()]); } var pg = juris[j.toLowerCase()].pages; if (pg.indexOf(x.page) < 0) pg.push(x.page); });
   var home = detectJurisdictions(data);
   ctx.subHeading('Source and status');
-  ctx.table([{ key: 'k', title: 'Item', w: 150 }, { key: 'v', title: 'Record', w: 354 }], [
+  // Which file a cited page is in. The full record of each file closes the report.
+  if (src) { voSourceTable(ctx, src); ctx.gap(6); }
+  ctx.table([{ key: 'k', title: 'Item', w: 150 }, { key: 'v', title: 'Record', w: 354 }], (several ? [] : [
     { k: 'Source file', v: san(data.docName) },
     { k: 'Source SHA-512', v: data.sha512 || 'not recorded' },
-    { k: 'Source seal', v: data.sourceSealId || 'not recorded' },
+    { k: 'Source seal', v: data.sourceSealId || 'not recorded' }
+  ].concat(!src && opts.sealFrontPages ? [{ k: 'Page numbers', v: voPageNumbersNote(opts.sealFrontPages) }] : [])).concat([
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
     { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
-    { k: 'Pages examined', v: 'The bundle has ' + data.pageCount + ' pages. ' + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
+    { k: 'Pages examined', v: (several ? 'The files have ' + data.pageCount + ' pages together. ' : 'The bundle has ' + data.pageCount + ' pages. ') + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
     { k: 'Candidate law', v: (opts.ledgerAbsent ? 'The technical report' : 'The Ledger') + ' lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
-  ], { size: 9 });
+  ]), { size: 9 });
   ctx.gap(8);
   ctx.subHeading('Reading convention');
   [
@@ -8638,7 +8771,7 @@ async function buildRecordReport(opts) {
   gone.forEach(function (t) { ctx.bullet(t, { size: 10 }); });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
-  var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements);
+  var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements, src);
   if (ind.length) {
     ctx.para('What looks irregular in the file, and who should examine it. None of these is a finding that a document was forged or altered, or that any person did so.', it);
     ctx.table([{ key: 'i', title: 'Entry', w: 44 }, { key: 'o', title: 'What the file shows', w: 236 }, { key: 'p', title: 'PDF page', w: 64 }, { key: 'x', title: 'Examination', w: 160 }], ind.map(function (r, k) { return { i: 'FI-' + pad2(k + 1), o: r.o, p: r.p, x: r.x }; }), { size: 9 });
@@ -8729,6 +8862,13 @@ async function buildRecordReport(opts) {
   else ctx.para('No page coverage was recorded in this run.', { size: 9.5, after: 8 });
   ctx.gap(8);
   ctx.para('The AI read the sealed text and explained it. The engine located every quotation at its page. It does not judge meaning, so a wrong pairing of two real passages is possible. ' + ledger.charAt(0).toUpperCase() + ledger.slice(1) + ' holds the complete record.', { size: 9.5, after: 6 });
+
+  // ---- The seals, at the end (founder ruling 27) ------------------------------
+  if (src) {
+    var restsOn = several ? 'THE SEALED FILES THIS REPORT RESTS ON' : 'THE SEALED FILE THIS REPORT RESTS ON';
+    part(restsOn, { label: restsOn });
+    voSealedSources(ctx, src);
+  }
 
   // ---- Release metadata, last --------------------------------------------------
   voReleaseMetadata(ctx, any, anchoring);
@@ -8824,13 +8964,17 @@ async function buildForensicNarrative(opts) {
       : 'Prepared by Verum Omnis — AI forensic narrator over the sealed record');
   var coverDetails = [
     'Report Reference: ' + String(identity.reference || identity.caseRefs || (sourceDoc.sealId ? 'VO-NARRATIVE-' + sourceDoc.sealId : 'n/a')),
-    'Source document: ' + String(sourceDoc.name || 'document') + ' (' + (sourceDoc.pageCount || 'n/a') + ' pages)',
+    'Source document: ' + voSourceTitle(opts, sourceDoc) + ' (' + (opts.pageCount || sourceDoc.pageCount || 'n/a') + ' pages)'
+  ].concat((voSources(opts) || []).length > 1 ? voSources(opts).map(function (s) {
+    return s.sealId + (s.before ? ' (sealed before this run)' : ' (sealed in this run)') + ', SHA-512 ' + truncHash(s.sha512, 24, 12);
+  }) : [
     'Source SHA-512: ' + truncHash(sourceDoc.sha512, 24, 12),
-    'Source seal: ' + String(sourceDoc.sealId || 'n/a'),
+    'Source seal: ' + String(sourceDoc.sealId || 'n/a')
+  ]).concat([
     'Generated: ' + String(opts.generatedAt || 'n/a'),
     preparationLine,
     'Advisory — the findings and their anchors are the evidence; the verdict belongs to the court.'
-  ];
+  ]);
   var coverY = PH * 0.46 - 30 - subtitleLines.length * 18 - 10;
   for (var cd = 0; cd < coverDetails.length; cd++) {
     var detailLines = wrapText(coverDetails[cd], fonts.times, 9, PW - 80);
@@ -26840,7 +26984,7 @@ function voRenderFiles() {
     document.getElementById('fileSize').textContent = (total / 1024 / 1024).toFixed(2) + ' MB';
     list.innerHTML = '';
   } else {
-    document.getElementById('fileName').textContent = selectedFiles.length + ' documents — sealed & analysed as one bundle';
+    document.getElementById('fileName').textContent = selectedFiles.length + ' documents';
     document.getElementById('fileSize').textContent = (total / 1024 / 1024).toFixed(2) + ' MB total';
     var rows = selectedFiles.map(function (f, i) {
       return '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;">' +
@@ -26849,7 +26993,7 @@ function voRenderFiles() {
         '</div>';
     }).join('');
     list.innerHTML = rows +
-      '<div style="margin-top:8px;color:#8ea3b5;font-size:12px;">Documents are merged in this order into one sealed bundle. Password-protected files cannot be merged — seal those individually.</div>';
+      '<div style="margin-top:8px;color:#8ea3b5;font-size:12px;">Documents are merged in this order into one sealed bundle. A file that is already sealed is left as it is: it is read with the others and never sealed again. Password-protected files cannot be merged — seal those individually.</div>';
   }
 }
 
@@ -26921,7 +27065,8 @@ function voIsOwnOutputFileName(name) {
 // Page numbers (1-based, in the merged bundle) that came from such a file.
 var voBundleOwnOutputPages = [];
 
-async function voMergeBundle(files) {
+// `ranges`, when given, receives the first and last page of each file.
+async function voMergeBundle(files, ranges) {
   var PDFLibRef = window.PDFLib;
   voBundleOwnOutputPages = [];
   if (!PDFLibRef || !PDFLibRef.PDFDocument) throw new Error('PDF engine not loaded; cannot merge the bundle.');
@@ -26937,6 +27082,7 @@ async function voMergeBundle(files) {
     var firstPageOfFile = out.getPageCount() + 1;
     var pages = await out.copyPages(src, src.getPageIndices());
     for (var p = 0; p < pages.length; p++) out.addPage(pages[p]);
+    if (ranges) ranges.push({ from: firstPageOfFile, to: firstPageOfFile + pages.length - 1 });
     if (voIsOwnOutputFileName(files[i] && files[i].name)) {
       for (var ow = firstPageOfFile; ow <= firstPageOfFile + pages.length - 1; ow++) voBundleOwnOutputPages.push(ow);
     }
@@ -26948,6 +27094,106 @@ async function voMergeBundle(files) {
   // Object streams pack the merged PDF far more compactly, keeping the sealed
   // bundle small enough to hold, encrypt, and download on memory-tight devices.
   return await out.save({ useObjectStreams: true });
+}
+
+// ==================== SEALED DOCUMENTS PUT BACK IN ====================
+// Founder ruling 27 (24 December 2026). Evidence comes in slowly. A bundle that
+// was sealed before is put back in on its own, to be read, or together with new
+// documents, to bring the report up to date. The page recomputes the SHA-512 of
+// each sealed file. One that still matches its seal is read as it is: nobody is
+// asked anything, and it is never stamped or sealed again. Only the new documents
+// are sealed, as a bundle of their own, and the reports name every seal. A file
+// that names a seal and no longer matches it has changed since it was sealed, so
+// the run stops before the scan and says so.
+var _pipelineIntake = null;
+var VO_LOCKED_COPY_NAME_RE = /-sealed-protected(?:[ _-]?\(?\d+\)?)?\.pdf$/i; // the name the locked copy is downloaded under
+
+// Reads the chosen files. `kept`: sealed before, and left as they are. `fresh`:
+// the documents to seal. `changed`: the fresh ones that name a seal they do not match.
+async function voReadIntake(files) {
+  var out = { kept: [], fresh: [], changed: [] };
+  for (var i = 0; i < files.length; i++) {
+    var bytes = await voReadFileBytes(files[i]), subject = '', when = null;
+    try {
+      var d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      subject = d.getSubject() || '';
+      when = d.getCreationDate();
+    } catch (e) { /* the merge or the scan says what is wrong with the file */ }
+    var it = { file: files[i], name: files[i].name, seal: await window.VoSealGuard.checkSeal(bytes, subject), own: voIsOwnOutputFileName(files[i].name) };
+    // A locked copy hides its seal and its pages from this page. The sealed copy
+    // without the password is the same document, and it is the one to put in.
+    if (!it.seal && VO_LOCKED_COPY_NAME_RE.test(files[i].name) && voPdfIsEncrypted(bytes)) {
+      throw new Error('"' + files[i].name + '" is the password-protected copy of a sealed document. Its seal and its pages cannot be read here while it is locked. Put in the sealed copy without the password instead (the one kept for verification). It will not be sealed again.');
+    }
+    if (it.seal && it.seal.state !== 'DIFFERS') {
+      it.bytes = bytes;
+      it.sealedAt = when && isFinite(when) ? when.toISOString() : null; // the sealing device's clock, inside the hashed bytes
+      out.kept.push(it);
+      continue;
+    }
+    it.sha512 = await computeSHA512(bytes);
+    if (it.seal) { it.sha256 = await computeSHA256(bytes); out.changed.push(it); }
+    out.fresh.push(it);
+  }
+  // The oldest seal first, so the pages of the original bundle keep their numbers.
+  out.kept.sort(function (a, b) { return (a.own - b.own) || String(a.sealedAt || '').localeCompare(String(b.sealedAt || '')); });
+  return out;
+}
+
+// Decides what this run seals and what it reads. `sealNow` is the file to seal,
+// null when every document was sealed before. `corpus` holds the pages to read when
+// they are more than that file; it is made in memory, never delivered and never sealed.
+async function voPrepareIntake(intake, forensic) {
+  var kept = intake.kept, fresh = intake.fresh, asFile = function (x) { return x.file; }, ranges = [];
+  function place(list) { list.forEach(function (x, i) { if (ranges[i]) { x.from = ranges[i].from; x.to = ranges[i].to; } }); }
+  voBundleOwnOutputPages = [];
+  intake.sealNow = fresh.length === 1 ? fresh[0].file : fresh.length
+    ? new File([await voMergeBundle(fresh.map(asFile), ranges)], 'evidence-bundle-' + fresh.length + '-docs.pdf', { type: 'application/pdf' }) : null;
+  place(fresh);
+  intake.file = intake.sealNow || kept[0].file;
+  intake.corpus = null;
+  intake.order = kept.filter(function (x) { return !x.own; }).concat(fresh, kept.filter(function (x) { return x.own; }));
+  if (forensic && kept.length && intake.order.length > 1) {
+    ranges = [];
+    intake.corpus = (await voMergeBundle(intake.order.map(asFile), ranges)).buffer;
+    place(intake.order);
+  }
+  return intake;
+}
+
+// What the reports print about each file: its seal, its SHA-512 and its pages.
+// null when no file of the run was sealed before. `made` is the seal of this run.
+function voRunSources(intake, made, pageCount) {
+  if (!intake || !(intake.kept.length + intake.changed.length)) return null;
+  var out = intake.kept.map(function (x) {
+    return { name: x.name, sealId: x.seal.sealId, sha512: x.seal.fileSha512, origSha512: x.seal.origSha512, sealedAt: x.sealedAt, before: true, state: x.seal.state, own: x.own, from: x.from || 1, to: x.to || pageCount };
+  });
+  if (made && intake.fresh.length) out.push({
+    name: made.name, sealId: made.sealId, sha512: made.sha512, sealedAt: made.sealedAt, before: false, own: false, front: made.front,
+    from: intake.fresh[0].from || 1, to: intake.fresh[intake.fresh.length - 1].to || pageCount,
+    files: intake.fresh.map(function (x) { return { name: x.name, sha512: x.sha512, from: x.from || null, to: x.to || null, names: x.seal ? x.seal.sealId : null }; })
+  });
+  return out.sort(function (a, b) { return a.from - b.from; });
+}
+
+// The files as the reports' document lists show them: this run's own first. Its
+// page count is its own, so the total travels beside the list (`pageCount`).
+function voRunDocuments(sources, own) {
+  if (!sources || sources.length < 2) return [own];
+  return sources.filter(function (s) { return s.sealId === own.sealId; }).map(function (s) { return Object.assign({}, own, { pageCount: s.to - s.from + 1 }); })
+    .concat(sources.filter(function (s) { return s.sealId !== own.sealId; }).map(function (s) { return { name: s.name, pageCount: s.to - s.from + 1, sha512: s.sha512, sealId: s.sealId }; }));
+}
+
+// The name a sealed copy is downloaded under.
+function voSealedCopyName(name, isProtected) {
+  return String(name || 'document.pdf').replace(/\.pdf$/i, '') + (isProtected ? '-protected' : '') + '-sealed.pdf';
+}
+
+// One line for the person sealing: what happened to the files that came in sealed.
+function voKeptSealLines(kept) {
+  return kept.map(function (x) {
+    return x.name + ' is sealed as ' + x.seal.sealId + '. ' + (x.seal.state === 'MATCHES' ? 'Its SHA-512 matches that seal.' : 'That seal is of the older kind, which does not hold the hash of the sealed file, so the match could not be checked here.') + ' It was left exactly as it is and was not sealed again.';
+  });
 }
 
 document.getElementById('uploadZone').addEventListener('click', () => document.getElementById('fileInput').click());
@@ -27398,42 +27644,38 @@ function initiateStripePayment() {
   }
 }
 
-// ==================== RE-SEAL GUARD ====================
-// A document that already carries a Verum seal is never sealed again by
-// default (owner report, 7 December 2026: an already-sealed bundle was sealed
-// a second time with no more than a "Found: VO-…" status note). A second seal
-// does not replace the first — it stacks over it, and the ORIGINAL seal
-// remains the one that verifies the document. The pipeline stops here; the
-// user either verifies the existing seal or deliberately confirms a chained
-// re-seal for THIS file (VoSealGuard.resealDecision keys the confirmation to
-// the file's SHA-256). When a chained re-seal proceeds, the existing CHAIN
-// mechanism records the prior seal(s) exactly as before — the seal format is
-// unchanged.
-function showResealGuard(chain, fileSha256) {
+// ==================== CHANGED-SINCE-SEALED GUARD ====================
+// A sealed document that matches its seal is never sealed again, and never stops a
+// run (founder ruling 27, 24 December 2026; the owner's report of 7 December was
+// that a sealed bundle was sealed a second time). This stop is for a file that names
+// a seal and does not match it: it changed after it was sealed, so it cannot be read
+// as the original. The user picks the sealed file itself, or confirms for THIS file
+// that it is sealed as a new document (VoSealGuard.resealDecision keys the answer to
+// the SHA-256). It runs before the scan, so nothing is done twice.
+function showResealGuard(changed, fileSha256) {
   // Render into the dedicated #resealGuard container — NEVER into #results
   // (same rule as #paymentGate: #results holds the static qrPreview canvas,
   // hash displays and download grid the pipeline depends on).
-  const guardEl = document.getElementById('resealGuard');
+  const guardEl = document.getElementById('resealGuard'), many = changed.length > 1;
   guardEl.classList.add('visible');
-  const sealList = chain.map(c => '<code style="background:rgba(212,168,67,0.15);padding:2px 6px;border-radius:4px;color:#D4A843;">' + escapeHtml((c && c.sealId) || 'unknown') + '</code>').join(' ');
+  const list = changed.map(c => '<li><strong style="color:#F8F9FA;">' + escapeHtml(c.name) + '</strong> names seal <code style="background:rgba(212,168,67,0.15);padding:2px 6px;border-radius:4px;color:#D4A843;">' + escapeHtml(c.seal.sealId) + '</code></li>').join('');
   guardEl.innerHTML =
-    '<h3 style="color:#D4A843;">&#9888; This document is already sealed</h3>' +
+    '<h3 style="color:#D4A843;">&#9888; ' + (many ? 'These files have changed since they were sealed' : 'This file has changed since it was sealed') + '</h3>' +
     '<div style="background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;margin:16px 0;font-size:13px;line-height:1.7;color:#D5D8DD;">' +
-    '<strong style="color:#F8F9FA;">Existing seal' + (chain.length > 1 ? 's' : '') + ' found in this file:</strong> ' + sealList + '<br><br>' +
-    'Sealing this document again does not replace the original seal — it stacks a second seal over the first, and <strong style="color:#F8F9FA;">the original seal remains the one that verifies the document</strong>.' +
-    (chain.length > 1 ? ' This file already carries a chain of ' + chain.length + ' seals.' : '') +
-    '<br><br>If you received this document already sealed, <strong style="color:#F8F9FA;">verify the existing seal</strong> rather than sealing it again. The verify page reads the seal record and its chain of custody.' +
+    '<ul style="margin:0 0 12px 18px;padding:0;">' + list + '</ul>' +
+    'The SHA-512 of the file does not match that seal, so it cannot be read as the sealed original. Altering a file causes this, and so does opening it in a PDF editor and saving it. ' +
+    '<strong style="color:#F8F9FA;">Use the sealed file exactly as it was downloaded.</strong> The original seal is untouched.' +
     '</div>' +
     '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;">' +
-    '<a href="/verify.html" class="download-btn primary" style="flex:1;min-width:140px;text-decoration:none;text-align:center;">&#128269; Verify the existing seal</a>' +
-    '<button onclick="cancelReseal()" class="download-btn" style="flex:1;min-width:140px;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">Choose a different document</button>' +
+    '<button onclick="cancelReseal()" class="download-btn primary" style="flex:1;min-width:140px;">Choose the original sealed file</button>' +
+    '<a href="/verify.html" class="download-btn" style="flex:1;min-width:140px;text-decoration:none;text-align:center;background:transparent;border:1px solid #4A7EC7;color:#4A7EC7;">&#128269; Open the Verification Hub</a>' +
     '</div>' +
     '<div style="margin-top:16px;border-top:1px solid rgba(26,46,82,0.5);padding-top:14px;">' +
     '<label style="display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:1.6;color:#D5D8DD;cursor:pointer;">' +
     '<input type="checkbox" id="resealConfirmBox" onchange="document.getElementById(\'resealConfirmBtn\').disabled = !this.checked;" style="margin-top:3px;">' +
-    '<span>I understand the original seal remains the one that verifies the document, and I need to seal a new copy as an explicit chain of custody — the new seal will record the prior seal' + (chain.length > 1 ? 's' : '') + ' in its chain.</span>' +
+    '<span>I have only this copy. Seal it as a new document, with today\'s date. It will not carry the date of the seal it names, and the report will say that it does not match that seal.</span>' +
     '</label>' +
-    '<button id="resealConfirmBtn" onclick="confirmChainedReseal(\'' + fileSha256 + '\')" class="download-btn" disabled style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">&#9888; Seal again as a chain of custody</button>' +
+    '<button id="resealConfirmBtn" onclick="confirmChainedReseal(\'' + fileSha256 + '\')" class="download-btn" disabled style="margin-top:12px;width:100%;background:transparent;border:1px solid #D4A843;color:#D4A843;">&#128279; Seal it as a new document</button>' +
     '</div>';
   guardEl.scrollIntoView({ behavior: 'smooth' });
   document.getElementById('sealBtn').disabled = false;
@@ -27443,10 +27685,7 @@ async function confirmChainedReseal(fileSha256) {
   // Per-file, per-session confirmation: resealDecision passes only when this
   // hash matches the file being sealed, so confirming one document never
   // blesses another. Re-enter through startSealing() (the button's own path):
-  // the analysis phase re-runs, the guard passes for this exact file, and the
-  // payment gates still apply. (Calling voRunSealingPipeline() directly would
-  // seal from unstored state — the guard stops BEFORE _pipeline state is
-  // written — and would skip the payment gates.)
+  // the guard passes for this exact file and the payment gates still apply.
   window._voResealConfirmedFor = fileSha256;
   document.getElementById('resealGuard').classList.remove('visible');
   try {
@@ -27645,6 +27884,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   // and the Seal Certificate carries the QR and seal record instead. This
   // replaces a hard pipeline crash observed in production.
   window._voSealedAsIs = false;
+  window._voSealFrontPages = 0; // the seal cover and the password notice, put before the document
   let pdf;
   try {
     pdf = await PDFDocument.load(origBytes);
@@ -27881,6 +28121,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
   // the cover said "1/2" for a bundle that ships as three pages.
   const noticeAt = password ? (voCoverMade ? 1 : 0) : -1;
   const pageCount = pages.length + (noticeAt >= 0 ? 1 : 0);
+  window._voSealFrontPages = (voCoverMade ? 1 : 0) + (noticeAt >= 0 ? 1 : 0);
 
   for (let i = 0; i < pages.length; i++) {
     const pg = pages[i];
@@ -28945,22 +29186,8 @@ async function voStartSealingRun() {
   // un-revoked object URLs onto the tab until downloads/share start failing.
   voRevokeAllObjectURLs();
 
-  // Multi-document bundle: merge the selected PDFs into one so the seal covers
-  // the whole set and the forensic engine analyses them as a single corpus
-  // (cross-document contradictions only surface when read together). A single
-  // file is left exactly as-is, preserving password-protected handling.
-  if (selectedFiles.length > 1) {
-    try {
-      var _bundleBytes = await voMergeBundle(selectedFiles);
-      selectedFile = new File([_bundleBytes], 'evidence-bundle-' + selectedFiles.length + '-docs.pdf', { type: 'application/pdf' });
-    } catch (mergeErr) {
-      alert(mergeErr && mergeErr.message ? mergeErr.message : 'Could not merge the selected documents.');
-      return;
-    }
-  } else if (selectedFiles.length === 1) {
-    selectedFile = selectedFiles[0];
-  }
-  if (!selectedFile) return;
+  var chosen = selectedFiles.length ? selectedFiles.slice() : (selectedFile ? [selectedFile] : []);
+  if (!chosen.length) return;
 
   // Pre-flight (annexure EB, 11 Sep 2026): a forensic report needs the
   // forensic service. The 528-page run was made on an address that answered
@@ -28979,8 +29206,29 @@ async function voStartSealingRun() {
     }
   }
 
-  maybeRunGatekeep(); // advisory only — NEVER blocks sealing
+  // Which files are sealed already, and what is left to seal (founder ruling 27).
+  // Several new documents are merged into one, so the seal covers the whole set and
+  // the engine reads them as a single corpus (cross-document contradictions only
+  // surface when read together). A single file is left exactly as it is.
   document.getElementById('sealBtn').disabled = true;
+  document.getElementById('resealGuard').classList.remove('visible');
+  var intake;
+  try {
+    intake = await voReadIntake(chosen);
+    var _changedKey = intake.changed.map(function (x) { return x.sha256; }).join('+');
+    if (window.VoSealGuard.resealDecision(intake.changed.map(function (x) { return { sealId: x.seal.sealId }; }), window._voResealConfirmedFor, _changedKey).action === 'block') {
+      showResealGuard(intake.changed, _changedKey);
+      return; // STOP before the scan: the file is not the one that was sealed
+    }
+    await voPrepareIntake(intake, sealMode === 'forensic');
+  } catch (intakeErr) {
+    alert(intakeErr && intakeErr.message ? intakeErr.message : 'Could not read the selected documents.');
+    document.getElementById('sealBtn').disabled = false;
+    return;
+  }
+  selectedFile = intake.file;
+
+  maybeRunGatekeep(); // advisory only — NEVER blocks sealing
   document.getElementById('pipeline').classList.add('visible');
   document.getElementById('results').classList.remove('visible');
   for (let i = 1; i <= 8; i++) updateStep(i, 'pending', '');
@@ -29003,6 +29251,9 @@ async function voStartSealingRun() {
     deviceInfo = captureDevice();
     gpsCoords = await gpsPromise;
     updateStep(1, 'complete', gpsCoords ? gpsCoords.lat + ',' + gpsCoords.lng : 'GPS declined');
+    if (intake.kept.length) updateStep(4, 'processing', 'Already sealed, left as it is: ' + intake.kept.map(function (x) { return x.seal.sealId + (x.seal.state === 'MATCHES' ? ' (SHA-512 matches)' : ''); }).join(', '));
+    // The pages to read: this run's document, and with it every file sealed before.
+    var scanBytes = intake.corpus || fileBytes;
 
     // Step 1.5: Forensic Contradiction Engine — FORENSIC ANALYSIS MODE ONLY.
     // Seal Only mode performs no content analysis of any kind: the seal proves
@@ -29021,7 +29272,7 @@ async function voStartSealingRun() {
       if (isAiReviewEnabled()) {
         classifyPromise = (async function() {
           try {
-            var tokens = await extractPdfText(fileBytes);
+            var tokens = await extractPdfText(scanBytes);
             var fullSample = (Array.isArray(tokens) ? tokens.join(' ') : String(tokens || '')).replace(/\s+/g, ' ').trim();
             // Keep a larger excerpt for the narrator (real names/dates/amounts);
             // classify still only needs the first 4000 chars for triage.
@@ -29043,7 +29294,7 @@ async function voStartSealingRun() {
         // and the whole scan failed with "runForensicEngine is not defined".
         // Re-fetch any that did not arrive before the scan runs.
         await voEnsureForensicScripts(function(msg){ updateStep('Fraud','processing',msg); });
-        var pdfDocForForensics = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+        var pdfDocForForensics = await PDFDocument.load(scanBytes, { ignoreEncryption: true });
         _pipelinePageCount = pdfDocForForensics.getPageCount();
         updateStep('Fraud', 'processing', 'Scanning ' + _pipelinePageCount + ' page(s) - 62 contradiction detectors running...');
         // The signed rule package (engine-update loop) is decided BEFORE the scan so
@@ -29051,7 +29302,7 @@ async function voStartSealingRun() {
         try {
           await Promise.race([voLoadRulePackage(), new Promise(function (r) { setTimeout(r, VO_RULES_FETCH_TIMEOUT_MS + 500); })]);
         } catch (eRP) {}
-        forensicResult = await runForensicEngine(fileBytes, pdfDocForForensics, function (done, total) {
+        forensicResult = await runForensicEngine(scanBytes, pdfDocForForensics, function (done, total) {
           updateStep('Fraud', 'processing', 'Scanning page ' + done + ' of ' + total + ' - 62 contradiction detectors running...');
         }, {
           referenceTime: new Date().toISOString(), // the analysis instant is an input, never read by the engine (determinism): it dates the "dated after its analysis" note
@@ -29103,29 +29354,16 @@ async function voStartSealingRun() {
     sha256 = await computeSHA256(fileBytes);
     sha512 = await computeSHA512(fileBytes);
     sealId = 'VO-' + sha512.substring(0, 12).toUpperCase();
+    if (!intake.sealNow) sealId = intake.kept[0].seal.sealId; // it keeps the seal it came with
     updateStep(2, 'complete', sha256.substring(0, 16) + '...');
 
-    // Detect existing seals
-    updateStep(4, 'processing', 'Checking for previous seals...');
-    chain = await detectExistingSeal(fileBytes);
-    updateStep(4, 'processing', chain.length > 0 ? 'Found: ' + chain.map(c => c.sealId).join(', ') : 'No previous seals');
-
-    // Re-seal guard (owner report, 7 December 2026): an already-sealed
-    // document was sealed a second time with no more than the "Found:" note
-    // above. Detection without a stop is a chain the user never asked for.
-    // Block by default; only a deliberate per-file confirmation (keyed to the
-    // file's SHA-256) allows a chained re-seal, recorded by the existing
-    // CHAIN mechanism. The seal format is unchanged.
-    var _reseal = window.VoSealGuard.resealDecision(chain, window._voResealConfirmedFor, sha256);
-    if (_reseal.action === 'block') {
-      updateStep(4, 'error', 'Already sealed: ' + _reseal.priorSeals.join(', '));
-      showResealGuard(chain, sha256);
-      return; // STOP — user must verify the existing seal or explicitly confirm a chained re-seal
-    }
+    // A file confirmed as a new document names the seal it no longer matches: the
+    // CHAIN mechanism records it. A sealed file that was left alone has no new seal.
+    if (intake.sealNow) chain = await detectExistingSeal(fileBytes);
 
     // === COMMERCIAL DETECTION ===
     updateStep(3, 'processing', 'Scanning document for commercial content...');
-    detection = await detectCommercialDocument(fileBytes);
+    detection = intake.sealNow ? await detectCommercialDocument(fileBytes) : { isCommercial: false, matches: [], count: 0 }; // nothing is sealed, so there is nothing to license
     updateStep(3, 'complete', detection.isCommercial ? 'Commercial: ' + detection.count + ' matches' : 'Private document');
 
     // Store pipeline state
@@ -29136,6 +29374,7 @@ async function voStartSealingRun() {
     _pipelineRunSeq = (window._voRunSeq || 0) + 1;
     window._voRunSeq = _pipelineRunSeq;
     _pipelineChain = chain;
+    _pipelineIntake = intake;
     _pipelineDetection = detection;
     _pipelineFraudResult = forensicResult;
 
@@ -30738,7 +30977,7 @@ function voBuildB9Disclosure(fileName, fileSha512, payload, evaluation, rulePack
   };
 }
 
-function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
+function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo, sources) {
   var list = (result && Array.isArray(result.findings)) ? result.findings.filter(Boolean) : [];
   var caseIdentifiers = voCaseIdentifiers(result && result.pageTexts);
   var ctById = voCtMapById();
@@ -31005,7 +31244,7 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
         binding_rules: rules
       };
     })(),
-    findings_json_version: '1.14.0',
+    findings_json_version: '1.15.0',
     generated_utc: new Date().toISOString(),
     // v1.14.0 (Phase 1, Directive 6): every extraction limit of the run - unread
     // pages, failed or low-confidence OCR, OCR candidates withheld, observations
@@ -31017,6 +31256,16 @@ function buildFindingsJson(result, docName, docSha512, pageCount, caseInfo) {
     b9_candidates_evaluated: (result && Array.isArray(result.b9CandidatesEvaluated)) ? result.b9CandidatesEvaluated : [],
     analysis_reference_utc: (result && result.referenceTime) || null,
     source_bundle: docName,
+    // v1.15.0 (founder ruling 27): the sealed files of the run in page order, when
+    // one of them came in already sealed; [] otherwise. A page number in this file
+    // counts through all of them, and corpus_sha512 is that of source_bundle alone.
+    source_files: (Array.isArray(sources) ? sources : []).map(function (x) {
+      return {
+        name: x.name, seal_id: x.sealId, sha512: x.sha512 || null, sealed_at: x.sealedAt || null, sealed_before_this_run: x.before === true,
+        seal_check: x.before ? x.state : 'SEALED_IN_THIS_RUN', first_page: x.from, last_page: x.to, pages_before_in_file: x.front || 0, own_output: x.own === true,
+        documents: (x.files || []).map(function (f) { return { name: f.name, sha512: f.sha512, first_page: f.from, last_page: f.to, names_unmatched_seal: f.names }; })
+      };
+    }),
     // The canonical taxonomy, in full, from the engine's sealed
     // CONTRADICTION_TYPES map. One numbering, one meaning — any database or
     // report built from this file inherits the sealed taxonomy instead of
@@ -32089,6 +32338,12 @@ async function voTechnicalReportTextForNarrative(pdfBytes, maxChars, maxPages) {
 // Drive the writer sections one call at a time. Returns everything the PDF
 // builder needs. Never throws for a failed section — that section simply
 // records generated:false and the builder prints its deterministic twin.
+// The findings JSON as the AI writer gets it: without `source_files`, the names,
+// hashes and seals of the files sealed before, which it has no use for.
+function voFindingsJsonForAi(json) {
+  return json ? JSON.stringify(Object.assign({}, json, { source_files: undefined }), null, 2) : '';
+}
+
 async function aiHumanReport(findings, ctxIn) {
   // Hard ordering rule (founder, 2026-10-11): the narrator sees the record only
   // AFTER the technical report exists under seal. The caller passes that seal's
@@ -33527,6 +33782,10 @@ async function runSealingPipeline() {
     forensicNarrativeParts: null, forensicNarrativeError: null
   };
   var sealId = _pipelineSealId;
+  // Founder ruling 27: when every document came in sealed, nothing is stamped or
+  // sealed here; the reports are made about the sealed file as it stands.
+  var intake = _pipelineIntake, keptAsIs = !!(intake && !intake.sealNow);
+  runPacks.intake = intake;
   var otsDigestHex = '';
   var chain = _pipelineChain;
   var fraudResult = _pipelineFraudResult;
@@ -33563,7 +33822,8 @@ async function runSealingPipeline() {
   updateStep(3, 'pending', 'Timestamping after the delivered file is final');
 
   // Step 4: Watermark
-  updateStep(4, 'complete', chain.length > 0 ? 'Chain: ' + chain.length + ' prev' : 'No chain');
+  var keptIds = intake ? intake.kept.map(function (x) { return x.seal.sealId; }).join(', ') : '';
+  updateStep(4, 'complete', keptAsIs ? 'Already sealed as ' + keptIds + ': not stamped again' : keptIds ? 'New documents only. ' + keptIds + ' left as it is' : chain.length > 0 ? 'Chain: ' + chain.length + ' prev' : 'No chain');
 
   // Step 5: QR — encode full forensic data for verify page
   updateStep(5, 'processing');
@@ -33586,12 +33846,12 @@ async function runSealingPipeline() {
   // and the UI states the omission honestly.
   var qrOmitted = false;
   try {
-    qrDataURL = await generateQRDataURL(qrContent, 400);
+    if (!keptAsIs) qrDataURL = await generateQRDataURL(qrContent, 400);
   } catch (qrErr) {
     console.warn('QR generation failed (seal continues without QR):', qrErr);
     qrDataURL = null;
   }
-  if (!qrDataURL) qrOmitted = true;
+  if (!qrDataURL && !keptAsIs) qrOmitted = true;
   try {
     var pC = document.getElementById('qrPreview');
     if (pC && pC.getContext) {
@@ -33608,14 +33868,17 @@ async function runSealingPipeline() {
     var qrNoteEl = document.getElementById('qrPreviewNote');
     if (qrNoteEl) qrNoteEl.textContent = 'QR code omitted for this seal (generation failed). The original SHA-512 fingerprint and seal footer remain; the PDF Subject carries the delivered-file OTS scheme, and the detached receipt carries the timestamp proof.';
   } else {
-    updateStep(5, 'complete');
+    updateStep(5, 'complete', keptAsIs ? 'The document keeps its own QR code' : '');
   }
 
   // Step 6: Seal Footer  (password already validated and set up front)
-  updateStep(6, 'processing', 'Compositing ' + selectedFile.name + '...');
+  updateStep(6, 'processing', keptAsIs ? '' : 'Compositing ' + selectedFile.name + '...');
   senderEmail = document.getElementById('senderEmail')?.value?.trim() || '';
   await voEnsureWatermark(); // retry the watermark if the boot-time fetch dropped
-  sealedBytes = await buildSealedPDF(fileBytes, qrDataURL, sealId, sha512, sha256, document.getElementById('clientName').value || '', password, senderEmail, chain, fraudResult, meta);
+  if (keptAsIs) {
+    sealedBytes = intake.kept[0].bytes; // the file as it came in, byte for byte
+    window._voSealedFileHash = intake.kept[0].seal.sealedHash;
+  } else sealedBytes = await buildSealedPDF(fileBytes, qrDataURL, sealId, sha512, sha256, document.getElementById('clientName').value || '', password, senderEmail, chain, fraudResult, meta);
   if (window._voSealedAsIs) {
     updateStep(6, 'complete', 'Protected PDF — sealed as-is; seal record lives on the Seal Certificate');
   } else if (window._voCropNormalizedPages > 0) {
@@ -33653,7 +33916,7 @@ async function runSealingPipeline() {
       window._voEncFormat = 'voice';
     }
   }
-  updateStep(6, 'complete');
+  updateStep(6, 'complete', keptAsIs ? 'It keeps the seal it came with' : '');
 
   // Delivered-file fingerprint: the SHA-512 of the exact bytes the user
   // downloads (the password-protected copy when one was made) — the number
@@ -33674,14 +33937,29 @@ async function runSealingPipeline() {
   // digest and calendar status live in the receipt and anchor certificate; they
   // were not embedded in the already-sealed QR. Password-protected deliveries
   // timestamp the encrypted bytes the recipient actually receives.
-  updateStep(3, 'processing', 'Contacting a.pool.opentimestamps.org...');
-  var otsSubmission = await voSubmitDeliveredFileOTS(_deliveredBytes);
-  otsDigestHex = otsSubmission.digestHex;
-  otsResult = otsSubmission.result;
+  // A file sealed before is not timestamped again: a new receipt would only carry a
+  // later date.
+  if (keptAsIs) otsResult = { success: false, kept: true, error: '' };
+  else {
+    updateStep(3, 'processing', 'Contacting a.pool.opentimestamps.org...');
+    var otsSubmission = await voSubmitDeliveredFileOTS(_deliveredBytes);
+    otsDigestHex = otsSubmission.digestHex;
+    otsResult = otsSubmission.result;
+  }
   meta.otsDigest = otsDigestHex;
   meta.otsStatus = !!otsResult.success;
   meta.otsDigestScheme = VO_OTS_DELIVERED_FILE_SCHEME;
-  updateStep(3, otsResult.success ? 'complete' : 'error', otsResult.success ? 'Submitted delivered-file digest' : otsResult.error);
+  updateStep(3, otsResult.success || keptAsIs ? 'complete' : 'error', keptAsIs ? 'Sealed before this run: no new timestamp' : otsResult.success ? 'Submitted delivered-file digest' : otsResult.error);
+
+  // How many pages the seal put in front of the document it was given.
+  var sealFront = keptAsIs ? 0 : (window._voSealFrontPages | 0);
+  // What the reports say about each file: its seal, its SHA-512 and its pages.
+  // The plain sealed copy is named, also when a protected copy is delivered.
+  var runSources = voRunSources(intake, keptAsIs ? null : {
+    name: voSealedCopyName(selectedFile.name, !!password), front: sealFront, sealId: sealId, sealedAt: new Date(meta.t || Date.now()).toISOString(),
+    sha512: encryptedBytes ? await computeSHA512(sealedBytes) : window._voDeliveredFileHash
+  }, _pipelinePageCount || null);
+  var runDocuments = voRunDocuments(runSources, { name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null });
 
   // Retract the selection-time "password-protected" warning when the file
   // was in fact loaded and stamped. The selection detector is a byte-pattern
@@ -33867,7 +34145,7 @@ async function runSealingPipeline() {
           }
           b9NextFindings.splice.apply(b9NextFindings, [b9InsertAt, 0].concat(b9New));
         }
-        var b9Name = String(selectedFile.name || 'document').replace(/\.pdf$/i, '') + '-brain9-recommendations.json';
+        var b9Name = String(selectedFile.name || 'document').replace(/\.pdf$/i, '').replace(keptAsIs ? /-sealed(?:[- ]?\(?\d+\)?)?$/i : /$^/, '') + '-brain9-recommendations.json';
         var b9Payload = voBuildBrain9Payload(selectedFile.name, new Date().toISOString(), _pipelineB9Info, _pipelineB9Recs);
         var b9Bytes = new TextEncoder().encode(JSON.stringify(b9Payload, null, 2));
         var b9Sha512 = await computeSHA512(b9Bytes);
@@ -33970,7 +34248,7 @@ async function runSealingPipeline() {
   window._voSealCert = null;
   window._voSealCertPrivate = null;
   window._voSealCertPrivateFailed = false;
-  if (sealMode !== 'forensic') {
+  if (sealMode !== 'forensic' && !keptAsIs) {
     try {
       updateStep(7, 'processing', 'Building seal certificate...');
       var certBase = {
@@ -34098,13 +34376,10 @@ async function runSealingPipeline() {
 
       var reportBytes = await window.VerumReport.build({
         findings: reportFraudResult,
-        documents: [{
-          name: selectedFile.name,
-          pageCount: _pipelinePageCount || null,
-          sha512: sha512,
-          sealId: sealId,
-          bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null
-        }],
+        documents: runDocuments,
+        pageCount: _pipelinePageCount || null,
+        sources: runSources,
+        sealFrontPages: sealFront,
         identity: (function () {
           var ci = voCaseDetails();
           return {
@@ -34211,7 +34486,7 @@ async function runSealingPipeline() {
       try {
         window._voAiReviewApplied = !!(aiReviewInfo && aiReviewInfo.applied === true);
         window._voFindingsJson = buildFindingsJson(
-          reportFraudResult, selectedFile.name, sha512, _pipelinePageCount || 0, voCaseDetails());
+          reportFraudResult, selectedFile.name, sha512, _pipelinePageCount || 0, voCaseDetails(), runSources);
         runPacks.findingsJson = window._voFindingsJson;
       } catch (fjErr) {
         console.warn('Findings JSON generation failed (report unaffected):', fjErr);
@@ -34232,7 +34507,10 @@ async function runSealingPipeline() {
         recordInput = {
           findings: reportFraudResult,
           aiReading: aiReading,
-          documents: [{ name: selectedFile.name, pageCount: _pipelinePageCount || null, sha512: sha512, sealId: sealId, sha256: sha256 || null, bytes: fileBytes ? (fileBytes.byteLength || fileBytes.length) : null }],
+          documents: runDocuments,
+          pageCount: _pipelinePageCount || null,
+          sources: runSources,
+          sealFrontPages: sealFront,
           identity: (function () {
             var ci3 = voCaseDetails();
             return { fullName: document.getElementById('clientName') ? (document.getElementById('clientName').value || '') : '', caseName: ci3.caseName || undefined, caseRefs: ci3.caseRefs || undefined, parties: ci3.parties || undefined, jurisdiction: ci3.jurisdiction || undefined };
@@ -34273,7 +34551,7 @@ async function runSealingPipeline() {
             technicalSealId: reportPack.sealId,
             technicalSha512: reportPack.sha512,
             technicalReport: technicalReportContext,
-            findingsJsonText: runPacks.findingsJson ? JSON.stringify(runPacks.findingsJson, null, 2) : '',
+            findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),
             onProgress: function (i, n, sec) { updateStep(7, 'processing', 'Court-ready narrative: section ' + i + ' of ' + n + ' (' + String(sec).replace(/_/g, ' ') + ')...'); }
           });
           var humanSuppression = typeof window.VerumReport._voHumanNarratorSuppression === 'function'
@@ -34381,7 +34659,7 @@ async function runSealingPipeline() {
               technicalSealId: runPacks.reportPack.sealId,
               technicalSha512: runPacks.reportPack.sha512,
               technicalReport: technicalReportContext,
-              findingsJsonText: runPacks.findingsJson ? JSON.stringify(runPacks.findingsJson, null, 2) : '',
+              findingsJsonText: voFindingsJsonForAi(runPacks.findingsJson),
               runInput: runPacks.forensicNarrativeInput,
               onProgress: function (i, n) { updateStep(7, 'processing', 'Writing the standalone forensic narrative: part ' + i + ' of ' + n + '...'); }
             }, narrativePlan);
@@ -34405,6 +34683,7 @@ async function runSealingPipeline() {
             var narrativeOptions = {
               narrativeParts: forensicParts,
               documents: [{ name: runPacks.forensicNarrativeInput.documentName, pageCount: runPacks.forensicNarrativeInput.pageCount || null, sha512: sha512, sealId: sealId }],
+              sources: runSources,
               generatedAt: new Date().toISOString(),
               technicalSealId: runPacks.reportPack.sealId,
               technicalSha512: runPacks.reportPack.sha512,
@@ -34788,6 +35067,9 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   window._voShareBytes = null;
   window._voShareName = null;
   window._voShareType = null;
+  // Founder ruling 27: a document that came in sealed was not sealed here.
+  var intake = runPacks.intake || null, kept = intake ? intake.kept : [], keptAsIs = !!(intake && !intake.sealNow);
+  voShowKeptSeals(kept, keptAsIs);
   document.getElementById('sha256Display').textContent = sha256;
   document.getElementById('sha512Display').textContent = sha512;
   document.getElementById('sealIdDisplay').textContent = sealId;
@@ -34838,8 +35120,8 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       var origSize = (typeof selectedFile !== 'undefined' && selectedFile && typeof selectedFile.size === 'number') ? selectedFile.size : null;
       var sealedSize = (sealedBytes && typeof sealedBytes.byteLength === 'number') ? sealedBytes.byteLength : (sealedBytes && sealedBytes.length) || null;
       if (sealedSize) {
-        var sizeTxt = 'Sealed ' + voFmtBytes(sealedSize);
-        if (origSize) sizeTxt = 'Original ' + voFmtBytes(origSize) + '  →  ' + sizeTxt + ' (' + (sealedSize >= origSize ? '+' : '−') + voFmtBytes(Math.abs(sealedSize - origSize)) + ' for the watermark, QR and footer on every page)';
+        var sizeTxt = 'Sealed ' + voFmtBytes(sealedSize) + (keptAsIs ? ' (unchanged)' : '');
+        if (origSize && !keptAsIs) sizeTxt = 'Original ' + voFmtBytes(origSize) + '  →  ' + sizeTxt + ' (' + (sealedSize >= origSize ? '+' : '−') + voFmtBytes(Math.abs(sealedSize - origSize)) + ' for the watermark, QR and footer on every page)';
         document.getElementById('sizeDisplay').textContent = sizeTxt;
         sizeRow.style.display = 'block';
       } else { sizeRow.style.display = 'none'; }
@@ -34917,7 +35199,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       classHtml +
       findingsHtml + serialHtml +
       '<br><em>Each finding is stated as fact, anchored to the record; the verdict on any person is for the court. ' +
-      'Your original document has been sealed pristine — no forensic markings were added to its pages. ' +
+      (keptAsIs ? 'Your sealed document was left exactly as it came in — nothing was added to its pages. ' : 'Your original document has been sealed pristine — no forensic markings were added to its pages. ') +
       'The seal verifies the exact document state and makes later alteration detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never gives a verdict. Verdicts belong to the court. ' +
       'Full detail is presented in the sealed forensic report (download below).</em>' +
       '</p>';
@@ -34936,14 +35218,16 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     var vChainIds = (chain || []).map(function(c) { return c.sealId; }).filter(function(id) { return id && id !== sealId; });
     verifyUrl += '&m=' + encodeURIComponent(utf8ToBase64(JSON.stringify(buildQrPayload(meta, vChainIds))));
   } catch(e) {}
-  document.getElementById('verifyLink').href = verifyUrl;
+  // A link made here would carry today's date: the sealed file has its own QR code.
+  document.getElementById('verifyLink').href = keptAsIs ? 'https://verumglobal.foundation/verify.html' : verifyUrl;
 
   const el = document.getElementById('otsStatus');
-  if (otsResult && otsResult.success) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; OpenTimestamps proof received — Bitcoin confirmation pending (~1-2 hours)'; }
+  if (keptAsIs) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; Sealed before this run, so no new timestamp was asked for. If it was given an OpenTimestamps receipt then, that receipt dates it.'; }
+  else if (otsResult && otsResult.success) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; OpenTimestamps proof received — Bitcoin confirmation pending (~1-2 hours)'; }
   else { el.className = 'ots-status error'; el.innerHTML = '&#9888; Calendar servers temporarily unavailable — SHA-256 recorded for retry.'; }
 
-  const base = selectedFile.name.replace(/\.pdf$/i, '');
-  const suffix = password ? '-protected' : '';
+  const base = selectedFile.name.replace(/\.pdf$/i, '').replace(keptAsIs ? /-sealed(?:[- ]?\(?\d+\)?)?$/i : /$^/, '');
+  const sealedName = keptAsIs ? selectedFile.name : voSealedCopyName(selectedFile.name, !!password);
   // SEAL GUARD (VO-SG): the enforced exit. A document may only leave Verum if
   // it carries a real seal marker — "no seal = Verum Omnis never issued it".
   // This blocks the case where buildSealedPDF() hit its fallback and produced an
@@ -34952,9 +35236,11 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   // these same bytes, which are asserted here before any encryption ran.)
   const sL = document.getElementById('downloadSealedPdf');
   try {
-    window.VoSealGuard.assertSealed(sealedBytes, base + '-sealed.pdf');
+    window.VoSealGuard.assertSealed(sealedBytes, sealedName);
     const sU = voMakeObjectURL(new Blob([sealedBytes], {type: 'application/pdf'}));
-    sL.href = sU; sL.download = base + suffix + '-sealed.pdf';
+    sL.href = sU; sL.download = sealedName;
+    if (!sL.dataset.label) sL.dataset.label = sL.innerHTML;
+    sL.innerHTML = keptAsIs ? '&#11015; Your sealed document, unchanged' : sL.dataset.label;
   } catch (guardErr) {
     console.error('[SEAL-GUARD] Refused to release an unsealed document:', guardErr && guardErr.message);
     sL.removeAttribute('href');
@@ -35207,12 +35493,12 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       const downloadGrid = document.getElementById('downloadGrid');
       const encL = document.createElement('a');
       encL.href = voMakeObjectURL(new Blob([encryptedBytes], { type: 'application/octet-stream' }));
-      encL.download = base + suffix + '-sealed.voice';
+      encL.download = base + '-protected-sealed.voice';
       encL.className = 'download-btn';
       encL.innerHTML = '&#11015; Download .VOICE (Encrypted)';
       if (sL.nextSibling) downloadGrid.insertBefore(encL, sL.nextSibling); else downloadGrid.appendChild(encL);
       window._voShareBytes = encryptedBytes;
-      window._voShareName = base + suffix + '-sealed.voice';
+      window._voShareName = base + '-protected-sealed.voice';
       window._voShareType = 'application/octet-stream';
       window._voShareText =
         'This document is sealed with Verum Omnis (SHA-512 fingerprint + Bitcoin blockchain timestamp) and cannot be altered without detection.\n\n' +
@@ -35242,7 +35528,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
     // No password: the sealed PDF itself is the thing to share. SEAL GUARD
     // (VO-SG): only ever share a genuinely sealed document.
     window._voShareBytes = sealedBytes;
-    window._voShareName = base + '-sealed.pdf';
+    window._voShareName = sealedName;
     window._voShareType = 'application/pdf';
     window._voShareText =
       'This document is cryptographically sealed with Verum Omnis — a SHA-512 fingerprint, submitted to OpenTimestamps for anchoring to the Bitcoin blockchain. Any change to it is detectable, and once Bitcoin confirms the anchor it fixes the latest time by which the document existed. Anyone can check it free, no account needed, at https://verumglobal.foundation/verify.html';
@@ -35263,6 +35549,11 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   if (window._voShareBytes) {
     window._voShareFiles.push({ bytes: window._voShareBytes, name: window._voShareName, type: window._voShareType });
   }
+  // The reports cite the files that were sealed before, so those go along, unchanged.
+  // With a password set nothing unprotected is added: the user is told which file to send.
+  if (!password) kept.forEach(function (x) {
+    if (!(keptAsIs && x === kept[0]) && window.VoSealGuard.isSealed(x.bytes)) window._voShareFiles.push({ bytes: x.bytes, name: x.name, type: 'application/pdf' });
+  });
   if (runPacks.reportPack && runPacks.reportPack.bytes && window.VoSealGuard.isSealed(runPacks.reportPack.bytes)) {
     window._voShareFiles.push({ bytes: runPacks.reportPack.bytes, name: base + '-forensic-report-sealed.pdf', type: 'application/pdf' });
   }
@@ -35345,8 +35636,32 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   document.getElementById('results').scrollIntoView({behavior:'smooth'});
 }
 
+// Says on the results page which files came in sealed and were left alone.
+function voShowKeptSeals(kept, keptAsIs) {
+  var box = document.getElementById('results'), h = box.querySelector('h3'), note = document.getElementById('keptSealNote');
+  if (h) h.textContent = keptAsIs ? 'Already Sealed: Not Sealed Again' : kept.length ? 'New Documents Sealed' : 'Document Sealed';
+  ['.preview-section', '.qr-section'].forEach(function (q) { var e = box.querySelector(q); if (e) e.style.display = keptAsIs ? 'none' : ''; });
+  if (note) note.remove();
+  if (!kept.length) return;
+  note = document.createElement('div');
+  note.id = 'keptSealNote';
+  note.className = 'ots-status complete';
+  note.style.cssText = 'display:block;line-height:1.7;text-align:left;';
+  voKeptSealLines(kept).concat(keptAsIs
+    ? (sealMode === 'forensic' ? [kept.length > 1 ? 'The reports below are about those sealed files, and they name each seal.' : 'The reports below are about that sealed file, and they name its seal.'] : ['There was nothing new to seal. To have it read, choose "Seal document with forensic report". To add evidence, put the new documents in with it.'])
+    : ['The new documents were sealed on their own, with today\'s date.' + (sealMode === 'forensic' ? ' The reports cover all of the files and name each seal.' : '')],
+  ['The check compares a file with the seal inside it. Anyone can repeat it at the Verification Hub (verify.html).']).forEach(function (t) {
+    var p = document.createElement('div');
+    p.textContent = t;
+    note.appendChild(p);
+  });
+  if (h && h.parentNode === box) box.insertBefore(note, h.nextSibling); else box.insertBefore(note, box.firstChild);
+}
+
 function resetSealing() {
   if (_voSealRunActive) return;
+  document.getElementById('resealGuard').classList.remove('visible');
+  _pipelineIntake = null;
   document.getElementById('results').classList.remove('visible');
   document.getElementById('pipeline').classList.remove('visible');
   for (let i = 1; i <= 8; i++) updateStep(i, 'pending', '');
