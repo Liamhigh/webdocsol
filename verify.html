@@ -129,7 +129,7 @@
   .upload-zone .icon { font-size: 48px; margin-bottom: 16px; }
   .upload-zone p { font-size: 1rem; color: #D5D8DD; }
   .upload-zone .hint { font-size: 0.85rem; color: #4A7EC7; margin-top: 8px; }
-  .upload-zone .verify-steps { font-size: 0.9rem; line-height: 1.6; margin-bottom: 20px; color: #D4A843; }
+  .upload-zone .verify-steps, .upload-zone .verify-note { font-size: 0.9rem; line-height: 1.6; margin-bottom: 20px; color: #D4A843; }
 
   .share-meta {
     background: rgba(15, 52, 96, 0.08); border: 1px solid rgba(26, 46, 82, 0.4);
@@ -364,8 +364,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   </div>
 
   <div class="upload-zone" id="dropZone">
-    <p class="verify-steps" id="linkSealNote" style="display:none"></p>
-    <p class="verify-steps" style="font-size:12px">Your file stays on this device. To check its Bitcoin timestamp, only its fingerprint (SHA-256) is sent to public OpenTimestamps servers; a sealed file with no timestamp yet gets one that way.</p>
+    <p class="verify-note" id="linkSealNote" style="display:none"></p>
+    <p class="verify-note" style="font-size:12px">Your file stays on this device. To check its Bitcoin timestamp, only its fingerprint (SHA-256) is sent to public OpenTimestamps servers; a sealed file with no timestamp yet gets one that way.</p>
     <p class="verify-steps">1. Get the sealed PDF (or .voice file) from the sender &middot; 2. Drop it here (or paste the QR payload) &middot; 3. Read the verdict and download your verification receipt.</p>
     <div class="icon">&#128203;</div>
     <p>Drag &amp; drop a sealed PDF (or encrypted .voice file) here, or click to browse</p>
