@@ -81,11 +81,13 @@ const cut = () => new TypeError('Failed to fetch');
   // The call is in the air when the phone sleeps; the network is cut.
   const p = phone(); let drop;
   const t = page(p, (n, yes, no) => { if (n === 1) drop = no; else yes(good); });
-  let got = null; t.post('/api/v1/ai/read', {}, 52000).then((r) => { got = r; });
+  const seen = {};
+  let got = null; t.post('/api/v1/ai/read', {}, 52000, seen).then((r) => { got = r; });
   await p.run(5); p.sleep(); drop(cut()); await p.run(300);
   ok(got === null && t.calls.length === 1, 'nothing is tried while the phone sleeps');
   p.wake(); await p.run(3);
   ok(got && got.answered === true && t.calls.length === 2, 'the call is made again when the page is back');
+  ok(seen.repeats === 1, 'and the caller is told, because the service may have counted the first one');
 }
 {
   // Asleep past the call's own limit: the limit did not run, and a cut-off reply is asked for again.

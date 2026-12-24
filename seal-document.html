@@ -29645,7 +29645,10 @@ async function aiApiPost(path, payload, timeoutMs, diagnostic) {
       // once it is back. An answer, even an error, and a real time limit stand.
       var cut = !!awake && e && e.name !== 'SyntaxError' && (status === null || status === 200) &&
         (e.name !== 'AbortError' || awake.paused(attempt));
-      if (cut && await awake.again(attempt)) continue;
+      if (cut && await awake.again(attempt)) {
+        if (diagnostic) diagnostic.repeats = (diagnostic.repeats || 0) + 1;
+        continue;
+      }
       var reason = (e && e.name === 'AbortError')
         ? ('timeout after ' + (timeoutMs || 10000) + ' ms')
         : (e && e.message ? e.message : 'network request failed');
@@ -29907,6 +29910,9 @@ async function aiParalegalRead(pageTexts, options) {
   if (!built.windows.length) { out.reason = 'no page carried machine-readable text'; return out; }
   // Runs the payloads in lanes and returns the replies in payload order, never
   // in network order. A reply that did not come is null.
+  // calls.repeats: calls made again after a cut-off. The worker may have counted the
+  // first one, so each is taken off what is left of the hour's calls for the comparisons.
+  var calls = { repeats: 0 };
   async function ask(payloads, label) {
     var replies = payloads.map(function () { return null; }), next = 0, done = 0;
     async function lane() {
@@ -29915,7 +29921,7 @@ async function aiParalegalRead(pageTexts, options) {
         var left = AI_READ_BUDGET_MS - (clock() - t0);
         if (left <= 0) { cov.budgetHit = true; continue; }
         try {
-          var r = await aiApiPost('/api/v1/ai/read', payloads[i], Math.min(AI_READ_CALL_TIMEOUT_MS, left));
+          var r = await aiApiPost('/api/v1/ai/read', payloads[i], Math.min(AI_READ_CALL_TIMEOUT_MS, left), calls);
           if (r && r.answered === true) { replies[i] = r; if (r.model && out.models.indexOf(r.model) < 0) out.models.push(r.model); }
           else if (!out.reason) out.reason = (r && r.reason) || 'the AI service did not answer';
         } catch (e) { if (!out.reason) out.reason = voAiErrorMessage(window._voLastAiError) || 'the AI service did not answer'; }
@@ -29962,7 +29968,7 @@ async function aiParalegalRead(pageTexts, options) {
   if (plan.length) {
     // The person the page gives for the words helps the AI see who says what.
     var person = function (s) { var d = s.document || {}, loose = s.documentUnconfirmed || []; return s.speaker || (loose.indexOf('sender') < 0 && d.sender) || (loose.indexOf('author') < 0 && d.author) || ''; };
-    var spare = Math.max(AI_READ_MIN_COMPARISONS, AI_READ_MAX_CALLS - windows.length - AI_READ_MAX_ANTITHESIS);
+    var spare = Math.max(1, AI_READ_MIN_COMPARISONS - calls.repeats, AI_READ_MAX_CALLS - windows.length - AI_READ_MAX_ANTITHESIS - calls.repeats);
     var cReplies = await ask(plan.slice(0, spare).map(function (blocks) {
       var list = [];
       blocks.forEach(function (b) { list = list.concat(out.statements.slice(b * block, (b + 1) * block)); });
