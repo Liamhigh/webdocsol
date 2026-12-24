@@ -63,8 +63,7 @@ var VO_FACT_OWNER_DIR = [
 // a sale or swap page often names who the vessel goes TO without a "from X".
 var VO_FACT_ACQUIRER = new RegExp('(?:sell[s]?|sold|transfer[s]?|transferred|convey[s]?|conveyed|awarded|passes|passed)\\b[\\s\\S]{0,40}?\\bto\\s+' + VO_FACT_NAME, 'i');
 function voFactSnippet(raw, idx, len) {
-  var s = raw.slice(Math.max(0, idx - 90), idx + (len || 0) + 90).replace(/\s+/g, ' ').trim();
-  return s.length > 200 ? s.slice(0, 197) + '…' : s;
+  return voWordWindow(raw, idx - 90, idx + Math.min(len || 0, 60) + 90);
 }
 // The bounds [start,end) of the sentence/clause containing position `pos`,
 // bounded by a real terminator on each side and capped so a run-on with no

@@ -157,6 +157,10 @@ t.ok(DETECTORS.D21_DETECT_MISSING_APPENDIX(
 t.ok(DETECTORS.D21_DETECT_MISSING_APPENDIX(
   ['As per Annexure D the parties agree.']).some(f => f.type === 'CT31'),
   'D21 still flags a genuine uppercase label reference that has no matching heading');
+for (const words of ['The signed lease is attached as Annexure C.', 'A copy is annexed hereto marked "Annexure C".', 'I enclose the lease, marked Annexure C.', 'It is attached hereto as Annexure C.']) {
+  t.ok(DETECTORS.D21_DETECT_MISSING_APPENDIX([words]).some(f => f.type === 'CT31' && /annexure C/i.test(f.evidence)), 'D21 reads "' + words + '" as a citation of a document');
+}
+t.ok(DETECTORS.D21_DETECT_MISSING_APPENDIX(['The signed lease is attached as Annexure C.', 'ANNEXURE C', 'Lease.']).length === 0, 'D21 is quiet when the attached annexure is there');
 t.ok(DETECTORS.D21_DETECT_MISSING_APPENDIX(
   ['Refer to Annexure D for particulars.', 'ANNEXURE D', 'Signed at Cape Town.']).length === 0,
   'D21 quiet when the referenced annexure heading is present in the document');

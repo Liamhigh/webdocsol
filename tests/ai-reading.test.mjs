@@ -140,7 +140,7 @@ const html = read('seal-document.html');
 const src = html.slice(html.indexOf('var AI_READ_WINDOW_CHARS'), html.indexOf('// ==================== BRAIN 9 (R&D) SWEEP OF THE SEALED TEXT'));
 const pageRun = (api, over = '') => {
   const c = { window: {}, Date, Promise, voAiErrorMessage: () => 'HTTP 500', aiApiPost: api, ...E };
-  vm.createContext(c); vm.runInContext(src + over + ';this.run=aiParalegalRead;this.win=voBuildReadWindows;this.plan=voReadComparisonPlan;this.wanted=voReviewHasContent;this.unread=voUnreadCoverage;', c); return c;
+  vm.createContext(c); vm.runInContext(src + over + ';this.run=aiParalegalRead;this.win=voBuildReadWindows;this.plan=voReadComparisonPlan;this.block=voReadCompareBlock;this.wanted=voReviewHasContent;this.unread=voUnreadCoverage;', c); return c;
 };
 const model = async (payload) => {
   if (payload.mode === 'read') {
@@ -167,6 +167,17 @@ let reading;
   const w = c.win(long, []);
   ok(w.windows.every(x => x.reduce((n, s) => n + s.text.length, 0) <= 24000 && x.length <= 24), 'every window is under the size cap');
   ok(w.segments[3] === 3 && w.windows.flat().filter(s => s.page === 3).map(s => s.text).join('') === long[2], 'a page longer than a window is split with nothing left out');
+  ok(calls.filter(b => b.mode === 'read').map(b => b.pages.map(p => p.page).join()).join('|') === '1|2|3|5', 'a short bundle is read page by page, so the AI names more than one page\'s worth of statements');
+  const mid = Array.from({ length: 100 }, (_, i) => 'Page ' + (i + 1) + ' ' + 'word '.repeat(100 + i)), small = c.win(mid, [], 24);
+  ok(small.windows.length <= 24 && small.windows.length >= 20 && small.windows.flat().map(s => s.text).join('') === mid.join(''), 'a longer one is spread over the calls it may use, with nothing left out');
+  ok(JSON.stringify(c.win(long, [], 2)) === JSON.stringify(w), 'a bundle that needs more calls than that fills each window');
+  let told;
+  const letters = ['From: Thandi M To: Sipho K. The deposit was paid in cash at the office.', 'From: Sipho K To: Thandi M. No deposit was ever received from anyone.'];
+  await pageRun(async (p, body) => {
+    if (body.mode === 'compare') told = body.statements.map(s => s.speaker).join('|');
+    return body.mode !== 'read' ? model({ mode: 'antithesis', pairs: [] }) : { answered: true, model: 'm', findings: body.pages.map(p => ({ quote: p.text.slice(p.text.indexOf('. ') + 2), page: p.page, document: { sender: p.page === 1 ? 'Thandi M' : 'Somebody Else' } })) };
+  }).run(letters, {});
+  ok(told === 'Thandi M|', 'the comparison is told the person the page gives for the words, and no other name');
   let n = 0;
   const d = pageRun(async (p, body) => { const i = n++; await new Promise(r => setTimeout(r, (5 - i % 5) * 2)); if (body.mode === 'read' && body.pages[0].page === 7) throw new Error('down'); return model(body); }, ';AI_READ_MAX_WINDOWS=3;');
   const p = Array.from({ length: 24 }, (_, i) => (i === 0 ? pages[0] : i === 1 ? pages[1] : 'filler ') + 'x '.repeat(1900));
@@ -175,6 +186,8 @@ let reading;
   ok(r.statements.map(s => s.page).join() === '1,2', 'the result does not depend on network order');
   const none = await pageRun(async () => { throw new Error('down'); }).run(pages, {});
   ok(none.ran === false && none.reason === 'HTTP 500' && none.coverage.pagesNotRead.length === 5, 'with no service the reading did not run, and says so');
+  const split = (n) => c.plan(n, c.block(n)), whole = (n) => { const size = c.block(n), hit = new Set(); split(n).forEach(b => { const ids = b.flatMap(k => Array.from({ length: size }, (_, i) => k * size + i)).filter(i => i < n); ids.forEach(x => ids.forEach(y => hit.add(x + '-' + y))); }); return hit.size === n * n; };
+  ok(split(17).length === 6 && split(4).length === 1 && split(240).length === 6 && split(241).length === 10 && [2, 6, 17, 33, 100, 241].every(whole), 'a short list is compared in small groups, and every two statements still meet in one call');
   const plan = c.plan(241), pairs = new Set(); plan.forEach(b => b.forEach(x => b.forEach(y => pairs.add(x + '-' + y))));
   ok(plan.length === 10 && pairs.size === 25 && c.plan(60).length === 1 && c.plan(1).length === 0, 'the comparison plan puts every two statements in one call');
 }
@@ -183,7 +196,7 @@ let reading;
   const num = (n) => Number((new RegExp('var ' + n + ' = ([0-9e.]+)')).exec(html)[1]);
   const w = (n) => Number((new RegExp('var ' + n + ' = ([0-9e.]+)')).exec(read('worker/verum-rules.js'))[1]);
   ok(num('AI_READ_WINDOW_CHARS') <= w('MAX_READ_TEXT_CHARS') && num('AI_READ_MAX_PAGES_PER_WINDOW') <= w('MAX_READ_PAGES') && 2 * num('AI_READ_COMPARE_BLOCK') <= w('MAX_READ_STATEMENTS') && num('AI_READ_PAIRS_PER_ANTITHESIS') <= w('MAX_READ_PAIRS') && 2 * num('AI_READ_COMPARE_BLOCK') * 340 <= w('MAX_READ_STATEMENT_CHARS'), 'the Worker accepts what the page sends');
-  ok(num('AI_READ_MAX_WINDOWS') + num('AI_READ_MAX_COMPARISONS') + num('AI_READ_MAX_ANTITHESIS') <= 60, 'one run fits one caller\'s hourly cap');
+  ok(num('AI_READ_MAX_CALLS') === 60 && num('AI_READ_MAX_WINDOWS') + num('AI_READ_MIN_COMPARISONS') + num('AI_READ_MAX_ANTITHESIS') <= 60 && num('AI_READ_MIN_WINDOWS') <= num('AI_READ_LONG_WINDOWS') && num('AI_READ_LONG_WINDOWS') <= num('AI_READ_MAX_WINDOWS'), 'one run fits one caller\'s hourly cap');
   const panel = html.slice(html.indexOf('id="aiReviewSection"'), html.indexOf('id="tierSelector"'));
   ok(panel.includes('windows of up to ' + num('AI_READ_WINDOW_CHARS').toLocaleString('en-US') + ' characters, at most ' + num('AI_READ_MAX_WINDOWS') + ' windows') && panel.includes('for the AI reading'), 'the panel states the reading\'s limits from the constants');
 }
@@ -228,7 +241,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(say('The page says \u201cnever paid to anyone.\u201d of the money.').reading !== '' && say("The company's money and the parties' plans are described.").reading !== '', 'words the page carries, and apostrophes, pass');
   ok(say('The page may be altered.').integritySignal === true && say('The terms may be modified by agreement.').integritySignal === false, '"may be altered" is a signal; a contract term about modification is not');
   const mk = () => [{ id: 'R-01', a: 'F-001', b: 'F-002', pageA: 1, pageB: 1, antithesis: { outcome: 'NOT_RUN', text: '' } }];
-  const anti = (explanation) => E.voApplyAntithesis(mk(), [{ id: 'R-01', outcome: 'EXPLAINED', explanation }], far)[0].antithesis;
+  const anti = (explanation, support = 'met to discuss the works and the plans') => E.voApplyAntithesis(mk(), [{ id: 'R-01', outcome: 'EXPLAINED', explanation, support }], far)[0].antithesis;
+  ok(['', 'the works', 'the office told him to wait', undefined].every(s => { const a = s === undefined ? E.voApplyAntithesis(mk(), [{ id: 'R-01', outcome: 'EXPLAINED', explanation: 'Both concern the same works.' }], far)[0].antithesis : anti('Both concern the same works.', s); return a.outcome === 'UNCLEAR' && a.unsupported && !a.support; }) && !anti('Both concern the same works.').unsupported, 'an explanation that rests on no words of the record is a guess, and sets nothing aside');
   ok(anti('').outcome === 'UNCLEAR' && anti('Both concern invoice 9931.').outcome === 'UNCLEAR' && anti('Both concern the same works.').outcome === 'EXPLAINED', 'a contradiction is set aside only on an explanation the engine accepts');
   ok(anti('The page was tampered with.').integritySignal === true, 'a forgery suggestion in the antithesis pass stays a signal');
   const letters = (n) => String(n).split('').map(d => 'abcdefghij'[d]).join('');
@@ -260,7 +274,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(said("The page says 'It wasn't paid' of the money.") && said('The page says \u00abthe agent said\u00bb.') && said('The page asks "Is it closed?!"') && said("The parties' money and the agent's words are both recorded."), 'words the page carries pass in the same marks, and plain apostrophes are not quotations');
   ok(!said("The page says:'I stole it'-plainly.") && !said("The page says 'I stole it all") && said("The page says 'It wasn't paid' - plainly."), 'a single-quoted passage is caught against a dash or colon, and when left open');
   const two = ['The money was', 'never paid at all.'];
-  const cross = (explanation) => E.voApplyAntithesis([{ id: 'R-01', pageA: 1, pageB: 2, antithesis: { outcome: 'NOT_RUN', text: '' } }], [{ id: 'R-01', outcome: 'EXPLAINED', explanation }], two)[0].antithesis.outcome;
+  const cross = (explanation) => E.voApplyAntithesis([{ id: 'R-01', pageA: 1, pageB: 2, antithesis: { outcome: 'NOT_RUN', text: '' } }], [{ id: 'R-01', outcome: 'EXPLAINED', explanation, support: 'never paid at all' }], two)[0].antithesis.outcome;
   ok(cross('The text says "was never paid" of it.') === 'UNCLEAR' && cross('The text says "never paid" of it.') === 'EXPLAINED', 'words that meet only where two pages are joined are on neither page');
   const sig = (reading) => one(src2, Q, { reading }).integritySignal;
   ok(['The page may be altered.', 'The date could have been changed.', 'It could be altered.', 'The screenshot may have been edited.'].every(sig), 'wording that something may have been altered is a signal, whatever it is said of');
@@ -282,6 +296,22 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
     'Clause 9 The manager must notify members of a share transfer. Clause 12 The manager keeps the shareholder register.',
     'From: Thandi M Date: 9 March 2025 Subject: Potential Unauthorized Share Transfers. You moved my shares without telling me.'
   ];
+  {
+    const chat = 'WhatsApp Chat with Sipho K\n2025/03/04, 10:12 - Thandi M: I am at your office now with the cash.\n2025/03/04, 10:31 - Sipho K: Thank you, received R12,000. I will send the receipt tomorrow.\n2025/03/10, 08:47 - Thandi M: You told me you received the money.';
+    const c = E.voConfirmAiStatements([
+      { quote: 'I will send the receipt tomorrow.', page: 1, speaker: 'Sipho K', date: '2025/03/04', document: { type: 'WhatsApp chat', sender: 'Sipho K', date: '10 March 2025' } },
+      { quote: 'Thank you, received R12,000.', page: 1, speaker: 'Thandi M', date: 'Tuesday, 2025/03/04 10:31' },
+      { quote: 'You told me you received the money.', page: 1, speaker: 'Thandi M' }
+    ], [chat]).statements;
+    ok(c.map(s => s.quote[0]).join('') === 'TIY', 'statements stand in the order the page has them');
+    ok(c[1].speaker === 'Sipho K' && !c[1].speakerUnconfirmed && c[1].dateKey === 20250304, 'the second sentence of a chat message belongs to the name and date at its start');
+    ok(c[1].documentDateKey === 20250304 && c[1].detailsNotFound.some(d => /dates this message 2025\/03\/04/.test(d.reason)), 'a chat message is dated by its own line, and another date is recorded as not used');
+    ok(c[0].speaker === '' && c[0].speakerUnconfirmed === 'Thandi M' && c[0].date === '2025/03/04', 'a name from another message is not confirmed, and the page\'s date stands without the weekday and time the AI added');
+    ok(c[2].documentDateKey === 20250310, 'a message the AI gave no date for takes the date of its line');
+    const mine = E.voConfirmAiStatements([{ quote: 'I paid the deposit in cash at your office.', page: 1, speaker: 'Thandi M', document: { sender: 'Thandi M' } }], ['From: Thandi M\nTo: Sipho K\nDear Sipho,\nI paid the deposit in cash at your office.']).statements[0];
+    ok(mine.document.sender === 'Thandi M' && !mine.speakerUnconfirmed && !mine.fragment, 'a name confirmed as the sender is not also printed as unconfirmed, and the words after a greeting are no fragment');
+    ok(E.voConfirmAiStatements([{ quote: 'The deposit was paid in cash.', page: 1 }], ['alpha '.repeat(60) + 'The deposit was paid in cash. ' + 'omega '.repeat(60)]).statements[0].context.replace(/^… (?:alpha )+The deposit was paid in cash\. (?:omega )+…$/, '') === '', 'the context starts and ends on whole words and marks where it is cut');
+  }
   const got = E.voConfirmAiStatements([
     { quote: 'I paid the full deposit on 4 March 2025.', page: 1, date: '4 March 2025', reading: 'The sender records payment of the deposit.', document: { type: 'email', sender: 'Thandi M', recipient: 'Sipho K, Lerato P', date: '5 March 2025', subject: 'Deposit - unit 4', author: 'Invented Person', jurisdiction: 'South African law' } },
     { quote: 'We never received any deposit from you.', page: 2, date: '04/03/2025', reading: 'The writer denies receipt.', document: { type: 'Letter' } },
@@ -311,9 +341,9 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
     const raised = (extra) => { const s = JSON.parse(first); Object.assign(s[6], extra); E.voClassifyClauses(s, pg); return s[3].raisedBy.map(r => r.page).join(); };
     ok(raised({ document: { author: 'A One' }, documentUnconfirmed: ['author'] }) === '2,3' && raised({ document: { sender: 'A One' }, documentUnconfirmed: ['sender'] }) === '2,3' && raised({ document: { author: 'A One' }, documentUnconfirmed: [] }) === '2,3,4', 'a name that is not confirmed makes no dispute document');
   }
-  const pair = (because, outcome = 'REMAINS', explanation = 'No other deposit is mentioned.') => {
+  const pair = (because, outcome = 'REMAINS', explanation = 'No other deposit is mentioned.', support = 'We never received any deposit') => {
     const p = E.voConfirmAiPairs([{ a: paid.id, b: denied.id, reading: 'One records payment, the other denies receipt.', because }], got, mail).pairs;
-    return E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation }], mail)[0];
+    return E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation, support }], mail)[0];
   };
   const tier = (p) => R._voAiPairTier(p, mail);
   ok(tier(pair('These cannot both be true because one says it was paid and the other says it was never received')).tier === 'D' && /^one says/.test(pair('These cannot both be true because one says it was paid').because), 'a pair is [D] with a reason why both cannot be true, said once');
@@ -321,10 +351,22 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/same page/.test(tier({ ...pair('one was paid'), samePage: true }).reason), 'a pair on one page is [I]');
   const rows = R._voRecordChronology(got, [{ key: 20250304, date: '4 March 2025', page: 1, evidence: 'I paid the full deposit' }, { key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.', who: ['A One', 'B Two'] }]);
   ok(rows.length === 3 && rows[0].person === 'A One, B Two' && rows.filter(r => r.page === 1).length === 1, 'one chronology, in date order, each event once, with every person named');
+  const told2 = R._voRecordChronology([
+    { id: 'F-001', page: 1, quote: 'Zero was paid.', dateKey: 20250310, date: '2025/03/10' }, { id: 'F-002', page: 1, quote: 'A receipt follows.', dateKey: 20250310, date: '2025/03/10', documentDateKey: 20250310 },
+    { id: 'F-003', page: 3, quote: 'The tenant shall pay.', contractClause: true, dateKey: 20250228, date: '28 February 2025' }, { id: 'F-004', page: 3, quote: 'The lease ends on 1 March 2026.', contractClause: true, dateKey: 20260301, date: '1 March 2026', dateInQuote: true }
+  ], [{ key: 20250310, date: '10 March 2025', page: 1, evidence: 'From: A To: B Date: 10 March 2025 Subject: C' }, { key: 20250311, date: '11 March 2025', page: 1, evidence: 'From: A To: B Date: 11 March 2025' }]);
+  ok(told2.map(r => r.id).join() === 'F-001,F-002,,F-004', 'one day keeps the order of the page, a clause is no event unless its words hold the date, and a message heading is not listed beside its message');
+  {
+    const short = R._voNewSentences('Thandi paid the deposit of R12,000 in cash, as stated on page 1 [F1].\nHowever, Sipho says no deposit was received in cash.\n- The deposit of R12,000 was paid by Thandi in cash, as evidenced by [F1].\nThe deposit of R15,000 was paid by Thandi in cash.\nThe lease was never attached.\nSipho paid the deposit of R12,000 in cash.', '');
+    ok(short.split('\n').filter(Boolean).length === 5 && /Sipho paid/.test(short) && !/evidenced by/.test(short) && /R15,000/.test(short) && /no deposit was received/.test(short), 'a summary does not repeat itself in other words, and a new figure or a denial is never taken for a repeat');
+  }
+  const giver = (page) => R._voRecordChronology([{ page: 1, id: 'F-001', quote: 'x', document: { sender: 'A One' } }], [{ key: 20240101, date: '1 January 2024', page: 1, evidence: 'The lease began.' }], [page])[0].person;
+  ok(giver('From: A One To: B Two The lease began.') === 'A One' && giver('From: A One Date: 1 May 2024 10:12 Subject: Lease To: B Two') === 'A One' && [ 'From: A One From: B Two', 'From: A One\nOn 1 May 2024 B Two wrote: x', '2024/01/01, 10:12 - A One: x\n2024/01/01, 10:13 - B Two: y'].every(p => giver(p) === 'not stated in document'), 'an event takes the page\'s one sender or author, and none where the page holds several messages');
   const make = (air, extra = {}) => R.buildRecordReport({ findings: { findings: [], totalFindings: 0 }, aiReading: air, documents: [{ name: 'a.pdf', pageCount: 4, sha512: 'ab'.repeat(64), sealId: 'VO-ABABABABABAB' }], generatedAt: '2026-12-24T10:00:00Z', quoteSources: mail, ledgerSealId: 'VO-CDCDCDCDCDCD', images: { logo: new Uint8Array([0]), watermark: new Uint8Array([0]) }, ...extra });
   const air = (p) => ({ ran: true, statements: got, pairs: [p], rejected: [{ kind: 'statement', quote: 'x', page: 1, stage: 'presence check', reason: 'the quotation is not in the sealed bundle' }], coverage: { pagesTotal: 4, pagesRead: [1, 2, 3, 4], comparisonsPlanned: 1, comparisonsRun: 1 } });
   const bytes = await make(air(pair('one says the deposit was paid and the other says it was never received')));
   const T = await textOf(bytes);
+  ok(/What the record shows, in short – One records payment, the other denies receipt \(R-01, PDF p\. 1 and 2\)\./.test(T), 'the short summary opens with the contradictions, whatever the narrator wrote');
   const heads = ['DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED. The verdict on any named person', 'Source and status', 'Reading convention', '1. WHAT HAPPENED', '2. WHAT THE DOCUMENTS SAY', '3. WHERE THE RECORD CONTRADICTS ITSELF', '4. WHAT THE RECORD DOES NOT SHOW', 'SCHEDULES', 'RELEASE METADATA'];
   const order = heads.map((h, i) => i ? T.lastIndexOf(h) : T.lastIndexOf(h));
   ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), 'the Report keeps the fixed order of section 11 (' + order.join(', ') + ')');
@@ -437,6 +479,8 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const long = 'The same words appear on this page and on its copy, long enough to compare safely with the other pages. ';
   ok(JSON.stringify(R._voDuplicatePages([long + 'one', long + 'two', 'short', long + 'ONE', long + 'two', 'short'])) === JSON.stringify([{ from: 4, to: 5, ofFrom: 1, ofTo: 2 }]), 'repeated pages are mapped as ranges, and near-empty pages are never matched');
   const I = await textOf(await make(air(pair('one was paid', 'EXPLAINED', 'They concern different deposits.'))));
+  const G = await textOf(await make(air(pair('one was paid', 'EXPLAINED', 'They concern different deposits.', 'it was a misunderstanding'))));
+  ok(/R-01 \[I\] .*the AI gave an explanation, but no words of the record carry it/.test(G) && /both can be true: They concern different deposits\. The record says: "We never received any deposit"/.test(I), 'an explanation prints with the words of the record it rests on, or is marked as resting on none');
   ok(/No pair of passages met the test/.test(I) && /R-01 \[I\] .*both can be true: They concern different deposits/.test(I), 'a pair that can be explained is in the lower register, never dropped');
   const N = await textOf(await make({ ran: false, reason: 'HTTP 500', coverage: { pagesNotRead: [1, 2] } }, { findings: { findings: [], timeline: { events: [{ key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.' }] } } }));
   ok(/The AI did not read them/.test(N) && /NO DOCUMENTED FINDING WAS LOCATED/.test(N) && /The lease began/.test(N) && /Pages the AI did not read: 1-2/.test(N), 'with no AI the Report says so and still tells what the engine read');

@@ -6027,7 +6027,7 @@ var DETECTORS = {
     // uppercase/numeric label rejects those OCR fragments. match[2] preserves
     // original case, so the case-sensitive test below is what does the filtering
     // (the /i regex alone would still accept "ure").
-    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in)\s+(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
+    var appendixRe = /(?:see|refer(?:red|ring)?\s+to|as\s+per|per|under|in|(?:attached|annexed|enclosed)(?:\s+(?:hereto|herewith))?(?:\s+(?:and\s+)?marked)?(?:\s+as)?|marked(?:\s+as)?)\s+["'“‘]?(appendix|annexures?|annex|schedules?|exhibits?)\s*([A-Za-z]{1,3}\d{0,3}|\d{1,3})\b/gi;
     for (var i = 0; i < textBlocks.length; i++) {
       var match;
       while ((match = appendixRe.exec(textBlocks[i])) !== null) {
@@ -9938,6 +9938,16 @@ function voFragmentCut(n) {
   }
   return -1;
 }
+// A window of the page's text on whole words, marked "…" where it is cut. A
+// window cut by length alone can begin inside a word and lose its sense.
+function voWordWindow(text, from, to) {
+  var s = String(text == null ? '' : text);
+  from = Math.max(0, from); to = Math.min(s.length, to);
+  while (from > 0 && /\S/.test(s.charAt(from - 1)) && /\S/.test(s.charAt(from))) from--;
+  while (to < s.length && /\S/.test(s.charAt(to - 1)) && /\S/.test(s.charAt(to))) to++;
+  var w = s.slice(from, to).replace(/\s+/g, ' ').trim();
+  return (s.slice(0, from).trim() ? '…' : '') + w + (s.slice(to).trim() ? '…' : '');
+}
 function voSentenceAround(text, needle) {
   var s = String(text == null ? '' : text), n = String(needle == null ? '' : needle).replace(/\s+/g, ' ').replace(/^[….\s]+|[….\s]+$/g, '').trim();
   // A quote that starts mid-word ("ication. The contradiction is stark …")
@@ -10129,6 +10139,8 @@ function voDateSortKey(str) {
     return y * 10000 + mo * 100 + d;
   }
   if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return validKey(m[1], m[2], m[3]);
+  // Year first with strokes or dots is year, month, day: the form a WhatsApp export prints in South Africa.
+  if ((m = s.match(/^(\d{4})([\/.])(\d{1,2})\2(\d{1,2})$/))) return validKey(m[1], m[3], m[4]);
   if ((m = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?,?\s+(\d{4})$/))) { var mo = voMonthOf(m[2].slice(0, 3)); if (mo) return validKey(m[3], mo, m[1]); }
   if ((m = s.match(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/))) { var mo2 = voMonthOf(m[1].slice(0, 3)); if (mo2) return validKey(m[3], mo2, m[2]); }
   // Slash/dash numeric dates may carry 2-digit years (15/11/17). DOTTED triples
@@ -10300,8 +10312,7 @@ function voExtractConductLedger(textBlocks) {
       var snippet = win.replace(/\s+/g, ' ').trim();
       if (snippet.length > 200) {
         var flat = win.replace(/\s+/g, ' ');
-        snippet = flat.slice(Math.max(0, rel - 100), rel + 100).trim();
-        if (snippet.length > 200) snippet = snippet.slice(0, 197) + '...';
+        snippet = voWordWindow(flat, rel - 100, rel + 100);
       }
       // One real-world event cited on two pages (the invoice and the covering
       // letter) is one event: merge by date + kind + amount + stated payee,
@@ -10858,6 +10869,27 @@ function voAnchorEnrich(findings, textBlocks, secondaryPages) {
 // impossible date (voDateSortKey returns null, e.g. 25/13/2024) is never
 // ordered and never guessed — it stays the CT03 finding it already is. No date
 // is inferred; the event quotes the line the date sits on.
+// The sentence a date stands in, in the page's own words. A long one is cut
+// between words and marked with "…". A window cut by length began inside a word
+// and printed "never received" as "ever received" (live scan, 24 December 2026).
+var VO_DATED_SIDE = 260;
+function voDatedPassage(raw, at, len) {
+  var head = raw.slice(Math.max(0, at - 400), at).split(/\n\s*\n/).pop(), tail = raw.slice(at + len, at + len + 400).split(/\n\s*\n/)[0];
+  var whole = at <= 400 || head.length < 400;
+  var first = voSplitSentences(head + 'X').pop().slice(0, -1), next = voSplitSentences('Word' + tail)[0].slice(4);
+  if (first.length < head.length) whole = true;
+  var stop = (/^[.!?]+/.exec(tail.slice(next.length)) || [''])[0];
+  // The words after "Dear Sipho," start a sentence of their own.
+  first = first.replace(/\s+/g, ' ').replace(/^ /, ''); next = next.replace(/\s+/g, ' ');
+  var greeting = /^.*\b(?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, (?=[A-Z])/.exec(first);
+  if (greeting) { first = first.slice(greeting[0].length); whole = true; }
+  // A date in the heading of a letter or an email ends where the letter begins.
+  var opens = next.search(/ (?:Dear|Hi|Hello|Beste|Geagte) [^.!?:;,]{1,60}, [A-Z]/);
+  if (opens >= 0) { next = next.slice(0, opens); stop = ''; }
+  if (first.length > VO_DATED_SIDE || !whole) first = '…' + first.slice(-VO_DATED_SIDE).replace(/^\S*\s/, '');
+  if (next.length > VO_DATED_SIDE) next = next.slice(0, VO_DATED_SIDE).replace(/\s\S*$/, '') + '…'; else next += stop;
+  return (first + raw.slice(at, at + len).replace(/\s+/g, ' ') + next).trim();
+}
 function voBuildTimeline(findings, textBlocks, secondaryPages) {
   var events = [];
   var seen = {}; // one event per (calendar date, page), findings first
@@ -10901,9 +10933,10 @@ function voBuildTimeline(findings, textBlocks, secondaryPages) {
         if (seen[sk]) continue;    // a finding already carries this date on this page
         // Quote the line the date sits on, trimmed, so the event is anchored to
         // the record's own words — never a paraphrase or an inferred fact.
-        var at = raw.indexOf(ds[k]);
-        var snip = raw.slice(Math.max(0, at - 70), at + ds[k].length + 70).replace(/\s+/g, ' ').trim();
-        if (snip.length > 160) snip = snip.slice(0, 157) + '…';
+        // (the date itself may run over a line break).
+        var stands = new RegExp(ds[k].replace(/[^A-Za-z0-9 ]/g, '\\$&').replace(/ /g, '\\s+')).exec(raw);
+        if (!stands) continue;
+        var snip = voDatedPassage(raw, stands.index, stands[0].length);
         // OCR debris around a date is an extraction limit, not a historical
         // event. Keep it out of the chronology until a person reads the image.
         if (voLooksGarbled(snip)) continue;
@@ -11035,8 +11068,7 @@ var VO_FACT_OWNER_DIR = [
 // a sale or swap page often names who the vessel goes TO without a "from X".
 var VO_FACT_ACQUIRER = new RegExp('(?:sell[s]?|sold|transfer[s]?|transferred|convey[s]?|conveyed|awarded|passes|passed)\\b[\\s\\S]{0,40}?\\bto\\s+' + VO_FACT_NAME, 'i');
 function voFactSnippet(raw, idx, len) {
-  var s = raw.slice(Math.max(0, idx - 90), idx + (len || 0) + 90).replace(/\s+/g, ' ').trim();
-  return s.length > 200 ? s.slice(0, 197) + '…' : s;
+  return voWordWindow(raw, idx - 90, idx + Math.min(len || 0, 60) + 90);
 }
 // The bounds [start,end) of the sentence/clause containing position `pos`,
 // bounded by a real terminator on each side and capped so a run-on with no
@@ -12326,6 +12358,8 @@ function voAiFold(text) {
 // The quote on one page: { quote, context, fragment } in the source's own
 // characters, { cut: true } when it matches only part of a word or a figure
 // ("R100" inside "R100,000"), or null.
+// "Dear Sipho," is not the start of the sentence after it.
+var VO_AI_GREETING_RE = /\b(?:dear|hi|hello|good (?:day|morning|afternoon|evening)|beste|geagte)\b[^.!?:;]{0,60},$/i;
 function voAiLocateOn(folded, needle) {
   var hay = folded.text, from = 0, cut = false, i;
   while (needle && (i = hay.indexOf(needle, from)) >= 0) {
@@ -12338,11 +12372,16 @@ function voAiLocateOn(folded, needle) {
         (/\d/.test(last) && (/^[.,]\d/.test(after) || /^ \d{3}(?!\d)/.test(after)))) { cut = true; continue; }
     var a = folded.at[i], b = folded.end[j - 1];
     var lead = hay.slice(0, i).replace(/\s+$/, '');
+    var c0 = Math.max(0, i - VO_AI_CONTEXT_CHARS), c1 = Math.min(hay.length, j + VO_AI_CONTEXT_CHARS);
+    var from0 = folded.at[c0];
+    while (c0 > 0 && c0 < i && /\S/.test(hay[c0 - 1])) c0++; // the context starts and ends on a whole word
+    while (c1 < hay.length && c1 > j && /\S/.test(hay[c1])) c1--;
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
-      fragment: /[A-Za-z0-9,;]$/.test(lead),
-      before: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], a),
-      context: folded.source.slice(folded.at[Math.max(0, i - VO_AI_CONTEXT_CHARS)], folded.end[Math.min(hay.length, j + VO_AI_CONTEXT_CHARS) - 1]).replace(/\s+/g, ' ').trim()
+      start: a,
+      fragment: /[A-Za-z0-9,;]$/.test(lead) && !VO_AI_GREETING_RE.test(lead.slice(-90)),
+      before: folded.source.slice(from0, a),
+      context: (c0 > 0 ? '… ' : '') + folded.source.slice(folded.at[c0], folded.end[c1 - 1]).replace(/\s+/g, ' ').trim() + (c1 < hay.length ? ' …' : '')
     };
   }
   return cut ? { cut: true } : null;
@@ -12418,6 +12457,14 @@ function voAiSpeakerLabelled(speaker, before, quote) {
   // A line break is a boundary too; folding would lose it.
   return labels(voAiFold(String(before).replace(/\s*\n\s*/g, ' \u0001')).text.toLowerCase()) || (q.indexOf(name) === 0 && colon >= 0 && labels(q.slice(0, colon + 1)));
 }
+// The line of a chat export a passage stands in: its date and the name before the
+// colon. A message can hold several sentences; its label belongs to all of them.
+function voAiChatLine(pageText, at) {
+  var re = /(\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{1,4}),?\s+\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\]?\s*(?:[-\u2013]\s*)?([^:\n]{1,60}):\s/gi, m, last = null;
+  var text = String(pageText || '').slice(0, at);
+  while ((m = re.exec(text)) !== null) last = { date: m[1], name: m[2].trim() };
+  return last;
+}
 // The AI's explanation of confirmed text: printable, withheld with a reason, or
 // an integrity signal. The confirmed quotation stands whichever it is.
 function voAiReading(words, sources, pages) {
@@ -12470,9 +12517,17 @@ function voAiDocumentOn(raw, pageText, speaker) {
 // The date of the event: the page's own words, whether they stand inside the
 // quotation, and whether day and month could be read either way.
 function voAiDateOn(raw, quote, pageText) {
-  var v = voAiClean(raw, 40), key = v ? voDateSortKey(v) : null, m;
+  // A weekday before the date, a time after it and "4th" for "4" do not change the day.
+  var v = voAiClean(raw, 40), m;
+  var bare = v.replace(/^(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|sun|mon|tues?|wed|thurs?|thu|fri|sat)[.,]*\s+/i, '').replace(/,?\s+(?:at\s+)?\d{1,2}[:h]\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/i, '').replace(/^(\d{1,2})(?:st|nd|rd|th)\b/i, '$1');
+  var key = bare ? voDateSortKey(bare) : null;
   var on = function (text) { var h = voAiLocateOn(voAiFold(String(text).toLowerCase()), voAiFold(v).text.trim().toLowerCase()); return !!h && !h.cut; };
-  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false };
+  if (key && !on(pageText)) {
+    // The AI may write the day in another form; the form the page has is kept.
+    var text = String(pageText || '');
+    v = voExtractDates(text).concat(text.match(/\b\d{4}([\/.])\d{1,2}\1\d{1,2}\b/g) || []).filter(function (d) { return voDateSortKey(d) === key; })[0] || bare;
+  }
+  if (!key || !on(pageText)) return { date: '', dateKey: null, dateInQuote: false, dateAmbiguous: false, unread: !key };
   m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}$/.exec(v);
   return { date: v, dateKey: key, dateInQuote: on(quote), dateAmbiguous: !!m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2] };
 }
@@ -12512,12 +12567,24 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     function lose(field, value, why) { lost.push({ field: field, value: voAiClean(value, 300), reason: why }); }
     var speaker = voAiClean(p.speaker, 80);
     var speakerAt = speaker ? voAiLocateOn(voAiFold(hit.context.toLowerCase()), voAiFold(speaker).text.toLowerCase()) : null;
-    var named = !!speakerAt && !speakerAt.cut, labelled = named && voAiSpeakerLabelled(speaker, hit.before, hit.quote);
+    var line = speaker ? voAiChatLine(pages[page - 1], hit.start) : null, same = function (n) { return voAiFold(n).text.trim().toLowerCase() === voAiFold(speaker).text.trim().toLowerCase(); };
+    if (line && !same(line.name)) line = null;
+    var named = !!line || (!!speakerAt && !speakerAt.cut), labelled = !!line || (named && voAiSpeakerLabelled(speaker, hit.before, hit.quote));
     var reading = voAiReading(p.reading, [pages[page - 1]], [page]);
-    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : ''), when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    var src = voAiDocumentOn(p.document, pages[page - 1], labelled ? speaker : '');
+    // A message is dated by its own line, not by another line of the same page.
+    if (line) {
+      var other = voAiClean(given.date, 40);
+      if (other && voAiDateOn(other, '', pages[page - 1]).dateKey !== voDateSortKey(line.date)) lose('date of the document', other, 'the page dates this message ' + line.date);
+      src.fields.date = line.date;
+      src.notFound = src.notFound.filter(function (k) { return k !== 'date'; });
+    }
+    var when = voAiDateOn(p.date, hit.quote, pages[page - 1]), sent = voAiDateOn(src.fields.date, '', pages[page - 1]);
+    // The page gives this person as sender or author, so nothing about the name is open.
+    var byPage = speaker && ['sender', 'author'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0 && same(src.fields[k]); });
     var names = voAiDocumentOn({ author: p.names }, pages[page - 1]);
-    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, voDateSortKey(voAiClean(p.date, 40)) ? 'the date is not on this page' : 'it is not a full date the engine can read');
-    if (speaker && !named) lose('speaker', speaker, 'the name does not stand near the passage');
+    if (voAiClean(p.date, 300) && !when.date) lose('date of the event', p.date, when.unread ? 'it is not a full date the engine can read' : 'the date is not on this page');
+    if (speaker && !named && !byPage) lose('speaker', speaker, 'the name does not stand near the passage');
     // An email seldom calls itself one. With a sender or recipient the page gives, the Report says email.
     var mail = ['sender', 'recipient'].some(function (k) { return src.fields[k] && src.unlabelled.indexOf(k) < 0; });
     src.notFound.forEach(function (k) { if (!(mail && k === 'type' && /^e-?mail$/i.test(voAiClean(given[k], 40)))) lose(k === 'date' ? 'date of the document' : k === 'type' ? 'type of the document' : k, given[k], 'it is not on this page'); });
@@ -12526,15 +12593,15 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
-      quote: hit.quote, page: page, context: hit.context, fragment: hit.fragment,
+      quote: hit.quote, page: page, at: hit.start, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
-      speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled ? speaker : '', speakerRejected: speaker && !named ? speaker : '',
+      speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
       integritySignal: reading.signal, contextLimited: ocr.indexOf(page) >= 0 || /^\s*\[OCR\]/.test(pages[page - 1]),
       state: VO_AI_READ_STATE
     });
   });
-  out.statements.sort(function (a, b) { return a.page - b.page || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
+  out.statements.sort(function (a, b) { return a.page - b.page || a.at - b.at || (a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); }); // as the page has them
   out.statements.forEach(function (s, n) { s.id = voAiId('F-', n + 1, 3); });
   return out;
 }
@@ -12654,8 +12721,16 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
     var said = voAiReading(r.explanation, [pageTexts[p.pageA - 1], pageTexts[p.pageB - 1]], [p.pageA, p.pageB]);
     // "Explained" sets a contradiction aside, so it needs an explanation the
     // engine can print. Without one the pair stays open.
-    if (o === 'EXPLAINED' && !said.text) o = 'UNCLEAR';
-    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal };
+    // It also needs the words of the record it rests on: an explanation the AI
+    // made up ("a misunderstanding") is a guess. The live scan of 24 December
+    // 2026 set four plain contradictions aside that way.
+    var guess = false;
+    if (o === 'EXPLAINED') {
+      var needle = voAiFold(voAiClean(r.support, 600)).text.trim().replace(/^["']+|["']+$/g, '').trim();
+      guess = needle.length < VO_AI_READ_MIN_QUOTE || ![p.pageA, p.pageB].some(function (n) { var h = voAiLocateOn(voAiFold(pageTexts[n - 1]), needle); return h && !h.cut; });
+      if (guess || !said.text) o = 'UNCLEAR';
+    }
+    p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal, unsupported: guess, support: o === 'EXPLAINED' ? voAiClean(r.support, 600) : '' };
   });
   return pairs;
 }

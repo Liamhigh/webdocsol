@@ -914,14 +914,14 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 | Suite | Checks | Guards |
 |---|---|---|
-| `forensic-engine.test.js` | 504 | Core engine behaviour, extraction quality and OCR regressions |
+| `forensic-engine.test.js` | 509 | Core engine behaviour, extraction quality and OCR regressions |
 | `legal-analysis.test.js` | 221 | Party extraction, legal subjects, **PD16 language**, the §15.2 narrative gate, sentence splitting, page anchors, executive summary and SEALED FINDINGS integrity, OCR provenance (PD6) |
 | `page-boot.test.mjs` | 102 | The seal page still boots when a library is missing |
 | `detector-recall.test.mjs` | 128 | Recall + the §4 false-positive guards, pinned to real bundle strings (incl. the CT11 negation gate, §12.23) |
-| `finding-anchors.test.mjs` | 87 | WHO/WHERE/WHAT/WHEN anchoring per finding |
+| `finding-anchors.test.mjs` | 91 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 554 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 160 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 178 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -4042,10 +4042,17 @@ sealed bundle. This section is how the page does it.
 
 **The AI's part (`POST /api/v1/ai/read`, `aiParalegalRead` in `seal-document.html`).** Three modes,
 all proposals, none checked or trusted in the Worker:
-- `read`: a window of page-tagged sealed text (24,000 characters, up to 48 windows). The model
+- `read`: a window of page-tagged sealed text (24,000 characters, up to 48 windows). The model names
+  only a few statements a call however much text it is given: in the live trial of 24 December 2026
+  one window of five pages gave 6 and missed "received R12,000"; the same pages one by one gave 17.
+  A bundle is therefore spread over up to 12 calls, or one for every 6 pages up to 36, and fills
+  whole windows only when it needs more. The model
   returns single statements: quotation, page, speaker, date, amount, why it matters.
-- `compare`: located statements only, up to 8 calls. The model returns pairs it says conflict.
-- `antithesis`: each confirmed pair goes back with the instruction to explain the conflict away.
+- `compare`: located statements only, with the person the page gives for each, in at most four
+  groups so that every two meet in one call (six calls); more groups only above 240 statements. The
+  model returns pairs it says conflict.
+- `antithesis`: each confirmed pair goes back with the instruction to explain the conflict away, in
+  words copied from the record (`support`).
 
 It runs before the findings review and whether or not a detector recorded anything. A budget of 360
 seconds, the window limits and the hourly caps (60 calls per caller, 300 in all) can leave pages
@@ -4059,7 +4066,8 @@ unread or pairs untested; the review names them.
   figure, or puts words in quotation marks, that the page does not carry is withheld and kept on the record, while the located quotation stands. A statement about forgery is an `integritySignal`,
   gate (b): never a finding of tampering.
 - `voConfirmAiPairs`: both sides located, two different passages, two different pages.
-- `voApplyAntithesis`: REMAINS, EXPLAINED, UNCLEAR or NOT_RUN. An explanation that quotes the bundle
+- `voApplyAntithesis`: REMAINS, EXPLAINED, UNCLEAR or NOT_RUN. EXPLAINED needs `support` located on
+  one of the two pages; an explanation without it is a guess ("a misunderstanding") and is UNCLEAR. An explanation that quotes the bundle
   is itself located first. EXPLAINED needs an explanation the engine and the language gate both
   accept; without one the pair is UNCLEAR and stays listed as not tested, never set aside.
 
@@ -4187,6 +4195,30 @@ The founder supplied an instruction set for the website and Android (sealed in t
   seal label of a run cannot change while it runs.
 - **Law.** Three UAE provisions had been replaced. Each entry names the law in force and the one
   before it, with the date, because conduct is usually judged by the law of its time.
+
+- **The seal sentence is settled (founder, 24 December 2026).** The Report says "A seal proves the
+  truth of the record: the sealed file is an exact, byte-for-byte copy of the evidence as it stood
+  when it was sealed." The founder kept it: only exactly the same document can give the same seal, so
+  the seal proves what was in that document at that moment. It says nothing about whether a statement
+  inside is true, and the cover says the verdict is for the court. Do not reopen it in a review.
+
+**Corrected after the first live scan (24 December 2026).** An invented bundle of five pages was
+scanned on the live service. What was wrong, and what holds now:
+
+- *Missed evidence.* The admission "Thank you, received R12,000" was not found. The AI now reads fewer
+  pages in each call and compares in small groups (§13.9). It can still miss a passage.
+- *Guesses set contradictions aside.* "A misunderstanding" explained away "I paid" against "we never
+  received any deposit". An explanation now needs words of the record, located on the page.
+- *A quotation cut inside a word* turned "never received" into "ever received" in the timeline.
+  `voDatedPassage` prints the whole sentence, and a cut falls between words and is marked "…".
+- *Missing annexures.* D21 now reads "attached as Annexure C", "annexed hereto marked" and "enclosed".
+- *Dates.* `2025/03/04` is read as year, month, day. A date the AI writes in another form is kept in the
+  page's form. A chat message takes its name and date from its own line (`voAiChatLine`).
+- *Names.* A person the page gives as sender or author is no longer also printed as unconfirmed.
+- *The timeline.* A clause is an event only when its own words hold a date; the heading of a message is
+  not listed beside the message; one day keeps the order of the page.
+- *Layout.* A part follows the one before it while a third of the page is left. The short summary opens
+  with the contradictions of part 3 and drops sentences that repeat it (`voNewSentences`).
 
 Not adopted, and open with the founder:
 
