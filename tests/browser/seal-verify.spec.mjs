@@ -196,3 +196,58 @@ test('a sealed PDF put back in is recognised and not sealed again; only the new 
   expect(said).toContain('sealed copy without the password');
   await expect(page.locator('#results')).not.toHaveClass(/visible/);
 });
+
+test('the verify page shares the document itself, and its link opens the check it names', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => (/opentimestamps\.org|eternitywall\.com/.test(typeof input === 'string' ? input : input.url)
+      ? Promise.reject(new TypeError('Offline test: no timestamping')) : nativeFetch(input, init));
+    window.shares = [];
+    Object.defineProperty(navigator, 'pdfViewerEnabled', { configurable: true, get: () => false }); // a phone
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: (d) => !(d.files || []).some((f) => !/\.pdf$/.test(f.name)) });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => {
+      window.shares.push({ url: d.url, files: await Promise.all((d.files || []).map(async (f) => ({ name: f.name, bytes: Array.from(new Uint8Array(await f.arrayBuffer())) }))) });
+    } });
+  });
+  const download = async (button) => {
+    const event = page.waitForEvent('download');
+    await button.click();
+    const chunks = [];
+    for await (const chunk of await (await event).createReadStream()) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  await page.goto('/seal-document.html');
+  await page.locator('#fileInput').setInputFiles({ name: 'record.pdf', mimeType: 'application/pdf', buffer: await makeSyntheticPdf(page, SYNTHETIC_TEXT) });
+  await expect(page.locator('#sealBtn')).toBeEnabled();
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#results')).toHaveClass(/visible/, { timeout: 90000 });
+  const sealId = await page.locator('#sealIdDisplay').textContent();
+  const sealed = await download(page.locator('#downloadSealedPdf'));
+  await expect(page.locator('#shareHint')).toContainText('ONE ZIP');
+  expect((await download(page.locator('#downloadShareBundle'))).includes(sealed), 'the ZIP holds the sealed file byte for byte').toBeTruthy();
+
+  const file = { name: 'record-sealed.pdf', mimeType: 'application/pdf', buffer: sealed };
+  await page.goto('/verify.html');
+  await page.locator('#fileInput').setInputFiles(file);
+  await expect(page.locator('#previewBox canvas'), 'a phone shows the first page, not an empty box').toBeVisible({ timeout: 30000 });
+  await expect(async () => {
+    await page.locator('#quickShareBtn').click();
+    expect(await page.evaluate(() => window.shares.length)).toBeGreaterThan(0);
+  }).toPass({ timeout: 30000 });
+  const [first] = await page.evaluate(() => window.shares);
+  expect(first.files.map((f) => f.name)).toEqual(['record-sealed.pdf', `${sealId}-verification-certificate.pdf`]);
+  expect(Buffer.from(first.files[0].bytes).equals(sealed), 'the shared document is the verified file').toBeTruthy();
+
+  await page.getByRole('button', { name: 'Share Link Only' }).click();
+  const link = await page.evaluate(() => window.shares.at(-1).url);
+  expect(link).toMatch(/^https:\/\/verumglobal\.foundation\/verify\.html\?h=[0-9a-f]{32}&m=/);
+  const hash = createHash('sha512').update(sealed).digest('hex').slice(0, 32);
+  for (const query of [new URL(link).search, `?seal=${sealId}&hash=${hash}`]) { // the link as it is now, and as it was
+    await page.goto(`/verify.html${query}`);
+    await expect(page.locator('#linkSealNote')).toContainText(sealId);
+    await page.locator('#fileInput').setInputFiles(file);
+    await expect(page.locator('#qrCrossBlocks')).toContainText('QR hash matches the SHA-512 of the uploaded sealed file', { timeout: 30000 });
+    await expect(page.locator('#qrCrossBlocks')).not.toContainText(/mismatch/i);
+  }
+});

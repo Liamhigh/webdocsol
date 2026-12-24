@@ -52,6 +52,7 @@ The website is the centre of gravity: **all document verification happens at the
   (`rules:current`) and its predecessors (`rules:history:<version>`), the trainer's log
   (`rules:changelog`, `rules:auto-curate:last-run`), daily buckets of anonymous pattern feedback
   (`feedback:<day>`: detector id, type, severity and page count only, deleted after 90 days), the
+  weekly counts of those codes (`b9share:*`, public, kept), the
   sealed Constitution v6 PDF (`pdf:constitution-v6:*`) and two legacy site images
   (`img:*:b64`). It never holds a document, its text, a quote, a name or any personal data; the
   feedback endpoint refuses every other field (`BANNED_FEEDBACK_FIELDS`, `validPattern`).

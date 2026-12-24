@@ -3944,7 +3944,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     else if (payload.h) {
       html += row((meta.sha512Of === 'delivered-sealed-file' ? 'SHA-512 (sealed file as delivered, first 32 hex)' : 'Original Content SHA-512 (first 32 hex)'), payload.h + '…');
       html += '<p class="qr-seal-note">This link carries the first 32 characters of the fingerprint, not the whole ' +
-        'payload. Drop the sealed PDF in the box at the top of this page and it is compared with this prefix.</p>';
+        'payload. Drop the sealed PDF in the box at the top of this page and the page compares the file against this prefix.</p>';
     }
     if (meta.otsDigest) html += row('OTS Digest (Bitcoin)', meta.otsDigest);
     var sealed = null;

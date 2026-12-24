@@ -197,7 +197,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
 // ---- the bundle archive is a valid, deterministic ZIP ----
 {
   const zStart = html.indexOf('var VO_CRC_TABLE');
-  const zEnd = html.indexOf('// Build the FULL share list');
+  const zEnd = html.indexOf('// SEAL PAGE SHARE = ONE ZIP');
   ok(zStart !== -1 && zEnd > zStart, 'ZIP writer block located');
   const zSrc = html.slice(zStart, zEnd);
   ok(!/Date\.now|new Date\(\)/.test(zSrc),
