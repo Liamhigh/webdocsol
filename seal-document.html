@@ -575,7 +575,6 @@
 
 <script src="/vendor/pdf-lib.min.js"></script>
 <script src="/vendor/qrcode.min.js"></script>
-<script src="/later-anchor.js?v=1.12.2-20261011"></script>
 <script src="/vendor/zipjs/zip.min.js"></script>
 <script src="/seal-share-bundle.js?v=20261223"></script>
 <script>
@@ -27696,68 +27695,6 @@ function showResealGuard(changed, fileSha256) {
   document.getElementById('sealBtn').disabled = false;
 }
 
-
-// ==================== LATER BITCOIN ANCHOR (already-sealed file) ====================
-// A file sealed offline carries a complete Verum Omnis seal but its digest was
-// never sent to the OpenTimestamps calendars. When it reaches this page online,
-// the re-seal guard stops above; this adds the anchor only. The file is read,
-// never sealed again and never re-watermarked, and only its SHA-256 goes to the
-// calendars. The receipt is offered as a download.
-async function offerLaterAnchorOnGuard(fileBytes, fileSha256) {
-  try {
-    const LA = window.VoLaterAnchor;
-    const guardEl = document.getElementById('resealGuard');
-    if (!LA || !guardEl || !fileBytes) return;
-    const bytes = new Uint8Array(fileBytes);
-    const before = bytes.length;
-    const det = LA.detectSealedDocument(bytes);
-    if (!det.sealed || !det.deliveredFileScheme) return;
-    // Password-protected deliveries: leave the existing guard as it is.
-    for (let i = 0, n = bytes.length - 8; i < n; i++) {
-      if (bytes[i] === 0x2F && bytes[i+1] === 0x45 && bytes[i+2] === 0x6E && bytes[i+3] === 0x63 &&
-          bytes[i+4] === 0x72 && bytes[i+5] === 0x79 && bytes[i+6] === 0x70 && bytes[i+7] === 0x74) return;
-    }
-    const digestHex = await LA.deliveredFileDigestHex(bytes);
-    if (fileSha256 && String(fileSha256).toLowerCase() !== digestHex) return;
-    let box = document.getElementById('laterAnchorBox');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'laterAnchorBox';
-      box.style.cssText = 'background:rgba(15,52,96,0.12);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:16px;margin:16px 0;font-size:13px;line-height:1.7;color:#D5D8DD;';
-      guardEl.appendChild(box);
-    }
-    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    box.innerHTML = '<strong style="color:#F8F9FA;">Bitcoin anchor:</strong> checking and submitting this sealed file&#39;s digest to the OpenTimestamps calendars&hellip;';
-    const res = await LA.anchorLater({ bytes: bytes, sealId: det.sealId, digestHex: digestHex });
-    if (bytes.length !== before) return;
-    if (!res.ok) {
-      box.innerHTML = '<strong style="color:#F8F9FA;">Bitcoin anchor:</strong> not submitted (' + esc(res.error || 'no calendar reached') + '). The file was not changed. Verify it again when online to anchor it.';
-      return;
-    }
-    window._voLaterAnchorReceipt = { bytes: res.receiptBytes, filename: res.filename };
-    box.innerHTML =
-      '<strong style="color:#F8F9FA;">Bitcoin anchor: SUBMITTED</strong> &mdash; an OpenTimestamps calendar accepted this sealed file&#39;s digest' +
-      (res.submittedAtUtc ? ' at ' + esc(res.submittedAtUtc) + ' (UTC)' : '') + '; Bitcoin confirmation outstanding.<br>' +
-      'The existing seal ' + esc(det.sealId || '') + ' was kept: the file was not sealed again and no watermark was added, so its bytes are unchanged. Only its SHA-256 digest was sent.<br>' +
-      'OTS digest (SHA-256): <code style="word-break:break-all;">' + esc(res.digestHex) + '</code><br>' +
-      'The seal time is the sealing device&#39;s clock. The anchor submission time is when the calendar accepted the digest, which can be later when a file sealed offline is anchored afterwards. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block.' +
-      '<div style="margin-top:12px;"><button type="button" class="download-btn" onclick="downloadLaterAnchorReceipt()" style="background:transparent;border:1px solid #D4A843;color:#D4A843;">Download anchor receipt (.ots)</button></div>';
-  } catch (e) {
-    console.warn('Later anchor skipped (re-seal guard unaffected):', e && e.message ? e.message : e);
-  }
-}
-
-function downloadLaterAnchorReceipt() {
-  const r = window._voLaterAnchorReceipt;
-  if (!r || !r.bytes) return;
-  if (window.VoOts && typeof window.VoOts.download === 'function') { window.VoOts.download(r.filename, r.bytes); return; }
-  const url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = r.filename || 'verum-omnis-later-anchor.ots';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
 async function confirmChainedReseal(fileSha256) {
   // Per-file, per-session confirmation: resealDecision passes only when this
   // hash matches the file being sealed, so confirming one document never
@@ -35554,7 +35491,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
   document.getElementById('verifyLink').href = keptAsIs ? 'https://verumglobal.foundation/verify.html' : verifyUrl;
 
   const el = document.getElementById('otsStatus');
-  if (keptAsIs) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; Sealed before this run, so no new timestamp was asked for. If it was given an OpenTimestamps receipt then, that receipt dates it.'; }
+  if (keptAsIs) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; Sealed before this run, so no new timestamp was asked for. If it was given an OpenTimestamps receipt then, that receipt dates it. If it has none, the <a href="/verify.html">Verify page</a> asks for one.'; }
   else if (otsResult && otsResult.success) { el.className = 'ots-status complete'; el.innerHTML = '&#10003; OpenTimestamps proof received — Bitcoin confirmation pending (~1-2 hours)'; }
   else { el.className = 'ots-status error'; el.innerHTML = '&#9888; Calendar servers temporarily unavailable — SHA-256 recorded for retry.'; }
 

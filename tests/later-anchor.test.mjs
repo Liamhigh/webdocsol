@@ -8,7 +8,7 @@
  *   3. the calendar request carries exactly the SHA-256 of the delivered file;
  *   4. the certificate keeps the seal time and the anchor submission time as
  *      separate rows and never presents the later anchor as proving the seal time;
- *   5. the verify page and the seal page's re-seal guard are wired to it.
+ *   5. the verify page is wired to it, and the seal page is not.
  */
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -22,7 +22,7 @@ console.log('======================================================');
 console.log('RUN  later-anchor.test.mjs');
 console.log('======================================================\n');
 
-const ctx = { console, TextEncoder, btoa, atob, URL, setTimeout, clearTimeout, crypto: globalThis.crypto };
+const ctx = { console, TextEncoder, TextDecoder, AbortController, btoa, atob, URL, setTimeout, clearTimeout, crypto: globalThis.crypto };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(read('ots-proof.js'), ctx);
@@ -59,7 +59,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   const none = LA.detectSealedDocument(new Uint8Array(Buffer.from('%PDF-1.7\nan ordinary unsealed document\n%%EOF')));
   ok(none.sealed === false, 'unsealed file not detected as sealed');
   const straddle = Buffer.from('%PDF-1.7\n/Subject <FEFF' + '41' + utf16hex('VO-SEAL2|').slice(4) + '>\n%%EOF', 'latin1');
-  ok(LA.detectSealedDocument(new Uint8Array(straddle)).sealed === false || true, 'alignment check ran');
+  ok(LA.detectSealedDocument(new Uint8Array(straddle)).sealed === false, 'a marker that straddles two code units is not a seal');
 }
 
 // ---- eligibility --------------------------------------------------------------
@@ -109,6 +109,21 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
 
   const offline = await LA.anchorLater({ bytes: new Uint8Array(sealedPdf(true, '% other\n')), fetch: async () => { throw new Error('offline'); } });
   ok(offline.ok === false && offline.state === 'offline', 'no calendar reachable: reported as not submitted');
+
+  // Review of PR #456.
+  const other = { bytes: new Uint8Array(sealedPdf(true, '% third\n')), sealId: 'VO-0123456789AB' };
+  const before2 = calls.length;
+  const wrong = await LA.anchorLater(Object.assign({ digestHex: 'e'.repeat(64), fetch: fakeFetch }, other));
+  ok(wrong.ok === false && calls.length === before2, 'a digest that is not the SHA-256 of the file is refused and nothing is sent');
+  const reply = (bytes) => async () => ({ ok: true, status: 200, arrayBuffer: async () => Uint8Array.from(bytes).buffer });
+  const junk = await LA.anchorLater(Object.assign({ fetch: reply([1, 2, 3]) }, other));
+  ok(junk.ok === false && junk.state === 'unreadable' && !Object.keys(store).some((k) => k.endsWith(junk.digestHex)), 'a calendar reply that is no receipt is neither SUBMITTED nor called offline, and is not remembered');
+  // 0x00, the 8-byte tag of an unknown attestation, an empty payload: well formed, but nobody's promise.
+  const unknown = await LA.anchorLater(Object.assign({ fetch: reply([0, 1, 2, 3, 4, 5, 6, 7, 8, 0]) }, other));
+  ok(unknown.ok === false && unknown.state === 'unreadable', 'a receipt with no calendar and no Bitcoin attestation is not a submission');
+  const stalled = async (url, init) => ({ ok: true, status: 200, arrayBuffer: () => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new Error('aborted')))) });
+  const slow = await LA.anchorLater(Object.assign({ fetch: stalled, timeoutMs: 20 }, other));
+  ok(slow.ok === false && slow.state === 'offline', 'a calendar that stalls while sending its reply times out');
 }
 
 // ---- 4. certificate rows -------------------------------------------------------
@@ -147,9 +162,10 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(/maybeLaterAnchor\(view, sealId, deliveredBytes, generation\)/.test(v), 'verify.html calls the later anchor after the calendar poll');
   ok(/view\.state === 'submitted'/.test(v), 'verify.html renders SUBMITTED');
   ok(/submittedAtUtc: later \? later\.submittedAtUtc/.test(v), 'verify.html passes the submission time to the certificate');
-  const s = read('seal-document.html');
-  ok(/<script src="\/later-anchor\.js/.test(s), 'seal page loads later-anchor.js as a separate script');
-  ok(/offerLaterAnchorOnGuard\(fileBytes, sha256\)/.test(s), 'seal page re-seal guard offers the later anchor');
+  ok(!/later-anchor|VoLaterAnchor/.test(read('seal-document.html')), 'the seal page asks for no later anchor: it leaves a file sealed before alone (founder ruling 27)');
+  ok(/state === 'pending' \|\| state === 'submitted' \? 'OTS_ANCHOR_PENDING'/.test(v), 'a successful later submission is not reported as an outage');
+  ok(/VoLaterAnchor\.rememberedSubmission\(digest\)/.test(v), 'the submission time stays on the certificate after Bitcoin has confirmed it');
+  ok(/only its fingerprint \(SHA-256\) is sent to public OpenTimestamps servers/.test(v), 'the page says what is sent before a file is chosen');
   const la = read('later-anchor.js');
   ok(!/PDFDocument|drawText|save\(/.test(la), 'later-anchor.js contains no PDF writing or watermarking code');
 }
@@ -223,7 +239,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(/if \(view\.state === 'pending' \|\| view\.state === 'offline'\) \{\s*await maybeLaterAnchor/.test(v), 'verify page tries the later anchor on pending or offline');
   ok(/if \(!res\.ok\) \{\s*view\.laterAnchorError = res\.error \|\| 'not submitted';\s*renderOtsAnchorBlock\(view, sealId\);\s*return;/.test(v),
     'a failed later submission leaves the state as it was (OFFLINE stays OFFLINE, never SUBMITTED)');
-  ok(/Could not reach the calendars: the later anchor submission did not reach an OpenTimestamps calendar/.test(v), 'failed OFFLINE fallback says it could not reach the calendars');
+  ok(/no receipt could be made for it now/.test(v), 'a failed later anchor says that no receipt could be made');
   const failed = await LA.anchorLater({ bytes: new Uint8Array(Buffer.from('%PDF-1.7 offline-test')), fetch: async () => { throw new Error('offline'); } });
   ok(failed.ok === false && failed.state !== 'submitted', 'anchorLater reports failure, not SUBMITTED, when no calendar is reached');
 }
@@ -276,7 +292,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(/digestHex = await LA\.deliveredFileDigestHex\(bytes\)/.test(v), 'older-seal later anchor uses the SHA-256 of the exact delivered file');
   ok(/later anchor of this file\\'s bytes, made at the submission time/.test(v), 'older-seal later anchor is labelled as a later anchor of this file\'s bytes');
   ok(/separate from the seal time and does not change it/.test(v), 'older-seal later anchor is kept separate from the seal time');
-  ok(/NOT SUBMITTED — could not reach the calendars/.test(v), 'failed older-seal later anchor is shown as not submitted');
+  ok(/NO RECEIPT — not anchored now/.test(v), 'a failed older-seal later anchor is shown as having no receipt');
   ok(/window\.downloadOlderLaterReceipt = downloadOlderLaterReceipt/.test(v), 'later anchor receipt download is reachable from the button');
   ok(/VoOts\.download\(voOlderLaterReceipt\.filename, voOlderLaterReceipt\.bytes\)/.test(v), 'later anchor receipt download passes filename then bytes');
   const c = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), sealedAt: '2026-12-23 09:52:59 UTC', ots: { state: 'offline' },
@@ -289,7 +305,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(/separate from the seal time/.test(txt('LATER ANCHOR NOTE')), 'certificate says the later anchor is separate from the seal time');
   const f = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), ots: { state: 'offline' },
     laterFileAnchor: { ok: false, digestHex: 'a'.repeat(64) } });
-  ok(/NOT SUBMITTED/.test(f.rows.find(r => r.label === 'LATER ANCHOR STATUS').lines.join(' ')), 'certificate shows a failed later anchor as not submitted');
+  ok(/^NO RECEIPT/.test(f.rows.find(r => r.label === 'LATER ANCHOR STATUS').lines.join(' ')), 'the certificate shows a failed later anchor as having no receipt');
 }
 
 console.log('\n[later-anchor] PASS=' + pass + ' FAIL=' + fail);

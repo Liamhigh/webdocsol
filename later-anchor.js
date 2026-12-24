@@ -6,8 +6,7 @@
  * never submitted to the OpenTimestamps calendars, so verification later shows
  * the Bitcoin anchor as unknown.
  *
- * When that already-sealed file is later put through verify (or the seal page,
- * which stops at its re-seal guard), this module:
+ * When that already-sealed file is later put through verify, this module:
  *   1. recognises the existing Verum Omnis seal from the file's own bytes;
  *   2. never seals, re-seals or watermarks anything — it only reads the bytes;
  *   3. submits ONLY the SHA-256 of the exact delivered file bytes to the public
@@ -199,7 +198,9 @@
       try {
         var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
         var to = ctrl ? setTimeout(function () { ctrl.abort(); }, opts.timeoutMs || 15000) : null;
-        var res;
+        var res, d = null;
+        // The timer runs until the body is read: a calendar that sends headers and
+        // then stalls must not hold the check.
         try {
           res = await fetchImpl(url, {
             method: 'POST',
@@ -207,12 +208,12 @@
             body: body,
             signal: ctrl ? ctrl.signal : undefined
           });
+          if (res.ok) d = await res.arrayBuffer();
         } finally {
           if (to) clearTimeout(to);
         }
         if (res.ok) {
           var submittedAt = (opts.now ? opts.now() : new Date()).toISOString();
-          var d = await res.arrayBuffer();
           if (d.byteLength > 0) return { success: true, calendar: url, proof: new Uint8Array(d), submittedAt: submittedAt };
           lastError = 'empty calendar reply';
         } else {
@@ -292,24 +293,36 @@
     return { eligible: true, reason: 'sealed file with no Bitcoin attestation yet' };
   }
 
+  // A receipt counts only when it is for this digest and carries a calendar's promise
+  // (a pending attestation) or a Bitcoin attestation.
+  function receiptFor(O, bytes, digestHex) {
+    try {
+      var sum = O.parseSummary(bytes);
+      return !!(sum && sum.valid && String(sum.digestHex).toLowerCase() === digestHex && (sum.calendars.length || sum.bitcoin.length));
+    } catch (e) { return false; }
+  }
+
   /**
    * Anchor an already-sealed file later. Reads the bytes only; returns the
    * receipt. Never modifies the file.
    *
-   * input: { bytes, sealId, digestHex? , fetch?, now?, calendars? }
-   * result: { ok, state:'submitted'|'offline', digestHex, receiptBytes, filename,
-   *           submittedAtUtc, calendar, reused, error }
+   * input: { bytes, sealId, digestHex?, fetch?, now?, calendars? }. A digestHex
+   * that is not the SHA-256 of the bytes is refused.
+   * result: { ok, state:'submitted'|'unreadable'|'offline', digestHex, receiptBytes,
+   *           filename, submittedAtUtc, calendar, reused, error }
+   * 'unreadable': a calendar answered, but no valid receipt could be made of it.
    */
   async function anchorLater(input) {
     input = input || {};
     var O = voOts();
-    var digestHex = input.digestHex || await deliveredFileDigestHex(input.bytes);
+    var digestHex = await deliveredFileDigestHex(input.bytes);
+    if (input.digestHex && String(input.digestHex).toLowerCase() !== digestHex) {
+      return { ok: false, state: 'offline', digestHex: digestHex, error: 'the digest is not the SHA-256 of this file' };
+    }
     var sealId = input.sealId || null;
     var prior = rememberedSubmission(digestHex);
     if (prior && prior.receiptBytes && prior.receiptBytes.length && O && typeof O.parseSummary === 'function') {
-      var ps = null;
-      try { ps = O.parseSummary(prior.receiptBytes); } catch (e) { ps = null; }
-      if (ps && ps.valid && String(ps.digestHex).toLowerCase() === digestHex) {
+      if (receiptFor(O, prior.receiptBytes, digestHex)) {
         return {
           ok: true, state: 'submitted', digestHex: digestHex, receiptBytes: prior.receiptBytes,
           filename: receiptName(sealId || prior.sealId), submittedAtUtc: prior.submittedAtUtc,
@@ -326,13 +339,8 @@
       receipt = O && typeof O.buildFileFromFragment === 'function'
         ? O.buildFileFromFragment(digestHex, sub.proof) : null;
     } catch (e) { receipt = null; }
-    if (receipt && O && typeof O.parseSummary === 'function') {
-      var sum = null;
-      try { sum = O.parseSummary(receipt); } catch (e2) { sum = null; }
-      if (!sum || !sum.valid || String(sum.digestHex).toLowerCase() !== digestHex) receipt = null;
-    }
-    if (!receipt) {
-      return { ok: false, state: 'offline', digestHex: digestHex, error: 'calendar reply could not be turned into a receipt' };
+    if (!receipt || !receiptFor(O, receipt, digestHex)) {
+      return { ok: false, state: 'unreadable', digestHex: digestHex, error: 'a calendar answered, but not with a receipt for this file' };
     }
     var calendar = O && typeof O.normalizeCalendarUrl === 'function' ? O.normalizeCalendarUrl(sub.calendar) : sub.calendar;
     rememberSubmission({ digest: digestHex, sealId: sealId, submittedAtUtc: sub.submittedAt, calendar: calendar, receiptBytes: receipt });

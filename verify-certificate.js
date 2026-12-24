@@ -121,7 +121,7 @@
         if (lfa.submittedAtUtc) row('LATER ANCHOR SUBMITTED (UTC)', String(lfa.submittedAtUtc) +
           (lfa.calendar ? ' (' + String(lfa.calendar) + ')' : ''));
       } else {
-        row('LATER ANCHOR STATUS', 'NOT SUBMITTED: the OpenTimestamps calendars could not be reached');
+        row('LATER ANCHOR STATUS', 'NO RECEIPT: no OpenTimestamps receipt could be obtained when this file was checked');
       }
       row('LATER ANCHOR NOTE', 'This seal was made without the delivered-file anchor marker. This row records a later anchor of this file\'s bytes, made at the submission time above. It is separate from the seal time and from the seal anchor digest, and it does not change the seal time.');
     }

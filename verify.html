@@ -364,6 +364,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   </div>
 
   <div class="upload-zone" id="dropZone">
+    <p class="verify-steps" style="font-size:12px">Your file stays on this device. To check its Bitcoin timestamp, only its fingerprint (SHA-256) is sent to public OpenTimestamps servers; a sealed file with no timestamp yet gets one that way.</p>
     <p class="verify-steps">1. Get the sealed PDF (or .voice file) from the sender &middot; 2. Drop it here (or paste the QR payload) &middot; 3. Read the verdict and download your verification receipt.</p>
     <div class="icon">&#128203;</div>
     <p>Drag &amp; drop a sealed PDF (or encrypted .voice file) here, or click to browse</p>
@@ -2866,7 +2867,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var blockTime = up ? up.blockTime : (view.blockTime || null);
     var blockHash = up ? up.blockHash : (view.blockHash || null);
     var acceptedAtUtc = up ? up.acceptedAtUtc : null;
-    var later = (!up && voLaterAnchor && view.state === 'submitted' && voLaterAnchor.digestHex === view.digestHex) ? voLaterAnchor : null;
+    // The submission time stays on the certificate after Bitcoin has confirmed it:
+    // this device keeps the record of what it submitted and when.
+    var later = (voLaterAnchor && voLaterAnchor.digestHex === digest) ? voLaterAnchor
+      : (window.VoLaterAnchor && digest ? window.VoLaterAnchor.rememberedSubmission(digest) : null);
     // The custody record keeps the captured fix as r.location.gps ("lat,lon").
     var gpsPair = r.location && r.location.captured && typeof r.location.gps === 'string' ? r.location.gps.split(',') : null;
     var loc = gpsPair && gpsPair.length === 2 && isFinite(parseFloat(gpsPair[0])) && isFinite(parseFloat(gpsPair[1]))
@@ -3368,7 +3372,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (rec.ok) {
       html += otsRow('Status', '<span class="custody-badge seal_found">SUBMITTED — later anchor of this file\'s bytes; Bitcoin confirmation outstanding</span>');
     } else {
-      html += otsRow('Status', '<span class="custody-badge seal_found">NOT SUBMITTED — could not reach the calendars</span>');
+      html += otsRow('Status', '<span class="custody-badge seal_found">NO RECEIPT — not anchored now</span>');
     }
     html += otsRow('Later Anchor Digest (SHA-256 of this delivered file)', otsEsc(rec.digestHex));
     if (rec.sealTime) html += otsRow('Seal Time (as printed on the seal)', otsEsc(rec.sealTime));
@@ -3376,7 +3380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (rec.ok && rec.calendar) html += otsRow('Calendar', otsEsc(rec.calendar));
     html += '<p class="custody-caption">' + (rec.ok
       ? 'This seal was made without the delivered-file anchor marker, so this is a later anchor of this file\'s bytes, made at the submission time shown above. It records that these exact bytes existed no later than that submission, and no later than its Bitcoin block once confirmed. It is separate from the seal time and does not change it. The anchor status above is for the digest this seal itself recorded.'
-      : 'This seal was made without the delivered-file anchor marker. A later anchor of this file\'s bytes was tried, but the submission did not reach an OpenTimestamps calendar (' + otsEsc(rec.error || 'not submitted') + '), so nothing was submitted. The file was not changed; try again when online.') + '</p>';
+      : 'This seal was made without the delivered-file anchor marker. A later anchor of this file\'s bytes was tried, but no receipt could be made for it now (' + otsEsc(rec.error || 'not submitted') + '). The file was not changed; try again later.') + '</p>';
     if (rec.ok && rec.receiptBytes) {
       voOlderLaterReceipt = { bytes: rec.receiptBytes, filename: rec.filename };
       html += '<div style="text-align:center;margin-top:14px"><button class="btn btn-primary" onclick="downloadOlderLaterReceipt()">Download later anchor receipt (.ots)</button></div>';
@@ -3492,7 +3496,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (view.state === 'submitted') {
         anchorSummaryText = 'Bitcoin anchor: SUBMITTED — an OpenTimestamps calendar accepted this digest' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc : '') + '; Bitcoin confirmation outstanding. The sealed file itself was not changed.';
       } else if (view.state === 'pending') {
-        anchorSummaryText = 'Bitcoin anchor: PENDING — digest submitted to OpenTimestamps; Bitcoin confirmation typically within 1-2 hours. Re-scan the QR later to see the confirmed block.';
+        anchorSummaryText = 'Bitcoin anchor: no confirmed proof found yet — pending, or this digest was not submitted. A new submission is typically confirmed within 1-2 hours; re-scan the QR later to see the block.';
       } else if (view.state === 'offline') {
         anchorSummaryText = 'Bitcoin anchor: could not reach the OpenTimestamps calendars from this device';
       } else if (view.state === 'checking') {
@@ -3542,7 +3546,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (view.submittedAtUtc) html += otsRow('Anchor Submitted (UTC)', otsEsc(view.submittedAtUtc));
       if (view.submittedCalendar) html += otsRow('Calendar', otsEsc(view.submittedCalendar));
     } else if ((view.state === 'pending' || view.state === 'offline') && view.laterAnchorError) {
-      html += '<p class="custody-caption">' + (view.state === 'offline' ? 'Could not reach the calendars: the later anchor submission did not reach an OpenTimestamps calendar (' + otsEsc(view.laterAnchorError) + '), so this digest was not submitted.' : 'This sealed file has no Bitcoin attestation yet, and the later anchor submission did not reach a calendar (' + otsEsc(view.laterAnchorError) + ').') + ' The file was not changed; try again when online.</p>';
+      html += '<p class="custody-caption">' + 'This sealed file has no Bitcoin attestation yet, and no receipt could be made for it now (' + otsEsc(view.laterAnchorError) + '). The file was not changed; try again later.</p>';
     }
     if (caption) html += '<p class="custody-caption">' + caption + '</p>';
     if (view.otsBytes && (view.state === 'confirmed' || view.state === 'calendar' || view.state === 'chain-unavailable' || view.state === 'pending' || view.state === 'submitted')) {
@@ -3575,7 +3579,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try {
       if (!shareMetaOptIn || !shareMetaOptIn.checked) return;
       var detectorId = state === 'confirmed' ? 'OTS_ANCHOR_CONFIRMED'
-                     : (state === 'pending' ? 'OTS_ANCHOR_PENDING' : 'OTS_ANCHOR_OFFLINE');
+                     : (state === 'pending' || state === 'submitted' ? 'OTS_ANCHOR_PENDING' : 'OTS_ANCHOR_OFFLINE');
       var severity = state === 'offline' ? 2 : 1;
       var pc = (typeof pageCount === 'number' && isFinite(pageCount) && pageCount > 0) ? Math.floor(pageCount) : 0;
       var pattern = { detectorId: detectorId, type: 'OTS_ANCHOR', severity: severity, pageCount: pc };
