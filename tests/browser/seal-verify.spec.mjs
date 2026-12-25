@@ -18,7 +18,7 @@ test('QR query and fragment payloads prefill and show document-free anchor guida
   await expect(page.locator('#qrParamBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toContainText('drop the sealed PDF to check it');
-  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|PENDING|CALENDAR ATTESTATION/);
+  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED THROUGH|CALENDAR ATTESTATION/);
   await expect(page.locator('#resultBox')).not.toBeVisible();
 
   const linkMeta = Buffer.from(JSON.stringify({
@@ -42,7 +42,7 @@ test('QR query and fragment payloads prefill and show document-free anchor guida
   await expect(page.locator('#qrPasteInput')).toHaveValue(`m=${bareMeta}`);
   await expect(page.locator('#otsAnchorBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toContainText('drop the sealed PDF to check it');
-  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|PENDING|CALENDAR ATTESTATION/);
+  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED THROUGH|CALENDAR ATTESTATION/);
 
   const legacy = JSON.stringify({
     scheme: 'verum-omnis-seal',

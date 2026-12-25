@@ -83,10 +83,10 @@ ok(model({ verdict: '' }).heading === 'NO VERDICT RECORDED', 'empty verdict: say
 // ---- §2 Bitcoin honesty ----------------------------------------------------
 {
   const m = model();
-  ok(rowText(m, 'BITCOIN ANCHOR').indexOf('PENDING') === 0, 'pending: anchor row starts with PENDING');
+  ok(rowText(m, 'BITCOIN ANCHOR').indexOf('NO BLOCK FOUND YET') === 0 && !/anchored/i.test(rowText(m, 'BITCOIN ANCHOR')), 'pending: the anchor row says that no block was found, and claims no anchor');
   ok(rowLabels(m).indexOf('BITCOIN BLOCK TIME (UTC)') < 0, 'pending: no block time row');
   ok(rowLabels(m).indexOf('PROOF OF EXISTENCE') < 0, 'pending: no proof-of-existence row');
-  ok(m.proves[2][1].indexOf('was pending') > 0, 'pending: prose says the confirmation was pending');
+  ok(/^No Bitcoin block was found/.test(m.proves[2][1]), 'pending: prose says that no block was found');
 }
 {
   const m = model({ ots: { digest: 'c'.repeat(64), state: 'confirmed', blockHeight: 979684, blockTime: '2026-12-11T13:04:00.000Z' } });

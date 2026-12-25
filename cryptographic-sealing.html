@@ -416,8 +416,8 @@
     <div class="split">
       <div>
         <p>OpenTimestamps is an open standard for proving that a digital fingerprint existed no later than a certain time. When you seal a document, its SHA-256 digest is sent to the OpenTimestamps calendar servers, which combine it with many others and commit the result into a Bitcoin transaction. Once that transaction is confirmed in a Bitcoin block, the proof names that block. The block proves the fingerprint existed no later than the block&rsquo;s time.</p>
-        <h3>Pending, then confirmed</h3>
-        <p><strong>Pending.</strong> Right after sealing, the <span class="mono">.ots</span> file is a small receipt showing the digest was accepted by the calendar. Bitcoin confirmation is still on its way, typically within 1&ndash;2 hours. That timing is set by the Bitcoin network, not by this site. Until then the anchor is submitted, not yet confirmed.</p>
+        <h3>Anchored, then confirmed</h3>
+        <p><strong>Anchored.</strong> Right after sealing, the <span class="mono">.ots</span> file is the receipt showing that the calendar accepted the digest and will commit it to Bitcoin. Bitcoin normally confirms within a couple of hours of sealing. That timing is set by the Bitcoin network, not by this site.</p>
         <p><strong>Confirmed.</strong> Once Bitcoin confirms, the receipt can be upgraded into the complete proof, which names the exact Bitcoin block.</p>
         <h3>Check it yourself</h3>
         <ol class="vsteps">
@@ -476,7 +476,7 @@
           </tr>
           <tr>
             <td class="file">Blockchain Anchor Certificate<br><span class="mono">&hellip;-anchor-certificate.pdf</span></td>
-            <td>The anchor status (pending or confirmed), seal ID, the SHA-512 of the original upload and of the delivered sealed file, the OTS digest (SHA-256 of the exact delivered file), the calendar used and the submission time, plus instructions for checking it.</td>
+            <td>The anchor status, seal ID, the SHA-512 of the original upload and of the delivered sealed file, the OTS digest (SHA-256 of the exact delivered file), the calendar used and the submission time, plus instructions for checking it.</td>
             <td class="who">Send to recipients</td>
           </tr>
           <tr>

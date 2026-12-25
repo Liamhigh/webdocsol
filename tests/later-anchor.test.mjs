@@ -143,7 +143,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(txt('SEALED') === '23/12/2026 14:09:43 Africa/Johannesburg', 'SEALED row keeps the seal time');
   ok(txt('ANCHOR SUBMITTED (UTC)').indexOf('2026-12-23T13:30:00.000Z') === 0, 'ANCHOR SUBMITTED row carries the submission time');
   ok(/Bitcoin block, once confirmed, proves the fingerprint existed no later than that block/.test(txt('ANCHOR SUBMITTED (UTC)')), 'submission row states only the upper bound a Bitcoin block gives');
-  ok(/^SUBMITTED/.test(txt('BITCOIN ANCHOR')), 'anchor row says SUBMITTED');
+  ok(/^ANCHORED THROUGH OPENTIMESTAMPS — \.ots receipt issued at .*Bitcoin normally confirms it within a couple of hours$/.test(txt('BITCOIN ANCHOR')), 'with a receipt the anchor row says anchored, and when Bitcoin confirms');
   const all = JSON.stringify(m);
   ok(!/does not (prove|verify) (the )?(truth|authenticity)/i.test(all), 'no wording that a seal or hash does not prove truth or authenticity');
   const m2 = VC.buildModel(Object.assign({}, base, { sealedAt: null }));
@@ -152,7 +152,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   const m3 = VC.buildModel(Object.assign({}, base, { ots: { digest: 'd'.repeat(64), state: 'pending' } }));
   ok(!m3.rows.some(x => x.label === 'ANCHOR SUBMITTED (UTC)'), 'no submission row without a recorded submission');
   const pend = m3.rows.find(x => x.label === 'BITCOIN ANCHOR');
-  ok(pend && /^PENDING/.test(pend.lines.join(' ')), 'pending stays PENDING, distinct from SUBMITTED');
+  ok(pend && /^NO BLOCK FOUND YET/.test(pend.lines.join(' ')) && !/anchored/i.test(pend.lines.join(' ')), 'with no receipt and no block the row claims no anchor');
 }
 
 // ---- 5. wiring ------------------------------------------------------------------
