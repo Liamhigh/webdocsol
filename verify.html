@@ -329,7 +329,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 <script src="/verify-certificate.js?v=1.0.0-20261224"></script>
 <script src="/verify-share.js?v=1.0.0-20261224"></script>
 <script src="/drive-qr.js?v=1.0.1-20261224"></script>
-<script src="/password-request.js?v=1.0.0-20261225"></script>
+<script src="/password-request.js?v=1.1.0-20261225"></script>
 </head>
 <body>
 
@@ -461,7 +461,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <div class="custody-anchor" id="pwReqBox" style="display:none;scroll-margin-top:110px">
       <h3>Ask the sender for the password</h3>
       <p class="custody-caption" id="pwReqFile" style="display:none"></p>
-      <p class="custody-caption">You get a PDF to send to the person who sent you this file. It has a QR code with your name, your company and the file&rsquo;s details, and a timestamp that is sent for Bitcoin confirmation. If you let this page use your location, that is in it too. Only the fingerprint of the request is sent to the public OpenTimestamps servers, never your name.</p>
+      <p class="custody-caption">You get a PDF to send to the person who sent you this file. It has a QR code with your name, your company and the file&rsquo;s details, and it is submitted for anchoring to the Bitcoin blockchain when you press the button. If you let this page use your location, that is in it too. Only the fingerprint of the request is sent to the public OpenTimestamps servers, never your name.</p>
       <label class="share-meta-label" for="pwReqName" style="cursor:default;margin-top:12px">Your name</label>
       <input type="text" id="pwReqName" class="qr-paste-input" autocomplete="name" maxlength="80">
       <label class="share-meta-label" for="pwReqCompany" style="cursor:default;margin-top:12px">Your company (leave blank if none)</label>
@@ -1561,7 +1561,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     // Show PDF preview (non-essential; never let a preview failure kill a verdict)
     try {
-      if (lockedPdf) voOfferPasswordRequest(hashHex);
+      if (lockedPdf) voOfferPasswordRequest(hashHex, arrayBuffer);
       else if (verdict === 'NO_SEAL' && !asIs.notPdf) voReadPasswordRequest(deliveredBytes || arrayBuffer, voShareGen).catch(function (e) { console.warn('Password request not read:', e); });
     } catch (pq) { console.warn('Password request step failed (verification unaffected):', pq); }
     document.getElementById('asIsCertBox').style.display = sealIsOnCertificate && verdict !== 'CERT_MATCH' ? 'block' : 'none';
@@ -2972,6 +2972,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   // ===== Asking the sender for the password (password-request.js) =====
   var voAsk = null;           // { sealId, sealedAt, prefix } from the page that came with a locked file
+  var voLockedSeal = null;    // { sealId, sealedAt } written in the open part of the locked file
   var voPwRequest = null;     // the request made last, for the share button
   var voPwRead = null;        // a request that was opened here: { record, ots }
 
@@ -2989,16 +2990,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function voResetPasswordRequest() {
-    voPwRequest = null; voPwRead = null;
+    voPwRequest = null; voPwRead = null; voLockedSeal = null;
     ['pwReqBox', 'pwReadBox', 'pwReqShareBtn', 'pwReadSaveBtn'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
     voShow('pwReqNote'); voShow('pwReqError'); voShow('pwReqFile');
   }
 
-  function voOfferPasswordRequest(hashHex) {
-    if (!window.VoPasswordRequest) return;
+  function voOfferPasswordRequest(hashHex, bytes) {
+    var P = window.VoPasswordRequest;
+    if (!P) return;
+    voLockedSeal = P.readLocked(bytes);
+    if (voLockedSeal && !voAsk) voShow('pwReqFile', 'This locked file says that it is seal ' + voLockedSeal.sealId + ', sealed ' + P.utc(voLockedSeal.sealedAt) + ' UTC.');
     if (voAsk) {
       voShow('pwReqFile', voAsk.prefix === hashHex.substring(0, 32)
-        ? 'This is the locked file that the sender\u2019s page names: seal ' + voAsk.sealId + ', sealed ' + window.VoPasswordRequest.utc(voAsk.sealedAt) + ' UTC.'
+        ? 'This is the locked file that the sender\u2019s page names: seal ' + voAsk.sealId + ', sealed ' + P.utc(voAsk.sealedAt) + ' UTC.'
         : 'This is not the file that the sender\u2019s page names (seal ' + voAsk.sealId + '): its fingerprint is different. Choose the other file, or ask anyway; the request will say so.');
     }
     var box = document.getElementById('pwReqBox');
@@ -3030,7 +3034,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var check = currentCustodyReceipt && currentCustodyReceipt.docSha512 === lastHashHex ? currentCustodyReceipt : null;
       var record = P.buildRecord({
         name: document.getElementById('pwReqName').value, company: document.getElementById('pwReqCompany').value,
-        ask: voAsk, fileName: voLastFile && voLastFile.name, sha512: lastHashHex, requestedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+        ask: voAsk, inside: voLockedSeal, fileName: voLastFile && voLastFile.name, sha512: lastHashHex, requestedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
         location: check && check.location && check.location.captured ? check.location.gps : '', checkDigest: check ? check.custodyDigest : ''
       });
       btn.disabled = true;
@@ -3049,7 +3053,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       try { canSend = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [voPwRequest] })); } catch (e) {}
       document.getElementById('pwReqShareBtn').style.display = canSend ? '' : 'none';
       voShow('pwReqNote', 'Sent to your downloads: ' + saved + '. ' + (canSend ? 'Tap the button above to send it' : 'Send it') + ' to the person who sent you the locked document. ' +
-        (ots.state === 'pending' ? 'Its timestamp was submitted; Bitcoin usually confirms it within some hours.'
+        (ots.state === 'pending' ? 'The request was submitted for anchoring to the Bitcoin blockchain just now, and the receipt is inside the PDF. Bitcoin confirms it within some hours; to see its block then, open the PDF on this page.'
           : 'The OpenTimestamps calendars could not be reached, so it was not submitted for anchoring. Press the button again when you are online to get one with a timestamp.'));
     } catch (e) {
       voShow('pwReqNote');
