@@ -972,7 +972,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
 | `contradiction-learning.test.mjs` | 89 | Feedback allow-list, weekly pack and its public endpoint (§13.13): nothing written by a public request, free text never stored |
 | `later-anchor.test.mjs` | 117 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
-| `quick-share-files.test.mjs` | 198 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
+| `quick-share-files.test.mjs` | 201 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
@@ -4420,7 +4420,15 @@ password which prints a pdf and anchors the request", with their name, company, 
 the QR code. `password-request.js`, used by both pages.
 
 - **A page beside the file, not in it.** A reader shows only its own password box for a locked PDF, so no instruction can
-  be put there. The seal page makes an unlocked one-page PDF (`Open-this-first-<seal>.pdf`) with a button and a code.
+  be put there. The seal page makes an unlocked one-page PDF (`Open-this-first-<seal>.pdf`) with a button, and offers the
+  same link as a message.
+- **Not only the button.** On the founder's phone the button did nothing, and the request, made without it, said "seal number:
+  not stated". The copy that was sent back had been saved again by the phone's print function, which removes every link;
+  whether the phone's reader also ignored the link in the original file is not known. So the page prints the address in
+  words, the link can be sent as a message, and the locked file names its seal without the password: one comment line,
+  `%VO-LOCKED|<seal>|<time>`, before its last `startxref`. It is written before the file is fingerprinted. The seal page sends the file and the link in
+  two steps: Samsung's browser says that it can share two files and then refuses. The page has no
+  QR code (the founder: it needs a second device, and the file is not on that one). The request keeps its code.
 - **The link** is `verify.html?ask=<seal number>.<sealing time, UTC>.<first 32 hex of the locked file's SHA-512>`. It is new
   and separate from the `h=` / `m=` contract, which did not move. It holds no name and no file name. A browser cannot be
   told to pick a file, so the recipient chooses it.

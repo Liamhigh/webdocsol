@@ -550,7 +550,13 @@ for (const f of ['verify.html', 'verify-share.js']) {
   ok(rec.name === 'Zanele Dube' && rec.company === 'not stated' && rec.sameFile === 'yes' && rec.location === 'not stated', 'what was typed is one line, and what was not given is called not stated');
   ok(P.buildRecord({ ...facts, sha512: 'cd'.repeat(64) }).sameFile === 'NO', 'another file is called another file');
   const noLink = P.buildRecord({ ...facts, ask: null });
-  ok(noLink.sealId === 'not stated' && noLink.sameFile === 'not compared', 'without the sender\'s page no seal number is claimed: a locked file does not show it');
+  ok(noLink.sealId === 'not stated' && noLink.sameFile === 'not compared', 'with no seal number in the file or the link, none is claimed');
+  const enc = new TextEncoder(), lockedPdf = enc.encode('%PDF-1.7\nx\ntrailer\n<< >>\nstartxref\n11\n%%EOF\n'), marked = P.markLocked(lockedPdf, { sealId: 'VO-0123456789AB', sealedAt: t });
+  const inside = P.readLocked(marked);
+  ok(inside.sealId === 'VO-0123456789AB' && inside.sealedAt === '2026-12-25T03:40:54Z' && new TextDecoder().decode(marked).replace(/%VO-LOCKED.*\n/, '') === new TextDecoder().decode(lockedPdf), 'the locked file names its seal without the password, and nothing else in it changes');
+  ok(P.readLocked(lockedPdf) === null && P.readLocked(enc.encode('%VO-LOCKED|VO-0123456789AB|2026-12-25T03:40:54Z\nhello')) === null && P.markLocked(enc.encode('no pdf'), { sealId: 'VO-0123456789AB', sealedAt: t }).length === 6, 'the line is read only where the seal page writes it');
+  const other = P.buildRecord({ ...facts, ask: null, inside });
+  ok(other.sealId === 'VO-0123456789AB' && other.sealedAt === '2026-12-25T03:40:54Z', 'without the link the request still names the seal and its time');
   const thrown = (f) => { try { P.buildRecord(f); return ''; } catch (e) { return e.message; } };
   ok(/name/.test(thrown({ ...facts, name: ' \u200f ' })) && /locked file/.test(thrown({ ...facts, sha512: '' })), 'no request without a name or without the file');
   ok(P.recordText(P.parseRecord(text)) === text && !P.parseRecord(text + 'Seal number: x\n') && !P.parseRecord(text.replace('Seal number', 'Seal no')) && !P.parseRecord('hello'), 'only a record in its exact form is read as one');
@@ -567,7 +573,7 @@ for (const f of ['verify.html', 'verify-share.js']) {
 
   const seal = read('seal-document.html'), box = verify.slice(verify.indexOf('id="pwReqBox"'), verify.indexOf('id="pwReadBox"'));
   ok(/nobody checked them/.test(read('password-request.js')) && /A court decides whether this is proof of service/.test(read('password-request.js')), 'the request says that the name was only typed and that a court decides');
-  ok(/if \(lockedPdf\) voOfferPasswordRequest\(hashHex\)/.test(verify) && /never your name/.test(box), 'the form is offered for a locked PDF only, and says what is sent');
+  ok(/if \(lockedPdf\) voOfferPasswordRequest\(hashHex, arrayBuffer\)/.test(verify) && /never your name/.test(box), 'the form is offered for a locked PDF only, and says what is sent');
   ok(/submitCustodyToOTS\(digest\)/.test(verify) && !/requestPwdNote|mailto:\?subject=/.test(verify), 'only the digest goes to the calendars, and the old text message is gone');
   ok(/if \(isPdfEnc && askLink\) voPasswordNotice\(/.test(seal) && !/renderNotice\([^)]*password/.test(seal), 'the seal page makes the page for a locked PDF, and never puts the password in it');
 }

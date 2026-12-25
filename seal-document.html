@@ -580,7 +580,7 @@
 <script src="/vendor/zipjs/zip.min.js"></script>
 <script src="/scan-awake.js?v=20261224"></script>
 <script src="/seal-share-bundle.js?v=20261223"></script>
-<script src="/password-request.js?v=20261225"></script>
+<script src="/password-request.js?v=20261225b"></script>
 <script>
 // If either bundle failed to arrive — a dropped request on a phone is enough
 // — pull it from the CDN before the application script runs. Without this a
@@ -34195,6 +34195,9 @@ async function runSealingPipeline() {
       try {
         encryptedBytes = window.VOEncryptPDF(sealedBytes, password, null, sha512);
         window._voEncFormat = 'pdf';
+        // The seal number and time, readable without the password (password-request.js), so that
+        // a request for the password names them even when the sender's page is not used.
+        try { encryptedBytes = window.VoPasswordRequest.markLocked(encryptedBytes, { sealId: sealId, sealedAt: meta.t }); } catch (eMark) { console.warn('Seal number not written on the locked file:', eMark && eMark.message); }
       } catch (encErr) {
         console.warn('Standard PDF encryption failed, falling back to .voice:', encErr && encErr.message);
         encryptedBytes = await encryptSealedPDF(sealedBytes, password);
@@ -35338,43 +35341,55 @@ async function voPasswordNotice(host, o) {
   try {
     var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     var when = new Date(o.sealedAt).toLocaleString('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(',', '') + ' ' + tz;
-    // This page's QR library draws to the screen; the PDF needs only its squares.
-    var squares = function () {
-      var text = '', code = null;
-      return {
-        addData: function (t) { text = t; },
-        make: function () { code = new QRCode(document.createElement('div'), { text: text, correctLevel: QRCode.CorrectLevel.M })._oQRCode; },
-        getModuleCount: function () { return code.getModuleCount(); },
-        isDark: function (r, c) { return code.isDark(r, c); }
-      };
-    };
-    var bytes = await window.VoPasswordRequest.renderNotice(PDFLib, squares, { link: o.link, fileName: o.fileName, sealId: o.sealId, sealedAtText: when });
+    var bytes = await window.VoPasswordRequest.renderNotice(PDFLib, { link: o.link, fileName: o.fileName, sealId: o.sealId, sealedAtText: when });
     var name = 'Open-this-first-' + o.sealId + '.pdf';
     var a = document.createElement('a');
-    a.className = 'download-btn primary';
+    a.className = 'download-btn';
     a.id = 'downloadPwNotice';
     a.href = voMakeObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     a.download = name;
-    a.textContent = '\u2B07 Download the page to send with it (PDF)';
-    host.appendChild(a);
-    var files = [new File([o.locked], o.fileName, { type: 'application/pdf' }), new File([bytes], name, { type: 'application/pdf' })], can = false;
-    try { can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: files })); } catch (e) {}
-    if (can) {
-      var b = document.createElement('button'), text = window._voShareText;
-      b.type = 'button';
-      b.className = 'download-btn primary';
-      b.id = 'sharePwNotice';
-      b.textContent = 'Send both: the locked PDF and its page';
-      b.addEventListener('click', function () {
-        var p;
-        try { p = navigator.share({ files: files, title: 'Locked document', text: text }); } catch (e) { p = Promise.reject(e); }
-        Promise.resolve(p).catch(function (e) {
-          if (e && e.name === 'AbortError') return;
-          note.textContent = 'The share sheet could not be opened. Download both files and attach them to your message.';
-        });
-      });
-      host.insertBefore(b, a);
+    a.textContent = '\u2B07 Or download a page that holds the link (PDF)';
+    // Two steps, one thing at a time: Samsung's browser says that it can share two files and then refuses.
+    var locked = new File([o.locked], o.fileName, { type: 'application/pdf' }), can = false;
+    try { can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [locked] })); } catch (e) {}
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'download-btn primary';
+    b.id = 'sendLocked';
+    b.textContent = can ? '1. Send the locked PDF' : '1. Download the locked PDF';
+    function saveLocked(why) {
+      var d = document.createElement('a');
+      d.href = voMakeObjectURL(locked);
+      d.download = o.fileName;
+      document.body.appendChild(d); d.click(); document.body.removeChild(d);
+      note.textContent = why + 'The locked PDF was sent to your downloads: ' + o.fileName + '. Attach it to your message, then do step 2.';
     }
+    b.addEventListener('click', function () {
+      if (!can) { saveLocked(''); return; }
+      var p;
+      try { p = navigator.share({ files: [locked] }); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).then(function () { note.textContent = 'Now do step 2: send the link to the same person.'; }, function (e) {
+        if (!(e && e.name === 'AbortError')) saveLocked('Your browser could not open its share list. ');
+      });
+    });
+    host.appendChild(b);
+    // A link in a message always opens the browser; a PDF reader may ignore the one on the page.
+    var m = document.createElement('button'), message = 'I sent you a locked document. Press this link to ask me for the password, then choose the locked PDF: ' + o.link;
+    m.type = 'button';
+    m.className = 'download-btn primary';
+    m.id = 'sendPwLink';
+    m.textContent = navigator.share ? '2. Send the link as a message' : '2. Copy the link for a message';
+    m.addEventListener('click', function () {
+      var p;
+      try { p = navigator.share ? navigator.share({ text: message }) : navigator.clipboard.writeText(message).then(function () { note.textContent = 'Copied. Paste it into your message.'; }); } catch (e) { p = Promise.reject(e); }
+      Promise.resolve(p).catch(function (e) {
+        if (e && e.name === 'AbortError') return;
+        note.textContent = 'Copy this into your message: ' + message;
+      });
+    });
+    host.appendChild(m);
+    host.appendChild(a);
+    [b, m, a].forEach(function (n) { n.style.marginBottom = '10px'; n.style.width = '100%'; n.style.boxSizing = 'border-box'; });
     var note = document.createElement('div');
     note.style.cssText = 'font-size:12px;color:#8ea3b5;margin:8px 0 16px';
     host.appendChild(note);
@@ -36053,11 +36068,12 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       ? '<strong style="color:#D4A843;font-size:16px;">&#128274; Password protection active — this is your read receipt</strong><br><br>' +
         'The file above is a normal password-protected PDF. Send it however you like — email, WhatsApp, any app. It opens in any PDF reader, but only after the password is entered.<br><br>' +
         '<strong>How the read receipt works:</strong><br>' +
-        '1. Send the locked PDF together with the page below, which is not locked.<br>' +
-        '2. The recipient presses "Ask for the password" on that page. Our verify page opens, they choose the locked PDF and type their name and company.<br>' +
-        '3. They send you a PDF that asks for the password. It names this seal and the file, and is timestamped for Bitcoin.<br>' +
+        '1. Send the locked PDF, then send the link as a message, with the two buttons below.<br>' +
+        '2. The recipient presses the link. Our verify page opens, they choose the locked PDF and type their name and company.<br>' +
+        '3. They send you a PDF that asks for the password. It names this seal and the file. The moment they make it, it is submitted for anchoring to Bitcoin.<br>' +
         '4. Open that PDF at verumglobal.foundation/verify.html to see its timestamp. Then send them the password.<br>' +
         'It shows that the file reached a device. The name is what they typed. No request does not prove that the file did not arrive.<br><br>' +
+        '<strong>Send the files as they are.</strong> Do not print them to a new PDF: that removes the lock, breaks the seal and takes the link off the page.<br><br>' +
         '<span id="pwNoticeBox"></span>' +
         '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + escapeHtml(password) + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password in a separate message, never with the document.</strong>'

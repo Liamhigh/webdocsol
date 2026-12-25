@@ -3,7 +3,7 @@
  *
  * A phone shows only its own password box for a locked PDF, so nothing can be
  * written there. The sender therefore sends a small page with it that is not
- * locked (renderNotice). Its link opens the verify page. There the recipient
+ * locked (renderNotice), and the same link as a message. It opens the verify page. There the recipient
  * chooses the locked file, types a name and a company, and gets a request
  * (renderRequest) to send back.
  *
@@ -47,6 +47,25 @@
     return isNaN(t.getTime()) || t.toISOString().slice(0, 19) !== iso.slice(0, 19) ? null : { sealId: m[1], sealedAt: iso, prefix: m[8] };
   }
 
+  // ----- the seal number and time in the locked file itself -----
+  // One comment line before the last "startxref", which moves nothing that the file points to.
+  // No password is needed to read it, and it is part of the bytes that are fingerprinted.
+  function markPattern() { return /%VO-LOCKED\|(VO-[0-9A-F]{12})\|(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\nstartxref\s+\d+\s+%%EOF\s*$/; }
+  function tail(bytes) { return String.fromCharCode.apply(null, bytes.subarray(Math.max(0, bytes.length - 256))); }
+  function markLocked(bytes, o) {
+    var t = new Date(o.sealedAt), end = tail(bytes), at = end.lastIndexOf('startxref');
+    if (at < 0 || !/^VO-[0-9A-F]{12}$/.test(String(o.sealId || '')) || isNaN(t.getTime())) return bytes;
+    var line = new TextEncoder().encode('%VO-LOCKED|' + o.sealId + '|' + t.toISOString().replace(/\.\d+Z$/, 'Z') + '\n');
+    at += bytes.length - end.length;
+    var out = new Uint8Array(bytes.length + line.length);
+    out.set(bytes.subarray(0, at)); out.set(line, at); out.set(bytes.subarray(at), at + line.length);
+    return readLocked(out) ? out : bytes;
+  }
+  function readLocked(bytes) {
+    var m = markPattern().exec(tail(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)));
+    return m ? { sealId: m[1], sealedAt: m[2] } : null;
+  }
+
   // ----- the record that is timestamped -----
   var FIELDS = [
     ['name', 'Name typed'], ['company', 'Company typed'], ['sealId', 'Seal number'], ['sealedAt', 'Sealed (UTC)'],
@@ -54,17 +73,17 @@
     ['requestedAt', "Requested (UTC, this device's clock)"], ['location', 'Location reported by the device'], ['checkDigest', 'Verification record SHA-256']
   ];
   /**
-   * facts = { name, company, ask: parseAsk() | null, fileName, sha512, requestedAt, location?, checkDigest? }
-   * The seal number and time come from the sender's page: a locked file shows neither.
+   * facts = { name, company, ask: parseAsk() | null, inside: readLocked() | null, fileName, sha512, requestedAt, location?, checkDigest? }
+   * The seal number and time come from the locked file, or else from the sender's page.
    */
   function buildRecord(f) {
     var sha = String(f.sha512 || '').toLowerCase();
     if (!clean(f.name)) throw new Error('type your name first');
     if (!isHash(sha)) throw new Error('choose the locked file first');
-    var same = f.ask ? f.ask.prefix === sha.slice(0, 32) : null;
+    var seal = f.inside || f.ask, same = f.ask ? f.ask.prefix === sha.slice(0, 32) : null;
     return {
       name: clean(f.name, 80), company: clean(f.company, 100) || NOT_STATED,
-      sealId: f.ask ? f.ask.sealId : NOT_STATED, sealedAt: f.ask ? f.ask.sealedAt : NOT_STATED,
+      sealId: seal ? seal.sealId : NOT_STATED, sealedAt: seal ? seal.sealedAt : NOT_STATED,
       sameFile: same === null ? 'not compared' : same ? 'yes' : 'NO',
       fileName: clean(f.fileName, 160) || NOT_STATED, sha512: sha,
       requestedAt: f.requestedAt, location: clean(f.location, 80) || NOT_STATED, checkDigest: clean(f.checkDigest, 64) || NOT_STATED
@@ -103,7 +122,7 @@
       return 'Confirmed in Bitcoin block ' + ots.block + (ots.blockTime ? ', mined ' + utc(ots.blockTime) + ' UTC' : '') + '. This record existed no later than that.';
     }
     if (ots && ots.state === 'pending') {
-      return 'Sent to OpenTimestamps. Bitcoin usually confirms it within some hours. To see the block, open this PDF at verumglobal.foundation/verify.html.';
+      return 'Submitted for anchoring to the Bitcoin blockchain when this request was made; the receipt is below. Bitcoin confirms it within some hours. To see its block then, open this PDF at verumglobal.foundation/verify.html.';
     }
     return 'NOT timestamped: the OpenTimestamps servers could not be reached when this was made.';
   }
@@ -166,7 +185,7 @@
     };
     s.link = function (url, x, y, w, h) {
       var N = PDFLib.PDFName, ctx = doc.context;
-      var ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, y, x + w, y + h], Border: [0, 0, 0],
+      var ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, y, x + w, y + h], Border: [0, 0, 0], F: 4,
         A: { Type: 'Action', S: 'URI', URI: PDFLib.PDFString.of(url) } }));
       var annots = page.node.lookup(N.of('Annots'));
       if (annots) annots.push(ref); else page.node.set(N.of('Annots'), ctx.obj([ref]));
@@ -189,26 +208,28 @@
     };
     s.save = function (title, subject) {
       doc.setTitle(title); doc.setSubject(subject); doc.setAuthor('Verum Omnis'); doc.setProducer('Verum Omnis password request');
-      return doc.save();
+      return doc.save({ useObjectStreams: false }); // plain objects: simple phone readers find the link
     };
     s.centre('VERUM OMNIS', s.bold, 12, s.GOLD);
     return s;
   }
 
   /** The page that travels with the locked file. opts = { link, fileName, sealId, sealedAtText, textImage? } */
-  async function renderNotice(PDFLib, qrcode, opts) {
-    var s = await sheet(PDFLib, qrcode, opts.textImage), page = s.page;
+  async function renderNotice(PDFLib, opts) {
+    var s = await sheet(PDFLib, null, opts.textImage), page = s.page;
     s.y -= 36; s.centre('The document sent with this page is locked', s.serif, 23, s.WHITE);
     s.y -= 22; s.centre('You need a password to open it. Ask the sender for it here.', s.helv, 12, s.LIGHT);
     var bw = 330, bh = 50, bx = (s.W - bw) / 2;
     s.y -= 76;
     page.drawRectangle({ x: bx, y: s.y, width: bw, height: bh, color: s.GOLD });
     s.link(opts.link, bx, s.y, bw, bh);
-    var top = s.y; s.y += 19; s.centre('ASK FOR THE PASSWORD', s.bold, 16, s.NAVY); s.y = top - 18;
-    s.centre('Press the button, or scan this code with a phone:', s.helv, 9.5, s.MUTE);
-    var box = 170; s.y -= box + 10;
-    s.code(opts.link, (s.W - box) / 2, s.y, box); s.link(opts.link, (s.W - box) / 2, s.y, box, box);
-    s.y -= 30;
+    var top = s.y; s.y += 19; s.centre('ASK FOR THE PASSWORD', s.bold, 16, s.NAVY); s.y = top - 34;
+    // Printing this page, or saving it again, takes its links away. An address in plain words
+    // stays, and some readers open one that is pressed.
+    s.centre('If nothing opens when you press it, open this address in your browser:', s.helv, 11, s.LIGHT);
+    var aw = s.bold.widthOfTextAtSize(PAGE, 15);
+    s.y -= 26; s.centre(PAGE, s.bold, 15, s.GOLD); s.link(opts.link, (s.W - aw) / 2, s.y - 8, aw, 28);
+    s.y -= 50;
     ['The Verum Omnis website opens. You need no account.',
       'Choose the locked PDF that you were sent. It stays on your device.',
       'Type your name and company, and press \u201cAsk the sender for the password\u201d.',
@@ -281,7 +302,7 @@
   }
 
   global.VoPasswordRequest = {
-    NOT_STATED: NOT_STATED, utc: utc, askLink: askLink, parseAsk: parseAsk, buildRecord: buildRecord, recordText: recordText, parseRecord: parseRecord, digestHex: digestHex,
+    NOT_STATED: NOT_STATED, utc: utc, askLink: askLink, parseAsk: parseAsk, markLocked: markLocked, readLocked: readLocked, buildRecord: buildRecord, recordText: recordText, parseRecord: parseRecord, digestHex: digestHex,
     qrText: qrText, timestampLine: timestampLine, renderNotice: renderNotice, renderRequest: renderRequest, readRequest: readRequest, fileName: fileName
   };
 })(typeof window !== 'undefined' ? window : globalThis);

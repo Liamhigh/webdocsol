@@ -35,13 +35,20 @@ async function download(page, button) {
 }
 const words = (page, bytes) => page.evaluate(async (b) => {
   const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(b) }).promise, first = await doc.getPage(1);
-  return { pages: doc.numPages, text: (await first.getTextContent()).items.map((i) => i.str).join(' '), links: (await first.getAnnotations()).map((a) => a.url || a.unsafeUrl), files: Object.keys(await doc.getAttachments() || {}) };
+  return { pages: doc.numPages, text: (await first.getTextContent()).items.map((i) => i.str).join(' '), links: (await first.getAnnotations()).map((a) => a.url || a.unsafeUrl), files: Object.keys(await doc.getAttachments() || {}), record: Array.from((await doc.getAttachments() || {})['password-request.txt']?.content || []) };
 }, Array.from(bytes));
 
 test('a locked document: the page sent with it, the request, and the request opened by the sender', async ({ page }) => {
   const state = { digests: [], offline: false, mined: false, root: '' };
   await standIns(page, state);
+  await page.addInitScript(() => {
+    if (!location.pathname.startsWith('/seal-document')) return;
+    const own = (k, value) => Object.defineProperty(navigator, k, { configurable: true, value });
+    own('canShare', () => true);
+    own('share', async (d) => { window.sent = d; if (d.files) throw new DOMException('refused', 'NotAllowedError'); });
+  });
   await page.goto('/seal-document.html');
+  await page.setViewportSize({ width: 390, height: 900 });
   await page.locator('#fileInput').setInputFiles(pdf('letter.pdf', await makeSyntheticPdf(page, 'Synthetic letter for the password request.')));
   await page.locator('#passwordToggle').check();
   await page.locator('#docPassword').fill('correct horse');
@@ -51,6 +58,12 @@ test('a locked document: the page sent with it, the request, and the request ope
   await expect(page.locator('#downloadPwNotice')).toBeVisible({ timeout: 90000 });
   const sealId = await page.locator('#sealIdDisplay').textContent();
   const locked = await download(page, page.getByRole('link', { name: 'Download Password-Protected PDF' }));
+  await page.locator('#sendPwLink').click();
+  expect(await page.evaluate(() => Object.keys(window.sent).join() + ' ' + window.sent.text)).toContain('text I sent you a locked document');
+  // Samsung's browser says that it can share and then refuses: the file is saved instead.
+  const saved = await download(page, page.locator('#sendLocked'));
+  expect(saved.bytes.equals(locked.bytes) && saved.name === locked.name, 'step 1 gives the locked file itself').toBeTruthy();
+  await expect(page.locator('#pwNoticeBox')).toContainText('then do step 2');
   const notice = await download(page, page.locator('#downloadPwNotice'));
   const sha = createHash('sha512').update(locked.bytes).digest('hex');
   expect(await page.evaluate(() => window._voShareText)).toContain('verify.html?ask=' + sealId + '.');
@@ -63,6 +76,8 @@ test('a locked document: the page sent with it, the request, and the request ope
   expect(seen.text).toContain(sealId);
   expect(seen.text).not.toContain('Synthetic letter');
   expect(seen.text, 'the full fingerprint comes from the file only').not.toContain(sha);
+  expect(seen.text, 'an address in plain words stays when the page is printed').toContain('https://verumglobal.foundation/verify.html');
+  expect(notice.bytes.includes('/URI (https://verumglobal.foundation/verify.html?ask='), 'the link is in plain objects').toBeTruthy();
   const link = new URL(seen.links[0]);
   expect(link.origin + link.pathname).toBe('https://verumglobal.foundation/verify.html');
   expect(link.search).toMatch(new RegExp('^\\?ask=' + sealId + '\\.\\d{8}T\\d{6}Z\\.' + sha.slice(0, 32) + '$'));
@@ -79,13 +94,23 @@ test('a locked document: the page sent with it, the request, and the request ope
   await page.locator('#pwReqCompany').fill('Dube & Partners');
   const request = await download(page, page.locator('#pwReqBtn'));
   expect(request.name).toBe('Password-request-' + sealId + '.pdf');
-  await expect(page.locator('#pwReqNote')).toContainText('timestamp was submitted');
+  await expect(page.locator('#pwReqNote')).toContainText('submitted for anchoring to the Bitcoin blockchain');
   const printed = await words(page, request.bytes);
   expect(printed.text).toContain('Zanele Dube');
   expect(printed.text).toContain('Dube & Partners');
   expect(printed.files.sort()).toEqual(['password-request.ots', 'password-request.txt']);
-  const digest = state.digests.at(-1);
+  const digest = createHash('sha256').update(Buffer.from(printed.record)).digest('hex');
+  expect(state.digests).toContain(digest);
   expect(printed.text.replace(/\s/g, '')).toContain(digest);
+
+  // Someone who opens the website without the link still gets the seal number and its time.
+  await page.goto('/verify.html');
+  await page.locator('#fileInput').setInputFiles(pdf(locked.name, locked.bytes));
+  await expect(page.locator('#pwReqFile')).toContainText('it is seal ' + sealId, { timeout: 30000 });
+  await page.locator('#pwReqName').fill('Zanele Dube');
+  const direct = await words(page, (await download(page, page.locator('#pwReqBtn'))).bytes);
+  expect(direct.text).toContain(sealId);
+  expect(direct.text).toMatch(/SEALED \(UTC\)\s+\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
 
   // The sender opens it: first Bitcoin has not confirmed it, then it has.
   await page.goto('/verify.html');
