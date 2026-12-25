@@ -971,7 +971,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `encrypt-detect.test.mjs` / `rule-classify.test.mjs` | 9 each | Encryption detection · deterministic classify fallback |
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
 | `contradiction-learning.test.mjs` | 89 | Feedback allow-list, weekly pack and its public endpoint (§13.13): nothing written by a public request, free text never stored |
-| `later-anchor.test.mjs` | 117 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
+| `later-anchor.test.mjs` | 124 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
 | `quick-share-files.test.mjs` | 201 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
@@ -4305,6 +4305,11 @@ now, corrected where the reviews and a run of every route on an emulated phone f
   verify page sends its SHA-256, never the file, and says so before a file is chosen. SUBMITTED is
   printed only when a calendar returned a receipt; no reply is OFFLINE. A later anchor shows that the
   file existed by its Bitcoin block. It never proves the earlier sealing time.
+  On the certificate (25 December 2026): a check made before the page finds the block sends the fingerprint
+  again. The founder's certificate then printed that second time as "ANCHOR SUBMITTED", 82 minutes after the
+  block that confirms the first. Beside a block the row is now "FINGERPRINT SENT WHEN CHECKED", after the block,
+  and explains a clearly older block, on the condition that the device's clock was right. The time of the submission made at
+  sealing is in no `.ots` receipt, so the certificate says that it is not recorded and does not guess it.
 - **One ZIP from the seal page** (`seal-share-bundle.js`, `vendor/zipjs/`). The sealed PDF, the sealed
   reports of the run, the files that came in sealed, the shareable certificate, the receipt and a README.
   The PRIVATE certificate is never in it. With a password, the ZIP is locked with AES-256 and the same

@@ -89,6 +89,30 @@
       rows.push({ label: label, lines: lines.map(String) });
     }
 
+    // The recorded submission is always one the verify page made when it checked a
+    // file and found no block yet. The block can come from an earlier submission of
+    // the same fingerprint (the one made at sealing), and an .ots receipt holds no
+    // submission time. So beside a block it is labelled as what it is, and when the
+    // block is clearly older the certificate says what follows IF the device's clock
+    // was right: that clock is not checked, so which submission the block confirms
+    // is never stated as a fact. Ten minutes: small differences say nothing.
+    function checkSubmissionRow() {
+      var sub = Date.parse(String(ots.submittedAtUtc));
+      var mined = confirmed && ots.blockTime ? Date.parse(String(ots.blockTime)) : NaN;
+      var blockIsOlder = isFinite(sub) && isFinite(mined) && sub - mined > 10 * 60 * 1000;
+      row('FINGERPRINT SENT WHEN CHECKED (UTC)', [
+        String(ots.submittedAtUtc),
+        'The verify page sent this fingerprint to an OpenTimestamps calendar' +
+          (ots.submittedCalendar ? ' (' + String(ots.submittedCalendar) + ')' : '') +
+          ' at this time, by this device\'s clock, because it had found no Bitcoin block for it yet. ' +
+          'This is not the seal time. ' +
+          (blockIsOlder
+            ? 'It is later than the time of the Bitcoin block above. If this device\'s clock was right, that block ' +
+              'confirms an earlier submission of the same fingerprint, normally the one made at sealing.'
+            : 'The same fingerprint may also have been submitted earlier, at sealing; that time is not recorded here.')
+      ]);
+    }
+
     row('SEAL ID', opts.sealId && opts.sealId !== 'NONE' ? opts.sealId : 'no seal found in this file');
     row('DOCUMENT', opts.fileName || 'unnamed file');
     row('DOCUMENT SIZE', humanBytes(opts.fileSize));
@@ -99,13 +123,16 @@
     // time; neither row is ever merged into the other.
     var submittedLater = !!ots.submittedAtUtc;
     row('SEALED', opts.sealedAt || (submittedLater ? 'not recorded in the seal metadata read by this check' : null));
-    if (submittedLater) {
+    // With a block to show, this submission is not known to be the one the block
+    // confirms (see checkSubmissionRow below), so it is not printed as the anchor's.
+    if (submittedLater && !hasBlock) {
       row('ANCHOR SUBMITTED (UTC)', [
         String(ots.submittedAtUtc),
         'When this digest was accepted by an OpenTimestamps calendar' +
           (ots.submittedCalendar ? ' (' + String(ots.submittedCalendar) + ')' : '') +
           '. This is the submitting device\'s clock at submission, which can be later than the seal time ' +
-          'when a file sealed offline is anchored afterwards. A Bitcoin block, once confirmed, proves the ' +
+          'when a file sealed offline is anchored afterwards. A file sealed online was normally submitted at ' +
+          'sealing too; that earlier time is not recorded here. A Bitcoin block, once confirmed, proves the ' +
           'fingerprint existed no later than that block.'
       ]);
     }
@@ -152,6 +179,7 @@
     // When the anchor evidence was attached, which is not the moment the file
     // was checked. Only printed when it actually happened in this session.
     if (ots.acceptedAtUtc) row('ANCHOR RECEIPT ACCEPTED (UTC)', ots.acceptedAtUtc);
+    if (submittedLater && hasBlock) checkSubmissionRow();
     // The verification EVENT has its own OpenTimestamps anchor, separate from
     // the document's seal anchor above. Its rows are labelled VERIFICATION so
     // the two anchors are never read as one.
