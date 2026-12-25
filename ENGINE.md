@@ -4394,8 +4394,9 @@ private certificate, merging, sealing with no connection, ruling 27, and the for
 The footer on every page said "Anchoring: not performed" even when a receipt exists. The founder changed it on 25
 December 2026: "if it's sealed and there's an OTS obtained, then it has happened. You're just waiting for Bitcoin to
 confirm." The receipt is for the finished file, so it is asked for after the footer is drawn and the footer cannot know
-the outcome. It now reads "Anchored by its .ots receipt (Bitcoin normally confirms within a couple of hours of sealing)", which is
-true with a receipt and claims nothing without one. The founder added the same day: "It really shouldn't say pending
+the outcome. It now reads "Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)",
+which is true with a receipt and claims none when the calendars could not be reached ("by its .ots receipt", the first
+wording, did: review of PR #473). The founder added the same day: "It really shouldn't say pending
 because it makes it feel like it's not finished", with a short note on how long Bitcoin takes. So wherever a receipt is
 in hand (the seal page, both certificates, the reports, the password request) the words are "anchored through
 OpenTimestamps" and that note, never "pending". Two things did not move: a Bitcoin block is named only once it is read,

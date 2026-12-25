@@ -5897,7 +5897,7 @@ async function seal(reportBytes, sealOpts) {
     // order (protocol v3-4, section 14); a long line shrinks to fit.
     var band = [
       [sealOpts.sealLabel || 'PRIVATE SEAL — FREE TIER', helvBold, GOLD],
-      ['verumglobal.foundation/verify.html  |  Anchored by its .ots receipt (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', helv, FOOT_TXT],
+      ['verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', helv, FOOT_TXT],
       ['VERUM OMNIS SEALED ORIGINAL  |  Seal: ' + sealId + '  |  SHA-512: ' + short + '  |  ' + voSast(now) + '  |  page ' + (p + 1) + '/' + pages.length, courier, FOOT_TXT]
     ];
     for (var bl = 0; bl < band.length; bl++) {
@@ -7708,7 +7708,7 @@ function voReleaseMetadata(ctx, any, ots) {
 // document, one string per page with its line breaks. `sealId` adds the footer
 // check on a sealed one. Returns what is wrong; [] is a pass.
 function voLayoutProblems(pageTexts, sealId, titles) {
-  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored by its \.ots receipt \(Bitcoin normally confirms within a couple of hours of sealing\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
+  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored (?:once its \.ots receipt is issued|by its \.ots receipt) \(Bitcoin normally confirms within a couple of hours of sealing\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
   (pageTexts || []).forEach(function (t, i) {
     var lines = String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean), no = i + 1;
     lines.forEach(function (l, ln) {

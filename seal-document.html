@@ -6734,7 +6734,7 @@ async function seal(reportBytes, sealOpts) {
     // order (protocol v3-4, section 14); a long line shrinks to fit.
     var band = [
       [sealOpts.sealLabel || 'PRIVATE SEAL — FREE TIER', helvBold, GOLD],
-      ['verumglobal.foundation/verify.html  |  Anchored by its .ots receipt (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', helv, FOOT_TXT],
+      ['verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', helv, FOOT_TXT],
       ['VERUM OMNIS SEALED ORIGINAL  |  Seal: ' + sealId + '  |  SHA-512: ' + short + '  |  ' + voSast(now) + '  |  page ' + (p + 1) + '/' + pages.length, courier, FOOT_TXT]
     ];
     for (var bl = 0; bl < band.length; bl++) {
@@ -8545,7 +8545,7 @@ function voReleaseMetadata(ctx, any, ots) {
 // document, one string per page with its line breaks. `sealId` adds the footer
 // check on a sealed one. Returns what is wrong; [] is a pass.
 function voLayoutProblems(pageTexts, sealId, titles) {
-  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored by its \.ots receipt \(Bitcoin normally confirms within a couple of hours of sealing\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
+  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored (?:once its \.ots receipt is issued|by its \.ots receipt) \(Bitcoin normally confirms within a couple of hours of sealing\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
   (pageTexts || []).forEach(function (t, i) {
     var lines = String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean), no = i + 1;
     lines.forEach(function (l, ln) {
@@ -10543,7 +10543,7 @@ function voStripEmailTransport(T) {
   }
   return keep.join(' ');
 }
-var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps(?:\s*:\s*verify\s+at\s+\/verify)?|Anchoring:\s*not\s+performed|Anchored\s+by\s+its\s+\.ots\s+receipt\s+\(Bitcoin\s+normally\s+confirms\s+within\s+a\s+couple\s+of\s+hours\s+of\s+sealing\)|Patent\s+Pending|\bSAST\b|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
+var VO_SEAL_BOILERPLATE_RE = /VERUM\s+OMNIS\s+SEALED\s+ORIGINAL|PRIVATE\s+SEAL(?:\s*[-–—]+\s*FREE\s+TIER)?|VERIFY\s+SEAL|scan\s+the\s+code\s+or\s+verify\s+at|verumglobal\.foundation(?:\/verify\.html)?|OpenTimestamps(?:\s*:\s*verify\s+at\s+\/verify)?|Anchoring:\s*not\s+performed|Anchored\s+(?:once\s+its\s+\.ots\s+receipt\s+is\s+issued|by\s+its\s+\.ots\s+receipt)\s+\(Bitcoin\s+normally\s+confirms\s+within\s+a\s+couple\s+of\s+hours\s+of\s+sealing\)|Patent\s+Pending|\bSAST\b|Africa\/Johannesburg|AI\s+FORENSICS\s+FOR\s+TRUTH|Founder,?\s+Verum\s+Omnis|\bVerum\s+Omnis\b|\bSeal:\s*|\bChain:\s*\d+\s*prev\b|\bUTC\b|\bFREE\s+TIER\b/gi;
 function voContentMass(t) {
   var s = String(t || '').toLowerCase()
     .replace(VO_SEAL_BOILERPLATE_RE, ' ')
@@ -19099,7 +19099,7 @@ var VO_SEAL_FURNITURE_RES = [
   /SHA-?512\s+Hash\s+of\s+Source\s+Document\s*:\s*[0-9a-f]{64,}(?:\.{2,3})?/gi,
   /Scan\s+the\s+QR\s+to\s+retrieve\s+the\s+full\s+hash\s+string\.?/gi,
   /Verum\s+Omnis\s+Sealed\s+Document\s+Source:[\s\S]{0,160}?Page\s+\d+\s+of\s+\d+\s+VERUM\s+OMNIS\s+SEAL\s*\|[\s\S]{0,300}?\|\s*[0-9a-f]{6,}\s+\d{1,4}\s*\/\s*\d{1,4}(?![\d\/])/gi,
-  /verumglobal\.foundation(?:\/verify\.html)?\s*\|\s*(?:OpenTimestamps(?:\s*:\s*verify\s+at\s+\/verify)?|Anchoring\s*:\s*not\s+performed|Anchored\s+by\s+its\s+\.ots\s+receipt\s+\(Bitcoin\s+normally\s+confirms\s+within\s+a\s+couple\s+of\s+hours\s+of\s+sealing\))\s*\|\s*Patent\s+Pending/gi,
+  /verumglobal\.foundation(?:\/verify\.html)?\s*\|\s*(?:OpenTimestamps(?:\s*:\s*verify\s+at\s+\/verify)?|Anchoring\s*:\s*not\s+performed|Anchored\s+(?:once\s+its\s+\.ots\s+receipt\s+is\s+issued|by\s+its\s+\.ots\s+receipt)\s+\(Bitcoin\s+normally\s+confirms\s+within\s+a\s+couple\s+of\s+hours\s+of\s+sealing\))\s*\|\s*Patent\s+Pending/gi,
   /\b20\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+UTC\b/g,
   // the brand line as OCR renders it (E read as 3, I as 1 or l, O as 0), through to the page marker, the tier line or the zone name
   /V[E3]RUM\s*[O0]MN[I1l]S\s*S[E3]AL[E3]D\s*[O0]R[I1l]G[I1l]NAL[\s\S]{0,230}?(?:\|\s*\d{1,4}\s*\/\s*\d{1,4}(?![\/\d])|Patent\s+Pending|Johannesburg)(?:\s*\|\s*page\s*\d{1,4}\s*\/\s*\d{1,4}(?![\/\d]))?(?:\s*\|\s*Chain:\s*\d+\s*prev)?/gi,
@@ -28378,7 +28378,7 @@ async function buildSealedPDF(origBytes, qrDataURL, sealId, sha512, sha256, clie
     var footLeft = ox + pageW*0.03, footRight = pageW*0.03;
     var footSize = fs*0.75;
     // The .ots receipt is for the finished file, so it is asked for after this line is drawn: the line has to be true with and without one.
-    var siteTxt = 'verumglobal.foundation/verify.html  |  Anchored by its .ots receipt (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending';
+    var siteTxt = 'verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending';
     var siteSize = footSize;
     var stTxt = stLabel + chainLabel;
     // all the room beside the seal label, and never less than half the page
