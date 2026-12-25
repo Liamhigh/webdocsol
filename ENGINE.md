@@ -4308,7 +4308,7 @@ now, corrected where the reviews and a run of every route on an emulated phone f
   On the certificate (25 December 2026): a check made before the page finds the block sends the fingerprint
   again. The founder's certificate then printed that second time as "ANCHOR SUBMITTED", 82 minutes after the
   block that confirms the first. Beside a block the row is now "FINGERPRINT SENT WHEN CHECKED", after the block,
-  and says that the block is not from it when the block is clearly older. The time of the submission made at
+  and explains a clearly older block, on the condition that the device's clock was right. The time of the submission made at
   sealing is in no `.ots` receipt, so the certificate says that it is not recorded and does not guess it.
 - **One ZIP from the seal page** (`seal-share-bundle.js`, `vendor/zipjs/`). The sealed PDF, the sealed
   reports of the run, the files that came in sealed, the shareable certificate, the receipt and a README.

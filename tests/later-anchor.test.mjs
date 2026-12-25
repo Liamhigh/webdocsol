@@ -162,14 +162,15 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(old.at('ANCHOR SUBMITTED (UTC)') < 0, 'a submission made at a later check is not printed as the submission of an older block');
   ok(old.text.indexOf('2026-12-23T17:08:35.326Z') === 0 && /not the seal time/.test(old.text), 'the later submission keeps its time under its own label');
   ok(old.at(SENT) > old.at('BITCOIN BLOCK TIME (UTC)'), 'the later submission stands after the block it is compared with');
-  ok(/block above is older than this, so it confirms an earlier submission/.test(old.text), 'the certificate says that the block is not from this submission');
+  ok(/later than the time of the Bitcoin block above\. If this device's clock was right, that block confirms an earlier submission/.test(old.text),
+    'an older block is explained, on the condition that the device clock was right');
   for (const [sub, block, state, what] of [
     ['2026-12-23T13:30:00.000Z', '2026-12-23T15:46:26.000Z', 'confirmed', 'a block mined after the submission'],
     ['2026-12-23T15:50:00.000Z', '2026-12-23T15:46:26.000Z', 'confirmed', 'clocks a few minutes apart'],
     ['2026-12-23T17:08:35.326Z', null, 'calendar', 'a block whose time was not checked']
   ]) {
     const t = withBlock(sub, block, state);
-    ok(t.at('ANCHOR SUBMITTED (UTC)') < 0 && /may also have been submitted earlier/.test(t.text) && !/older than this/.test(t.text), what + ': no claim about which submission it confirms');
+    ok(t.at('ANCHOR SUBMITTED (UTC)') < 0 && /may also have been submitted earlier/.test(t.text) && !/later than the time of the Bitcoin block/.test(t.text), what + ': no claim about which submission it confirms');
   }
   const m3 = VC.buildModel(Object.assign({}, base, { ots: { digest: 'd'.repeat(64), state: 'pending' } }));
   ok(!m3.rows.some(x => x.label === 'ANCHOR SUBMITTED (UTC)'), 'no submission row without a recorded submission');

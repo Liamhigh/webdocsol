@@ -93,8 +93,9 @@
     // file and found no block yet. The block can come from an earlier submission of
     // the same fingerprint (the one made at sealing), and an .ots receipt holds no
     // submission time. So beside a block it is labelled as what it is, and when the
-    // block is clearly older the certificate says that the block is not from it.
-    // Ten minutes: a block's time and a device's clock can differ a little.
+    // block is clearly older the certificate says what follows IF the device's clock
+    // was right: that clock is not checked, so which submission the block confirms
+    // is never stated as a fact. Ten minutes: small differences say nothing.
     function checkSubmissionRow() {
       var sub = Date.parse(String(ots.submittedAtUtc));
       var mined = confirmed && ots.blockTime ? Date.parse(String(ots.blockTime)) : NaN;
@@ -106,8 +107,8 @@
           ' at this time, by this device\'s clock, because it had found no Bitcoin block for it yet. ' +
           'This is not the seal time. ' +
           (blockIsOlder
-            ? 'The Bitcoin block above is older than this, so it confirms an earlier submission of the same ' +
-              'fingerprint, normally the one made at sealing, and not this one.'
+            ? 'It is later than the time of the Bitcoin block above. If this device\'s clock was right, that block ' +
+              'confirms an earlier submission of the same fingerprint, normally the one made at sealing.'
             : 'The same fingerprint may also have been submitted earlier, at sealing; that time is not recorded here.')
       ]);
     }
