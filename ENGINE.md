@@ -972,7 +972,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `find-seal.test.mjs` / `pdf-encrypt.test.mjs` | 8 each | Seal discovery · real password protection |
 | `contradiction-learning.test.mjs` | 89 | Feedback allow-list, weekly pack and its public endpoint (§13.13): nothing written by a public request, free text never stored |
 | `later-anchor.test.mjs` | 117 | A file sealed offline is anchored when it is checked (§13.13): digest only, SUBMITTED only with a receipt, the sealing time never proved by it |
-| `quick-share-files.test.mjs` | 179 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
+| `quick-share-files.test.mjs` | 198 | Verify page sharing (§13.13): the exact sealed bytes, one-file phones, the verify link, Drive consent, the policy pages |
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
@@ -4412,6 +4412,32 @@ page's results.
 - Nothing is sent anywhere, and no Google sign-in is used. The file must be shared with "Anyone with the link".
 
 Tests: `quick-share-files.test.mjs`, and the browser test that shares from the verify page.
+
+### 13.17 Asking the sender for the password of a locked file (25 December 2026)
+
+The founder asked that a recipient who cannot open a locked file be sent to the website, "press ask the sender for the
+password which prints a pdf and anchors the request", with their name, company, the sealing time and the seal number in
+the QR code. `password-request.js`, used by both pages.
+
+- **A page beside the file, not in it.** A reader shows only its own password box for a locked PDF, so no instruction can
+  be put there. The seal page makes an unlocked one-page PDF (`Open-this-first-<seal>.pdf`) with a button and a code.
+- **The link** is `verify.html?ask=<seal number>.<sealing time, UTC>.<first 32 hex of the locked file's SHA-512>`. It is new
+  and separate from the `h=` / `m=` contract, which did not move. It holds no name and no file name. A browser cannot be
+  told to pick a file, so the recipient chooses it.
+- **The full fingerprint is not on that page.** The website takes it from the file, so a request that states it came from someone
+  who had the file or its fingerprint. A different file is said to be different, on the page and in the request.
+- **What is timestamped** is a short text record: name, company, seal, sealing time, file, fingerprint, request time. A PDF
+  cannot hold a timestamp of itself. The record and its `.ots` are attached inside the request PDF, and the receipt is
+  printed on it. The request is not sealed (the founder: "it doesn't need sealing").
+- **The verify page reads a request** that comes back: it shows the record that was timestamped, not the printed words,
+  asks the calendars, and names a Bitcoin block only when the block was checked again. It then offers the PDF with the block.
+- **What it does not say.** The name and company are only what someone typed. The request time is the device's own clock; the
+  Bitcoin block is the independent bound. A court decides whether a request is proof of service. With no connection the
+  request says NOT timestamped.
+- The form shows only for a locked PDF. Before, the button stood under every verified file and sent a text message.
+- The QR code holds the name in any alphabet. On the page a name in letters the PDF fonts lack is drawn as a picture.
+
+Tests: `quick-share-files.test.mjs`, and `tests/browser/password-request.spec.mjs`, which goes the whole way.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

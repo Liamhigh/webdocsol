@@ -438,7 +438,7 @@
       &#128274; Password protect this document (delivery receipt mode)
     </label>
     <div id="passwordField" style="display:none;margin-top:12px;">
-      <p style="font-size:12px;color:#94a3b8;margin-bottom:10px;line-height:1.5;">The recipient must contact you to request the password before they can open the document. You will know they received it and opened it. This is your delivery receipt.</p>
+      <p style="font-size:12px;color:#94a3b8;margin-bottom:10px;line-height:1.5;">The recipient must ask you for the password before they can open the document. You get a page to send with it; from there they send you a request with their name and a timestamp. That request is your delivery receipt.</p>
       <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Document Password</label>
       <input type="password" id="docPassword" placeholder="Min 8 characters" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;margin-bottom:8px;font-family:inherit;">
       <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">Confirm Password</label>
@@ -580,6 +580,7 @@
 <script src="/vendor/zipjs/zip.min.js"></script>
 <script src="/scan-awake.js?v=20261224"></script>
 <script src="/seal-share-bundle.js?v=20261223"></script>
+<script src="/password-request.js?v=20261225"></script>
 <script>
 // If either bundle failed to arrive — a dropped request on a phone is enough
 // — pull it from the CDN before the application script runs. Without this a
@@ -35331,6 +35332,58 @@ function voSeparateShareFiles(b) {
   return { files: out, otsRenamed: renamed, otsTxtName: renamed ? (String(L.otsName || 'receipt.ots') + (/\.ots$/i.test(String(L.otsName || '')) ? '' : '.ots') + '.txt') : null };
 }
 
+// The page that is sent with a locked PDF and says how to ask for the password. It is not
+// locked and not sealed, and it holds nothing of the document but its name and its seal.
+async function voPasswordNotice(host, o) {
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    var when = new Date(o.sealedAt).toLocaleString('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(',', '') + ' ' + tz;
+    // This page's QR library draws to the screen; the PDF needs only its squares.
+    var squares = function () {
+      var text = '', code = null;
+      return {
+        addData: function (t) { text = t; },
+        make: function () { code = new QRCode(document.createElement('div'), { text: text, correctLevel: QRCode.CorrectLevel.M })._oQRCode; },
+        getModuleCount: function () { return code.getModuleCount(); },
+        isDark: function (r, c) { return code.isDark(r, c); }
+      };
+    };
+    var bytes = await window.VoPasswordRequest.renderNotice(PDFLib, squares, { link: o.link, fileName: o.fileName, sealId: o.sealId, sealedAtText: when });
+    var name = 'Open-this-first-' + o.sealId + '.pdf';
+    var a = document.createElement('a');
+    a.className = 'download-btn primary';
+    a.id = 'downloadPwNotice';
+    a.href = voMakeObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    a.download = name;
+    a.textContent = '\u2B07 Download the page to send with it (PDF)';
+    host.appendChild(a);
+    var files = [new File([o.locked], o.fileName, { type: 'application/pdf' }), new File([bytes], name, { type: 'application/pdf' })], can = false;
+    try { can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: files })); } catch (e) {}
+    if (can) {
+      var b = document.createElement('button'), text = window._voShareText;
+      b.type = 'button';
+      b.className = 'download-btn primary';
+      b.id = 'sharePwNotice';
+      b.textContent = 'Send both: the locked PDF and its page';
+      b.addEventListener('click', function () {
+        var p;
+        try { p = navigator.share({ files: files, title: 'Locked document', text: text }); } catch (e) { p = Promise.reject(e); }
+        Promise.resolve(p).catch(function (e) {
+          if (e && e.name === 'AbortError') return;
+          note.textContent = 'The share sheet could not be opened. Download both files and attach them to your message.';
+        });
+      });
+      host.insertBefore(b, a);
+    }
+    var note = document.createElement('div');
+    note.style.cssText = 'font-size:12px;color:#8ea3b5;margin:8px 0 16px';
+    host.appendChild(note);
+  } catch (e) {
+    console.warn('The page for a locked PDF was not made:', e && e.message);
+    host.textContent = 'The page to send with it could not be made. Send this link with the locked PDF instead: ' + o.link;
+  }
+}
+
 function addShareButton() {
   var old = document.getElementById('shareSealedBtn');
   if (old) old.remove();
@@ -35962,6 +36015,10 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       window._voShareBytes = encryptedBytes;
       window._voShareName = base + '-sealed-protected.pdf';
       window._voShareType = 'application/pdf';
+      // The link with which the recipient asks for the password (password-request.js). A phone
+      // shows only its own password box for a locked PDF, so the link travels beside the file.
+      var askLink = null;
+      try { askLink = window.VoPasswordRequest.askLink({ sealId: sealId, sealedAt: meta.t, sha512: window._voDeliveredFileHash }); } catch (eAsk) {}
       // Message that travels WITH the file (WhatsApp/email/etc.) so the
       // RECIPIENT is told what it is and — critically — how to get the password.
       window._voShareText =
@@ -35970,7 +36027,8 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
         // unprotected copy (it cannot open a password-protected file).
         'This document is sealed with Verum Omnis — a SHA-512 fingerprint, submitted to OpenTimestamps for anchoring to the Bitcoin blockchain, so any change to it is detectable. Once opened, the unprotected copy can be checked free (no account) at https://verumglobal.foundation/verify.html\n\n' +
         '🔒 This copy is password-protected. To open it, please request the password from the sender' +
-        (senderEmail ? ' by emailing ' + senderEmail : '') + ' — the password is sent separately, never with the document.';
+        (senderEmail ? ' by emailing ' + senderEmail : '') + ' — the password is sent separately, never with the document.' +
+        (askLink ? '\n\nAsk for the password here: ' + askLink : '');
     } else {
       // Legacy .voice fallback (standard encryption unavailable).
       const downloadGrid = document.getElementById('downloadGrid');
@@ -35995,11 +36053,12 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
       ? '<strong style="color:#D4A843;font-size:16px;">&#128274; Password protection active — this is your read receipt</strong><br><br>' +
         'The file above is a normal password-protected PDF. Send it however you like — email, WhatsApp, any app. It opens in any PDF reader, but only after the password is entered.<br><br>' +
         '<strong>How the read receipt works:</strong><br>' +
-        '1. Send the protected PDF to the recipient.<br>' +
-        '2. They try to open it — their reader asks for a password.<br>' +
-        '3. To get in, they must email you asking for it.<br>' +
-        '<strong>4. That email is your proof a human received and opened it.</strong><br>' +
-        '5. You reply with the password. Silence means it was never opened.<br><br>' +
+        '1. Send the locked PDF together with the page below, which is not locked.<br>' +
+        '2. The recipient presses "Ask for the password" on that page. Our verify page opens, they choose the locked PDF and type their name and company.<br>' +
+        '3. They send you a PDF that asks for the password. It names this seal and the file, and is timestamped for Bitcoin.<br>' +
+        '4. Open that PDF at verumglobal.foundation/verify.html to see its timestamp. Then send them the password.<br>' +
+        'It shows that the file reached a device. The name is what they typed. No request does not prove that the file did not arrive.<br><br>' +
+        '<span id="pwNoticeBox"></span>' +
         '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + escapeHtml(password) + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password in a separate message, never with the document.</strong>'
       : '<strong style="color:#D4A843;font-size:16px;">&#128272; Password protection active (.voice)</strong><br><br>' +
@@ -36007,6 +36066,7 @@ function showResults(sha256, sha512, sealId, otsResult, sealedBytes, meta, passw
         '<strong>Your password:</strong> <span style="color:#D4A843;font-family:monospace;">' + escapeHtml(password) + '</span><br>' +
         '<strong style="color:#ef4444;">Send the password separately from the document.</strong>';
     el.parentNode.insertBefore(banner, el.nextSibling);
+    if (isPdfEnc && askLink) voPasswordNotice(banner.querySelector('#pwNoticeBox'), { link: askLink, fileName: window._voShareName, sealId: sealId, sealedAt: meta.t, locked: encryptedBytes });
   } else if (window.VoSealGuard.isSealed(sealedBytes)) {
     // No password: the sealed PDF itself is the thing to share. SEAL GUARD
     // (VO-SG): only ever share a genuinely sealed document.

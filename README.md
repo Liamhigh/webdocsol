@@ -203,8 +203,8 @@ When enabled, the sealed PDF:
 
 1. Is encrypted with standard PDF password protection (RC4-128, revision 3 — `pdf-encrypt.js`), so any reader opens it after a password prompt. Only if that fails is the legacy `.voice` container used (AES-256-GCM, PBKDF2-SHA-256 with 100,000 iterations), which `verify.html` decrypts on the device; ordinary readers cannot open a `.voice` file.
 2. Gains a **cover page** (page 1) with a lock icon, the text below and the sender's email when one was given. Readers show it only once the password is entered.
-3. Recipient must email sender for password -> **that email IS the read receipt**
-4. No server involvement -- works through any email system
+3. The seal page makes an unlocked page to send with it. From there the recipient asks for the password on `verify.html` and gets a PDF request with a QR code and an OpenTimestamps receipt -> **that request IS the read receipt** (`password-request.js`, `ENGINE.md` §13.17)
+4. No server of ours is involved -- the request goes back by any message or email
 
 A PDF that already carries its own password is sealed as-is: the new password is not applied, and the page says so.
 

@@ -602,6 +602,9 @@ marked.
 - **24 December 2026, two requests of the founder.** "Download all" failed on the founder's phone: a file held back by
   the phone was gone after ten seconds; it now waits. New: a Google Drive link becomes a one-page PDF with a QR code
   (`drive-qr.js`, on the verify page). `ENGINE.md` §13.15, §13.16.
+- **25 December 2026, asking for the password.** A phone shows only its own password box for a locked PDF. The seal page
+  now makes an unlocked page to send with it; the verify page makes a timestamped request PDF with a QR code, and reads
+  it when it comes back (`password-request.js`). `ENGINE.md` §13.17.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
