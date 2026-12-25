@@ -4391,8 +4391,18 @@ private certificate, merging, sealing with no connection, ruling 27, and the for
 - **A saved page.** `seal-document.html` carried two copies of Cloudflare's injected script, committed with a page
   saved from the live site (#375). Removed, and guarded: never commit a page saved from the live site.
 
-The footer on every page says "Anchoring: not performed" even when a receipt exists: that wording is the founder's
-protocol, section 14, and stays. Tests: `seal-verify-audit.test.mjs`, and a browser test that seals, changes and
+The footer on every page said "Anchoring: not performed" even when a receipt exists. The founder changed it on 25
+December 2026: "if it's sealed and there's an OTS obtained, then it has happened. You're just waiting for Bitcoin to
+confirm." The receipt is for the finished file, so it is asked for after the footer is drawn and the footer cannot know
+the outcome. It now reads "Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)",
+which is true with a receipt and claims none when the calendars could not be reached ("by its .ots receipt", the first
+wording, did: review of PR #473). The founder added the same day: "It really shouldn't say pending
+because it makes it feel like it's not finished", with a short note on how long Bitcoin takes. So wherever a receipt is
+in hand (the seal page, both certificates, the reports, the password request) the words are "anchored through
+OpenTimestamps" and that note, never "pending". Two things did not move: a Bitcoin block is named only once it is read,
+and where the calendars show nothing and no receipt is in hand the verify page says "no block found yet" and claims no
+anchor. The status line inside a report still says "Anchoring: not performed" when there is no receipt (protocol,
+section 14). The engine strips the old footers and the new one. Tests: `seal-verify-audit.test.mjs`, and a browser test that seals, changes and
 checks a PDF, a locked PDF and a voice note.
 
 ### 13.16 A QR page for a file on Google Drive (24 December 2026)

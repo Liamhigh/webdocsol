@@ -84,7 +84,7 @@ try {
     };
     vm.runInNewContext(html.slice(start, end), sandbox);
     await sandbox.runOtsAnchorCheck({}, {}, 1);
-    assert.match(box.innerHTML, /PENDING/);
+    assert.match(box.innerHTML, /NO BLOCK FOUND YET/);
     calendarResult = { status: 'confirmed', otsBytes: receipt, summary: { bitcoin: [{ height: 1000 }] } };
     let pending = sandbox.runOtsAnchorCheck({}, {}, 1);
     while (!releaseChain) await new Promise(resolve => setImmediate(resolve));
@@ -107,7 +107,7 @@ try {
     await sandbox.runOtsAnchorCheck({}, {}, 1);
     releaseChain({ status: 'confirmed' });
     await pending;
-    assert.match(box.innerHTML, /PENDING/);
+    assert.match(box.innerHTML, /NO BLOCK FOUND YET/);
     assert.doesNotMatch(box.innerHTML, /BITCOIN CONFIRMED/);
     calendarResult = { status: 'confirmed', otsBytes: receipt, calendar: 'https://first.example',
       summary: { bitcoin: [{ height: 1000 }] } };
@@ -120,7 +120,7 @@ try {
     await sandbox.runOtsAnchorCheck({}, {}, 1);
     releaseCandidates([{ status: 'confirmed', otsBytes: receipt, summary: { bitcoin: [{ height: 1000 }] } }]);
     await pending;
-    assert.match(box.innerHTML, /PENDING/);
+    assert.match(box.innerHTML, /NO BLOCK FOUND YET/);
     assert.doesNotMatch(box.innerHTML, /BITCOIN CONFIRMED|CHAIN CHECK UNAVAILABLE/);
     calendarResult = { status: 'confirmed', otsBytes: receipt, calendar: 'https://first.example',
       summary: { bitcoin: [{ height: 1001 }, { height: 1000 }, { height: 1000 }] } };

@@ -1503,13 +1503,13 @@ async function buildAnchorCertificate(opts) {
   y -= 40;
   page.drawText('BLOCKCHAIN ANCHOR CERTIFICATE', { x: cx('BLOCKCHAIN ANCHOR CERTIFICATE', timesBold, 23), y: y, size: 23, font: timesBold, color: GOLD });
   y -= 20;
-  var sub = 'ANCHOR STATUS — BITCOIN CONFIRMATION PENDING';
+  var sub = 'ANCHORED THROUGH OPENTIMESTAMPS — RECEIPT ISSUED';
   page.drawText(sub, { x: cx(sub, timesItalic, 11), y: y, size: 11, font: timesItalic, color: LIGHT });
   var submittedMs = Date.parse(opts.timestampISO);
   if (!opts.timestampISO || !isFinite(submittedMs)) throw new Error('Anchor submission time unavailable');
   var expectedISO = new Date(submittedMs + 2 * 60 * 60 * 1000).toISOString();
-  var pendLines = wrap('Submitted ' + opts.timestampISO + '; confirmation expected by ' + expectedISO +
-    ' (estimate; typically 1-2 hours; set by the Bitcoin network, not by this platform). Upgrade the receipt at verumglobal.foundation/verify.html after that time.', helv, 8.5, PW - 140);
+  var pendLines = wrap('Submitted ' + opts.timestampISO + '; Bitcoin normally confirms within a couple of hours of sealing, here by about ' + expectedISO +
+    ' (an estimate; the Bitcoin network sets the time, not this platform). Upgrade the receipt at verumglobal.foundation/verify.html after that time.', helv, 8.5, PW - 140);
   y -= 17;
   for (var pi = 0; pi < pendLines.length; pi++) {
     page.drawText(pendLines[pi], { x: cx(pendLines[pi], helv, 8.5), y: y, size: 8.5, font: helv, color: LIGHT });

@@ -326,10 +326,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
      and the renderer takes pdf-lib as an argument, so pdf-lib itself is loaded
      only when a person actually asks for the certificate (see voLoadPdfLib) --
      verification stays exactly as light as it was for everyone else. -->
-<script src="/verify-certificate.js?v=1.0.0-20261224"></script>
+<script src="/verify-certificate.js?v=1.0.1-20261225"></script>
 <script src="/verify-share.js?v=1.0.0-20261224"></script>
 <script src="/drive-qr.js?v=1.0.1-20261224"></script>
-<script src="/password-request.js?v=1.1.0-20261225"></script>
+<script src="/password-request.js?v=1.1.1-20261225"></script>
 </head>
 <body>
 
@@ -528,7 +528,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
            what that becomes. Either can be uploaded: the page polls the
            calendars itself and upgrades a pending receipt in place. -->
       <div id="otsUploadBox" style="display:none;text-align:center;margin-top:16px">
-        <p class="custody-caption">Have the <strong>.ots</strong> receipt? Upload it — <strong>either</strong> the small one you were given at sealing, or the upgraded one. The page asks the OpenTimestamps calendars itself: if Bitcoin has confirmed it, the block is named and the certificate is rebuilt with it. A pending receipt is welcome too — it is upgraded here, not at another website.</p>
+        <p class="custody-caption">Have the <strong>.ots</strong> receipt? Upload it — <strong>either</strong> the small one you were given at sealing, or the upgraded one. The page asks the OpenTimestamps calendars itself: if Bitcoin has confirmed it, the block is named and the certificate is rebuilt with it. The one from today works too — it is upgraded here, not at another website.</p>
         <input type="file" id="otsReceiptInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleOtsReceiptUpload(this)">
         <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload the .ots receipt</button>
         <p class="custody-caption" id="otsUploadNote" style="display:none"></p>
@@ -2917,7 +2917,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     prevEl.title = receipt.prevCustodyDigest === 'GENESIS' ? 'First verification of this document on this device' : receipt.prevCustodyDigest;
     var otsEl = document.getElementById('custodyOts');
     if (receipt.ots.status === 'PENDING') {
-      otsEl.textContent = 'SUBMITTED — Bitcoin confirmation pending';
+      otsEl.textContent = 'ANCHORED THROUGH OPENTIMESTAMPS — Bitcoin normally confirms within a couple of hours';
       otsEl.className = 'custody-value custody-ots-anchored';
     } else {
       otsEl.textContent = 'OFFLINE — not anchored';
@@ -3053,7 +3053,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       try { canSend = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [voPwRequest] })); } catch (e) {}
       document.getElementById('pwReqShareBtn').style.display = canSend ? '' : 'none';
       voShow('pwReqNote', 'Sent to your downloads: ' + saved + '. ' + (canSend ? 'Tap the button above to send it' : 'Send it') + ' to the person who sent you the locked document. ' +
-        (ots.state === 'pending' ? 'The request was submitted for anchoring to the Bitcoin blockchain just now, and the receipt is inside the PDF. Bitcoin confirms it within some hours; to see its block then, open the PDF on this page.'
+        (ots.state === 'pending' ? 'The request is anchored through OpenTimestamps, and the receipt is inside the PDF. Bitcoin normally confirms it within a couple of hours; to see its block then, open the PDF on this page.'
           : 'The OpenTimestamps calendars could not be reached, so it was not submitted for anchoring. Press the button again when you are online to get one with a timestamp.'));
     } catch (e) {
       voShow('pwReqNote');
@@ -3110,8 +3110,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       try { up = await O.upgradeReceipt(rec, OTS_ANCHOR_CALENDARS); } catch (e) {}
       if (!up || up.status !== 'confirmed' || !up.otsBytes) {
         // A browser cannot read a calendar's "not yet" reply (no CORS header), so the two cases look alike.
-        say((up && up.status === 'pending' ? 'Submitted, not yet confirmed.' : 'Submitted. Bitcoin has not confirmed it yet, or the OpenTimestamps servers could not be reached.') +
-          ' It usually takes some hours; open this PDF here again later.');
+        say((up && up.status === 'pending' ? 'Anchored through OpenTimestamps.' : 'Anchored through OpenTimestamps. No Bitcoin block could be read yet, or the OpenTimestamps servers could not be reached.') +
+          ' Bitcoin normally confirms within a couple of hours; open this PDF here again after that to see the block.');
         return;
       }
       rec = up.otsBytes; sum = O.parseSummary(rec);
@@ -3198,7 +3198,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (up && up.status === 'confirmed' && up.otsBytes) { buf = up.otsBytes; sum = up.summary || O.parseSummary(buf); }
         else if (up && up.status === 'pending') {
           voCustodyAnchor.state = 'submitted';
-          say('SUBMITTED — still pending: Bitcoin has not confirmed this verification yet. Keep the receipt and check again later.');
+          say('Anchored through OpenTimestamps. Bitcoin has not confirmed this verification yet; it normally does within a couple of hours. Keep the receipt and check again then.');
           return;
         } else {
           say('The OpenTimestamps calendars could not be reached from this device. The receipt stays valid; try again when online.');
@@ -3386,7 +3386,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       // be reached, does the person have to come back later.
       var upgradedInPage = false;
       if (!sum.complete || !sum.bitcoin || !sum.bitcoin.length) {
-        say('This receipt is still pending. Asking the OpenTimestamps calendars whether Bitcoin has confirmed it \u2014 this can take a few seconds.');
+        say('Asking the OpenTimestamps calendars whether Bitcoin has confirmed this receipt \u2014 this can take a few seconds.');
         // The receipt's pending attestation sits at the end of the calendar's
         // own chain of operations (nonce, hashes, merkle joins), and the
         // calendar files the upgraded proof under the commitment reached there,
@@ -3785,7 +3785,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!rec) { box.style.display = 'none'; box.innerHTML = ''; return; }
     var html = '<h3>LATER ANCHOR OF THIS FILE\'S BYTES</h3>';
     if (rec.ok) {
-      html += otsRow('Status', '<span class="custody-badge seal_found">SUBMITTED — later anchor of this file\'s bytes; Bitcoin confirmation outstanding</span>');
+      html += otsRow('Status', '<span class="custody-badge seal_found">ANCHORED THROUGH OPENTIMESTAMPS — later anchor of this file\'s bytes; Bitcoin normally confirms within a couple of hours</span>');
     } else {
       html += otsRow('Status', '<span class="custody-badge seal_found">NO RECEIPT — not anchored now</span>');
     }
@@ -3910,11 +3910,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (view.state === 'chain-unavailable') {
         anchorSummaryText = 'Bitcoin anchor: calendar attestation received — independent chain check unavailable';
       } else if (view.state === 'submitted') {
-        anchorSummaryText = 'Bitcoin anchor: SUBMITTED — an OpenTimestamps calendar accepted this digest' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : '') + '; Bitcoin confirmation outstanding. The sealed file itself was not changed.';
+        anchorSummaryText = 'Bitcoin anchor: made through OpenTimestamps, .ots receipt issued' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : '') + '. Bitcoin normally confirms it within a couple of hours. The sealed file itself was not changed.';
       } else if (view.state === 'pending') {
         anchorSummaryText = lastVerifyVerdict === 'TAMPERED' || lastVerifyVerdict === 'CERT_DIFFERS'
           ? 'Bitcoin anchor: none found for this copy. A timestamp made for the original file does not cover a changed copy.'
-          : 'Bitcoin anchor: no confirmed proof found yet — pending, or this digest was not submitted. A new submission is typically confirmed within 1-2 hours; re-scan the QR later to see the block.';
+          : 'Bitcoin anchor: no Bitcoin block found yet. A new seal is normally confirmed within a couple of hours of sealing; scan the QR again after that to see the block. Otherwise this digest was not submitted.';
       } else if (view.state === 'offline') {
         anchorSummaryText = 'Bitcoin anchor: could not reach the OpenTimestamps calendars from this device';
       } else if (view.state === 'checking') {
@@ -3937,11 +3937,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       badge = '<span class="custody-badge seal_found">CHAIN CHECK UNAVAILABLE</span>';
       caption = 'The independent chain check could not be completed. The calendar attestation remains unconfirmed; the integrity verdict is unaffected.';
     } else if (view.state === 'submitted') {
-      badge = '<span class="custody-badge seal_found">SUBMITTED — accepted by an OpenTimestamps calendar; Bitcoin confirmation outstanding</span>';
+      badge = '<span class="custody-badge seal_found">ANCHORED THROUGH OPENTIMESTAMPS — Bitcoin normally confirms within a couple of hours</span>';
       caption = 'This file was already sealed by Verum Omnis, so it was not sealed again and no watermark was added: its bytes are unchanged. Only its SHA-256 digest was sent to the OpenTimestamps calendars. The seal time is the sealing device\'s clock; the anchor submission time is when a calendar accepted the digest, by this device\'s clock, which can be later when a file sealed offline is anchored afterwards. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block. A seal proves the truth of the record.';
     } else if (view.state === 'pending') {
-      badge = '<span class="custody-badge no_seal">PENDING — no confirmed proof found: pending, or this digest was not submitted</span>';
-      caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent submission may still be pending, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves that the fingerprint existed no later than its Bitcoin block. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';
+      badge = '<span class="custody-badge no_seal">NO BLOCK FOUND YET — a new seal is normally confirmed within a couple of hours of sealing; or this digest was not submitted</span>';
+      caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent seal may still be waiting for its block, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves that the fingerprint existed no later than its Bitcoin block. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';
     } else if (view.state === 'offline') {
       badge = '<span class="custody-badge seal_found">OFFLINE — could not reach calendars' + (lastSeal && lastSeal.scheme === 'anchorcert' ? '' : '; the seal\'s hash integrity verdict is unaffected') + '</span>';
       caption = 'The OpenTimestamps calendars could not be reached from this device, so the blockchain anchor status is unknown.';
@@ -3970,7 +3970,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (view.otsBytes && (view.state === 'confirmed' || view.state === 'calendar' || view.state === 'chain-unavailable' || view.state === 'pending' || view.state === 'submitted')) {
       currentOtsProof = { bytes: view.otsBytes, filename: view.filename || ((sealId || 'verum-omnis-seal') + '.ots') };
       html += '<div style="text-align:center;margin-top:14px"><button class="btn btn-primary" onclick="downloadOtsProof()">' +
-              (view.state === 'submitted' ? 'Download anchor receipt (.ots)' : view.state === 'pending' ? 'Download pending receipt (.ots)' : 'Download calendar receipt (.ots)') +
+              (view.state === 'submitted' ? 'Download anchor receipt (.ots)' : view.state === 'pending' ? 'Download receipt (.ots)' : 'Download calendar receipt (.ots)') +
               '</button></div>';
     }
     otsAnchorBox.innerHTML = html;

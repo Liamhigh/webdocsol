@@ -219,11 +219,11 @@ t.ok(encryptionSandbox.hasPdfEncryptionDictionary(staleTrailerShape) &&
   'a stale encryption trailer cannot trigger encrypted-delivery wording unless pdf.js actually requires a password');
 
 t.ok(!verify.includes('PENDING — submitted to calendars') &&
-  verify.includes('pending, or this digest was not submitted') &&
+  verify.includes('NO BLOCK FOUND YET — a new seal is normally confirmed within a couple of hours of sealing; or this digest was not submitted') &&
   verify.includes('not the unprotected sender copy') &&
   verify.includes('Older encrypted deliveries may use the legacy digest') &&
   verify.includes('DELIVERED_FILE_SHA256 (digest recomputed from delivered bytes; not embedded in the QR)'),
-  'pending, protected-copy, legacy-encrypted and custody wording never invents a submission or embedded digest');
+  'not-found, protected-copy, legacy-encrypted and custody wording never invents a submission or embedded digest');
 
 const pdfLib = require('../vendor/pdf-lib.min.js');
 globalThis.PDFLib = pdfLib;
@@ -285,9 +285,9 @@ for (const [name, source] of [
   const certBytes = await buildAnchorCertificate(options);
   const loaded = await pdfLib.PDFDocument.load(certBytes);
   const text = (await engine.extractPageText(certBytes, 0, loaded)).join(' ').replace(/\s+/g, ' ');
-  t.ok(text.includes('BITCOIN CONFIRMATION PENDING') && text.includes('Submitted ' + result.submittedAt) &&
-    text.includes('confirmation expected by 2027-01-02T01:30:45.123Z') &&
-    text.includes('estimate; typically 1-2 hours; set by the Bitcoin network, not by this platform') &&
+  t.ok(text.includes('ANCHORED THROUGH OPENTIMESTAMPS — RECEIPT ISSUED') && !/pending/i.test(text.replace(/patent pending/gi, '')) && text.includes('Submitted ' + result.submittedAt) &&
+    text.includes('Bitcoin normally confirms within a couple of hours of sealing, here by about 2027-01-02T01:30:45.123Z') &&
+    text.includes('an estimate; the Bitcoin network sets the time, not this platform') &&
     text.includes('Upgrade the receipt at verumglobal.foundation/verify.html after that time.'),
     name + ': rendered certificate carries the submission, estimated UTC window and upgrade pointer');
   t.ok(draws.filter(d => d.text === result.submittedAt).length === 1 &&

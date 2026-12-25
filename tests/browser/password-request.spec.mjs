@@ -94,7 +94,7 @@ test('a locked document: the page sent with it, the request, and the request ope
   await page.locator('#pwReqCompany').fill('Dube & Partners');
   const request = await download(page, page.locator('#pwReqBtn'));
   expect(request.name).toBe('Password-request-' + sealId + '.pdf');
-  await expect(page.locator('#pwReqNote')).toContainText('submitted for anchoring to the Bitcoin blockchain');
+  await expect(page.locator('#pwReqNote')).toContainText('anchored through OpenTimestamps, and the receipt is inside the PDF. Bitcoin normally confirms it within a couple of hours');
   const printed = await words(page, request.bytes);
   expect(printed.text).toContain('Zanele Dube');
   expect(printed.text).toContain('Dube & Partners');
@@ -118,7 +118,7 @@ test('a locked document: the page sent with it, the request, and the request ope
   await expect(page.locator('#statusTitle')).toHaveText('Password request', { timeout: 30000 });
   await expect(page.locator('#pwReadRows')).toContainText(sha);
   await expect(page.locator('#pwReadRows')).toContainText('Yes, the same fingerprint');
-  await expect(page.locator('#pwReadStamp')).toContainText('not confirmed it yet');
+  await expect(page.locator('#pwReadStamp')).toContainText('No Bitcoin block could be read yet');
   state.mined = true;
   state.root = Buffer.from(digest, 'hex').reverse().toString('hex');
   await page.locator('#fileInput').setInputFiles(pdf(request.name, request.bytes));

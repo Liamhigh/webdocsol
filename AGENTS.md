@@ -605,6 +605,10 @@ marked.
 - **25 December 2026, asking for the password.** A phone shows only its own password box for a locked PDF. The seal page
   now makes an unlocked page to send with it; the verify page makes a timestamped request PDF with a QR code, and reads
   it when it comes back (`password-request.js`). `ENGINE.md` §13.17.
+- **25 December 2026, the timestamp line in the footer.** "Anchoring: not performed" stood on every sealed page, also
+  when the `.ots` receipt had been obtained. The founder: once there is a receipt it has happened, and only Bitcoin's
+  confirmation is outstanding; and with a receipt in hand nothing says "pending" any more, only that Bitcoin
+  normally confirms within a couple of hours. New words and reasons: `ENGINE.md` §13.15.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
