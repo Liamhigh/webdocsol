@@ -205,6 +205,7 @@
     <h2><span class="secno">03</span>OpenTimestamps (Bitcoin) anchoring</h2>
     <hr class="gold-rule">
     <p>To anchor a seal in time, the page sends only a hash (a digest) to public OpenTimestamps calendar servers, such as a.pool.opentimestamps.org, b.pool.opentimestamps.org and a.pool.eternitywall.com. The document itself is never sent to them. To check an anchor, the page may also ask public Bitcoin explorers (mempool.space and blockstream.info) about a block.</p>
+    <p>If you ask a sender for the password of a locked file, the name and company you type stay in your browser and in the PDF it makes. Only the fingerprint of that request is sent to the calendar servers. The PDF goes to the sender only when you send it.</p>
     <p>The Verify Seal page does this on each check, without a separate button: it asks the calendars about the file&rsquo;s SHA-256, it asks for a timestamp if a sealed file has none yet, and it timestamps the record of your check. The digest of that record does not show what the file is or who checked it.</p>
   </section>
 

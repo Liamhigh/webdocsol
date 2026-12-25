@@ -329,6 +329,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 <script src="/verify-certificate.js?v=1.0.0-20261224"></script>
 <script src="/verify-share.js?v=1.0.0-20261224"></script>
 <script src="/drive-qr.js?v=1.0.1-20261224"></script>
+<script src="/password-request.js?v=1.0.0-20261225"></script>
 </head>
 <body>
 
@@ -456,6 +457,34 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     <div id="metaSection"></div>
 
+    <!-- A locked file: ask the sender for the password (password-request.js). -->
+    <div class="custody-anchor" id="pwReqBox" style="display:none;scroll-margin-top:110px">
+      <h3>Ask the sender for the password</h3>
+      <p class="custody-caption" id="pwReqFile" style="display:none"></p>
+      <p class="custody-caption">You get a PDF to send to the person who sent you this file. It has a QR code with your name, your company and the file&rsquo;s details, and a timestamp that is sent for Bitcoin confirmation. If you let this page use your location, that is in it too. Only the fingerprint of the request is sent to the public OpenTimestamps servers, never your name.</p>
+      <label class="share-meta-label" for="pwReqName" style="cursor:default;margin-top:12px">Your name</label>
+      <input type="text" id="pwReqName" class="qr-paste-input" autocomplete="name" maxlength="80">
+      <label class="share-meta-label" for="pwReqCompany" style="cursor:default;margin-top:12px">Your company (leave blank if none)</label>
+      <input type="text" id="pwReqCompany" class="qr-paste-input" autocomplete="organization" maxlength="100">
+      <div style="text-align:center;margin-top:14px">
+        <button type="button" class="btn btn-primary" id="pwReqBtn" onclick="requestPasswordFromSender()">Ask the sender for the password</button>
+        <button type="button" class="btn btn-primary" id="pwReqShareBtn" style="display:none" onclick="sharePasswordRequest()">Send the request to the sender</button>
+      </div>
+      <p class="custody-caption" id="pwReqNote" style="display:none;overflow-wrap:anywhere" role="status"></p>
+      <p class="qr-paste-error" id="pwReqError" style="display:none" role="alert"></p>
+    </div>
+
+    <!-- A password request that came back: what it says, and its Bitcoin timestamp. -->
+    <div class="custody-anchor" id="pwReadBox" style="display:none">
+      <h3>Password request</h3>
+      <div id="pwReadRows"></div>
+      <p class="custody-caption" id="pwReadStamp" role="status"></p>
+      <div style="text-align:center;margin-top:10px">
+        <button type="button" class="btn btn-primary" id="pwReadSaveBtn" style="display:none" onclick="downloadConfirmedRequest()">Download it with the Bitcoin block (PDF)</button>
+      </div>
+      <p class="custody-caption">The name and company are what the person typed; nobody checked them. Compare the seal number and the fingerprint with the file that you sent. Send the password in a separate message.</p>
+    </div>
+
     <!-- A file sealed exactly as it is carries no seal inside it: its seal is on its certificate. -->
     <div class="custody-anchor" id="asIsCertBox" style="display:none">
       <h3>Compare it with its certificate</h3>
@@ -493,7 +522,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <p class="custody-caption">Your receipt records the verdict, including whether the fingerprint matches, the verification time (UTC), and the custody chain; a fingerprint of its custody record is submitted to OpenTimestamps for Bitcoin anchoring when available.</p>
       <div style="text-align:center;margin-top:10px">
         <button class="btn btn-outline" id="custodyReceiptBtn" onclick="downloadCustodyReceipt()">Download your verification receipt (JSON)</button>
-        <button class="btn" id="requestPwdBtn" style="display:none" onclick="requestPasswordFromSender()">Request password from sender</button>
       </div>
       <!-- Bitcoin confirmation arrives after sealing (typically 1-2 hours). The
            recipient holds the small .ots they were handed; the upgraded one is
@@ -505,7 +533,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload the .ots receipt</button>
         <p class="custody-caption" id="otsUploadNote" style="display:none"></p>
       </div>
-      <p class="custody-caption" id="requestPwdNote" style="display:none">Turns this timestamped (and, if enabled, location-stamped) verification into a read-receipt you send the sender to request the password — instead of a plain email.</p>
     </div>
 
     <div class="document-preview" id="previewBox">
@@ -808,6 +835,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { voShowDriveLinkButton(false); } catch (e) {}
     try { voChainNote(''); voShowSaveEach(null); } catch (e) {}
     try { voDriveQrReset(true); } catch (e) {}
+    try { voResetPasswordRequest(); } catch (e) {}
     var upBoxReset = document.getElementById('otsUploadBox');
     if (upBoxReset) upBoxReset.style.display = 'none';
     voAsIsFile = null;
@@ -1357,7 +1385,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // A stale /Encrypt trailer can survive password removal. Raw detection is
     // only a candidate; pdf.js must actually demand a password before the file
     // is presented as an encrypted delivery.
-    standardEncryptedDelivery = standardEncryptedDelivery && !!(pdfSeal && pdfSeal.passwordRequired) && !(seal && seal.scheme);
+    standardEncryptedDelivery = standardEncryptedDelivery && !!(pdfSeal && pdfSeal.passwordRequired);
+    var lockedPdf = standardEncryptedDelivery;
+    standardEncryptedDelivery = lockedPdf && !(seal && seal.scheme);
 
     if (stale()) return;
     spinner.classList.remove('visible');
@@ -1530,6 +1560,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     );
 
     // Show PDF preview (non-essential; never let a preview failure kill a verdict)
+    try {
+      if (lockedPdf) voOfferPasswordRequest(hashHex);
+      else if (verdict === 'NO_SEAL' && !asIs.notPdf) voReadPasswordRequest(deliveredBytes || arrayBuffer, voShareGen).catch(function (e) { console.warn('Password request not read:', e); });
+    } catch (pq) { console.warn('Password request step failed (verification unaffected):', pq); }
     document.getElementById('asIsCertBox').style.display = sealIsOnCertificate && verdict !== 'CERT_MATCH' ? 'block' : 'none';
     try { if (!asIs.notPdf) showPreview(currentPdfBlob); } catch (pe) { console.warn('Preview failed (verification unaffected):', pe); }
 
@@ -2933,57 +2967,171 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         gpsEl.title = '';
       }
     }
-    // The password-request action reuses this anchored receipt as the read-receipt.
-    var rpb = document.getElementById('requestPwdBtn');
-    var rpn = document.getElementById('requestPwdNote');
-    if (rpb) rpb.style.display = '';
-    if (rpn) rpn.style.display = '';
     custodyBox.style.display = 'block';
   }
 
-  // Turn the anchored custody record into a "please send me the password"
-  // read-receipt the recipient sends the sender — the password request becomes
-  // a blockchain-anchored, timestamped (and optionally location-stamped) event
-  // instead of a plain email. Stateless: the recipient sends it themselves
-  // (share sheet / email); nothing is logged on a server.
-  function requestPasswordFromSender() {
-    try {
-      var r = currentCustodyReceipt;
-      if (!r) {
-        alert('Load the sealed document above first — verifying it creates the anchored read-receipt to send with your password request.');
-        return;
-      }
-      var loc = r.location || {};
-      var gpsLine = (loc.captured && loc.gps)
-        ? ('\nVerified at (location): ' + loc.gps + (loc.mapsUrl ? '  ' + loc.mapsUrl : ''))
-        : '';
-      var sealLine = (r.sealId && r.sealId !== 'NONE') ? ('Seal ID: ' + r.sealId + '\n') : '';
-      var shortHash = r.docSha512 ? (r.docSha512.substring(0, 16) + '…') : 'n/a';
-      var otsLine = (r.ots && r.ots.status === 'PENDING')
-        ? ' (submitted to Bitcoin, confirmation pending)' : '';
-      var msg =
-        'PASSWORD REQUEST — Verum Omnis timestamped read-receipt\n\n' +
-        'I have received your password-protected sealed document and am requesting the password to open it.\n\n' +
-        sealLine +
-        'Document fingerprint (SHA-512): ' + shortHash + '\n' +
-        'Received / verified (UTC): ' + r.verifiedAtUtc + gpsLine + '\n' +
-        'Read-receipt custody digest (SHA-256' + otsLine + '): ' + r.custodyDigest + '\n\n' +
-        ((r.ots && r.ots.status === 'PENDING')
-          ? 'This request is itself a timestamped read-receipt, submitted to the public OpenTimestamps calendars for anchoring to the Bitcoin blockchain — a record that I received the document at the time'
-          : 'This request is itself a timestamped read-receipt (the OpenTimestamps calendars could not be reached, so it was not submitted for anchoring) — a record that I received the document at the time') +
-        (loc.captured ? ' and place' : '') + ' above. The full receipt (JSON) is attached, and anyone can verify it at https://verumglobal.foundation/verify.html\n\n' +
-        'Please reply with the password.';
-      // Download the receipt so the user can attach it to the email/message.
-      try { downloadCustodyReceipt(); } catch (e) {}
-      var subject = 'Password request + read-receipt' + ((r.sealId && r.sealId !== 'NONE') ? ' — ' + r.sealId : '');
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        navigator.share({ title: subject, text: msg }).catch(function () {});
-      } else {
-        window.location.href = 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(msg);
-      }
-    } catch (e) { console.warn('Password request failed:', e); }
+  // ===== Asking the sender for the password (password-request.js) =====
+  var voAsk = null;           // { sealId, sealedAt, prefix } from the page that came with a locked file
+  var voPwRequest = null;     // the request made last, for the share button
+  var voPwRead = null;        // a request that was opened here: { record, ots }
+
+  function voShow(id, text) { var n = document.getElementById(id); n.textContent = text || ''; n.style.display = text ? 'block' : 'none'; }
+
+  // The link on the sender's page: ?ask=<seal number>.<sealing time>.<start of the locked file's SHA-512>
+  function initAsk() {
+    voAsk = window.VoPasswordRequest ? window.VoPasswordRequest.parseAsk(new URLSearchParams(window.location.search || '').get('ask')) : null;
+    if (!voAsk) return;
+    var n = document.getElementById('linkSealNote');
+    n.textContent = 'You were sent a locked document (seal ' + voAsk.sealId + '). Tap here and choose the locked PDF. Then you can ask the sender for the password.';
+    n.style.display = '';
+    n.style.scrollMarginTop = '110px';
+    n.scrollIntoView({ block: 'start' });
   }
 
+  function voResetPasswordRequest() {
+    voPwRequest = null; voPwRead = null;
+    ['pwReqBox', 'pwReadBox', 'pwReqShareBtn', 'pwReadSaveBtn'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+    voShow('pwReqNote'); voShow('pwReqError'); voShow('pwReqFile');
+  }
+
+  function voOfferPasswordRequest(hashHex) {
+    if (!window.VoPasswordRequest) return;
+    if (voAsk) {
+      voShow('pwReqFile', voAsk.prefix === hashHex.substring(0, 32)
+        ? 'This is the locked file that the sender\u2019s page names: seal ' + voAsk.sealId + ', sealed ' + window.VoPasswordRequest.utc(voAsk.sealedAt) + ' UTC.'
+        : 'This is not the file that the sender\u2019s page names (seal ' + voAsk.sealId + '): its fingerprint is different. Choose the other file, or ask anyway; the request will say so.');
+    }
+    var box = document.getElementById('pwReqBox');
+    box.style.display = 'block';
+    if (voAsk) box.scrollIntoView({ block: 'start' });
+  }
+
+  // A name in letters that the PDF fonts do not hold, drawn by the browser as a picture.
+  async function voTextImage(text) {
+    try {
+      var c = document.createElement('canvas'), x = c.getContext('2d'), font = '48px sans-serif';
+      x.font = font;
+      c.width = Math.min(4000, Math.ceil(x.measureText(text).width) + 12); c.height = 72;
+      x = c.getContext('2d'); x.font = font; x.fillStyle = '#ffffff'; x.textBaseline = 'middle';
+      x.textAlign = 'center';
+      x.fillText(text, c.width / 2, 36);
+      var blob = await new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
+      return blob ? { png: new Uint8Array(await blob.arrayBuffer()), width: c.width, height: c.height } : null;
+    } catch (e) { return null; }
+  }
+
+  async function requestPasswordFromSender() {
+    var P = window.VoPasswordRequest, btn = document.getElementById('pwReqBtn'), gen = voShareGen;
+    voShow('pwReqError'); voShow('pwReqNote');
+    document.getElementById('pwReqShareBtn').style.display = 'none';
+    voPwRequest = null;
+    try {
+      if (!P || typeof qrcode !== 'function') throw new Error('part of this page did not load; reload it and try again');
+      var check = currentCustodyReceipt && currentCustodyReceipt.docSha512 === lastHashHex ? currentCustodyReceipt : null;
+      var record = P.buildRecord({
+        name: document.getElementById('pwReqName').value, company: document.getElementById('pwReqCompany').value,
+        ask: voAsk, fileName: voLastFile && voLastFile.name, sha512: lastHashHex, requestedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+        location: check && check.location && check.location.captured ? check.location.gps : '', checkDigest: check ? check.custodyDigest : ''
+      });
+      btn.disabled = true;
+      voShow('pwReqNote', 'Making the request\u2026');
+      var lib = await voLoadPdfLib();
+      var digest = await P.digestHex(new TextEncoder().encode(P.recordText(record)));
+      var sent = await submitCustodyToOTS(digest), ots = { state: 'offline' };
+      if (sent.success) {
+        var receipt = window.VoOts.buildFileFromFragment(digest, sent.proof), sum = window.VoOts.parseSummary(receipt);
+        if (sum && sum.valid && String(sum.digestHex).toLowerCase() === digest) ots = { state: 'pending', bytes: receipt };
+      }
+      var made = await P.renderRequest(lib, qrcode, { record: record, ots: ots, textImage: voTextImage });
+      if (gen !== voShareGen) return; // another file was loaded meanwhile
+      voPwRequest = new File([made.bytes], P.fileName(record), { type: 'application/pdf' });
+      var saved = voDownloadFile(voPwRequest), canSend = false;
+      try { canSend = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [voPwRequest] })); } catch (e) {}
+      document.getElementById('pwReqShareBtn').style.display = canSend ? '' : 'none';
+      voShow('pwReqNote', 'Sent to your downloads: ' + saved + '. ' + (canSend ? 'Tap the button above to send it' : 'Send it') + ' to the person who sent you the locked document. ' +
+        (ots.state === 'pending' ? 'Its timestamp was submitted; Bitcoin usually confirms it within some hours.'
+          : 'The OpenTimestamps calendars could not be reached, so it was not submitted for anchoring. Press the button again when you are online to get one with a timestamp.'));
+    } catch (e) {
+      voShow('pwReqNote');
+      if (gen === voShareGen) voShow('pwReqError', 'The request could not be made: ' + (e && e.message ? e.message : e) + '.');
+    } finally { btn.disabled = false; }
+  }
+
+  function sharePasswordRequest() {
+    if (!voPwRequest) return;
+    var p;
+    try { p = navigator.share({ files: [voPwRequest], title: 'Password request', text: 'I received your locked document. Please send me the password. My request is attached.' }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      voShow('pwReqNote', 'The share sheet could not be opened. Attach the saved PDF to your message instead.');
+    });
+  }
+  window.sharePasswordRequest = sharePasswordRequest;
+
+  // A PDF without a seal may be a password request that came back. The record and its
+  // receipt are inside it; what is shown is the record that was timestamped.
+  async function voReadPasswordRequest(bytes, gen) {
+    var P = window.VoPasswordRequest, doc = null, req = null;
+    if (!P || typeof pdfjsLib === 'undefined') return;
+    try {
+      doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes).slice() }).promise;
+      req = await P.readRequest(await doc.getAttachments());
+    } catch (e) { return; } finally { try { if (doc) doc.destroy(); } catch (e2) {} }
+    if (!req || gen !== voShareGen) return;
+    var r = req.record;
+    resultBox.className = 'result-box visible result-legacy';
+    document.getElementById('statusIcon').innerHTML = '&#128274;';
+    document.getElementById('statusTitle').textContent = 'Password request';
+    document.getElementById('statusMessage').textContent = r.name + (r.company === P.NOT_STATED ? '' : ', ' + r.company) + ' asks for the password of a locked file. This is a request, not a sealed document.';
+    var rows = document.getElementById('pwReadRows');
+    rows.replaceChildren();
+    [['Name typed', r.name], ['Company typed', r.company], ['Seal number', r.sealId], ['Sealed (UTC)', P.utc(r.sealedAt)], ['Locked file', r.fileName], ['Locked file SHA-512', r.sha512],
+      ['File named by your page', r.sameFile === 'yes' ? 'Yes, the same fingerprint' : r.sameFile === 'NO' ? 'NO: they hold a different file' : 'Not compared'],
+      ['Requested (their clock, UTC)', P.utc(r.requestedAt)], ['Location (their device)', r.location], ['Request SHA-256', req.digest]
+    ].forEach(function (x) {
+      var row = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span');
+      row.className = 'custody-row'; a.className = 'custody-label'; b.className = 'custody-value'; row.style.display = 'block'; b.style.cssText = 'display:block;text-align:left;word-break:normal;overflow-wrap:anywhere;margin-top:3px';
+      a.textContent = x[0]; b.textContent = x[1];
+      row.append(a, b); rows.appendChild(row);
+    });
+    document.getElementById('pwReadBox').style.display = 'block';
+    function say(t) { if (gen === voShareGen) document.getElementById('pwReadStamp').textContent = t; }
+    var O = window.VoOts, sum = null, rec = req.receipt;
+    try { sum = rec && O ? O.parseSummary(rec) : null; } catch (e) {}
+    if (!rec) { say('This request has no timestamp: the OpenTimestamps servers could not be reached when it was made.'); return; }
+    if (!sum || !sum.valid || String(sum.digestHex).toLowerCase() !== req.digest) { say('The timestamp inside this PDF does NOT belong to this request. Do not rely on its time.'); return; }
+    if (!sum.bitcoin.length) {
+      say('Asking the OpenTimestamps servers whether Bitcoin has confirmed this request\u2026');
+      var up = null;
+      try { up = await O.upgradeReceipt(rec, OTS_ANCHOR_CALENDARS); } catch (e) {}
+      if (!up || up.status !== 'confirmed' || !up.otsBytes) {
+        // A browser cannot read a calendar's "not yet" reply (no CORS header), so the two cases look alike.
+        say((up && up.status === 'pending' ? 'Submitted, not yet confirmed.' : 'Submitted. Bitcoin has not confirmed it yet, or the OpenTimestamps servers could not be reached.') +
+          ' It usually takes some hours; open this PDF here again later.');
+        return;
+      }
+      rec = up.otsBytes; sum = O.parseSummary(rec);
+    }
+    var height = sum.bitcoin[0].height, chain = null;
+    try { chain = await O.fetchChainConfirmation(rec, req.digest, height); } catch (e) {}
+    if (gen !== voShareGen) return;
+    if (!chain || chain.status !== 'confirmed') {
+      say('The receipt names Bitcoin block ' + height + ', but this page could not check that block now, so it is not shown as confirmed.');
+      return;
+    }
+    voPwRead = { record: r, ots: { state: 'confirmed', bytes: rec, block: height, blockTime: chain.time || null } };
+    say(P.timestampLine(voPwRead.ots));
+    document.getElementById('pwReadSaveBtn').style.display = '';
+  }
+
+  async function downloadConfirmedRequest() {
+    try {
+      if (!voPwRead) return;
+      var P = window.VoPasswordRequest, made = await P.renderRequest(await voLoadPdfLib(), qrcode, { record: voPwRead.record, ots: voPwRead.ots, textImage: voTextImage });
+      voDownloadFile(new File([made.bytes], P.fileName(voPwRead.record).replace(/\.pdf$/, '-confirmed.pdf'), { type: 'application/pdf' }));
+    } catch (e) { document.getElementById('pwReadStamp').textContent = 'The PDF could not be made: ' + (e && e.message ? e.message : e); }
+  }
+  window.downloadConfirmedRequest = downloadConfirmedRequest;
 
   var voCustodyOts = null;       // { bytes, filename, digest } verification-event .ots
   var voCustodyAnchor = null;    // verification-event anchor state, separate from the document's seal anchor
@@ -4427,6 +4575,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   if (qrPasteParseBtn) qrPasteParseBtn.addEventListener('click', handleQrPasteParse);
 
   initQrPayload();
+  try { initAsk(); } catch (e) { console.warn("Password link not read:", e); }
 
   // ===== Metadata Extraction =====
   function extractMetadata(pdfText) {

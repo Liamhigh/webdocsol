@@ -533,6 +533,45 @@ for (const f of ['verify.html', 'verify-share.js']) {
   ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read('drive-qr.js')), 'the link is sent nowhere');
 }
 
+// ---- Asking the sender for the password of a locked file (25 December 2026) ----
+{
+  const c = { URL, TextEncoder, TextDecoder, crypto: globalThis.crypto, btoa }; c.window = c; vm.createContext(c); vm.runInContext(read('password-request.js'), c);
+  const P = c.VoPasswordRequest, sha = 'ab'.repeat(64), t = Date.UTC(2026, 11, 25, 3, 40, 54, 321);
+  const link = P.askLink({ sealId: 'VO-0123456789AB', sealedAt: t, sha512: sha.toUpperCase() });
+  ok(link === 'https://verumglobal.foundation/verify.html?ask=VO-0123456789AB.20261225T034054Z.' + 'ab'.repeat(16), 'the link names the seal, its time and the start of the locked file\'s fingerprint, and nothing else');
+  ok(P.askLink({ sealId: 'x', sealedAt: t, sha512: sha }) === null && P.askLink({ sealId: 'VO-0123456789AB', sealedAt: undefined, sha512: sha }) === null && P.askLink({ sealId: 'VO-0123456789AB', sealedAt: t, sha512: null }) === null, 'a link is not made from missing facts');
+  const ask = P.parseAsk(new URL(link).searchParams.get('ask'));
+  ok(ask.sealId === 'VO-0123456789AB' && ask.sealedAt === '2026-12-25T03:40:54Z' && ask.prefix === 'ab'.repeat(16), 'the link is read back');
+  const bad = [null, '', 'VO-0123456789AB', 'VO-0123456789AB.20261325T034054Z.' + 'ab'.repeat(16), 'VO-0123456789AB.20260230T034054Z.' + 'ab'.repeat(16), 'VO-0123456789AB.20261225T034054Z.<b>', 'VO-0123456789AB.20261225T034054Z.' + 'ab'.repeat(16) + '.x'];
+  ok(bad.every((b) => P.parseAsk(b) === null), 'a link in any other form is ignored');
+
+  const facts = { name: '  Zanele\n Dube ', company: '', ask, fileName: 'a-sealed-protected.pdf', sha512: sha, requestedAt: '2026-12-25T07:00:00Z' };
+  const rec = P.buildRecord(facts), text = P.recordText(rec);
+  ok(rec.name === 'Zanele Dube' && rec.company === 'not stated' && rec.sameFile === 'yes' && rec.location === 'not stated', 'what was typed is one line, and what was not given is called not stated');
+  ok(P.buildRecord({ ...facts, sha512: 'cd'.repeat(64) }).sameFile === 'NO', 'another file is called another file');
+  const noLink = P.buildRecord({ ...facts, ask: null });
+  ok(noLink.sealId === 'not stated' && noLink.sameFile === 'not compared', 'without the sender\'s page no seal number is claimed: a locked file does not show it');
+  const thrown = (f) => { try { P.buildRecord(f); return ''; } catch (e) { return e.message; } };
+  ok(/name/.test(thrown({ ...facts, name: ' \u200f ' })) && /locked file/.test(thrown({ ...facts, sha512: '' })), 'no request without a name or without the file');
+  ok(P.recordText(P.parseRecord(text)) === text && !P.parseRecord(text + 'Seal number: x\n') && !P.parseRecord(text.replace('Seal number', 'Seal no')) && !P.parseRecord('hello'), 'only a record in its exact form is read as one');
+  const forged = P.buildRecord({ ...facts, name: 'A\nSeal number: VO-FFFFFFFFFFFF' });
+  ok(P.parseRecord(P.recordText(forged)).sealId === 'VO-0123456789AB', 'a typed name cannot write another line of the record');
+
+  const digest = await P.digestHex(new TextEncoder().encode(text)), qr = P.qrText(rec, digest);
+  ok(['Zanele Dube', 'not stated', 'VO-0123456789AB', '2026-12-25 03:40:54', '2026-12-25 07:00:00', sha, digest].every((x) => qr.includes(x)), 'the code holds the name, company, seal, sealing time, request time and fingerprints');
+  ok(/^Confirmed in Bitcoin block 899000/.test(P.timestampLine({ state: 'confirmed', block: 899000 })) && !/onfirmed in/.test(P.timestampLine({ state: 'confirmed' }) + P.timestampLine({ state: 'pending' })) && /^NOT timestamped/.test(P.timestampLine(null)), 'a Bitcoin block is named only when there is one');
+  const raw = new TextEncoder().encode(text), got = await P.readRequest({ a: { filename: 'password-request.txt', content: raw }, b: { filename: 'password-request.ots', content: Uint8Array.of(1) } });
+  ok(got.digest === digest && got.receipt.length === 1, 'the record and its receipt are read from the PDF');
+  ok(await P.readRequest({}) === null && await P.readRequest(null) === null && await P.readRequest({ a: { filename: 'password-request.txt', content: raw }, b: { filename: 'password-request.txt', content: raw } }) === null, 'a PDF with no record, or with two, is no request');
+  ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read('password-request.js')), 'the module sends nothing');
+
+  const seal = read('seal-document.html'), box = verify.slice(verify.indexOf('id="pwReqBox"'), verify.indexOf('id="pwReadBox"'));
+  ok(/nobody checked them/.test(read('password-request.js')) && /A court decides whether this is proof of service/.test(read('password-request.js')), 'the request says that the name was only typed and that a court decides');
+  ok(/if \(lockedPdf\) voOfferPasswordRequest\(hashHex\)/.test(verify) && /never your name/.test(box), 'the form is offered for a locked PDF only, and says what is sent');
+  ok(/submitCustodyToOTS\(digest\)/.test(verify) && !/requestPwdNote|mailto:\?subject=/.test(verify), 'only the digest goes to the calendars, and the old text message is gone');
+  ok(/if \(isPdfEnc && askLink\) voPasswordNotice\(/.test(seal) && !/renderNotice\([^)]*password/.test(seal), 'the seal page makes the page for a locked PDF, and never puts the password in it');
+}
+
 console.log('\nRESULT  quick-share-files: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) { console.log('QUICK SHARE FILES: FAIL'); process.exit(1); }
 console.log('QUICK SHARE FILES: ALL GREEN');
