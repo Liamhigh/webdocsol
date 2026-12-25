@@ -609,6 +609,8 @@ marked.
   when the `.ots` receipt had been obtained. The founder: once there is a receipt it has happened, and only Bitcoin's
   confirmation is outstanding; and with a receipt in hand nothing says "pending" any more, only that Bitcoin
   normally confirms within a couple of hours. New words and reasons: `ENGINE.md` §13.15.
+- **25 December 2026, a wrong date on the verification certificate.** A fingerprint sent again at a check was printed as
+  the submission of an older Bitcoin block. It now has its own label. `ENGINE.md` §13.13, later anchoring.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
