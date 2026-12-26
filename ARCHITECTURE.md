@@ -194,7 +194,7 @@ The website is the centre of gravity: **all document verification happens at the
   finding metadata and short quotes for the review; an excerpt of up to 12,000 characters for
   the report narrative, and up to 24,000 per court-ready-narrative section; the sealed page text
   in up to 16 windows of about 11,000 characters for the Brain 9 sweep; voice-note audio (up to
-  6 MB each) for transcription; the optional case details the user typed; the declared sealing
+  6 MB a request; a long recording in pieces, up to 30 minutes) for transcription; the optional case details the user typed; the declared sealing
   tier; and the four anonymous feedback fields (detector id, type, severity, page count). GPS,
   device and sealer identity are never sent. Of all this, only the anonymous feedback is stored.
 - If the operator sets `LLM_API_BASE`, `LLM_API_KEY` and `LLM_MODEL`, the court-ready

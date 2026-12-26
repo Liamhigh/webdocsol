@@ -9017,7 +9017,8 @@ async function buildForensicNarrative(opts) {
   cover.drawText(wordmark, { x: centerX(wordmark, fonts.timesBold, 11), y: 74, size: 11, font: fonts.timesBold, color: GOLD });
 
   var bodyPage = null, y = 0;
-  var left = 66, right = 66, top = PH - 76, bottom = 62, size = 11.5, leading = 16;
+  // VerumReport.seal stamps the page code down to PH - 86; the words start below it.
+  var left = 66, right = 66, top = PH - 90, bottom = 62, size = 11.5, leading = 16;
   function newPage() {
     bodyPage = doc.addPage([PW, PH]);
     bodyPage.drawRectangle({ x: 0, y: PH - 5, width: PW, height: 5, color: GOLD });
@@ -29054,8 +29055,20 @@ function voRenderAudioFiles() {
   var total = selectedAudioFiles.reduce(function (s, x) { return s + x.size; }, 0);
   document.getElementById('fileName').textContent = '🎤 ' + selectedAudioFiles.length + ' recording' + (selectedAudioFiles.length === 1 ? '' : 's') + ' — each sealed as-is with its own certificate';
   document.getElementById('fileSize').textContent = (total / 1024 / 1024).toFixed(2) + ' MB total';
+  // Transcription follows the sealing mode (founder direction 2026-09-07): on
+  // with "Seal document with forensic report", never in "Seal document".
+  var tcOn = (typeof sealMode !== 'undefined' && sealMode === 'forensic');
   var rows = selectedAudioFiles.map(function (f, i) {
-    return '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;">' +
+    // A large recording that cannot be transcribed says so here, before it is sealed.
+    var why = '';
+    if (tcOn && f.size > 6 * 1024 * 1024 && !voIsVideoFile(f)) {
+      if (f.voSeconds === undefined) {
+        f.voSeconds = null;
+        voAudioDuration(f).then(function (d) { f.voSeconds = d; f.voAsked = true; voRenderAudioFiles(); });
+      } else if (f.voAsked) why = voTcPlan([{ size: f.size, duration: f.voSeconds }])[0].why || '';
+    }
+    return (why ? '<div style="font-size:12.5px;color:#D4A843;">Recording ' + (i + 1) + ' will be sealed but ' + escapeHtml(why) + '.</div>' : '') +
+      '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;">' +
       '<span>' + (i + 1) + '. ' + escapeHtml(f.name) + ' <span style="color:#4A7EC7;">(' + (f.size / 1024).toFixed(0) + ' KB)</span></span>' +
       '<span style="cursor:pointer;color:#ef4444;" onclick="selectedAudioFiles.splice(' + i + ',1);voRenderAudioFiles();">✕</span></div>';
   });
@@ -29069,13 +29082,10 @@ function voRenderAudioFiles() {
       '<span>🖼 Screenshot: ' + escapeHtml(voScreenshotFiles[si].name) + '</span>' +
       '<span style="cursor:pointer;color:#ef4444;" onclick="voScreenshotFiles.splice(' + si + ',1);voRenderAudioFiles();">✕</span></div>');
   }
-  // Transcription follows the sealing mode (founder direction 2026-09-07): on
-  // with "Seal document with forensic report", never in "Seal document".
-  var tcOn = (typeof sealMode !== 'undefined' && sealMode === 'forensic');
   rows.push('<div id="voTranscribeNote" style="margin-top:10px;padding:8px 10px;border:1px solid #D4A843;border-radius:6px;">' +
     '<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#F8F9FA;">' +
     '<span style="margin-top:1px;">' + (tcOn ? '&#9679;' : '&#9675;') + '</span>' +
-    '<span><strong>Transcription: ' + (tcOn ? 'on (Seal document with forensic report)' : 'off (Seal document)') + '.</strong> With a forensic report, each recording is sent to the AI service for machine transcription — <strong style="color:#D4A843;">the audio leaves this device for that step</strong>, unlike sealing, which is entirely local. Transcripts appear in the Evidence Report under a machine-transcript banner: they are reading aids, not evidence — the sealed audio is. Choose Seal document for privileged or sensitive recordings.</span></div></div>');
+    '<span><strong>Transcription: ' + (tcOn ? 'on (Seal document with forensic report)' : 'off (Seal document)') + '.</strong> With a forensic report, each recording is sent to the AI service for machine transcription — <strong style="color:#D4A843;">the audio leaves this device for that step</strong>, unlike sealing, which is entirely local. A long recording is cut into pieces on this device and sent piece by piece, up to 30 minutes. Transcripts appear in the Evidence Report under a machine-transcript banner: they are reading aids, not evidence — the sealed audio is. Choose Seal document for privileged or sensitive recordings.</span></div></div>');
   rows.push('<div style="font-size:12px;color:#8ea3b5;margin-top:8px;line-height:1.6;">Audio is sealed exactly as-is: the SHA-512 fingerprint and Bitcoin anchor cover these exact bytes, and the seal record lives on the certificate and .ots receipt. The audio file is never altered. A transcript is not evidence — the sealed audio is.' +
     ' Add the WhatsApp chat export (.txt, from Export chat — or drop the whole export .zip here; it is unpacked on this device) to tie each note to its sender and time in WhatsApp\'s own words, and screen grabs (.png/.jpg) as visual corroboration — a Voice-Note Evidence Report will be built and sealed with the batch.</div>');
   list.innerHTML = rows.join('');
@@ -29113,6 +29123,15 @@ function voAudioDuration(file) {
 // export, and voice identification is for a witness or the court. Screenshots
 // are exhibits: fingerprinted and embedded, with pairing left to the reader
 // against the chat export.
+// The words as the report's standard typeface can print them. A letter outside it stopped
+// the whole report: a chat export carries invisible direction marks and emoji, and a
+// transcript can be in another script. Invisible marks go; any other becomes "?".
+function voReportText(t) {
+  return String(t === undefined || t === null ? '' : t).normalize('NFC')
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE0E\uFE0F\uFEFF]/g, '')
+    .replace(/[\u2000-\u200A\u202F]/g, ' ').replace(/[\u2010-\u2012\u2015]/g, '-')
+    .replace(/[^\s\u0020-\u007E\u00A1-\u00FF\u20AC\u2013\u2014\u2018\u2019\u201A\u201C-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u2122\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC]/gu, '?');
+}
 async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
   var doc = await PDFLib.PDFDocument.create();
   var helv = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
@@ -29136,12 +29155,21 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
       var wmS = Math.min((PW * 0.72) / wmImg.width, (PH * 0.72) / wmImg.height);
       page.drawImage(wmImg, { x: (PW - wmImg.width * wmS) / 2, y: (PH - wmImg.height * wmS) / 2 - 10, width: wmImg.width * wmS, height: wmImg.height * wmS, opacity: 0.15 });
     }
-    y = PH - MARGIN;
+    // The page code is stamped in the top right corner of every page when the report is
+    // sealed. After the first page the words start below it, or it covers them.
+    y = PH - (doc.getPageCount() > 1 ? 104 : MARGIN);
   }
   function ensure(h) { if (y - h < MARGIN) newPage(); }
   function wrapText(t, font, size, w) {
-    var words = String(t).split(/\s+/), lines = [], cur = '';
+    var words = voReportText(t).split(/\s+/), lines = [], cur = '';
     for (var i = 0; i < words.length; i++) {
+      // A word wider than the page (a long file name) is broken, never run off the edge.
+      while (words[i].length > 1 && font.widthOfTextAtSize(words[i], size) > w) {
+        var fit = words[i].length - 1;
+        while (fit > 1 && font.widthOfTextAtSize(words[i].substring(0, fit), size) > w) fit--;
+        if (cur) { lines.push(cur); cur = ''; }
+        lines.push(words[i].substring(0, fit)); words[i] = words[i].substring(fit);
+      }
       var cand = cur ? cur + ' ' + words[i] : words[i];
       if (font.widthOfTextAtSize(cand, size) > w && cur) { lines.push(cur); cur = words[i]; }
       else cur = cand;
@@ -29160,6 +29188,12 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     var lines = wrapText(t, courier, size || 8, PW - 2 * MARGIN);
     for (var i = 0; i < lines.length; i++) { ensure(12); page.drawText(lines[i], { x: MARGIN, y: y, size: size || 8, font: courier, color: GRAY }); y -= 11; }
   }
+  // A quotation says when a letter in it was replaced.
+  function swapped(t, where) {
+    if (voReportText(t).split('?').length > String(t).split('?').length) para('A sign this report cannot print is shown as "?".' + (where || ''), { size: 8, color: GRAY });
+  }
+  // All 128 characters, in two lines of 64.
+  function hash(h, size) { mono('SHA-512:', size); mono(h.substring(0, 64), size); mono(h.substring(64), size); }
   // Local time first, UTC beside it. The zone is the DEVICE's setting (an
   // IANA name like Africa/Johannesburg) — country-level, so it never
   // discloses the sealer's position the way coordinates would.
@@ -29190,7 +29224,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
   if (manifest) {
     para('CHAT EXPORT ON RECORD', { font: helvB, size: 11, after: 2 });
     para(manifest.name + '  (' + manifest.lineCount + ' lines)', { size: 9.5, after: 1 });
-    mono('SHA-512: ' + manifest.sha512); y -= 6;
+    hash(manifest.sha512); y -= 6;
   } else {
     para('No chat export was supplied. The recordings stand on their fingerprints alone; nothing in this report attributes any recording to a sender.', { size: 9.5, color: GRAY, after: 8 });
   }
@@ -29200,7 +29234,8 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     y -= 6;
     page.drawLine({ start: { x: MARGIN, y: y }, end: { x: PW - MARGIN, y: y }, thickness: 0.5, color: GOLD }); y -= 14;
     para('RECORDING ' + (n + 1) + ' — ' + it.name, { font: helvB, size: 11, after: 2 });
-    mono('SHA-512: ' + it.sha512);
+    hash(it.sha512);
+    y -= 2;
     para('Seal ID: ' + it.sealId + '    |    Size: ' + (it.size / 1024).toFixed(1) + ' KB' +
       (it.duration !== null ? '    |    Duration: ' + Math.floor(it.duration / 60) + 'm ' + Math.round(it.duration % 60) + 's (as decoded on the sealing device)' : '    |    Duration: not determined on this device'), { size: 9 });
     para('Blockchain anchor: ' + (it.otsSubmitted ? '.ots receipt issued; Bitcoin normally confirms it within a couple of hours of sealing' : 'not timestamped, no calendar could be reached; re-seal later to anchor'), { size: 9 });
@@ -29209,7 +29244,16 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     if (it.transcript) {
       para('MACHINE TRANSCRIPT — reading aid, not evidence', { font: helvB, size: 9, color: GOLD, after: 2 });
       para('Produced by an automatic speech-recognition model at the sealer\'s request. The model can mis-hear words; verify every quoted word against the sealed audio, which is the evidence. Nothing in this transcript identifies who is speaking.', { size: 8, color: GRAY, after: 3 });
-      para('“' + it.transcript.substring(0, 4000) + (it.transcript.length > 4000 ? ' …' : '') + '”', { size: 9 });
+      if (it.transcript.length > 1) {
+        para('For transcription only, the recording was cut into ' + it.transcript.length + ' pieces on the sealing device. The times are positions in the recording; a word at a cut can be missed. The sealed file was not changed.', { size: 8, color: GRAY, after: 5 });
+      }
+      for (var tp = 0; tp < it.transcript.length; tp++) {
+        var part = it.transcript[tp];
+        if (it.transcript.length > 1) { ensure(28); para(voTcClock(part.from) + ' to ' + voTcClock(part.to), { font: helvB, size: 8.5, after: 0 }); }
+        if (part.text) para('“' + part.text + '”', { size: 9 });
+        if (part.text) swapped(part.text);
+        if (part.note) para('[' + part.note + ']', { size: 8.5, color: GRAY });
+      }
     } else if (it.transcriptNote) {
       para('Transcript: ' + it.transcriptNote + '.', { size: 8.5, color: GRAY });
     }
@@ -29218,6 +29262,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     if (it.manifestHit) {
       para('Chat-export line referencing this file (verbatim):', { font: helvB, size: 9, after: 2 });
       mono('"' + it.manifestHit.line + '"', 8.5);
+      swapped(it.manifestHit.line, ' The chat export in the bundle holds the line exactly.');
       if (it.manifestHit.sender) {
         para('As recorded in the chat export: sent by ' + it.manifestHit.sender + (it.manifestHit.ts ? ' at ' + it.manifestHit.ts : '') + '.', { size: 9 });
       }
@@ -29247,7 +29292,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
         para('(image could not be embedded — the original file is in the sealed bundle)', { size: 8.5, color: GRAY, after: 2 });
       }
       para(shots[s].name, { size: 8.5, after: 1 });
-      mono('SHA-512: ' + shots[s].sha512.substring(0, 64) + '…', 7.5);
+      hash(shots[s].sha512, 7.5);
       y -= 10;
     }
   }
@@ -29403,48 +29448,22 @@ async function voSealAudioBatch() {
   // transcript.
   var tcOn = (typeof sealMode !== 'undefined' && sealMode === 'forensic');
   if (tcOn) {
+    var tcPlans = voTcPlan(reportItems);
     for (var ti = 0; ti < reportItems.length; ti++) {
       // reportItems only holds files that SEALED — index into it, never into
       // the raw selection, or a failed seal shifts every later transcript
       // onto the wrong recording.
-      var tf = reportItems[ti].file;
-      if (tf && voIsVideoFile(tf)) { reportItems[ti].transcript = null; reportItems[ti].transcriptNote = 'not transcribed — video recordings are sealed as-is; transcription covers voice notes only'; continue; }
-      if (!tf || tf.size > 6 * 1024 * 1024) { reportItems[ti].transcript = null; reportItems[ti].transcriptNote = 'not transcribed — recording exceeds the transcription size limit'; continue; }
-      status.textContent = 'Transcribing ' + (ti + 1) + ' of ' + reportItems.length + ' (audio leaves this device for this step)…';
-      try {
-        var tBytes = new Uint8Array(await tf.arrayBuffer());
-        var tB64 = ''; for (var tb = 0; tb < tBytes.length; tb += 0x8000) tB64 += String.fromCharCode.apply(null, tBytes.subarray(tb, tb + 0x8000));
-        var tBody = JSON.stringify({ audio: btoa(tB64), name: tf.name });
-        var tRes = null, tTry = typeof VoAwake !== 'undefined' ? VoAwake.mark() : null;
-        while (!tRes) {
-          try {
-            tRes = await fetch('/api/v1/ai/transcribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: tBody });
-          } catch (tCut) { if (!tTry || !await VoAwake.again(tTry)) throw tCut; } // the phone slept: again once it is back
-        }
-        var tRaw = await tRes.text().catch(function () { return ''; });
-        var tJson = null; try { tJson = JSON.parse(tRaw); } catch (tpe) {}
-        if (tRes.ok && tJson && tJson.machineGenerated === true && voTranscriptLoops(tJson.text)) {
-          reportItems[ti].transcript = null;
-          reportItems[ti].transcriptNote = 'not printed — the speech model returned one phrase over and over, which it does when it hears noise, music or silence instead of clear speech. Listen to the sealed audio';
-        } else if (tRes.ok && tJson && tJson.machineGenerated === true && tJson.text) {
-          reportItems[ti].transcript = tJson.text;
-        } else {
-          reportItems[ti].transcript = null;
-          // Name what actually answered. A worker failure carries its error
-          // code (and detail); anything else — an edge error page, a
-          // challenge, a misroute — is identified by status, content type and
-          // a tag-stripped snippet, so no failure is ever just "service
-          // error" again.
-          var tWhy = tJson && tJson.error
-            ? tJson.error + (tJson.detail ? ': ' + String(tJson.detail).slice(0, 160) : '')
-            : 'HTTP ' + tRes.status + ' ' + ((tRes.headers.get('content-type') || 'no content-type').split(';')[0]) +
-              (tRaw ? ' — ' + tRaw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '');
-          reportItems[ti].transcriptNote = 'transcription unavailable (' + tWhy + ') — the sealed audio is unaffected';
-        }
-      } catch (tErr) {
-        reportItems[ti].transcript = null;
-        reportItems[ti].transcriptNote = 'transcription failed (' + String((tErr && tErr.message) || 'network error').slice(0, 120) + ') — the sealed audio is unaffected';
-      }
+      var tcSay = 'Transcribing ' + (ti + 1) + ' of ' + reportItems.length;
+      var tcOut = tcPlans[ti].why ? { parts: null, note: tcPlans[ti].why }
+        : await voTranscribe(reportItems[ti].file, tcPlans[ti], function (n, of) {
+          status.textContent = tcSay + (of > 1 ? ', piece ' + n + ' of ' + of : '') + ' (audio leaves this device for this step)…';
+        });
+      reportItems[ti].transcript = tcOut.parts;
+      reportItems[ti].transcriptNote = tcOut.note;
+      var tcMissed = (tcOut.parts || []).filter(function (x) { return !x.text; }).length;
+      rows.push((tcOut.parts ? '✓ ' : '• ') + reportItems[ti].name + ' — ' + (tcOut.parts
+        ? 'transcribed, see the Evidence Report' + (tcMissed ? ' (' + tcMissed + ' of ' + tcOut.parts.length + ' pieces could not be)' : '')
+        : tcOut.note));
     }
     status.innerHTML = escapeHtml(rows.join('\n')).replace(/\n/g, '<br>');
   }
@@ -29493,6 +29512,129 @@ async function voSealAudioBatch() {
   // thing the user sees in place of which files actually sealed.
   status.innerHTML = escapeHtml(rows.join('\n')).replace(/\n/g, '<br>') + out.join('');
   btn.disabled = false;
+}
+
+// ---- Transcribing a recording ----
+// The service takes 6 MB in one request and 20 requests an hour from one address. A long
+// recording is decoded here, cut at quiet moments and sent piece by piece as 16 kHz mono
+// WAV; the sealed file is never touched. A decoded recording lives in the phone's memory,
+// so one over 30 minutes is not decoded: a tab that dies takes the seals with it.
+var VO_TC_RATE = 16000, VO_TC_MAX_SECONDS = 1800, VO_TC_CALLS = 20;
+// One plan per recording: { why } not transcribed, { seconds: 0 } sent as it is, or
+// { seconds: n } sent in pieces of about n seconds. Pieces grow until the batch fits the hour.
+function voTcPlan(items) {
+  var plans = items.map(function (it) {
+    var big = it.size > 6 * 1024 * 1024;
+    if (it.isVideo) return { why: 'not transcribed — video recordings are sealed as-is; transcription covers voice notes only' };
+    if (big && !it.duration) return { why: 'not transcribed — it is over 6 MB and this browser could not open it to cut it into pieces' };
+    if (big && it.duration > VO_TC_MAX_SECONDS) return { why: 'not transcribed — it is over 30 minutes long; seal it, then cut a copy into shorter recordings to have them transcribed' };
+    if (!big && (!it.duration || it.duration <= 65 || it.duration > VO_TC_MAX_SECONDS)) return { seconds: 0 };
+    return { seconds: 60, of: it.duration, big: big };
+  });
+  function calls(len) {
+    return plans.reduce(function (n, p) { return n + (p.why ? 0 : p.seconds ? Math.ceil(p.of / (len - 10)) : 1); }, 0);
+  }
+  var len = [60, 120, 170].filter(function (x) { return calls(x) <= VO_TC_CALLS; })[0];
+  plans.forEach(function (p) { if (p.seconds) p.seconds = len || (p.big ? 170 : 0); });
+  return plans;
+}
+function voTcClock(s) {
+  s = Math.floor(s);
+  var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x;
+}
+// Where to cut: the quietest third of a second in the last ten seconds of each piece.
+function voTcCuts(pcm, seconds) {
+  var cuts = [], from = 0, len = seconds * VO_TC_RATE, win = Math.round(VO_TC_RATE / 3), hop = VO_TC_RATE / 10;
+  while (pcm.length - from > len + 15 * VO_TC_RATE) {
+    var best = Infinity, at = from + len;
+    for (var i = from + len - 10 * VO_TC_RATE; i + win <= from + len; i += hop) {
+      var e = 0;
+      for (var k = i; k < i + win; k += 4) e += pcm[k] * pcm[k];
+      if (e < best) { best = e; at = i + (win >> 1); }
+    }
+    cuts.push([from, at]); from = at;
+  }
+  cuts.push([from, pcm.length]);
+  return cuts;
+}
+function voTcWav(pcm, from, to) {
+  var n = to - from, v = new DataView(new ArrayBuffer(44 + n * 2));
+  function tag(o, t) { for (var i = 0; i < 4; i++) v.setUint8(o + i, t.charCodeAt(i)); }
+  tag(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, VO_TC_RATE, true); v.setUint32(28, VO_TC_RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  tag(36, 'data'); v.setUint32(40, n * 2, true);
+  for (var i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[from + i])) * 32767, true);
+  return new Uint8Array(v.buffer);
+}
+// The recording as 16 kHz mono samples, or null when this browser cannot decode it.
+async function voTcDecode(file) {
+  try {
+    var ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, VO_TC_RATE);
+    var raw = await file.arrayBuffer();
+    var buf = await new Promise(function (res, rej) { var p = ctx.decodeAudioData(raw, res, rej); if (p && p.then) p.then(res, rej); });
+    if (!buf || !buf.length || buf.sampleRate !== VO_TC_RATE) return null;
+    var pcm = buf.getChannelData(0);
+    for (var c = 1; c < buf.numberOfChannels; c++) {
+      var more = buf.getChannelData(c);
+      for (var i = 0; i < pcm.length; i++) pcm[i] = (pcm[i] * c + more[i]) / (c + 1);
+    }
+    return pcm;
+  } catch (e) { return null; }
+}
+// One request: { text }, or { note } with the reason, and stop when the hour is used up.
+async function voTcSend(bytes, name) {
+  try {
+    var tB64 = ''; for (var tb = 0; tb < bytes.length; tb += 0x8000) tB64 += String.fromCharCode.apply(null, bytes.subarray(tb, tb + 0x8000));
+    var tBody = JSON.stringify({ audio: btoa(tB64), name: name });
+    var tRes = null, tTry = typeof VoAwake !== 'undefined' ? VoAwake.mark() : null;
+    while (!tRes) {
+      try {
+        tRes = await fetch('/api/v1/ai/transcribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: tBody });
+      } catch (tCut) { if (!tTry || !await VoAwake.again(tTry)) throw tCut; } // the phone slept: again once it is back
+    }
+    var tRaw = await tRes.text().catch(function () { return ''; });
+    var tJson = null; try { tJson = JSON.parse(tRaw); } catch (tpe) {}
+    if (tRes.ok && tJson && tJson.machineGenerated === true && tJson.text) {
+      if (voTranscriptLoops(tJson.text)) return { note: 'not printed — the speech model returned one phrase over and over, which it does when it hears noise, music or silence instead of clear speech. Listen to the sealed audio' };
+      return { text: tJson.text, note: tJson.text.length >= 20000 ? 'the service returns no more than 20,000 characters; the rest of the recording is not transcribed here' : null };
+    }
+    if (tRes.status === 429) return { stop: true, note: 'transcription unavailable (the hourly limit of the service is reached; try again in an hour) — the sealed audio is unaffected' };
+    // Name what actually answered. A worker failure carries its error code (and
+    // detail); anything else — an edge error page, a challenge, a misroute — is
+    // identified by status, content type and a tag-stripped snippet, so no failure
+    // is ever just "service error" again.
+    var tWhy = tJson && tJson.error
+      ? tJson.error + (tJson.detail ? ': ' + String(tJson.detail).slice(0, 160) : '')
+      : 'HTTP ' + tRes.status + ' ' + ((tRes.headers.get('content-type') || 'no content-type').split(';')[0]) +
+        (tRaw ? ' — ' + tRaw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '');
+    return { again: tRes.status >= 500 && !(tJson && tJson.error === 'empty_transcript'),
+      note: 'transcription unavailable (' + tWhy + ') — the sealed audio is unaffected' };
+  } catch (tErr) {
+    return { note: 'transcription failed (' + String((tErr && tErr.message) || 'network error').slice(0, 120) + ') — the sealed audio is unaffected' };
+  }
+}
+// The whole recording: { parts, note }. parts is null when no piece gave any words. A piece
+// that fails is tried once more, then named with its times; the others are kept.
+async function voTranscribe(file, plan, say) {
+  var pcm = plan.seconds ? await voTcDecode(file) : null, parts = [];
+  if (!pcm && file.size > 6 * 1024 * 1024) return { parts: null, note: 'not transcribed — it is over 6 MB and this browser could not open it to cut it into pieces' };
+  if (!pcm) {
+    say(1, 1);
+    var one = await voTcSend(new Uint8Array(await file.arrayBuffer()), file.name);
+    return one.text ? { parts: [one], note: null } : { parts: null, note: one.note };
+  }
+  var cuts = voTcCuts(pcm, plan.seconds);
+  for (var i = 0; i < cuts.length; i++) {
+    say(i + 1, cuts.length);
+    var wav = voTcWav(pcm, cuts[i][0], cuts[i][1]), got = await voTcSend(wav, file.name);
+    if (got.again) got = await voTcSend(wav, file.name);
+    parts.push({ from: cuts[i][0] / VO_TC_RATE, to: cuts[got.stop ? cuts.length - 1 : i][1] / VO_TC_RATE, text: got.text || null, note: got.note || null });
+    if (got.stop) break;
+  }
+  var any = parts.some(function (x) { return x.text; });
+  return any ? { parts: parts, note: null } : { parts: null, note: parts[0].note };
 }
 
 // The forensic service answers /api/v1/site/health with JSON; a host with no
