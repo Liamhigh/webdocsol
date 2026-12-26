@@ -950,7 +950,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `louw-naidoo-regression.test.mjs` | 14 | **The Louw v Naidoo run** (§12.19): D06/CT09 identifier-type classification (an SA ID typed solid and spaced is one id; a fishing right `LF…`, a vessel `DTD…` and a company registration are not identities; a `said` pair fires only for the same resolved person) and D25/CT37 cluster de-duplication (one finding per lookalike cluster; a two-domain cluster keeps the original wording), each beside a positive control |
 | `combine-06-april-regression.test.mjs` | 31 | **The Combine 06 April 2026 run** (§12.17): the late secondary-source pass (lead only when every page is secondary; a record page keeps full weight), OCR pages from the `[OCR]` prefix, rule (a) page by page, per-instrument dates and one-document comparisons (D03, D04), scanned pages OCR could barely read (D17 CT54 hand-over, with D08A CT54 preserved), person and company registration fields (D11), two properties, OCR re-reads and longer terms (D30), conditional ownership (D38), one agreement per trap (D39), each beside a positive control |
 | `rule-package.test.mjs` | 142 | **Signed rule packages on the website** (§12.7): canonical JSON byte-equal to the Worker's, the pinned key equals `worker/public-key.der.b64`, sign/verify with every refusal reason, compilation skips the engine's own vocabulary, additive page-local application with withholding and caps, the engine inert without a package, the page's fetch/cache/await/report wiring, and the hybrid fixes (verdict shape, anchored AI candidates, feedback). |
-| `crop-normalize.test.mjs` | 186 | CropBox normalisation, **seal band geometry** (pages extended, not overlaid), **share ordering**, ZIP validity/determinism, the **seal-certificate privacy boundary** (§12.6), and the **voice-note path** (§12.6a): as-is sealing, manifest parsing, report hard rules, transcription consent (follows the sealing mode since 2026-09-07), ordering and honesty |
+| `crop-normalize.test.mjs` | 203 | CropBox normalisation, **seal band geometry** (pages extended, not overlaid), **share ordering**, ZIP validity/determinism, the **seal-certificate privacy boundary** (§12.6), and the **voice-note path** (§12.6a): as-is sealing, manifest parsing, report hard rules, transcription consent (follows the sealing mode since 2026-09-07), ordering and honesty |
 | `inline-scripts.test.mjs` | 51 | Inline copies byte-identical to source |
 | `seal-guard.test.mjs` / `ots-proof.test.js` | 52 / 16 | "The only genuine Verum output is a sealed output" · OpenTimestamps proof handling |
 | `ots-chain-confirmation.test.mjs` | 206 | Synthetic receipt paths, two-explorer agreement, calendar fallback and verification status handling |
@@ -977,12 +977,12 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP (§13.13): its contents, never the PRIVATE certificate, AES-256 with a password. 117 where 7-Zip is installed |
 | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps (§13.14): limits count time on screen, a call the pause cut off is made again, a dead service is still reported |
 | `word-pieces.test.mjs` | 14 | A word drawn in pieces is one word (§13.14), measured by the widths the file gives; a real gap stays a gap |
-| `seal-verify-audit.test.mjs` | 39 | The seal and verify audit (§13.15): position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless |
+| `seal-verify-audit.test.mjs` | 51 | The seal and verify audit (§13.15), and long recordings (§13.19): position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless |
 | `verify-first-timer.test.mjs` | 24 | First-time recipient guidance and QR-payload entry points |
 | `verify-gps-visibility.test.mjs` | 6 | GPS opt-in placement, default checkbox markup and disclosure |
 | `verify-receipt-label.test.mjs` | 8 | Verification receipt naming and included receipt details |
 | `voice-crypto.test.mjs` | 7 | `.voice` cross-page encryption |
-| `forensic-narrative.test.mjs` | 45 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
+| `forensic-narrative.test.mjs` | 46 | Deterministic and AI narrative routing, source-verified standalone fallback, per-part backfill, provenance and overclaim controls |
 | `event-date-conflict.test.mjs` | 16 | Event/date binding and cross-page conflict controls |
 | `term-arithmetic.test.mjs` | 12 | Term arithmetic and date-period reconciliation |
 | `batch3-detectors.test.mjs` | 23 | Invoice identity, payment-proof mismatch and document-predates-content detectors |
@@ -1200,7 +1200,7 @@ client accepts a transcript **only** when `machineGenerated === true`. In the re
 transcript renders under a **"MACHINE TRANSCRIPT — reading aid, not evidence"** banner with
 the verify-against-the-sealed-audio disclaimer; the intro is conditional and honest: with
 transcripts it **discloses** them ("At the sealer's explicit request…"), without them the
-no-transcription sentence stands. Every failure (oversize, service down, model error) writes a
+no-transcription sentence stands. A long recording is sent in pieces (§13.19). Every failure (over the limits, service down, model error) writes a
 per-note "the sealed audio is unaffected" line and **never blocks sealing or the report**.
 
 Layout rules (founder spec): within each recording's block the transcript renders FIRST and
@@ -4496,6 +4496,30 @@ limit and the same time limits hold.
   (`picturePages`). A finding on the typed words of the same page keeps its weight, and the page is not an OCR page.
 
 The findings JSON schema is unchanged: `extraction_gaps` was already a list of kinds. Tests: `tests/reading-faults.test.mjs`.
+
+### 13.19 A long recording is transcribed, and all of it is printed (26 December 2026)
+
+The founder sealed a recording of 7 minutes 50 seconds with a forensic report. It was 7.2 MB, over the 6 MB of one
+request, so it was not transcribed; the panel had said "Transcription: on" and the report said so in one grey line.
+
+- **Pieces.** The seal page decodes a recording of more than about a minute (16 kHz, one channel), cuts it at the quietest
+  moment in the last ten seconds of each piece (`voTcCuts`) and sends the pieces one after another as WAV
+  (`voTranscribe`). The report gives each piece its times. The sealed file is never touched. The recording that failed was
+  read in nine pieces, with the same words as when it was sent whole.
+- **The hour.** The service allows one address 20 requests an hour, and that did not change. Pieces are 60 seconds, 120 or
+  170, whichever makes the batch fit (`voTcPlan`); if none does, recordings under 6 MB go whole, as before.
+- **Thirty minutes.** A decoded recording lives in the phone's memory, and a tab that dies takes the seals with it. A
+  recording over 30 minutes and 6 MB is sealed, not transcribed, and the panel says so before sealing.
+- **A piece that fails** is tried once more, then named with its times. The others are kept.
+- **All of it is printed.** The report stopped after 4,000 characters of a transcript. It prints everything the service
+  returns; at the service's own limit of 20,000 characters in one answer it says that the rest is missing.
+- **The fingerprint** ran off the right edge after 112 characters. It stands in two lines of 64. A long file name breaks.
+- **The page code** covered the ends of the first lines from page 2 on, here and in the forensic narrative (7 of 12 pages
+  of one). The words now start below it in both.
+- **Letters the typeface lacks** stopped the whole report, such as the invisible mark in a chat export's line. Invisible
+  marks are left out; any other such letter is printed as "?" and a transcript says so (`voReportText`).
+
+Tests: `tests/seal-verify-audit.test.mjs`, and a browser test that seals an 8.9 MB recording.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

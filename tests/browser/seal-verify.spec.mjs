@@ -358,3 +358,66 @@ test('a changed copy, a voice note and a locked PDF each get the verdict the fil
     await expect(title, 'one added byte is no longer that file').not.toHaveText('File Matches Its Certificate', { timeout: 30000 });
   }
 });
+
+// A recording over 6 MB was sealed and left without a transcript. It is now cut into pieces in
+// the browser. The sound is a tone with silences in it; the service's answers are made up.
+test('a long recording is transcribed in pieces and its report prints every word and the whole fingerprint', async ({ page }) => {
+  await installOfflineGuard(page);
+  await page.addInitScript(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.__pieces = [];
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (/opentimestamps\.org|eternitywall\.com/.test(url)) throw new TypeError('Offline test: no timestamping');
+      if (/\/api\/v1\/site\/health$/.test(url)) return Response.json({ ok: true });
+      if (!/\/api\/v1\/ai\/transcribe$/.test(url)) return nativeFetch(input, init);
+      const wav = Uint8Array.from(atob(JSON.parse(init.body).audio), (c) => c.charCodeAt(0));
+      window.__pieces.push({ head: String.fromCharCode(...wav.subarray(0, 4)), seconds: (wav.length - 44) / 32000 });
+      const n = window.__pieces.length;
+      if (n === 2) return Response.json({ ok: false, error: 'transcription_failed' }, { status: 502 });
+      if (n === 4) return Response.json({ ok: false, error: 'empty_transcript' }, { status: 502 });
+      return Response.json({ ok: true, machineGenerated: true, text: Array.from({ length: 250 }, (_, i) => 'p' + n + 'w' + i).join(' ') + ' \u200e\u{1F600} end' + n });
+    };
+    // The report is kept before it is sealed, so its words can be read back.
+    window.addEventListener('DOMContentLoaded', () => {
+      const build = window.buildVoiceNoteReport;
+      window.buildVoiceNoteReport = async (...a) => { const b = await build(...a); window.__report = Array.from(b); return b; };
+    });
+  });
+  // 185 seconds, 24 kHz, 16 bit: 8.9 MB. Silent for one second at 55 s and at 111 s.
+  const rate = 24000, seconds = 185, data = Buffer.alloc(rate * seconds * 2), head = Buffer.alloc(44);
+  for (let i = 0; i < rate * seconds; i++) {
+    const s = Math.floor(i / rate);
+    data.writeInt16LE(s === 55 || s === 111 ? 0 : Math.round(9000 * Math.sin(i / 9)), i * 2);
+  }
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  const wav = Buffer.concat([head, data]);
+  await page.goto('/seal-document.html');
+  await page.evaluate(() => { setSealMode('forensic'); });
+  await page.locator('#fileInput').setInputFiles({ name: 'AUD-20260109-WA0001.wav', mimeType: 'audio/wav', buffer: wav });
+  await expect(page.locator('#voTranscribeNote')).toContainText('Transcription: on');
+  await page.locator('#sealBtn').click();
+  await expect(page.locator('#audioSealStatus a[download="voice-note-evidence-report-sealed.pdf"]')).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('#audioSealStatus')).toContainText('transcribed, see the Evidence Report (1 of 3 pieces could not be)');
+  const pieces = await page.evaluate(() => window.__pieces);
+  expect(pieces.map((x) => x.head), 'three pieces, the failed one sent twice').toEqual(['RIFF', 'RIFF', 'RIFF', 'RIFF']);
+  expect(pieces[0].seconds).toBeGreaterThan(55); expect(pieces[0].seconds).toBeLessThan(56);
+  expect(pieces[1].seconds).toBe(pieces[2].seconds);
+  expect(pieces[0].seconds + pieces[1].seconds + pieces[3].seconds).toBeCloseTo(seconds, 1);
+  const printed = await page.evaluate(async () => {
+    await voLoadPdfReader();
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(window.__report) }).promise;
+    let text = '', right = 0, top = 0;
+    for (let p = 1; p <= doc.numPages; p++) for (const i of (await (await doc.getPage(p)).getTextContent()).items) { text += i.str + ' '; right = Math.max(right, i.transform[4] + i.width); if (p > 1) top = Math.max(top, i.transform[5]); }
+    return { text: text.replace(/\s+/g, ' '), right, top };
+  });
+  for (const w of ['p1w0 ', 'p1w249 ? end1', 'p3w0 ', 'p3w249 ? end3']) expect(printed.text).toContain(w);
+  expect(printed.text).toMatch(/0:00 to 0:55.*0:55 to 1:51.*1:51 to 3:05 \[transcription unavailable \(empty_transcript\)/);
+  const sha = createHash('sha512').update(wav).digest('hex');
+  expect(printed.text, 'the whole fingerprint is on the page').toContain(sha.slice(0, 64) + ' ' + sha.slice(64));
+  expect(printed.right, 'nothing runs past the right margin').toBeLessThan(537);
+  expect(printed.top, 'after the first page the words start below the page code').toBeLessThan(740);
+  expect(printed.top).toBeGreaterThan(0);
+});

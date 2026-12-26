@@ -4,7 +4,7 @@ The Node test suite for WebDocSol uses Node built-ins plus the browser libraries
 `vendor/` (pdf-lib, pdf.js, Tesseract, qrcode, QPDF-WASM). There are no production dependencies.
 CI pins Node 22 LTS and installs development-only Playwright and QPDF-WASM packages with `npm ci`.
 Current status and source-derived counts: [`STATUS.md`](../STATUS.md). The browser gate has
-51 Playwright tests across Chromium, Firefox and WebKit.
+54 Playwright tests across Chromium, Firefox and WebKit.
 
 ```bash
 # from the repository root
@@ -91,7 +91,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 16 | `findings-json` | `findings-json.test.mjs` | 100 | `buildFindingsJson`, Findings JSON v1.15.0 (incl. Phase 1 `extraction_gaps` and the `constitution` block), unchanged finding shape and legacy compatibility; verifier metadata is excluded from production exports |
 | 17 | `finding-anchors` | `finding-anchors.test.mjs` | 91 | WHO / WHERE / WHAT / WHEN anchoring per finding |
 | 18 | `wrangler-config` | `wrangler-config.test.mjs` | 40 | `wrangler.toml` drift lock, including the verifier usage Durable Object and migrations |
-| 19 | `crop-normalize` | `crop-normalize.test.mjs` | 186 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
+| 19 | `crop-normalize` | `crop-normalize.test.mjs` | 203 | CropBox normalisation, seal band, share ordering, certificate privacy, the voice-note path |
 | 20 | `encrypt-detect` | `encrypt-detect.test.mjs` | 9 | `voPdfIsEncrypted` |
 | 21 | `constitution-lock` | `constitution-lock.test.mjs` | 44 | `constitution.json`, `constitution.html` and the pages that cite a version agree |
 | 22 | `ai-assess-batch` | `ai-assess-batch.test.mjs` | 20 | Client batching under the `/api/v1/ai/assess` caps; the review never removes or changes a finding, and a candidate is a duplicate only when it restates one |
@@ -150,7 +150,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 96 | `seal-share-zip` | `seal-share-zip.test.mjs` | 114 | The seal page's ZIP: contents, never the PRIVATE certificate, AES-256 with a password; 117 where 7-Zip is installed |
 | 97 | `scan-awake` | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps or loses its connection waits and carries on (`ENGINE.md` §13.14) |
 | 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |
-| 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 39 | The seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
+| 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 51 | Long recordings read in pieces (`ENGINE.md` §13.19), and the seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
 | 100 | `reading-faults` | `reading-faults.test.mjs` | 31 | Words the reader lost, and pictures on typed pages it never read; one that cannot be read reliably is named (`ENGINE.md` §13.18) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.

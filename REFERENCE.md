@@ -118,7 +118,7 @@ batch): `MAX_AI_BODY` 16 KB (gatekeep, classify, assess, sweep, curate) · `MAX_
 `MAX_ASSESS_FINDINGS` 40 · `MAX_NARRATE_FINDINGS` 25 · `MAX_SWEEP_PAGES` 8 ·
 `MAX_SWEEP_TEXT_CHARS` 12 500 · `MAX_SWEEP_RECS` 10 · `MAX_CLASSIFY_SAMPLE` 4 000 chars ·
 `MAX_CURATE_CANDIDATES` 10 · `MAX_FEEDBACK_BODY` 16 KB (200 patterns) · `MAX_PUBLISH_BODY` 1 MB ·
-`MAX_TRANSCRIBE_BODY` 8 MB base64 (≈6 MB audio; the client skips larger recordings).
+`MAX_TRANSCRIBE_BODY` 8 MB base64 (≈6 MB audio; the client sends a long recording in pieces, `ENGINE.md` §13.19).
 
 **Configuration (`wrangler.toml`).** Worker `webdocsol`, entry `worker/verum-rules.js`,
 `compatibility_date = "2024-11-07"`, `nodejs_compat`. Routes: the zone routes

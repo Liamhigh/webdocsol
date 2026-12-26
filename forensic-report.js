@@ -8180,7 +8180,8 @@ async function buildForensicNarrative(opts) {
   cover.drawText(wordmark, { x: centerX(wordmark, fonts.timesBold, 11), y: 74, size: 11, font: fonts.timesBold, color: GOLD });
 
   var bodyPage = null, y = 0;
-  var left = 66, right = 66, top = PH - 76, bottom = 62, size = 11.5, leading = 16;
+  // VerumReport.seal stamps the page code down to PH - 86; the words start below it.
+  var left = 66, right = 66, top = PH - 90, bottom = 62, size = 11.5, leading = 16;
   function newPage() {
     bodyPage = doc.addPage([PW, PH]);
     bodyPage.drawRectangle({ x: 0, y: PH - 5, width: PW, height: 5, color: GOLD });

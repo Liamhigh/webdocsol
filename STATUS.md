@@ -12,7 +12,7 @@ build records describe their own baselines, not current live state.
   and 18 suffixed entries. The main run-list has 62 entries; D37 runs separately and D10A
   remains registered but inactive. Serial patterns: 17.
 - Node: 100 production/baseline suites and 5 separately gated development suites. Browser:
-  51 Playwright tests across Chromium, Firefox and WebKit. See [`tests/README.md`](./tests/README.md).
+  54 Playwright tests across Chromium, Firefox and WebKit. See [`tests/README.md`](./tests/README.md).
 - The `analysis_extensions` proposal remains unapproved and does not authorise a further
   Findings JSON schema change.
 

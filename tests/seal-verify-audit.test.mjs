@@ -101,5 +101,34 @@ ok(/currentCustodyReceipt\.sealId !== 'NONE'/.test(verify), 'a file with no seal
   for (const f of ['index.html', 'seal-document.html', 'documents-resources.html']) ok(!/nothing leaves (?:your|this|the) device/i.test(read(f).replace(/<script[\s\S]*?<\/script>/g, ' ')), f + ' does not say nothing leaves the device');
 }
 
+// 10. A recording of 7 minutes 50 seconds was not transcribed because it was over 6 MB, a long
+// transcript was printed only to its 4,000th character, and the fingerprint ran off the page
+// (founder's report of 26 December 2026).
+{
+  const code = cut(html, 'var VO_TC_RATE', '// The recording as 16 kHz mono samples');
+  const { plan, cuts, wav, clock } = run(code, 'plan: voTcPlan, cuts: voTcCuts, wav: voTcWav, clock: voTcClock', { Math, DataView, ArrayBuffer, Uint8Array, String });
+  const MB = 1024 * 1024, one = (size, duration, isVideo) => plan([{ size, duration, isVideo }])[0];
+  ok(one(7.2 * MB, 470).seconds === 60 && one(2 * MB, 470).seconds === 60, 'a long recording is read in pieces, whatever its size');
+  ok(one(0.1 * MB, 40).seconds === 0 && one(2 * MB, null).seconds === 0, 'a short one, or a small one of unknown length, is sent as it is');
+  ok(one(9 * MB, 1500).seconds > 60 && /30 minutes/.test(one(30 * MB, 1900).why), 'a longer one gets longer pieces; one over 30 minutes is not opened in the phone\'s memory');
+  ok(/could not open/.test(one(9 * MB, null).why) && /video/.test(one(1 * MB, 30, true).why), 'what cannot be cut, and a video, say why');
+  const batch = Array.from({ length: 15 }, () => ({ size: 2 * MB, duration: 180 }));
+  ok(plan(batch).every((p) => p.seconds === 0), 'a batch that would use up the hour in pieces is sent whole, as before');
+  // 200 seconds of sound with a silence at 55 s and at 112 s.
+  const pcm = new Float32Array(200 * 16000).fill(0.4);
+  for (const t of [55, 112]) pcm.fill(0, t * 16000, (t + 1) * 16000);
+  const c = cuts(pcm, 60);
+  ok(c[0][0] === 0 && c[c.length - 1][1] === pcm.length && c.every((x, i) => i === 0 || x[0] === c[i - 1][1]), 'the pieces cover the recording without a gap or an overlap');
+  ok([55, 112].every((t, i) => c[i][1] >= t * 16000 && c[i][1] <= (t + 1) * 16000), 'each cut falls in the silence');
+  const w = wav(new Float32Array([0, 1, -1, 2]), 0, 4), v = new DataView(w.buffer);
+  ok(w.length === 52 && v.getUint32(24, true) === 16000 && v.getInt16(46, true) === 32767 && v.getInt16(50, true) === 32767, 'a piece is a valid 16 kHz WAV and loud sound does not wrap round');
+  ok(cuts(new Float32Array(1800 * 16000), 170).every((x) => (44 + (x[1] - x[0]) * 2) * 4 / 3 + 200 < 8 * MB), 'the longest piece fits in one request');
+  ok(clock(0) === '0:00' && clock(119.9) === '1:59' && clock(3725) === '1:02:05', 'times read as minutes and seconds');
+  const { text } = run(cut(html, 'function voReportText(', 'async function buildVoiceNoteReport'), 'text: voReportText', { String });
+  ok(text('\u200ePTT-1.opus \u{1F600} R5\u202f000 caf\u00e9 \u2013 \u20ac5') === 'PTT-1.opus ? R5 000 caf\u00e9 \u2013 \u20ac5', 'invisible marks go, a picture sign becomes one ?, printable letters stay');
+  const report = cut(html, 'async function buildVoiceNoteReport', '// True when a transcript is mostly');
+  ok(!/substring\(0, 4000\)/.test(report) && !/mono\('SHA-512: ' \+/.test(report), 'no transcript is cut short and no fingerprint is drawn as one line');
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

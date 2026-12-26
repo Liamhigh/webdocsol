@@ -325,6 +325,9 @@ await globalThis.VerumReport.buildForensicNarrative({
 });
 ok(pages.length - pageCountBeforeLong > 2 && drawnY.slice(textCountBeforeLong).every((y) => y >= 62),
   'long narrative paragraphs continue across pages without drawing below the bottom margin');
+// The seal stamps the page code down to 86 points from the top; it hid the ends of the first lines.
+ok(drawnY.slice(textCountBeforeLong).every((y) => y < 792 - 98 || y === 792 - 44),
+  'only the running header is drawn beside the page code');
 
 console.log(`\n[forensic-narrative] PASS=${pass} FAIL=${fail}`);
 if (fail > 0) process.exit(1);

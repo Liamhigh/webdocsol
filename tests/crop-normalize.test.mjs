@@ -521,7 +521,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     'the pass indexes the SEALED items, never the raw selection (a failed seal must not shift transcripts onto the wrong recording)');
   ok(/tJson\.machineGenerated === true/.test(batch),
     'a transcript is accepted only when the server marks it machine-generated');
-  ok(/tf\.size > 6 \* 1024 \* 1024/.test(batch), 'oversized recordings are skipped client-side');
+  ok(/if \(!pcm && file\.size > 6 \* 1024 \* 1024\) return \{ parts: null/.test(batch), 'a recording over the service limit is sent in pieces or not at all, never whole');
   ok(/transcription unavailable/.test(batch) && /transcription failed/.test(batch)
     && (batch.match(/the sealed audio is unaffected/g) || []).length >= 2,
     'every failure path records a note saying the sealed audio is unaffected');

@@ -613,6 +613,8 @@ marked.
   the submission of an older Bitcoin block. It now has its own label. `ENGINE.md` §13.13, later anchoring.
 - **25 December 2026, reading faults.** On a 451-page bundle 139 typed pages lost words, and no picture on a typed page
   was read. The reader is repaired, pictures are read whole, and one that cannot be read reliably is named. `ENGINE.md` §13.18.
+- **26 December 2026, long recordings.** A recording over 6 MB was sealed without a transcript. It is now cut into pieces
+  on the device, and the report prints the whole transcript and the whole fingerprint. `ENGINE.md` §13.19.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

@@ -144,8 +144,8 @@ ok(/id="keepOpenNote"[^>]*>Keep this page open until it finishes\./.test(html), 
   const from = html.indexOf("var tBody = JSON.stringify("), to = html.indexOf('var tRaw = await tRes.text()', from);
   ok(from > 0 && to > from, 'the voice-note call is present');
   const p = phone(); let calls = 0, drop = null, out = null;
-  const run = new Function('VoAwake', 'fetch', 'btoa', 'tB64', 'tf', 'return (async () => {' + html.slice(from, to) + 'return tRes; })()');
-  run(make(p), () => new Promise((yes, no) => { calls++; if (calls === 1) drop = no; else yes(good); }), String, 'x', { name: 'note.ogg' }).then((r) => { out = r; });
+  const run = new Function('VoAwake', 'fetch', 'btoa', 'tB64', 'name', 'return (async () => {' + html.slice(from, to) + 'return tRes; })()');
+  run(make(p), () => new Promise((yes, no) => { calls++; if (calls === 1) drop = no; else yes(good); }), String, 'x', 'note.ogg').then((r) => { out = r; });
   await settle(); p.sleep(); drop(cut()); await p.run(60); ok(calls === 1 && !out, 'a voice note waits while the phone sleeps');
   p.wake(); await p.run(3); ok(out === good && calls === 2, 'and is sent again when the page is back');
 }
