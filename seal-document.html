@@ -29188,6 +29188,10 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     var lines = wrapText(t, courier, size || 8, PW - 2 * MARGIN);
     for (var i = 0; i < lines.length; i++) { ensure(12); page.drawText(lines[i], { x: MARGIN, y: y, size: size || 8, font: courier, color: GRAY }); y -= 11; }
   }
+  // A quotation says when a letter in it was replaced.
+  function swapped(t, where) {
+    if (voReportText(t).split('?').length > String(t).split('?').length) para('A sign this report cannot print is shown as "?".' + (where || ''), { size: 8, color: GRAY });
+  }
   // All 128 characters, in two lines of 64.
   function hash(h, size) { mono('SHA-512:', size); mono(h.substring(0, 64), size); mono(h.substring(64), size); }
   // Local time first, UTC beside it. The zone is the DEVICE's setting (an
@@ -29247,7 +29251,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
         var part = it.transcript[tp];
         if (it.transcript.length > 1) { ensure(28); para(voTcClock(part.from) + ' to ' + voTcClock(part.to), { font: helvB, size: 8.5, after: 0 }); }
         if (part.text) para('“' + part.text + '”', { size: 9 });
-        if (part.text && voReportText(part.text).split('?').length - part.text.split('?').length > 0) para('A letter this report cannot print is shown as "?".', { size: 8, color: GRAY });
+        if (part.text) swapped(part.text);
         if (part.note) para('[' + part.note + ']', { size: 8.5, color: GRAY });
       }
     } else if (it.transcriptNote) {
@@ -29258,6 +29262,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     if (it.manifestHit) {
       para('Chat-export line referencing this file (verbatim):', { font: helvB, size: 9, after: 2 });
       mono('"' + it.manifestHit.line + '"', 8.5);
+      swapped(it.manifestHit.line, ' The chat export in the bundle holds the line exactly.');
       if (it.manifestHit.sender) {
         para('As recorded in the chat export: sent by ' + it.manifestHit.sender + (it.manifestHit.ts ? ' at ' + it.manifestHit.ts : '') + '.', { size: 9 });
       }

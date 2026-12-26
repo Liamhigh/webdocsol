@@ -397,6 +397,7 @@ test('a long recording is transcribed in pieces and its report prints every word
   await page.goto('/seal-document.html');
   await page.evaluate(() => { setSealMode('forensic'); });
   await page.locator('#fileInput').setInputFiles({ name: 'AUD-20260109-WA0001.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.locator('#fileInput').setInputFiles({ name: 'chat.txt', mimeType: 'text/plain', buffer: Buffer.from('2026/01/09, 10:00 - A Sender: \u200eAUD-20260109-WA0001.wav \u{1F600} (file attached)') });
   await expect(page.locator('#voTranscribeNote')).toContainText('Transcription: on');
   await page.locator('#sealBtn').click();
   await expect(page.locator('#audioSealStatus a[download="voice-note-evidence-report-sealed.pdf"]')).toBeVisible({ timeout: 90000 });
@@ -415,6 +416,7 @@ test('a long recording is transcribed in pieces and its report prints every word
   });
   for (const w of ['p1w0 ', 'p1w249 ? end1', 'p3w0 ', 'p3w249 ? end3']) expect(printed.text).toContain(w);
   expect(printed.text).toMatch(/0:00 to 0:55.*0:55 to 1:51.*1:51 to 3:05 \[transcription unavailable \(empty_transcript\)/);
+  expect(printed.text, 'a letter replaced in a quoted chat line is disclosed').toMatch(/AUD-20260109-WA0001\.wav \? \(file attached\)" A sign this report cannot print is shown as "\?"\. The chat export in the bundle holds the line exactly\./);
   const sha = createHash('sha512').update(wav).digest('hex');
   expect(printed.text, 'the whole fingerprint is on the page').toContain(sha.slice(0, 64) + ' ' + sha.slice(64));
   expect(printed.right, 'nothing runs past the right margin').toBeLessThan(537);

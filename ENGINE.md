@@ -4517,7 +4517,8 @@ request, so it was not transcribed; the panel had said "Transcription: on" and t
 - **The page code** covered the ends of the first lines from page 2 on, here and in the forensic narrative (7 of 12 pages
   of one). The words now start below it in both.
 - **Letters the typeface lacks** stopped the whole report, such as the invisible mark in a chat export's line. Invisible
-  marks are left out; any other such letter is printed as "?" and a transcript says so (`voReportText`).
+  marks are left out; any other such letter is printed as "?", and the transcript or the quoted chat line says so
+  (`voReportText`). The chat export in the bundle holds the exact line.
 
 Tests: `tests/seal-verify-audit.test.mjs`, and a browser test that seals an 8.9 MB recording.
 
