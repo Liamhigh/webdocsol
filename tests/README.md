@@ -151,7 +151,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 97 | `scan-awake` | `scan-awake.test.mjs` | 29 | A scan on a phone that sleeps or loses its connection waits and carries on (`ENGINE.md` §13.14) |
 | 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |
 | 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 39 | The seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
-| 100 | `reading-faults` | `reading-faults.test.mjs` | 30 | Words the reader lost, and pictures on typed pages it never read; one that cannot be read reliably is named (`ENGINE.md` §13.18) |
+| 100 | `reading-faults` | `reading-faults.test.mjs` | 31 | Words the reader lost, and pictures on typed pages it never read; one that cannot be read reliably is named (`ENGINE.md` §13.18) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 

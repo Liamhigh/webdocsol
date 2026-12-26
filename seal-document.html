@@ -33727,7 +33727,12 @@ async function voPicPlacements(page) {
     else if (fn === OPS.transform) m = mul(m, args);
     else if (fn === OPS.paintFormXObjectBegin) { stack.push(m); if (args && args[0]) m = mul(m, args[0]); }
     else if (fn === OPS.paintFormXObjectEnd) { if (stack.length) m = stack.pop(); }
-    else if (fn === OPS.paintImageXObject || (OPS.paintJpegXObject && fn === OPS.paintJpegXObject)) {
+    else if (fn === OPS.paintImageXObject || (OPS.paintJpegXObject && fn === OPS.paintJpegXObject) || (OPS.paintImageMaskXObject && fn === OPS.paintImageMaskXObject)) {
+      // A one-bit mask, as some scanners write a page of print, is described by an object of its own.
+      if (fn === OPS.paintImageMaskXObject) {
+        if (!args[0] || typeof args[0].data !== 'string') continue;
+        args = [args[0].data, args[0].width, args[0].height];
+      }
       var xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
       var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
       var overX = (x1 - x0) * 0.02, overY = (y1 - y0) * 0.02;

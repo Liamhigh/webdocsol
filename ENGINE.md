@@ -929,7 +929,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
-| `reading-faults.test.mjs` | 30 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
+| `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
 | `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
@@ -4484,7 +4484,7 @@ After the change no page of that bundle loses more than four words against a sec
 **Pictures** (`voOcrPictures`, `seal-document.html`). OCR ran only on pages with almost no text, and read a page as it
 prints, so a phone screenshot taller than the page was read as far as the edge. Now the engine names the pictures each page
 draws (`voEvidencePictures`: at least 100 by 100 and 20,000 pixels, not a logo that repeats), and the seal page reads each
-one from the file, whole, turned the right way and enlarged when small. Pages with no text come first; the same 200-page
+one from the file, whole, turned the right way and enlarged when small. A one-bit mask, as some scanners write print, is read too. Pages with no text come first; the same 200-page
 limit and the same time limits hold.
 
 - **A guess is not a reading.** Tiny chat pictures come back as letters that look like words. A picture counts as read only

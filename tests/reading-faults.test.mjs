@@ -125,7 +125,7 @@ const T = (body) => 'BT /F1 12 Tf 1 0 0 1 50 700 Tm ' + body + ' ET';
   const html = fs.readFileSync(path.join(ROOT, 'seal-document.html'), 'utf8');
   const start = html.indexOf('var VO_OCR_MAX_PAGES'), at = html.indexOf('async function voOcrRescuePages');
   const src = html.slice(start, html.indexOf('\n}\n', at) + 3);
-  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6 };
+  const OPS = { save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5, paintImageXObject: 6, paintImageMaskXObject: 7 };
   const word = (t, c) => ({ text: t, confidence: c });
   const clear = { text: 'Please deliver the crates on Monday morning', words: 'Please deliver the crates on Monday morning'.split(' ').map((w) => word(w, 90)) };
   const noise = { text: 'Rees Lone wsl pu CHL ein sr Vv', words: 'Reesx Lonex wslx pux CHLx einx srx Vvx'.split(' ').map((w) => word(w, 30)) };
@@ -137,7 +137,7 @@ const T = (body) => 'BT /F1 12 Tf 1 0 0 1 50 700 Tm ' + body + ' ET';
       cleanup() {},
       getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale, transform: [scale, 0, 0, -scale, 0, 800 * scale] }),
       render: (o) => { o.canvasContext.canvas.says = pages[n].page || { text: '' }; return { promise: Promise.resolve() }; },
-      getOperatorList: async () => ({ fnArray: [1, 3, 6, 2], argsArray: [null, pages[n].m, ['img' + n, pages[n].w, pages[n].h], null] }),
+      getOperatorList: async () => ({ fnArray: [1, 3, pages[n].mask ? 7 : 6, 2], argsArray: [null, pages[n].m, pages[n].mask ? [{ data: 'mask_img' + n, width: pages[n].w, height: pages[n].h, count: 1 }] : ['img' + n, pages[n].w, pages[n].h], null] }),
       objs: { get: (id, cb) => cb({ width: pages[n].w, height: pages[n].h, bitmap: pages[n].says }) } }) }) }) };
     const Tesseract = { createWorker: async () => ({ recognize: async (c) => ({ data: c.says }), terminate: async () => {} }) };
     const document = { createElement: () => { const c = {}; c.getContext = () => ({ canvas: c, fillRect() {}, setTransform(...t) { c.t = t; }, drawImage(img) { c.says = img; drawn.push(c); c.size = [c.width, c.height]; } }); return c; } };
@@ -155,6 +155,10 @@ const T = (body) => 'BT /F1 12 Tf 1 0 0 1 50 700 Tm ' + body + ' ET';
     ok(/picture on 1 page\(s\) of typed text could not be read reliably/.test(res.note), 'the note says so: ' + res.note);
     ok(drawn.some((c) => c.size.join() === '600,1200'), 'a small picture is enlarged three times: ' + JSON.stringify(drawn.map((c) => c.size)));
     ok(drawn.every((c) => c.t[0] > 0 && c.t[3] > 0), 'an upright picture is drawn upright');
+  }
+  {
+    const { res } = await run([typed, typed + ' two'], { 1: { w: 200, h: 400, m: onPage, says: clear, mask: true }, 2: { w: 1, h: 1, m: onPage } }, { 1: [{ w: 200, h: 400 }] });
+    ok(res.pictureText[1] === clear.text && !res.unreadPages.pictures, 'a picture stored as a one-bit mask is read like any other');
   }
   {
     const { res } = await run([typed, '', typed + ' three'], { 2: { w: 508, h: 3628, m: tall, says: wholePicture, page: { text: 'only the first part of the screenshot was on the page', confidence: 90 } } }, { 2: [{ w: 508, h: 3628 }] });
