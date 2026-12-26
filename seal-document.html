@@ -2482,7 +2482,8 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
   // it ran is told in Section 7 and the methodology, not as a cover warning.
   var upc = data.unreadPages || {};
   var unreadTotal = ((upc.capped || []).length + (upc.noText || []).length + (upc.renderFailed || []).length + (upc.timedOut || []).length);
-  if (unreadTotal > 0) cLine('INCOMPLETE READ: ' + unreadTotal + ' page' + (unreadTotal === 1 ? '' : 's') + ' not read — see "Pages the engine could not read"', ctx.f.helvBold, 9, RED, 15);
+  var picturesUnread = (upc.pictures || []).length;
+  if (unreadTotal + picturesUnread > 0) cLine('INCOMPLETE READ: ' + (unreadTotal ? unreadTotal + ' page' + (unreadTotal === 1 ? '' : 's') + ' not read' : '') + (unreadTotal && picturesUnread ? '; ' : '') + (picturesUnread ? 'pictures on ' + picturesUnread + ' page' + (picturesUnread === 1 ? '' : 's') + ' not read' : '') + ' — see "Pages the engine could not read"', ctx.f.helvBold, 9, RED, 15);
 
   // Provenance statement (founder ruling): the first page must say what made
   // the findings. They are the output of forensic SOFTWARE — fixed detection
@@ -4365,6 +4366,9 @@ function secFindingDetails(ctx, data) {
       // per-page confidence travels in the findings JSON only.
       factLines.push('OCR provenance: the text on the cited page(s) was recovered by optical character recognition from a scanned image, not read from a native text layer. Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
     }
+    if (Array.isArray(f.picturePages) && f.picturePages.length) {
+      factLines.push('OCR provenance: wording quoted from page' + (f.picturePages.length === 1 ? ' ' : 's ') + pageRanges(f.picturePages) + ' was recovered by optical character recognition from a picture on the page, not from the page\'s typed text. Verify it against the picture before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
+    }
     if (ocrTouched(f.location, _capPagesF, f.pages)) {
       // A capture-written layer was never image-only: it is machine-readable
       // text the filing party's own capture pass got wrong. Say that, not the
@@ -5886,6 +5890,7 @@ function secExecutiveSummary(ctx, data) {
   if (unreadN > 0) {
     ctx.bullet('Have the ' + unreadN + ' unread page' + (unreadN === 1 ? '' : 's') + ' listed in "Pages the engine could not read" reviewed by a person. Nothing on ' + (unreadN === 1 ? 'it' : 'them') + ' was examined.', { size: 9.4, after: 3 });
   }
+  if ((up.pictures || []).length) ctx.bullet('Have a person look at the pictures on page' + (up.pictures.length === 1 ? ' ' : 's ') + pageRanges(up.pictures) + '. The typed text there was read; a picture on ' + (up.pictures.length === 1 ? 'that page' : 'each of those pages') + ' could not be read reliably.', { size: 9.4, after: 3 });
   ctx.bullet('Take the findings to a legal practitioner or the relevant authority. Candidate statutory provisions are set out in the Statutory Anchoring annex as starting points for counsel to confirm.', { size: 9.4, after: 3 });
   ctx.gap(4);
 
@@ -6269,12 +6274,13 @@ var VO_GAP_HEADINGS = {
   RAW_TEXT_FALLBACK: 'Whole-document raw-text fallback',
   OCR_FAILED: 'On-device OCR failed',
   UNREAD_PAGE: 'Pages not read',
+  UNREAD_PICTURE: 'Pictures not read reliably',
   LOW_CONFIDENCE_OCR: 'Pages read by OCR below the engine threshold',
   OCR_CANDIDATE_WITHHELD: 'Observations withheld for OCR quality',
   UNRESOLVED_ANCHOR: 'Observations with no page anchor',
   AMBIGUOUS_DATE: 'Numeric dates the record does not fix'
 };
-var VO_GAP_ORDER = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'LOW_CONFIDENCE_OCR', 'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
+var VO_GAP_ORDER = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'UNREAD_PICTURE', 'LOW_CONFIDENCE_OCR', 'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
 function secExtractionGaps(ctx, data) {
   var gaps = (data && data.findings && Array.isArray(data.findings.extractionGaps)) ? data.findings.extractionGaps : [];
   if (!gaps.length) return;
@@ -6319,7 +6325,7 @@ function secUnreadPages(ctx, data) {
       // through OCR. Both are disclosed here (PD6); "every page of this bundle
       // was read" is never printed beside an exclusion.
       var exNotes = notes.match(/(?:Prior Verum Omnis report|Prior analysis report|Prior analysis excluded|Template boilerplate)[^.]*\./g) || [];
-      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length)) {
+      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length) || (up.pictures && up.pictures.length) || (up.picturesRead && up.picturesRead.length)) {
         ctx.newBodyPage();
         ctx.heading('PAGES THE ENGINE COULD NOT READ');
         if (exNotes.length) {
@@ -6327,7 +6333,7 @@ function secUnreadPages(ctx, data) {
           for (var xn = 0; xn < exNotes.length; xn++) ctx.bullet(exNotes[xn].trim(), { size: 10, after: 4 });
           ctx.gap(2);
         } else {
-          ctx.para('Every page of this bundle was read.', { size: 10.5, after: 6 });
+          ctx.para(up.pictures && up.pictures.length ? 'The text of every page of this bundle was read.' : 'Every page of this bundle was read.', { size: 10.5, after: 6 });
         }
         secOcrProvenance(ctx, data);
         secEngineNotes(ctx, data, false);
@@ -6377,20 +6383,25 @@ function secOcrProvenance(ctx, data) {
   // extraction note in this same report.
   var ocr = [];
   for (var oi = 0; oi < ocrAll.length; oi++) if (!inCap[ocrAll[oi]]) ocr.push(ocrAll[oi]);
-  if (!ocr.length && !cap.length) return;
+  var upp = data.unreadPages || {}, picRead = upp.picturesRead || [], picLeft = upp.pictures || [];
+  if (!ocr.length && !cap.length && !picRead.length && !picLeft.length) return;
   // Once per document: the unread-pages section prints this block, and the
   // narrative's annex also calls it — the evidence-bundle-2-docs narrative
   // carried the paragraph twice on its last page.
   if (data._voOcrProvenanceShown) return;
   data._voOcrProvenanceShown = true;
   ctx.gap(4);
-  ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+  if (ocr.length || cap.length) ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
   if (ocr.length) {
     ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
   }
   if (cap.length) {
     ctx.para('Page' + (cap.length === 1 ? '' : 's') + ' ' + pageRanges(cap) + ' (' + cap.length + ' page' + (cap.length === 1 ? '' : 's') + ') carried an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). These pages WERE analysed and are treated as OCR-recovered pages: any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: the sealed original — not the embedded text layer — is the evidence.', { size: 10, after: 6 });
   }
+  if (!picRead.length && !picLeft.length) return;
+  ctx.para('PICTURES ON PAGES OF TYPED TEXT', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+  if (picRead.length) ctx.para('Page' + (picRead.length === 1 ? '' : 's') + ' ' + pageRanges(picRead) + ' (' + picRead.length + ' page' + (picRead.length === 1 ? '' : 's') + ') carry a picture, such as a screenshot, beside typed text. The words in the picture were recovered by optical character recognition and WERE analysed. A finding that quotes them says so; check the wording against the picture before relying on exact characters.', { size: 10, after: 6 });
+  if (picLeft.length) ctx.para('Page' + (picLeft.length === 1 ? '' : 's') + ' ' + pageRanges(picLeft) + ' (' + picLeft.length + ' page' + (picLeft.length === 1 ? '' : 's') + '): the typed text was read, but a picture on ' + (picLeft.length === 1 ? 'the page' : 'each page') + ' could not be read reliably (too small, unclear, without words, or not reached). Nothing in ' + (picLeft.length === 1 ? 'that picture' : 'those pictures') + ' was examined. A person must look at ' + (picLeft.length === 1 ? 'it' : 'them') + '.', { size: 10, after: 6 });
 }
 
 // ================= SECTION: AI REVIEW (optional cloud layer) =================
@@ -8812,6 +8823,7 @@ async function buildRecordReport(opts) {
   ctx.gap(8);
   ctx.subHeading('Extraction limits');
   var gaps = [];
+  if ((up.pictures || []).length) gaps.push('Pages with a picture the engine could not read reliably: ' + pageRanges(up.pictures) + '. A person must look at ' + (up.pictures.length === 1 ? 'it' : 'them') + '.');
   if (engUnread.length) gaps.push('Pages the engine could not read: ' + pageRanges(engUnread) + '.');
   if ((cov.pagesNotRead || []).length) gaps.push('Pages the AI did not read: ' + pageRanges(cov.pagesNotRead) + '.');
   if ((cov.pagesPartlyRead || []).length) gaps.push('Pages the AI read only in part: ' + pageRanges(cov.pagesPartlyRead) + '.');
@@ -12524,7 +12536,7 @@ async function voFileStreams(doc, hiddenByPage) {
     var u = unpack(st);
     if (u.bad) r.kinds[kind === 'picture' ? 'content' : kind] = 1;
     if (kind === 'picture' && depth < 6) { // a form: a page drawn inside the page
-      if (u.bytes) { try { r.hidden += voCoveredTextScan(new TextDecoder('utf-8', { fatal: false }).decode(u.bytes)).hiddenChars; } catch (e) { /* unreadable form: nothing counted */ } }
+      if (u.bytes) { try { r.hidden += voCoveredTextScan(_voContentText(u.bytes)).hiddenChars; } catch (e) { /* unreadable form: nothing counted */ } }
       merge(r, resources(get(st, 'Resources'), depth + 1));
     }
     return r;
@@ -19484,16 +19496,39 @@ var VO_OCR_CAP_NOTE = ' [OCR page: weight reduced until the quoted characters ar
 // Below this recogniser confidence (0-100) an invoice's figures are a note.
 var VO_OCR_FIGURE_MIN_CONFIDENCE = 60;
 var VO_OCR_HELD_NOTE = ' [OCR-recovered pages only: held below serious until the quoted wording is verified against the page image]';
-function voCapOcrFormatFindings(findings, ocrPages) {
+// A page of typed text may also hold a picture whose words OCR read. A finding on such a
+// page rests on OCR when a word or figure it quotes stands in the picture and not in the
+// typed text. pictureText: { page: words of its pictures }; pageTexts: the pages, 0-based,
+// typed text first, then VO_PICTURE_MARK and the picture's words.
+var VO_PICTURE_MARK = ' [OCR of a picture on this page] ';
+function voRestsOnPicture(f, page, pictureText, pageTexts) {
+  var pic = pictureText && pictureText[page];
+  if (!pic) return false;
+  var words = function (t) { return String(t || '').toLowerCase().match(/[a-z\u00C0-\u024F]{4,}|\d[\d.,\/:-]*\d|\d/g) || []; };
+  var typed = {}, drawn = {}, i, w;
+  w = words(String((pageTexts || [])[page - 1] || '').split(VO_PICTURE_MARK)[0]);
+  for (i = 0; i < w.length; i++) typed[w[i]] = true;
+  w = words(pic);
+  for (i = 0; i < w.length; i++) if (!typed[w[i]]) drawn[w[i]] = true;
+  var said = String(f.evidence || ''), quotes = said.match(/["\u201C][^"\u201C\u201D]{3,}["\u201D]/g);
+  w = words(quotes ? quotes.join(' ') : said.replace(/[A-Za-z\u00C0-\u024F]+/g, ' '));
+  for (i = 0; i < w.length; i++) if (Object.prototype.hasOwnProperty.call(drawn, w[i])) return true;
+  return false;
+}
+function voCapOcrFormatFindings(findings, ocrPages, pictureText, pageTexts) {
   var capped = 0, types = [], held = 0, heldTypes = [];
-  if (!Array.isArray(findings) || !Array.isArray(ocrPages) || !ocrPages.length) return { capped: 0, types: types, held: 0, heldTypes: heldTypes };
+  if (!Array.isArray(findings) || !Array.isArray(ocrPages) || (!ocrPages.length && !pictureText)) return { capped: 0, types: types, held: 0, heldTypes: heldTypes };
   for (var i = 0; i < findings.length; i++) {
     var f = findings[i];
     if (!f) continue;
     var pages = voFindingPages(f);
     if (!pages.length) continue;
-    var allOcr = true;
-    for (var p = 0; p < pages.length; p++) if (ocrPages.indexOf(pages[p]) === -1) { allOcr = false; break; }
+    var allOcr = true, onPicture = [];
+    for (var p = 0; p < pages.length; p++) {
+      if (ocrPages.indexOf(pages[p]) !== -1) continue;
+      if (voRestsOnPicture(f, pages[p], pictureText, pageTexts)) onPicture.push(pages[p]); else allOcr = false;
+    }
+    if (onPicture.length) f.picturePages = onPicture;
     if (!allOcr) continue;
     // Every finding anchored only on OCR-recovered pages is marked, whatever
     // its type or severity: the report counts such findings apart.
@@ -19679,7 +19714,7 @@ function voEnforceAnchorRule(findings) {
 // diagnostic, never dropped silently. An extraction gap is NOT a finding: it
 // states where a person must look, never what is there. Deterministic: built
 // only from the run's own inputs, with a fixed kind order and sorted pages.
-var VO_EXTRACTION_GAP_KINDS = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'LOW_CONFIDENCE_OCR',
+var VO_EXTRACTION_GAP_KINDS = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'UNREAD_PICTURE', 'LOW_CONFIDENCE_OCR',
   'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
 var VO_UNREAD_REASONS = [
   ['capped', 'ocr_cap', 'image-only page beyond the on-device OCR limit; never converted to text'],
@@ -19759,6 +19794,11 @@ function voBuildExtractionGaps(input) {
     for (var lp = 0; lp < pages.length; lp++) listed[pages[lp]] = true;
     out.push({ kind: 'UNREAD_PAGE', reason_code: VO_UNREAD_REASONS[r][1], pages: pages,
       description: 'Page' + (pages.length === 1 ? ' ' : 's ') + pages.join(', ') + ': ' + VO_UNREAD_REASONS[r][2] + '. Nothing on ' + (pages.length === 1 ? 'it' : 'them') + ' was examined.' });
+  }
+  var pics = voSortedPages(up.pictures).filter(function (pg) { return !listed[pg]; });
+  if (pics.length) {
+    out.push({ kind: 'UNREAD_PICTURE', reason_code: 'picture_not_read_reliably', pages: pics,
+      description: 'Page' + (pics.length === 1 ? ' ' : 's ') + pics.join(', ') + ': the typed text was examined, but a picture on ' + (pics.length === 1 ? 'this page' : 'each of these pages') + ' could not be read reliably by OCR (too small, unclear, without words, or not reached). A person must look at it.' });
   }
   var low = [], conf = g.ocrConfidence || null, thr = typeof g.lowConfidenceThreshold === 'number' ? g.lowConfidenceThreshold : VO_OCR_FIGURE_MIN_CONFIDENCE;
   if (conf && typeof conf === 'object') {
@@ -21987,6 +22027,23 @@ function _voHexToUniStr(hex) {
   return out;
 }
 
+// A content stream is bytes, not UTF-8: read as UTF-8, a letter such as \xE9 or a curly
+// quote stored as \x92 became an unknown-character sign, and a two-byte code was destroyed.
+function _voContentText(u8) {
+  var out = '';
+  for (var i = 0; i < u8.length; i += 8192) out += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return out;
+}
+
+// A font of two-byte codes may draw a literal string as well as a hex one. The same codes
+// as hex, or null when the string is of one-byte codes.
+function _voWideLiteral(text, cmap, simple) {
+  if (simple || !cmap || cmap.__codeBytes !== 2 || !text || text.length % 2) return null;
+  var hex = '';
+  for (var i = 0; i < text.length; i++) { var code = text.charCodeAt(i); if (code > 255) return null; hex += _voCmapKey(code, 1); }
+  return hex;
+}
+
 function _voDecodeParenString(raw) {
   // Decode PDF literal string escapes
   var out = '';
@@ -21997,7 +22054,8 @@ function _voDecodeParenString(raw) {
       if (n === 'n') { out += '\n'; i++; }
       else if (n === 'r') { out += '\r'; i++; }
       else if (n === 't') { out += '\t'; i++; }
-      else if (n === 'b' || n === 'f') { i++; }
+      else if (n === 'b') { out += '\b'; i++; } // a code like any other: the font's map may call it an apostrophe
+      else if (n === 'f') { out += '\f'; i++; }
       else if (n === '(' || n === ')' || n === '\\') { out += n; i++; }
       else if (n >= '0' && n <= '7') {
         var oct = n; var k = i + 2;
@@ -22071,11 +22129,15 @@ function _voDecodeHexString(hex, cmap, simpleFont) {
 // report as "R2313 Million", "t/a" became "ta", "(Pty)" became "Pty", and a
 // registration number lost its slashes and was then reported as fake. A quote
 // in a sealed report must be the record's own characters (PD2).
+var VO_LIGATURES = ['ff', 'fi', 'fl', 'ffi', 'ffl', 'st', 'st'];
 function _voGlyphTokens(t, texts) {
   if (!t) return;
   // C0/C1 control bytes (a WinAnsi bullet \225 in a font with no ToUnicode
   // map) are not characters the record shows; drop them before tokenising.
-  var parts = String(t).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '').split(/(\s+)/);
+  // A ligature is one drawn sign for two or three letters ("certi\uFB01cate"): it is
+  // read as its letters, or no search for the word would ever find it.
+  var parts = String(t).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '')
+    .replace(/[\uFB00-\uFB06]/g, function (c) { return VO_LIGATURES[c.charCodeAt(0) - 0xFB00]; }).split(/(\s+)/);
   for (var q = 0; q < parts.length; q++) {
     var w = parts[q];
     if (!w) continue;
@@ -22095,8 +22157,15 @@ function _voFontWidths(doc, fobj, simple) {
     var by = {}, i;
     if (simple) {
       var ws = arr(fobj.get(name('Widths'))), first = num(fobj.get(name('FirstChar')));
-      if (!ws || first === null || /Type3/.test(String(fobj.get(name('Subtype'))))) return null;
-      for (i = 0; i < ws.size(); i++) by[first + i] = num(ws.get(i));
+      if (!ws || first === null) return null;
+      // A Type3 font (Chromium) states its widths in its own units; its matrix gives the em.
+      var per = 1;
+      if (/Type3/.test(String(fobj.get(name('Subtype'))))) {
+        var fm = arr(fobj.get(name('FontMatrix'))), fx = fm ? num(fm.get(0)) : null;
+        if (!(fx > 0)) return null;
+        per = fx * 1000;
+      }
+      for (i = 0; i < ws.size(); i++) { var one = num(ws.get(i)); by[first + i] = one === null ? null : one * per; }
       return { bytes: 1, by: by, other: null };
     }
     if (!/Identity-H/.test(String(fobj.get(name('Encoding'))))) return null;
@@ -22613,6 +22682,7 @@ function voCoveredTextNotes(pages) {
   return out;
 }
 
+var VO_FORM_MAX_DEPTH = 5, VO_FORM_MAX_PER_PAGE = 200;
 async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
   var texts = [];
   try {
@@ -22628,12 +22698,14 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     // even-length one was being guessed as UTF-16 — every seal footer on a
     // previously sealed page ("VERUM OMNIS SEALED ORIGINAL | Seal: VO-… |
     // … | 39/61") came out as a run of CJK characters.
-    var fontMaps = {}, fontSimple = {}, fontWidths = {};
+    var fontMaps = {}, fontSimple = {}, fontWidths = {}, fontWinAnsi = {};
     // Base font and type per resource name, and the names the content selects
     // (voFontSubsetGroups).
     var fontInfo = {}, fontsUsed = [];
+    var res = null;
+    var loadFonts = function (fromRes) {
     try {
-      var res = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Resources')));
+      var res = fromRes;
       var fontsRef = res && res.get(PDFLib.PDFName.of('Font'));
       var fonts = fontsRef && doc.context.lookup(fontsRef);
       if (fonts && fonts.entries) {
@@ -22671,9 +22743,18 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           var wKey = String(entries[e][1]), wSeen = doc.voFontWidths || (doc.voFontWidths = {});
           if (!/^\d+ \d+ R$/.test(wKey)) fontWidths[fname] = _voFontWidths(doc, fobj, fontSimple[fname]);
           else fontWidths[fname] = Object.prototype.hasOwnProperty.call(wSeen, wKey) ? wSeen[wKey] : (wSeen[wKey] = _voFontWidths(doc, fobj, fontSimple[fname]));
+          // WinAnsi codes 0x80-0x9F (curly quotes, dashes, bullets) of a font with no map.
+          try {
+            var encObj = doc.context.lookup(fobj.get(PDFLib.PDFName.of('Encoding')));
+            if (encObj && typeof encObj.get === 'function') encObj = encObj.get(PDFLib.PDFName.of('BaseEncoding'));
+            fontWinAnsi[fname] = !cmap && !!fontSimple[fname] && /^\/?WinAnsiEncoding$/.test(String(encObj || ''));
+          } catch (eEnc) {}
         }
       }
     } catch (e) {}
+    };
+    try { res = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Resources'))); } catch (eRes) {}
+    loadFonts(res);
 
     // Decode page content stream(s)
     var contents = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Contents')));
@@ -22707,6 +22788,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       if (ems === null) { at = end = null; return; }
       at.x += ems * fontSize * at.a; at.y += ems * fontSize * at.b;
       end = { x: at.x, y: at.y, space: space };
+      touching = true; // a string drawn with no move after this one starts where it stopped
     };
     // Compares a new pen position with the end of the last string. True: another line.
     var moved = function () {
@@ -22720,14 +22802,51 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     };
     var _voPageContent = [];
 
+    // A form (Form XObject) is a page drawn inside the page: an e-signature stamp, a
+    // placed page. Its text is read where it is drawn, with the form's own fonts.
+    var curRes = res, formDepth = 0, formsRead = 0, pictures = [];
+    var readForm = function (name) {
+      if (formDepth >= VO_FORM_MAX_DEPTH || formsRead >= VO_FORM_MAX_PER_PAGE) return;
+      var form, formText, kept = [fontMaps, fontSimple, fontWidths, fontWinAnsi, fontInfo, fontsUsed, curFont, fontSize, curRes];
+      try {
+        var xo = curRes && doc.context.lookup(curRes.get(PDFLib.PDFName.of('XObject')));
+        form = xo && doc.context.lookup(xo.get(PDFLib.PDFName.of(name)));
+        if (form && form.dict && String(form.dict.get(PDFLib.PDFName.of('Subtype'))) === '/Image') {
+          var side = function (key) { var n = doc.context.lookup(form.dict.get(PDFLib.PDFName.of(key))); return n && typeof n.asNumber === 'function' ? n.asNumber() : 0; };
+          if (pictures.length < 200) pictures.push({ id: String(xo.get(PDFLib.PDFName.of(name))), w: side('Width'), h: side('Height') });
+          return;
+        }
+        if (!form || !(form instanceof PDFLib.PDFRawStream) || String(form.dict.get(PDFLib.PDFName.of('Subtype'))) !== '/Form') return;
+        formText = _voContentText(PDFLib.decodePDFRawStream(form).decode());
+      } catch (eForm) { return; }
+      formDepth++; formsRead++;
+      try {
+        var own = doc.context.lookup(form.dict.get(PDFLib.PDFName.of('Resources')));
+        fontMaps = {}; fontSimple = {}; fontWidths = {}; fontWinAnsi = {}; fontInfo = {}; fontsUsed = [];
+        curRes = own || curRes;
+        loadFonts(curRes);
+        pushText(' '); at = line = end = null;
+        readStream(formText);
+        pushText(' '); at = line = end = null;
+      } catch (eRead) {}
+      formDepth--;
+      fontMaps = kept[0]; fontSimple = kept[1]; fontWidths = kept[2]; fontWinAnsi = kept[3]; fontInfo = kept[4]; fontsUsed = kept[5]; curFont = kept[6]; fontSize = kept[7]; curRes = kept[8];
+    };
+
     for (var s = 0; s < streams.length; s++) {
       var st = streams[s];
       if (!(PDFLib.PDFRawStream && st instanceof PDFLib.PDFRawStream)) continue;
       var u8;
       try { u8 = PDFLib.decodePDFRawStream(st).decode(); } catch (e3) { continue; }
-      var str = new TextDecoder('utf-8', { fatal: false }).decode(u8);
+      var str = _voContentText(u8);
       _voPageContent.push(str);
+      readStream(str);
+    }
 
+    function readStream(str) {
+      // A string may hold a backslash and a line break (Acrobat breaks every long string
+      // so), and a pair of brackets of its own. \\. does not match a line break: every
+      // such line used to be lost whole, up to nine tenths of a page (25 December 2026).
       // Walk the stream in order: font selects, literal strings, hex strings,
       // TJ arrays — and LINE MOVES. A text matrix (Tm) whose vertical position
       // changes, a Td/TD with a vertical component, T* and the '/" operators
@@ -22738,7 +22857,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       // (pdf-lib), /ABCDEF+Calibri-Bold. The old [A-Za-z0-9]+ never matched a
       // name with an underscore, hyphen or plus, so the font's ToUnicode map
       // was never selected and its text decoded through no map at all.
-      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\.|[^\\()])*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|\bT\*|\bBT\b|\bq\b|\bQ\b|\bcm\b/g;
+      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\))*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|\bT\*|\bBT\b|\bq\b|\bQ\b|\bcm\b|\/([^\s\/\[\]()<>{}%]+)\s+Do\b/g;
       var m, lastTmY = null;
       // Letter, word or horizontal scaling moves the pen by more than the widths say.
       var measured = !(str.match(/-?[\d.]+\s+T[czw]\b/g) || []).some(function (op) { return parseFloat(op) !== (/z$/.test(op) ? 100 : 0); });
@@ -22754,6 +22873,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           if (moved()) pushText(' ');
           continue;
         }
+        if (m[14] !== undefined) { readForm(m[14]); continue; }
         if (m[0] === 'q') { spaces.push(space); continue; }
         if (m[0] === 'Q') { if (spaces.length) space = spaces.pop(); continue; }
         if (m[0] === 'cm') { space = ++spaceSeen; continue; }
@@ -22762,7 +22882,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
         if (m[3] === "'" || m[3] === '"') { pushText(' '); at = line = end = null; }
         var cmap = curFont ? fontMaps[curFont] : null;
         var simple = !!(curFont && fontSimple[curFont]);
-        if (m[2] !== undefined) { var lit = _voDecodeParenString(m[2]); pushText(_voMapLiteral(lit, cmap)); advance(widthOf(null, lit)); continue; }
+        if (m[2] !== undefined) { var lit = _voDecodeParenString(m[2]), wide = _voWideLiteral(lit, cmap, simple); pushText(wide ? _voDecodeHexString(wide, cmap, simple) : _voMapLiteral(lit, cmap, fontWinAnsi[curFont])); advance(widthOf(wide, lit)); continue; }
         if (m[4] !== undefined) { pushText(_voDecodeHexString(m[4], cmap, simple)); advance(widthOf(m[4], null)); continue; }
         if (m[5] !== undefined) {
           // TJ array: mix of <hex> and (literal) chunks with kerning numbers
@@ -22774,14 +22894,15 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           // VO_TJ_SPACE_KERN between two multi-character chunks is a space;
           // letter-spaced headings ([(V) -200 (A) -200 (L)…]) are single-
           // character chunks and stay one word.
-          var chunkRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\.|[^\\()])*)\)|(-?\d+(?:\.\d+)?)/g;
+          var chunkRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\))*)\)|(-?\d+(?:\.\d+)?)/g;
           var cm;
           var acc = '', lastChunk = '', kern = 0, ems = 0;
           while ((cm = chunkRe.exec(body)) !== null) {
             if (cm[3] !== undefined) { kern += parseFloat(cm[3]); continue; }
-            var chunkEms = widthOf(cm[1] === undefined ? null : cm[1], cm[1] === undefined ? _voDecodeParenString(cm[2]) : null);
+            var part = cm[1] === undefined ? _voDecodeParenString(cm[2]) : null, partHex = part === null ? cm[1] : _voWideLiteral(part, cmap, simple);
+            var chunkEms = widthOf(partHex, part);
             ems = ems === null || chunkEms === null ? null : ems + chunkEms - kern / 1000;
-            var piece = (cm[1] !== undefined) ? _voDecodeHexString(cm[1], cmap, simple) : _voMapLiteral(_voDecodeParenString(cm[2]), cmap);
+            var piece = partHex !== null ? _voDecodeHexString(partHex, cmap, simple) : _voMapLiteral(part, cmap, fontWinAnsi[curFont]);
             if (kern <= VO_TJ_SPACE_KERN && lastChunk.length > 1 && piece.length > 1 && !/\s$/.test(acc) && !/^\s/.test(piece)) acc += ' ';
             acc += piece; lastChunk = piece; kern = 0;
           }
@@ -22792,6 +22913,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     }
     // Merge glyph-level runs into words (see _voMergeGlyphRuns).
     texts = _voMergeGlyphRuns(texts);
+    if (pictures.length) texts.voPictures = pictures;
 
     // Covered text (voCoveredTextScan): the page's streams are one content
     // sequence, scanned in order. The result rides on the returned array; the
@@ -22828,13 +22950,35 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
   return texts;
 }
 
+// The pictures worth reading, by page (1-based): large enough to hold words, and not a
+// logo, watermark or QR code that repeats through the file. drawn: { page: [{ id, w, h }] }.
+var VO_PICTURE_MIN_SIDE = 100, VO_PICTURE_MIN_PIXELS = 20000, VO_PICTURE_MAX_PER_PAGE = 12;
+function voEvidencePictures(drawn, pageCount) {
+  var on = {}, out = {}, p, i;
+  for (p in drawn) for (i = 0; i < drawn[p].length; i++) { var id = drawn[p][i].id; (on[id] || (on[id] = {}))[p] = true; }
+  for (p in drawn) {
+    var kept = [], seen = {};
+    for (i = 0; i < drawn[p].length && kept.length < VO_PICTURE_MAX_PER_PAGE; i++) {
+      var pic = drawn[p][i], times = Object.keys(on[pic.id]).length;
+      if (seen[pic.id] || Math.min(pic.w, pic.h) < VO_PICTURE_MIN_SIDE || pic.w * pic.h < VO_PICTURE_MIN_PIXELS) continue;
+      if (times >= 10 || (times >= 3 && times * 2 >= pageCount)) continue;
+      seen[pic.id] = true; kept.push(pic);
+    }
+    if (kept.length) out[p] = kept;
+  }
+  return out;
+}
+
 // A literal string drawn with a ONE-BYTE-code font that carries a ToUnicode
 // map is a run of codes, not of characters: pdfTeX draws "fi" as \014 and a
 // Chromium Type3 font may draw (9) for "T". Each byte is looked up in the
 // map and kept as itself when the map does not name it (so a font whose map
 // is partial loses nothing). Two-byte maps never apply to literal strings
 // here: those fonts draw hex strings.
-function _voMapLiteral(text, cmap) {
+// Without a map, a WinAnsi font's codes 0x80-0x9F are the curly quotes, dashes and
+// bullets ("buyer\222s" is "buyer’s", never "buyers").
+function _voMapLiteral(text, cmap, winAnsi) {
+  if (!cmap && winAnsi && text) return text.replace(/[\x80-\x9F]/g, function (c) { return VO_WINANSI_HIGH[c.charCodeAt(0) - 0x80]; });
   if (!cmap || _voCmapCodeBytes(cmap) !== 1 || !text) return text;
   var out = '';
   for (var i = 0; i < text.length; i++) {
@@ -23463,12 +23607,16 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _voHiddenChars = {};
   // Pages that draw text in more than one subset of the same font.
   var _voFontSubsetPages = [];
+  // Pictures each page draws, and the words OCR read in those on a page of typed text.
+  var _voDrawnPictures = {}, _voPictureText = null;
   try {
     var pages = pdfDoc.getPages();
     for (var i = 0; i < pages.length; i++) {
       var texts = await extractPageText(pdfBytes, i, pdfDoc);
       if (texts.voFontSubsets) _voFontSubsetPages.push({ page: i + 1, groups: texts.voFontSubsets });
       if (texts.voHiddenChars) _voHiddenChars[i + 1] = texts.voHiddenChars;
+      // A picture with its own invisible text layer has been read already.
+      if (texts.voPictures && !(texts.voHiddenChars > 40)) _voDrawnPictures[i + 1] = texts.voPictures;
       if (texts.voCovered) _voCoveredPages.push({ page: i + 1, runs: texts.voCovered.coveredRuns, chars: texts.voCovered.coveredChars });
       textBlocks.push(texts.join(' '));
       // Hand the main thread back periodically. `await` on an already-resolved
@@ -23493,9 +23641,9 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     try {
       var _g = (typeof window !== 'undefined') ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
       if (_g && typeof _g.voOcrRescuePages === 'function' && textBlocks.length > 1) {
-        var _ocr = await _g.voOcrRescuePages(pdfBytes, textBlocks, onProgress);
+        var _ocr = await _g.voOcrRescuePages(pdfBytes, textBlocks, onProgress, { pictures: voEvidencePictures(_voDrawnPictures, textBlocks.length) });
         if (_ocr && Array.isArray(_ocr.textBlocks) && _ocr.textBlocks.length === textBlocks.length) {
-          _ocrRan = true;
+          if (!_ocr.picturesOnly) _ocrRan = true;
           textBlocks = _ocr.textBlocks;
           // A thin page the OCR pass rendered: it returned text ("[OCR] …"),
           // or the host names it as rendered with no legible text.
@@ -23524,6 +23672,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
           // pages were OCR-recovered and no finding on them was held).
           for (var opx = 0; opx < textBlocks.length; opx++) if (/^\s*\[OCR\]/.test(String(textBlocks[opx] || '')) && _ocrPages.indexOf(opx + 1) === -1) _ocrPages.push(opx + 1);
           _ocrPages.sort(function (a, b) { return a - b; });
+          if (_ocr.pictureText && typeof _ocr.pictureText === 'object') {
+            _voPictureText = _ocr.pictureText;
+            for (var ptx in _voPictureText) if (textBlocks[ptx - 1] !== undefined && _voPictureText[ptx]) textBlocks[ptx - 1] += VO_PICTURE_MARK + _voPictureText[ptx];
+          }
           if (_ocr.ocrConfidence && typeof _ocr.ocrConfidence === 'object') _ocrConfidence = _ocr.ocrConfidence;
           if (_ocr.unreadPages && typeof _ocr.unreadPages === 'object') _hostUnreadPages = _ocr.unreadPages;
         }
@@ -23592,7 +23744,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   // lookalike-domain text requirement and the OCR severity cap all engage.
   // Runs after the platform-furniture strip so a seal footer's hash is never
   // read as debris. The mark is disclosed; nothing is removed.
-  var _captureOcrPages = voDetectCaptureOcrPages(textBlocks);
+  var _captureOcrPages = voDetectCaptureOcrPages(_voPictureText ? textBlocks.map(function (t) { return String(t || '').split(VO_PICTURE_MARK)[0]; }) : textBlocks);
   if (_captureOcrPages.length) {
     for (var cpi = 0; cpi < _captureOcrPages.length; cpi++) {
       var cp = _captureOcrPages[cpi];
@@ -24059,7 +24211,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     }
     for (var li = _lowConf.length - 1; li >= 0; li--) allFindings.splice(_lowConf[li], 1);
   }
-  var _ocrCap = voCapOcrFormatFindings(allFindings, _ocrPages);
+  var _ocrCap = voCapOcrFormatFindings(allFindings, _ocrPages, _voPictureText, _sweepOriginalPages);
   if (_ocrCap.capped || _ocrCap.held) {
     extractionNote += ' OCR provenance: ' + (_ocrCap.capped ? _ocrCap.capped + ' format-check finding(s) anchored only to OCR-recovered pages held at Low pending verification against the page image (' + _ocrCap.types.join(', ') + ')' : '') +
       (_ocrCap.capped && _ocrCap.held ? '; ' : '') +
@@ -24107,7 +24259,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
         var _remainingSignature = DETECTORS.D32_DETECT_SIGNATURE_ANOMALY(textBlocks, unanchoredProcedures).filter(function (f) {
           return /^The record states a signature is missing /.test(String(f.evidence || ''));
         });
-        voCapOcrFormatFindings(_remainingSignature, _ocrPages);
+        voCapOcrFormatFindings(_remainingSignature, _ocrPages, _voPictureText, _sweepOriginalPages);
         for (var ui = 0; ui < allFindings.length; ui++) {
           var candidate = allFindings[ui];
           if (candidate.type === 'CT23' && candidate.severity >= 3 &&
@@ -25093,6 +25245,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voFontSubsetGroups: voFontSubsetGroups,
     voFontSubsetNotes: voFontSubsetNotes,
     voBuildExtractionGaps: voBuildExtractionGaps,
+    voEvidencePictures: voEvidencePictures,
     voAmbiguousDateGaps: voAmbiguousDateGaps,
     VO_EXTRACTION_GAP_KINDS: VO_EXTRACTION_GAP_KINDS,
     voParseAmountSa: voParseAmountSa,
@@ -32423,6 +32576,7 @@ function voHumanUnreadList(u) {
   add(u.timedOut, 'OCR timed out on this page');
   add(u.capped, 'beyond the OCR page cap; not read');
   out.sort(function (a, b) { return a.page - b.page; });
+  add(u.pictures, 'the typed text was read; only a picture on this page could not be read reliably');
   return out.slice(0, 30);
 }
 
@@ -33536,7 +33690,130 @@ async function voOcrLoadScript(sources, globalCheck) {
   throw new Error(errors.join(' | '));
 }
 
-async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
+// ---- PICTURES ON A PAGE ----
+// A screenshot pasted into a typed page was never read: OCR ran only on pages with no
+// text. A screenshot taller than its page was read only as far as the page's edge. Each
+// picture is now read from the file itself, whole and enlarged (25 December 2026: one
+// phone screenshot gave 241 of its 274 words, against none before).
+var VO_PIC_SURE_CONFIDENCE = 60;  // a word the reader is sure of (0-100)
+var VO_PIC_SURE_SHARE = 0.6;      // below this share of sure words the reading is noise
+var VO_PIC_MIN_WORDS = 5;
+var VO_PIC_MAX_PIXELS = 12000000; // one bitmap, so a phone keeps its memory
+
+// The words of one reading, or '' when it cannot be relied on: tiny chat pictures come
+// back as letters that look like words. Such a page is named, never guessed at.
+function voPicReliableText(data) {
+  var text = String((data && data.text) || '').replace(/\s+/g, ' ').trim();
+  var words = data && data.words, long = 0, sure = 0;
+  if (!Array.isArray(words)) return data && data.confidence >= VO_PIC_SURE_CONFIDENCE && text.split(' ').length >= VO_PIC_MIN_WORDS ? text : '';
+  for (var i = 0; i < words.length; i++) {
+    if (String(words[i].text || '').replace(/[^A-Za-z\u00C0-\u024F]/g, '').length < 3) continue;
+    long++;
+    if (words[i].confidence >= VO_PIC_SURE_CONFIDENCE) sure++;
+  }
+  return sure >= VO_PIC_MIN_WORDS && sure >= long * VO_PIC_SURE_SHARE ? text : '';
+}
+
+// The pictures a page draws, with the way each one is turned and whether it runs off the page.
+async function voPicPlacements(page) {
+  var ops = await voOcrDeadline(page.getOperatorList(), VO_OCR_RENDER_MS, 'pictures');
+  var OPS = pdfjsLib.OPS, vp = page.getViewport({ scale: 1 }), stack = [], out = [];
+  var mul = function (a, b) { return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]; };
+  var m = vp.transform;
+  for (var i = 0; i < ops.fnArray.length; i++) {
+    var fn = ops.fnArray[i], args = ops.argsArray[i];
+    if (fn === OPS.save) stack.push(m);
+    else if (fn === OPS.restore) { if (stack.length) m = stack.pop(); }
+    else if (fn === OPS.transform) m = mul(m, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(m); if (args && args[0]) m = mul(m, args[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) { if (stack.length) m = stack.pop(); }
+    else if (fn === OPS.paintImageXObject || (OPS.paintJpegXObject && fn === OPS.paintJpegXObject)) {
+      var xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      var overX = (x1 - x0) * 0.02, overY = (y1 - y0) * 0.02;
+      out.push({ id: args[0], w: args[1], h: args[2], m: m, off: x0 < -overX || y0 < -overY || x1 > vp.width + overX || y1 > vp.height + overY });
+    }
+  }
+  return out;
+}
+
+// One picture, whole, on white, the right way up and enlarged when it is small.
+async function voPicCanvas(page, pic) {
+  var store = String(pic.id).indexOf('g_') === 0 ? page.commonObjs : page.objs;
+  var img = await voOcrDeadline(new Promise(function (resolve) { store.get(pic.id, resolve); }), VO_OCR_RENDER_MS, 'picture');
+  if (!img) throw new Error('picture not decoded');
+  var w = img.width, h = img.height, src = img.bitmap || null;
+  if (!src && img.data) {
+    src = document.createElement('canvas'); src.width = w; src.height = h;
+    var sctx = src.getContext('2d'), px = sctx.createImageData(w, h), d = img.data, n = w * h, i;
+    if (d.length >= n * 4) px.data.set(d.subarray(0, n * 4));
+    else if (d.length >= n * 3) for (i = 0; i < n; i++) { px.data[i * 4] = d[i * 3]; px.data[i * 4 + 1] = d[i * 3 + 1]; px.data[i * 4 + 2] = d[i * 3 + 2]; px.data[i * 4 + 3] = 255; }
+    else { var row = (w + 7) >> 3; for (i = 0; i < n; i++) { var x = i % w, on = (d[((i - x) / w) * row + (x >> 3)] >> (7 - (x & 7))) & 1; px.data[i * 4] = px.data[i * 4 + 1] = px.data[i * 4 + 2] = on ? 255 : 0; px.data[i * 4 + 3] = 255; } }
+    sctx.putImageData(px, 0, 0);
+  }
+  if (!src) throw new Error('picture not decoded');
+  var side = Math.min(w, h), scale = side >= 1000 ? 1 : side >= 400 ? 2 : 3;
+  scale = Math.min(scale, Math.sqrt(VO_PIC_MAX_PIXELS / (w * h)), 16000 / Math.max(w, h));
+  var m = pic.m, across = Math.hypot(m[0], m[1]) || 1, up = Math.hypot(m[2], m[3]) || 1;
+  var a = m[0] / across * scale, b = m[1] / across * scale, c = -m[2] / up * scale, e = -m[3] / up * scale;
+  var xs = [0, a * w, c * h, a * w + c * h], ys = [0, b * w, e * h, b * w + e * h];
+  var left = Math.min.apply(null, xs), top = Math.min.apply(null, ys);
+  var canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(Math.max.apply(null, xs) - left); canvas.height = Math.ceil(Math.max.apply(null, ys) - top);
+  var ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(a, b, c, e, -left, -top);
+  ctx.drawImage(src, 0, 0);
+  if (src !== img.bitmap) src.width = src.height = 0;
+  return canvas;
+}
+
+// Reads the pictures of the pages in jobs ([{ page, wanted: [{ w, h }], offOnly }]). Each
+// reader takes the next page. Returns { text: { page: words }, unread: [page] }, 1-based.
+async function voOcrPictures(pdf, workers, jobs, tick) {
+  var text = {}, unread = [], next = 0, alive = workers.slice();
+  var readPage = async function (worker, job) {
+    var page = await voOcrDeadline(pdf.getPage(job.page), VO_OCR_RENDER_MS, 'picture-page');
+    var pics = await voPicPlacements(page), words = [], missed = false, done = {}, some = false;
+    for (var i = 0; i < pics.length; i++) {
+      var pic = pics[i];
+      if (done[pic.id] || (job.offOnly && !pic.off) || !job.wanted.some(function (x) { return x.w === pic.w && x.h === pic.h; })) continue;
+      done[pic.id] = some = true;
+      var canvas = null;
+      try {
+        canvas = await voPicCanvas(page, pic);
+        var res = await voOcrDeadline(worker.recognize(canvas), VO_OCR_RECOGNIZE_MS, 'ocr-picture-p' + job.page);
+        var got = voPicReliableText(res && res.data);
+        if (got) words.push(got); else missed = true;
+      } catch (e) {
+        missed = true;
+        if (/VO_OCR_TIMEOUT:ocr-picture/.test(String(e && e.message))) { if (words.length) text[job.page] = words.join(' '); throw e; }
+      } finally { if (canvas) canvas.width = canvas.height = 0; }
+    }
+    if (words.length) text[job.page] = words.join(' ');
+    if ((missed || !some) && !job.offOnly) unread.push(job.page);
+    try { page.cleanup(); } catch (e) {}
+  };
+  await Promise.all(alive.map(async function (worker) {
+    while (next < jobs.length) {
+      var job = jobs[next++];
+      try { await readPage(worker, job); }
+      catch (e) {
+        if (!job.offOnly) unread.push(job.page);
+        tick(job.page - 1);
+        // A reader that never answered is not asked again.
+        if (/VO_OCR_TIMEOUT:ocr-picture/.test(String(e && e.message))) { var at = workers.indexOf(worker); if (at !== -1) workers.splice(at, 1); try { worker.terminate(); } catch (eT) {} return; }
+        continue;
+      }
+      tick(job.page - 1);
+    }
+  }));
+  for (; next < jobs.length; next++) if (!jobs[next].offOnly) unread.push(jobs[next].page);
+  return { text: text, unread: unread.sort(function (x, y) { return x - y; }) };
+}
+
+async function voOcrRescuePages(pdfBytes, textBlocks, onProgress, info) {
   // Fresh disclosure state per document: a second seal in the same session
   // must never inherit the previous bundle's unread-pages list.
   _voUnreadPages = null;
@@ -33553,6 +33830,8 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
   var _mass = (typeof voContentMass === 'function') ? voContentMass
     : function (t) { return (t || '').replace(/\s+/g, '').length; };
   var lens = textBlocks.map(function (t) { return _mass(t); });
+  var pagePics = (info && info.pictures) || {};
+  var picJobs = Object.keys(pagePics).map(Number).sort(function (a, b) { return a - b; }).map(function (p) { return { page: p, wanted: pagePics[p] }; });
   // A page under ~200 mass holds no real content.
   var THIN = 200;
   var thinCount = lens.filter(function (n) { return n < THIN; }).length;
@@ -33572,25 +33851,32 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
   } else {
     // Text document with scattered image-only pages (scanned exhibits).
     var nonEmpty = lens.filter(function (n) { return n > VO_OCR_EMPTY_CHARS; });
-    if (!nonEmpty.length) return null;
-    var avg = nonEmpty.reduce(function (a, b) { return a + b; }, 0) / nonEmpty.length;
-    if (avg < VO_OCR_MIN_AVG) return null;
-    for (var i = 0; i < lens.length; i++) {
+    if (!nonEmpty.length && !picJobs.length) return null;
+    var avg = nonEmpty.reduce(function (a, b) { return a + b; }, 0) / (nonEmpty.length || 1);
+    if (avg < VO_OCR_MIN_AVG && !picJobs.length) return null;
+    for (var i = 0; avg >= VO_OCR_MIN_AVG && i < lens.length; i++) {
       if (lens[i] <= VO_OCR_EMPTY_CHARS) candidates.push(i);
     }
-    if (!candidates.length) return null;
+    if (!candidates.length && !picJobs.length) return null;
     cappedIdx = candidates.slice(VO_OCR_MAX_PAGES);
     skipped = cappedIdx.length;
     candidates = candidates.slice(0, VO_OCR_MAX_PAGES);
   }
-  if (!candidates.length) return null;
-  if (cappedIdx.length && voOcrAskToContinue(cappedIdx.length, candidates.length)) {
+  // Pages of typed text that also hold pictures come after the pages with no text, under
+  // the same limit. On a page being read whole, only a picture that runs off it is read again.
+  picJobs = picJobs.filter(function (j) { return candidates.indexOf(j.page - 1) === -1 && cappedIdx.indexOf(j.page - 1) === -1; });
+  if (!candidates.length && !picJobs.length) return null;
+  var picRoom = Math.max(0, VO_OCR_MAX_PAGES - candidates.length), cappedPics = picJobs.slice(picRoom);
+  picJobs = picJobs.slice(0, picRoom);
+  if ((cappedIdx.length || cappedPics.length) && voOcrAskToContinue(cappedIdx.length + cappedPics.length, candidates.length + picJobs.length)) {
     candidates = candidates.concat(cappedIdx);
-    cappedIdx = [];
+    picJobs = picJobs.concat(cappedPics);
+    cappedIdx = []; cappedPics = [];
     skipped = 0;
   }
+  var offJobs = Object.keys(pagePics).map(Number).filter(function (p) { return candidates.indexOf(p - 1) !== -1; }).map(function (p) { return { page: p, wanted: pagePics[p], offOnly: true }; });
 
-  updateStep('Fraud', 'processing', 'OCR on ' + candidates.length + ' image-only page' + (candidates.length === 1 ? '' : 's') + ' (on-device)...');
+  updateStep('Fraud', 'processing', (candidates.length ? 'OCR on ' + candidates.length + ' image-only page' + (candidates.length === 1 ? '' : 's') : '') + (candidates.length && picJobs.length ? ' and ' : '') + (picJobs.length ? (candidates.length ? 'the' : 'Reading the') + ' pictures on ' + picJobs.length + ' page' + (picJobs.length === 1 ? '' : 's') : '') + ' (on-device)...');
   // pdf.js: vendored first (with verified-global retry), then the pinned CDN
   // copy of the SAME version as the vendored build (3.11.174, read from the
   // bundle's apiVersion). The worker must come from wherever the API came from
@@ -33666,7 +33952,7 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
       }), VO_OCR_WORKER_INIT_MS, 'worker-init'));
     } catch (e) { break; }
   }
-  var rescued = [], noText = [], renderFailed = [], timedOut = [], out = textBlocks.slice();
+  var rescued = [], noText = [], renderFailed = [], timedOut = [], out = textBlocks.slice(), picRead = { text: {}, unread: [] };
   // A page whose reader never answered goes to the back of the queue, once.
   var queue = candidates.slice(), secondTry = {}, readBefore = -1;
   var ocrConf = {}; // page (1-based) -> recogniser confidence 0-100
@@ -33681,7 +33967,7 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
   if (typeof voOcrProgressReset === 'function') voOcrProgressReset();
   function _ocrTick(pageIdx) {
     _completed++;
-    _report(pageIdx, _completed, candidates.length, workers.length);
+    _report(pageIdx, _completed, candidates.length + picJobs.length, workers.length);
   }
   try {
     while (queue.length) {
@@ -33766,6 +34052,18 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
         }
       }
     }
+    if (offJobs.length) {
+      // The page was read as far as its edge. Where the whole picture says more, that is the reading.
+      var whole = await voOcrPictures(pdf, workers, offJobs, function () {});
+      for (var wp in whole.text) {
+        var wi = wp - 1;
+        if (whole.text[wp].length <= String(out[wi]).replace(/^\[OCR\] /, '').length && rescued.indexOf(+wp) !== -1) continue;
+        out[wi] = '[OCR] ' + whole.text[wp];
+        [noText, renderFailed, timedOut].forEach(function (list) { var at = list.indexOf(+wp); if (at !== -1) list.splice(at, 1); });
+        if (rescued.indexOf(+wp) === -1) rescued.push(+wp);
+      }
+    }
+    if (picJobs.length) picRead = await voOcrPictures(pdf, workers, picJobs, _ocrTick);
   } finally {
     for (var _tw = 0; _tw < workers.length; _tw++) { try { await workers[_tw].terminate(); } catch (e) {} }
     try { await pdf.destroy(); } catch (e) {}
@@ -33779,6 +34077,11 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
   // Record every unread page + reason for the report's disclosure section.
   var cappedPages = cappedIdx.map(function (p) { return p + 1; });
   _voUnreadPages = { capped: cappedPages, noText: noText.slice(), renderFailed: renderFailed.slice(), timedOut: timedOut.slice() };
+  // Pictures on pages of typed text: whose words were read, and which a person must look at.
+  var picPages = Object.keys(picRead.text).map(Number).sort(function (a, b) { return a - b; });
+  var picUnread = picRead.unread.concat(cappedPics.map(function (j) { return j.page; })).sort(function (a, b) { return a - b; });
+  if (picPages.length) _voUnreadPages.picturesRead = picPages;
+  if (picUnread.length) _voUnreadPages.pictures = picUnread;
   // OCR PROVENANCE (PD6): which pages were machine-recovered rather than read
   // from a native text layer. The report marks findings anchored on these
   // pages so a reader knows the quoted characters came through OCR and must
@@ -33794,12 +34097,15 @@ async function voOcrRescuePages(pdfBytes, textBlocks, onProgress) {
     (renderFailed.length ? ' ' + renderFailed.length + ' page(s) could not be rendered for OCR: ' + renderFailed.join(', ') + '.' : '') +
     (timedOut.length ? ' ' + timedOut.length + ' page(s) exceeded the per-page OCR time limit and remain unread: ' + voPageRanges(timedOut) + '.' : '') +
     (skipped > 0 ? ' A further ' + skipped + ' image-only page(s) exceeded the OCR cap (' + VO_OCR_MAX_PAGES + ') and remain unread: page(s) ' + voPageRanges(cappedPages) + '.' : '');
+  if (picPages.length) tail += ' Pictures: OCR read the words of pictures on ' + picPages.length + ' page(s) that also carry typed text: ' + voPageRanges(picPages) + '.';
+  if (picUnread.length) tail += ' A picture on ' + picUnread.length + ' page(s) of typed text could not be read reliably and needs a person to look at it: ' + voPageRanges(picUnread) + '.';
+  if (!candidates.length) return { textBlocks: textBlocks, note: tail.trim(), ocrPages: [], ocrConfidence: {}, noTextPages: [], unreadPages: _voUnreadPages, pictureText: picRead.text, picturesOnly: true };
   if (!rescued.length) {
-    return { textBlocks: textBlocks, note: 'OCR rescue ran on ' + candidates.length + ' image-only page(s) but recovered no legible text; those pages remain unread.' + tail, ocrPages: [], ocrConfidence: {}, noTextPages: noText.slice(), unreadPages: _voUnreadPages };
+    return { textBlocks: textBlocks, note: 'OCR rescue ran on ' + candidates.length + ' image-only page(s) but recovered no legible text; those pages remain unread.' + tail, ocrPages: [], ocrConfidence: {}, noTextPages: noText.slice(), unreadPages: _voUnreadPages, pictureText: picRead.text };
   }
   var note = 'OCR rescue: recovered text on-device (tesseract.js, eng) for ' + rescued.length +
     ' image-only page(s): ' + rescued.join(', ') + '.' + tail;
-  return { textBlocks: out, note: note, ocrPages: rescued.slice(), ocrConfidence: ocrConf, noTextPages: noText.slice(), unreadPages: _voUnreadPages };
+  return { textBlocks: out, note: note, ocrPages: rescued.slice(), ocrConfidence: ocrConf, noTextPages: noText.slice(), unreadPages: _voUnreadPages, pictureText: picRead.text };
 }
 
 // ==================== SIGNED RULE PACKAGE — the engine-update loop (client side) ====================

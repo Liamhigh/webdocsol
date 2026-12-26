@@ -331,16 +331,39 @@ var VO_OCR_CAP_NOTE = ' [OCR page: weight reduced until the quoted characters ar
 // Below this recogniser confidence (0-100) an invoice's figures are a note.
 var VO_OCR_FIGURE_MIN_CONFIDENCE = 60;
 var VO_OCR_HELD_NOTE = ' [OCR-recovered pages only: held below serious until the quoted wording is verified against the page image]';
-function voCapOcrFormatFindings(findings, ocrPages) {
+// A page of typed text may also hold a picture whose words OCR read. A finding on such a
+// page rests on OCR when a word or figure it quotes stands in the picture and not in the
+// typed text. pictureText: { page: words of its pictures }; pageTexts: the pages, 0-based,
+// typed text first, then VO_PICTURE_MARK and the picture's words.
+var VO_PICTURE_MARK = ' [OCR of a picture on this page] ';
+function voRestsOnPicture(f, page, pictureText, pageTexts) {
+  var pic = pictureText && pictureText[page];
+  if (!pic) return false;
+  var words = function (t) { return String(t || '').toLowerCase().match(/[a-z\u00C0-\u024F]{4,}|\d[\d.,\/:-]*\d|\d/g) || []; };
+  var typed = {}, drawn = {}, i, w;
+  w = words(String((pageTexts || [])[page - 1] || '').split(VO_PICTURE_MARK)[0]);
+  for (i = 0; i < w.length; i++) typed[w[i]] = true;
+  w = words(pic);
+  for (i = 0; i < w.length; i++) if (!typed[w[i]]) drawn[w[i]] = true;
+  var said = String(f.evidence || ''), quotes = said.match(/["\u201C][^"\u201C\u201D]{3,}["\u201D]/g);
+  w = words(quotes ? quotes.join(' ') : said.replace(/[A-Za-z\u00C0-\u024F]+/g, ' '));
+  for (i = 0; i < w.length; i++) if (Object.prototype.hasOwnProperty.call(drawn, w[i])) return true;
+  return false;
+}
+function voCapOcrFormatFindings(findings, ocrPages, pictureText, pageTexts) {
   var capped = 0, types = [], held = 0, heldTypes = [];
-  if (!Array.isArray(findings) || !Array.isArray(ocrPages) || !ocrPages.length) return { capped: 0, types: types, held: 0, heldTypes: heldTypes };
+  if (!Array.isArray(findings) || !Array.isArray(ocrPages) || (!ocrPages.length && !pictureText)) return { capped: 0, types: types, held: 0, heldTypes: heldTypes };
   for (var i = 0; i < findings.length; i++) {
     var f = findings[i];
     if (!f) continue;
     var pages = voFindingPages(f);
     if (!pages.length) continue;
-    var allOcr = true;
-    for (var p = 0; p < pages.length; p++) if (ocrPages.indexOf(pages[p]) === -1) { allOcr = false; break; }
+    var allOcr = true, onPicture = [];
+    for (var p = 0; p < pages.length; p++) {
+      if (ocrPages.indexOf(pages[p]) !== -1) continue;
+      if (voRestsOnPicture(f, pages[p], pictureText, pageTexts)) onPicture.push(pages[p]); else allOcr = false;
+    }
+    if (onPicture.length) f.picturePages = onPicture;
     if (!allOcr) continue;
     // Every finding anchored only on OCR-recovered pages is marked, whatever
     // its type or severity: the report counts such findings apart.

@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   99 registered suites — the 55-suite audited baseline of 15 November 2026 plus 44 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; many exist solely to stop the regressions in §4 and §12.
+   100 registered suites — the 55-suite audited baseline of 15 November 2026 plus 45 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -57,7 +57,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
 ```
 PDF bytes + pdf-lib PDFDocument (+ opts.referenceTime from the seal page)
   ├─ extractPageText()               text per page: pdf-lib content-stream decoding with ToUnicode CMaps
-  ├─ window.voOcrRescuePages()       seal-page hook: on-device OCR (pdf.js render + tesseract.js) for image-only pages
+  ├─ window.voOcrRescuePages()       seal-page hook: on-device OCR (pdf.js render + tesseract.js) for image-only pages, and the pictures on typed pages (§13.18)
   │                                  (whole-document raw scan, extractPdfText, if per-page text fails)
   ├─ voCacheDocSegs()                source document boundaries read before any page is replaced by a placeholder
   ├─ voExcludeTemplatePages()        pages carrying the Verum Omnis analysis-template masthead, excluded in place
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**99 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 44 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite and 1 share-ZIP suite; recount assertions after any test change).
+**100 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 45 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -929,6 +929,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
+| `reading-faults.test.mjs` | 30 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
 | `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
@@ -4462,6 +4463,40 @@ the QR code. `password-request.js`, used by both pages.
 
 Tests: `quick-share-files.test.mjs`, and `tests/browser/password-request.spec.mjs`, which goes the whole way.
 
+### 13.18 Words the reader lost, and pictures it never read (25 December 2026)
+
+The founder said that things the report called missing were in the file. He was right. On a 451-page bundle 139 pages of
+typed text lost words, some of them nine tenths of the page, and no picture on a typed page was read at all.
+
+**Typed text** (`src/engine/31-page-extraction.js`):
+
+- A string that the file breaks over two lines with a backslash, or that holds brackets inside brackets, was dropped whole.
+- A content stream was decoded as UTF-8. It is bytes (`_voContentText`): an accented letter or a curly quote stored as one
+  byte became an unknown-character sign. Codes 0x80 to 0x9F of a WinAnsi font without a map are now the quotes and dashes
+  they stand for.
+- The escapes `\b` and `\f` were thrown away, and with them a font's apostrophe ("dont"). Ligatures are read as their letters.
+- Text inside a form drawn on the page, such as an electronic signature's stamp, is read where it is drawn, and only when
+  it is drawn (at most five deep and 200 a page).
+- A font of two-byte codes may draw literal strings; they are read through its map.
+
+After the change no page of that bundle loses more than four words against a second reader.
+
+**Pictures** (`voOcrPictures`, `seal-document.html`). OCR ran only on pages with almost no text, and read a page as it
+prints, so a phone screenshot taller than the page was read as far as the edge. Now the engine names the pictures each page
+draws (`voEvidencePictures`: at least 100 by 100 and 20,000 pixels, not a logo that repeats), and the seal page reads each
+one from the file, whole, turned the right way and enlarged when small. Pages with no text come first; the same 200-page
+limit and the same time limits hold.
+
+- **A guess is not a reading.** Tiny chat pictures come back as letters that look like words. A picture counts as read only
+  when at least five words of three letters or more, and six in ten of them, are read with confidence 60 or more. Otherwise
+  its page is named: `UNREAD_PICTURE` in the extraction gaps, a line on the cover, PICTURES ON PAGES OF TYPED TEXT in the
+  report. A person must look at it.
+- **The words are known as OCR.** They follow the typed text after `VO_PICTURE_MARK`. A finding that quotes words standing
+  only in the picture is held like any other OCR finding (`voRestsOnPicture`) and says where the wording came from
+  (`picturePages`). A finding on the typed words of the same page keeps its weight, and the page is not an OCR page.
+
+The findings JSON schema is unchanged: `extraction_gaps` was already a list of kinds. Tests: `tests/reading-faults.test.mjs`.
+
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
 The seal maths and the verify page came out of the review clean: no way to fake a Bitcoin
@@ -4646,6 +4681,7 @@ page-anchored diagnostic, in a fixed kind order:
 | `RAW_TEXT_FALLBACK` | per-page extraction failed; the whole document was scanned as one raw stream |
 | `OCR_FAILED` | the OCR rescue threw; the thin pages it would have read are named |
 | `UNREAD_PAGE` | the host's unread groups (OCR cap, time limit, render failure, no legible text) and footer-only pages; each page once, first reason wins |
+| `UNREAD_PICTURE` | a picture on a page of typed text that OCR could not read reliably; the typed text was examined (§13.18) |
 | `LOW_CONFIDENCE_OCR` | OCR pages below `VO_OCR_FIGURE_MIN_CONFIDENCE` that are not already unread |
 | `OCR_CANDIDATE_WITHHELD` | a CT15/CT22 figure check removed from the findings for OCR confidence |
 | `UNRESOLVED_ANCHOR` | an observation the anchor rule could not pin to a page |

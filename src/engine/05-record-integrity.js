@@ -165,7 +165,7 @@ async function voFileStreams(doc, hiddenByPage) {
     var u = unpack(st);
     if (u.bad) r.kinds[kind === 'picture' ? 'content' : kind] = 1;
     if (kind === 'picture' && depth < 6) { // a form: a page drawn inside the page
-      if (u.bytes) { try { r.hidden += voCoveredTextScan(new TextDecoder('utf-8', { fatal: false }).decode(u.bytes)).hiddenChars; } catch (e) { /* unreadable form: nothing counted */ } }
+      if (u.bytes) { try { r.hidden += voCoveredTextScan(_voContentText(u.bytes)).hiddenChars; } catch (e) { /* unreadable form: nothing counted */ } }
       merge(r, resources(get(st, 'Resources'), depth + 1));
     }
     return r;

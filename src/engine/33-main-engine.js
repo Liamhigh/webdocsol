@@ -52,12 +52,16 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _voHiddenChars = {};
   // Pages that draw text in more than one subset of the same font.
   var _voFontSubsetPages = [];
+  // Pictures each page draws, and the words OCR read in those on a page of typed text.
+  var _voDrawnPictures = {}, _voPictureText = null;
   try {
     var pages = pdfDoc.getPages();
     for (var i = 0; i < pages.length; i++) {
       var texts = await extractPageText(pdfBytes, i, pdfDoc);
       if (texts.voFontSubsets) _voFontSubsetPages.push({ page: i + 1, groups: texts.voFontSubsets });
       if (texts.voHiddenChars) _voHiddenChars[i + 1] = texts.voHiddenChars;
+      // A picture with its own invisible text layer has been read already.
+      if (texts.voPictures && !(texts.voHiddenChars > 40)) _voDrawnPictures[i + 1] = texts.voPictures;
       if (texts.voCovered) _voCoveredPages.push({ page: i + 1, runs: texts.voCovered.coveredRuns, chars: texts.voCovered.coveredChars });
       textBlocks.push(texts.join(' '));
       // Hand the main thread back periodically. `await` on an already-resolved
@@ -82,9 +86,9 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     try {
       var _g = (typeof window !== 'undefined') ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
       if (_g && typeof _g.voOcrRescuePages === 'function' && textBlocks.length > 1) {
-        var _ocr = await _g.voOcrRescuePages(pdfBytes, textBlocks, onProgress);
+        var _ocr = await _g.voOcrRescuePages(pdfBytes, textBlocks, onProgress, { pictures: voEvidencePictures(_voDrawnPictures, textBlocks.length) });
         if (_ocr && Array.isArray(_ocr.textBlocks) && _ocr.textBlocks.length === textBlocks.length) {
-          _ocrRan = true;
+          if (!_ocr.picturesOnly) _ocrRan = true;
           textBlocks = _ocr.textBlocks;
           // A thin page the OCR pass rendered: it returned text ("[OCR] …"),
           // or the host names it as rendered with no legible text.
@@ -113,6 +117,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
           // pages were OCR-recovered and no finding on them was held).
           for (var opx = 0; opx < textBlocks.length; opx++) if (/^\s*\[OCR\]/.test(String(textBlocks[opx] || '')) && _ocrPages.indexOf(opx + 1) === -1) _ocrPages.push(opx + 1);
           _ocrPages.sort(function (a, b) { return a - b; });
+          if (_ocr.pictureText && typeof _ocr.pictureText === 'object') {
+            _voPictureText = _ocr.pictureText;
+            for (var ptx in _voPictureText) if (textBlocks[ptx - 1] !== undefined && _voPictureText[ptx]) textBlocks[ptx - 1] += VO_PICTURE_MARK + _voPictureText[ptx];
+          }
           if (_ocr.ocrConfidence && typeof _ocr.ocrConfidence === 'object') _ocrConfidence = _ocr.ocrConfidence;
           if (_ocr.unreadPages && typeof _ocr.unreadPages === 'object') _hostUnreadPages = _ocr.unreadPages;
         }
@@ -181,7 +189,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   // lookalike-domain text requirement and the OCR severity cap all engage.
   // Runs after the platform-furniture strip so a seal footer's hash is never
   // read as debris. The mark is disclosed; nothing is removed.
-  var _captureOcrPages = voDetectCaptureOcrPages(textBlocks);
+  var _captureOcrPages = voDetectCaptureOcrPages(_voPictureText ? textBlocks.map(function (t) { return String(t || '').split(VO_PICTURE_MARK)[0]; }) : textBlocks);
   if (_captureOcrPages.length) {
     for (var cpi = 0; cpi < _captureOcrPages.length; cpi++) {
       var cp = _captureOcrPages[cpi];
@@ -648,7 +656,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     }
     for (var li = _lowConf.length - 1; li >= 0; li--) allFindings.splice(_lowConf[li], 1);
   }
-  var _ocrCap = voCapOcrFormatFindings(allFindings, _ocrPages);
+  var _ocrCap = voCapOcrFormatFindings(allFindings, _ocrPages, _voPictureText, _sweepOriginalPages);
   if (_ocrCap.capped || _ocrCap.held) {
     extractionNote += ' OCR provenance: ' + (_ocrCap.capped ? _ocrCap.capped + ' format-check finding(s) anchored only to OCR-recovered pages held at Low pending verification against the page image (' + _ocrCap.types.join(', ') + ')' : '') +
       (_ocrCap.capped && _ocrCap.held ? '; ' : '') +
@@ -696,7 +704,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
         var _remainingSignature = DETECTORS.D32_DETECT_SIGNATURE_ANOMALY(textBlocks, unanchoredProcedures).filter(function (f) {
           return /^The record states a signature is missing /.test(String(f.evidence || ''));
         });
-        voCapOcrFormatFindings(_remainingSignature, _ocrPages);
+        voCapOcrFormatFindings(_remainingSignature, _ocrPages, _voPictureText, _sweepOriginalPages);
         for (var ui = 0; ui < allFindings.length; ui++) {
           var candidate = allFindings[ui];
           if (candidate.type === 'CT23' && candidate.severity >= 3 &&
