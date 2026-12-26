@@ -1645,7 +1645,8 @@ function drawCover(ctx, data, omitGps, deferProvenance) {
   // it ran is told in Section 7 and the methodology, not as a cover warning.
   var upc = data.unreadPages || {};
   var unreadTotal = ((upc.capped || []).length + (upc.noText || []).length + (upc.renderFailed || []).length + (upc.timedOut || []).length);
-  if (unreadTotal > 0) cLine('INCOMPLETE READ: ' + unreadTotal + ' page' + (unreadTotal === 1 ? '' : 's') + ' not read — see "Pages the engine could not read"', ctx.f.helvBold, 9, RED, 15);
+  var picturesUnread = (upc.pictures || []).length;
+  if (unreadTotal + picturesUnread > 0) cLine('INCOMPLETE READ: ' + (unreadTotal ? unreadTotal + ' page' + (unreadTotal === 1 ? '' : 's') + ' not read' : '') + (unreadTotal && picturesUnread ? '; ' : '') + (picturesUnread ? 'pictures on ' + picturesUnread + ' page' + (picturesUnread === 1 ? '' : 's') + ' not read' : '') + ' — see "Pages the engine could not read"', ctx.f.helvBold, 9, RED, 15);
 
   // Provenance statement (founder ruling): the first page must say what made
   // the findings. They are the output of forensic SOFTWARE — fixed detection
@@ -3528,6 +3529,9 @@ function secFindingDetails(ctx, data) {
       // per-page confidence travels in the findings JSON only.
       factLines.push('OCR provenance: the text on the cited page(s) was recovered by optical character recognition from a scanned image, not read from a native text layer. Verify the quoted wording against the original page image before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
     }
+    if (Array.isArray(f.picturePages) && f.picturePages.length) {
+      factLines.push('OCR provenance: wording quoted from page' + (f.picturePages.length === 1 ? ' ' : 's ') + pageRanges(f.picturePages) + ' was recovered by optical character recognition from a picture on the page, not from the page\'s typed text. Verify it against the picture before relying on exact characters or figures.' + (f.ocrCapped ? ' The engine reduced this finding\'s weight for that reason until the characters are verified.' : ''));
+    }
     if (ocrTouched(f.location, _capPagesF, f.pages)) {
       // A capture-written layer was never image-only: it is machine-readable
       // text the filing party's own capture pass got wrong. Say that, not the
@@ -5049,6 +5053,7 @@ function secExecutiveSummary(ctx, data) {
   if (unreadN > 0) {
     ctx.bullet('Have the ' + unreadN + ' unread page' + (unreadN === 1 ? '' : 's') + ' listed in "Pages the engine could not read" reviewed by a person. Nothing on ' + (unreadN === 1 ? 'it' : 'them') + ' was examined.', { size: 9.4, after: 3 });
   }
+  if ((up.pictures || []).length) ctx.bullet('Have a person look at the pictures on page' + (up.pictures.length === 1 ? ' ' : 's ') + pageRanges(up.pictures) + '. The typed text there was read; a picture on ' + (up.pictures.length === 1 ? 'that page' : 'each of those pages') + ' could not be read reliably.', { size: 9.4, after: 3 });
   ctx.bullet('Take the findings to a legal practitioner or the relevant authority. Candidate statutory provisions are set out in the Statutory Anchoring annex as starting points for counsel to confirm.', { size: 9.4, after: 3 });
   ctx.gap(4);
 
@@ -5432,12 +5437,13 @@ var VO_GAP_HEADINGS = {
   RAW_TEXT_FALLBACK: 'Whole-document raw-text fallback',
   OCR_FAILED: 'On-device OCR failed',
   UNREAD_PAGE: 'Pages not read',
+  UNREAD_PICTURE: 'Pictures not read reliably',
   LOW_CONFIDENCE_OCR: 'Pages read by OCR below the engine threshold',
   OCR_CANDIDATE_WITHHELD: 'Observations withheld for OCR quality',
   UNRESOLVED_ANCHOR: 'Observations with no page anchor',
   AMBIGUOUS_DATE: 'Numeric dates the record does not fix'
 };
-var VO_GAP_ORDER = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'LOW_CONFIDENCE_OCR', 'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
+var VO_GAP_ORDER = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'UNREAD_PICTURE', 'LOW_CONFIDENCE_OCR', 'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
 function secExtractionGaps(ctx, data) {
   var gaps = (data && data.findings && Array.isArray(data.findings.extractionGaps)) ? data.findings.extractionGaps : [];
   if (!gaps.length) return;
@@ -5482,7 +5488,7 @@ function secUnreadPages(ctx, data) {
       // through OCR. Both are disclosed here (PD6); "every page of this bundle
       // was read" is never printed beside an exclusion.
       var exNotes = notes.match(/(?:Prior Verum Omnis report|Prior analysis report|Prior analysis excluded|Template boilerplate)[^.]*\./g) || [];
-      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length)) {
+      if (exNotes.length || (data.ocrPages && data.ocrPages.length) || (data.captureOcrPages && data.captureOcrPages.length) || (up.pictures && up.pictures.length) || (up.picturesRead && up.picturesRead.length)) {
         ctx.newBodyPage();
         ctx.heading('PAGES THE ENGINE COULD NOT READ');
         if (exNotes.length) {
@@ -5490,7 +5496,7 @@ function secUnreadPages(ctx, data) {
           for (var xn = 0; xn < exNotes.length; xn++) ctx.bullet(exNotes[xn].trim(), { size: 10, after: 4 });
           ctx.gap(2);
         } else {
-          ctx.para('Every page of this bundle was read.', { size: 10.5, after: 6 });
+          ctx.para(up.pictures && up.pictures.length ? 'The text of every page of this bundle was read.' : 'Every page of this bundle was read.', { size: 10.5, after: 6 });
         }
         secOcrProvenance(ctx, data);
         secEngineNotes(ctx, data, false);
@@ -5540,20 +5546,25 @@ function secOcrProvenance(ctx, data) {
   // extraction note in this same report.
   var ocr = [];
   for (var oi = 0; oi < ocrAll.length; oi++) if (!inCap[ocrAll[oi]]) ocr.push(ocrAll[oi]);
-  if (!ocr.length && !cap.length) return;
+  var upp = data.unreadPages || {}, picRead = upp.picturesRead || [], picLeft = upp.pictures || [];
+  if (!ocr.length && !cap.length && !picRead.length && !picLeft.length) return;
   // Once per document: the unread-pages section prints this block, and the
   // narrative's annex also calls it — the evidence-bundle-2-docs narrative
   // carried the paragraph twice on its last page.
   if (data._voOcrProvenanceShown) return;
   data._voOcrProvenanceShown = true;
   ctx.gap(4);
-  ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+  if (ocr.length || cap.length) ctx.para('PAGES READ THROUGH OCR', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
   if (ocr.length) {
     ctx.para('Page' + (ocr.length === 1 ? '' : 's') + ' ' + pageRanges(ocr) + ' (' + ocr.length + ' page' + (ocr.length === 1 ? '' : 's') + ') carried no machine-readable text layer; the text analysed was recovered on-device by optical character recognition (tesseract.js). These pages WERE analysed, and any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: OCR can mis-read characters, and the sealed original — not the recovered text — is the evidence.', { size: 10, after: 6 });
   }
   if (cap.length) {
     ctx.para('Page' + (cap.length === 1 ? '' : 's') + ' ' + pageRanges(cap) + ' (' + cap.length + ' page' + (cap.length === 1 ? '' : 's') + ') carried an embedded text layer written by a capture or scanning application before the document reached this engine — machine-readable, but mis-read at a high rate (letters and digits rendered as other characters). These pages WERE analysed and are treated as OCR-recovered pages: any finding anchored on them says so in FINDINGS IN DETAIL. Exact wording and figures quoted from these pages should be verified against the original page images: the sealed original — not the embedded text layer — is the evidence.', { size: 10, after: 6 });
   }
+  if (!picRead.length && !picLeft.length) return;
+  ctx.para('PICTURES ON PAGES OF TYPED TEXT', { size: 11, font: ctx.f.timesBold, color: NAVY2, after: 4 });
+  if (picRead.length) ctx.para('Page' + (picRead.length === 1 ? '' : 's') + ' ' + pageRanges(picRead) + ' (' + picRead.length + ' page' + (picRead.length === 1 ? '' : 's') + ') carry a picture, such as a screenshot, beside typed text. The words in the picture were recovered by optical character recognition and WERE analysed. A finding that quotes them says so; check the wording against the picture before relying on exact characters.', { size: 10, after: 6 });
+  if (picLeft.length) ctx.para('Page' + (picLeft.length === 1 ? '' : 's') + ' ' + pageRanges(picLeft) + ' (' + picLeft.length + ' page' + (picLeft.length === 1 ? '' : 's') + '): the typed text was read, but a picture on ' + (picLeft.length === 1 ? 'the page' : 'each page') + ' could not be read reliably (too small, unclear, without words, or not reached). Nothing in ' + (picLeft.length === 1 ? 'that picture' : 'those pictures') + ' was examined. A person must look at ' + (picLeft.length === 1 ? 'it' : 'them') + '.', { size: 10, after: 6 });
 }
 
 // ================= SECTION: AI REVIEW (optional cloud layer) =================
@@ -7975,6 +7986,7 @@ async function buildRecordReport(opts) {
   ctx.gap(8);
   ctx.subHeading('Extraction limits');
   var gaps = [];
+  if ((up.pictures || []).length) gaps.push('Pages with a picture the engine could not read reliably: ' + pageRanges(up.pictures) + '. A person must look at ' + (up.pictures.length === 1 ? 'it' : 'them') + '.');
   if (engUnread.length) gaps.push('Pages the engine could not read: ' + pageRanges(engUnread) + '.');
   if ((cov.pagesNotRead || []).length) gaps.push('Pages the AI did not read: ' + pageRanges(cov.pagesNotRead) + '.');
   if ((cov.pagesPartlyRead || []).length) gaps.push('Pages the AI read only in part: ' + pageRanges(cov.pagesPartlyRead) + '.');

@@ -681,6 +681,7 @@ if (typeof module !== 'undefined' && module.exports) {
     voFontSubsetGroups: voFontSubsetGroups,
     voFontSubsetNotes: voFontSubsetNotes,
     voBuildExtractionGaps: voBuildExtractionGaps,
+    voEvidencePictures: voEvidencePictures,
     voAmbiguousDateGaps: voAmbiguousDateGaps,
     VO_EXTRACTION_GAP_KINDS: VO_EXTRACTION_GAP_KINDS,
     voParseAmountSa: voParseAmountSa,

@@ -98,6 +98,23 @@ function _voHexToUniStr(hex) {
   return out;
 }
 
+// A content stream is bytes, not UTF-8: read as UTF-8, a letter such as \xE9 or a curly
+// quote stored as \x92 became an unknown-character sign, and a two-byte code was destroyed.
+function _voContentText(u8) {
+  var out = '';
+  for (var i = 0; i < u8.length; i += 8192) out += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return out;
+}
+
+// A font of two-byte codes may draw a literal string as well as a hex one. The same codes
+// as hex, or null when the string is of one-byte codes.
+function _voWideLiteral(text, cmap, simple) {
+  if (simple || !cmap || cmap.__codeBytes !== 2 || !text || text.length % 2) return null;
+  var hex = '';
+  for (var i = 0; i < text.length; i++) { var code = text.charCodeAt(i); if (code > 255) return null; hex += _voCmapKey(code, 1); }
+  return hex;
+}
+
 function _voDecodeParenString(raw) {
   // Decode PDF literal string escapes
   var out = '';
@@ -108,7 +125,8 @@ function _voDecodeParenString(raw) {
       if (n === 'n') { out += '\n'; i++; }
       else if (n === 'r') { out += '\r'; i++; }
       else if (n === 't') { out += '\t'; i++; }
-      else if (n === 'b' || n === 'f') { i++; }
+      else if (n === 'b') { out += '\b'; i++; } // a code like any other: the font's map may call it an apostrophe
+      else if (n === 'f') { out += '\f'; i++; }
       else if (n === '(' || n === ')' || n === '\\') { out += n; i++; }
       else if (n >= '0' && n <= '7') {
         var oct = n; var k = i + 2;
@@ -182,11 +200,15 @@ function _voDecodeHexString(hex, cmap, simpleFont) {
 // report as "R2313 Million", "t/a" became "ta", "(Pty)" became "Pty", and a
 // registration number lost its slashes and was then reported as fake. A quote
 // in a sealed report must be the record's own characters (PD2).
+var VO_LIGATURES = ['ff', 'fi', 'fl', 'ffi', 'ffl', 'st', 'st'];
 function _voGlyphTokens(t, texts) {
   if (!t) return;
   // C0/C1 control bytes (a WinAnsi bullet \225 in a font with no ToUnicode
   // map) are not characters the record shows; drop them before tokenising.
-  var parts = String(t).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '').split(/(\s+)/);
+  // A ligature is one drawn sign for two or three letters ("certi\uFB01cate"): it is
+  // read as its letters, or no search for the word would ever find it.
+  var parts = String(t).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '')
+    .replace(/[\uFB00-\uFB06]/g, function (c) { return VO_LIGATURES[c.charCodeAt(0) - 0xFB00]; }).split(/(\s+)/);
   for (var q = 0; q < parts.length; q++) {
     var w = parts[q];
     if (!w) continue;
@@ -206,8 +228,15 @@ function _voFontWidths(doc, fobj, simple) {
     var by = {}, i;
     if (simple) {
       var ws = arr(fobj.get(name('Widths'))), first = num(fobj.get(name('FirstChar')));
-      if (!ws || first === null || /Type3/.test(String(fobj.get(name('Subtype'))))) return null;
-      for (i = 0; i < ws.size(); i++) by[first + i] = num(ws.get(i));
+      if (!ws || first === null) return null;
+      // A Type3 font (Chromium) states its widths in its own units; its matrix gives the em.
+      var per = 1;
+      if (/Type3/.test(String(fobj.get(name('Subtype'))))) {
+        var fm = arr(fobj.get(name('FontMatrix'))), fx = fm ? num(fm.get(0)) : null;
+        if (!(fx > 0)) return null;
+        per = fx * 1000;
+      }
+      for (i = 0; i < ws.size(); i++) { var one = num(ws.get(i)); by[first + i] = one === null ? null : one * per; }
       return { bytes: 1, by: by, other: null };
     }
     if (!/Identity-H/.test(String(fobj.get(name('Encoding'))))) return null;
@@ -724,6 +753,7 @@ function voCoveredTextNotes(pages) {
   return out;
 }
 
+var VO_FORM_MAX_DEPTH = 5, VO_FORM_MAX_PER_PAGE = 200;
 async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
   var texts = [];
   try {
@@ -739,12 +769,14 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     // even-length one was being guessed as UTF-16 — every seal footer on a
     // previously sealed page ("VERUM OMNIS SEALED ORIGINAL | Seal: VO-… |
     // … | 39/61") came out as a run of CJK characters.
-    var fontMaps = {}, fontSimple = {}, fontWidths = {};
+    var fontMaps = {}, fontSimple = {}, fontWidths = {}, fontWinAnsi = {};
     // Base font and type per resource name, and the names the content selects
     // (voFontSubsetGroups).
     var fontInfo = {}, fontsUsed = [];
+    var res = null;
+    var loadFonts = function (fromRes) {
     try {
-      var res = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Resources')));
+      var res = fromRes;
       var fontsRef = res && res.get(PDFLib.PDFName.of('Font'));
       var fonts = fontsRef && doc.context.lookup(fontsRef);
       if (fonts && fonts.entries) {
@@ -782,9 +814,18 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           var wKey = String(entries[e][1]), wSeen = doc.voFontWidths || (doc.voFontWidths = {});
           if (!/^\d+ \d+ R$/.test(wKey)) fontWidths[fname] = _voFontWidths(doc, fobj, fontSimple[fname]);
           else fontWidths[fname] = Object.prototype.hasOwnProperty.call(wSeen, wKey) ? wSeen[wKey] : (wSeen[wKey] = _voFontWidths(doc, fobj, fontSimple[fname]));
+          // WinAnsi codes 0x80-0x9F (curly quotes, dashes, bullets) of a font with no map.
+          try {
+            var encObj = doc.context.lookup(fobj.get(PDFLib.PDFName.of('Encoding')));
+            if (encObj && typeof encObj.get === 'function') encObj = encObj.get(PDFLib.PDFName.of('BaseEncoding'));
+            fontWinAnsi[fname] = !cmap && !!fontSimple[fname] && /^\/?WinAnsiEncoding$/.test(String(encObj || ''));
+          } catch (eEnc) {}
         }
       }
     } catch (e) {}
+    };
+    try { res = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Resources'))); } catch (eRes) {}
+    loadFonts(res);
 
     // Decode page content stream(s)
     var contents = doc.context.lookup(page.node.get(PDFLib.PDFName.of('Contents')));
@@ -818,6 +859,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       if (ems === null) { at = end = null; return; }
       at.x += ems * fontSize * at.a; at.y += ems * fontSize * at.b;
       end = { x: at.x, y: at.y, space: space };
+      touching = true; // a string drawn with no move after this one starts where it stopped
     };
     // Compares a new pen position with the end of the last string. True: another line.
     var moved = function () {
@@ -831,14 +873,51 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     };
     var _voPageContent = [];
 
+    // A form (Form XObject) is a page drawn inside the page: an e-signature stamp, a
+    // placed page. Its text is read where it is drawn, with the form's own fonts.
+    var curRes = res, formDepth = 0, formsRead = 0, pictures = [];
+    var readForm = function (name) {
+      if (formDepth >= VO_FORM_MAX_DEPTH || formsRead >= VO_FORM_MAX_PER_PAGE) return;
+      var form, formText, kept = [fontMaps, fontSimple, fontWidths, fontWinAnsi, fontInfo, fontsUsed, curFont, fontSize, curRes];
+      try {
+        var xo = curRes && doc.context.lookup(curRes.get(PDFLib.PDFName.of('XObject')));
+        form = xo && doc.context.lookup(xo.get(PDFLib.PDFName.of(name)));
+        if (form && form.dict && String(form.dict.get(PDFLib.PDFName.of('Subtype'))) === '/Image') {
+          var side = function (key) { var n = doc.context.lookup(form.dict.get(PDFLib.PDFName.of(key))); return n && typeof n.asNumber === 'function' ? n.asNumber() : 0; };
+          if (pictures.length < 200) pictures.push({ id: String(xo.get(PDFLib.PDFName.of(name))), w: side('Width'), h: side('Height') });
+          return;
+        }
+        if (!form || !(form instanceof PDFLib.PDFRawStream) || String(form.dict.get(PDFLib.PDFName.of('Subtype'))) !== '/Form') return;
+        formText = _voContentText(PDFLib.decodePDFRawStream(form).decode());
+      } catch (eForm) { return; }
+      formDepth++; formsRead++;
+      try {
+        var own = doc.context.lookup(form.dict.get(PDFLib.PDFName.of('Resources')));
+        fontMaps = {}; fontSimple = {}; fontWidths = {}; fontWinAnsi = {}; fontInfo = {}; fontsUsed = [];
+        curRes = own || curRes;
+        loadFonts(curRes);
+        pushText(' '); at = line = end = null;
+        readStream(formText);
+        pushText(' '); at = line = end = null;
+      } catch (eRead) {}
+      formDepth--;
+      fontMaps = kept[0]; fontSimple = kept[1]; fontWidths = kept[2]; fontWinAnsi = kept[3]; fontInfo = kept[4]; fontsUsed = kept[5]; curFont = kept[6]; fontSize = kept[7]; curRes = kept[8];
+    };
+
     for (var s = 0; s < streams.length; s++) {
       var st = streams[s];
       if (!(PDFLib.PDFRawStream && st instanceof PDFLib.PDFRawStream)) continue;
       var u8;
       try { u8 = PDFLib.decodePDFRawStream(st).decode(); } catch (e3) { continue; }
-      var str = new TextDecoder('utf-8', { fatal: false }).decode(u8);
+      var str = _voContentText(u8);
       _voPageContent.push(str);
+      readStream(str);
+    }
 
+    function readStream(str) {
+      // A string may hold a backslash and a line break (Acrobat breaks every long string
+      // so), and a pair of brackets of its own. \\. does not match a line break: every
+      // such line used to be lost whole, up to nine tenths of a page (25 December 2026).
       // Walk the stream in order: font selects, literal strings, hex strings,
       // TJ arrays — and LINE MOVES. A text matrix (Tm) whose vertical position
       // changes, a Td/TD with a vertical component, T* and the '/" operators
@@ -849,7 +928,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
       // (pdf-lib), /ABCDEF+Calibri-Bold. The old [A-Za-z0-9]+ never matched a
       // name with an underscore, hyphen or plus, so the font's ToUnicode map
       // was never selected and its text decoded through no map at all.
-      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\.|[^\\()])*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|\bT\*|\bBT\b|\bq\b|\bQ\b|\bcm\b/g;
+      var re = /\/([^\s\/\[\]()<>{}%]+)\s+-?[\d.]+\s+Tf|\(((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\))*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|\bT\*|\bBT\b|\bq\b|\bQ\b|\bcm\b|\/([^\s\/\[\]()<>{}%]+)\s+Do\b/g;
       var m, lastTmY = null;
       // Letter, word or horizontal scaling moves the pen by more than the widths say.
       var measured = !(str.match(/-?[\d.]+\s+T[czw]\b/g) || []).some(function (op) { return parseFloat(op) !== (/z$/.test(op) ? 100 : 0); });
@@ -865,6 +944,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           if (moved()) pushText(' ');
           continue;
         }
+        if (m[14] !== undefined) { readForm(m[14]); continue; }
         if (m[0] === 'q') { spaces.push(space); continue; }
         if (m[0] === 'Q') { if (spaces.length) space = spaces.pop(); continue; }
         if (m[0] === 'cm') { space = ++spaceSeen; continue; }
@@ -873,7 +953,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
         if (m[3] === "'" || m[3] === '"') { pushText(' '); at = line = end = null; }
         var cmap = curFont ? fontMaps[curFont] : null;
         var simple = !!(curFont && fontSimple[curFont]);
-        if (m[2] !== undefined) { var lit = _voDecodeParenString(m[2]); pushText(_voMapLiteral(lit, cmap)); advance(widthOf(null, lit)); continue; }
+        if (m[2] !== undefined) { var lit = _voDecodeParenString(m[2]), wide = _voWideLiteral(lit, cmap, simple); pushText(wide ? _voDecodeHexString(wide, cmap, simple) : _voMapLiteral(lit, cmap, fontWinAnsi[curFont])); advance(widthOf(wide, lit)); continue; }
         if (m[4] !== undefined) { pushText(_voDecodeHexString(m[4], cmap, simple)); advance(widthOf(m[4], null)); continue; }
         if (m[5] !== undefined) {
           // TJ array: mix of <hex> and (literal) chunks with kerning numbers
@@ -885,14 +965,15 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
           // VO_TJ_SPACE_KERN between two multi-character chunks is a space;
           // letter-spaced headings ([(V) -200 (A) -200 (L)…]) are single-
           // character chunks and stay one word.
-          var chunkRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\.|[^\\()])*)\)|(-?\d+(?:\.\d+)?)/g;
+          var chunkRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\))*)\)|(-?\d+(?:\.\d+)?)/g;
           var cm;
           var acc = '', lastChunk = '', kern = 0, ems = 0;
           while ((cm = chunkRe.exec(body)) !== null) {
             if (cm[3] !== undefined) { kern += parseFloat(cm[3]); continue; }
-            var chunkEms = widthOf(cm[1] === undefined ? null : cm[1], cm[1] === undefined ? _voDecodeParenString(cm[2]) : null);
+            var part = cm[1] === undefined ? _voDecodeParenString(cm[2]) : null, partHex = part === null ? cm[1] : _voWideLiteral(part, cmap, simple);
+            var chunkEms = widthOf(partHex, part);
             ems = ems === null || chunkEms === null ? null : ems + chunkEms - kern / 1000;
-            var piece = (cm[1] !== undefined) ? _voDecodeHexString(cm[1], cmap, simple) : _voMapLiteral(_voDecodeParenString(cm[2]), cmap);
+            var piece = partHex !== null ? _voDecodeHexString(partHex, cmap, simple) : _voMapLiteral(part, cmap, fontWinAnsi[curFont]);
             if (kern <= VO_TJ_SPACE_KERN && lastChunk.length > 1 && piece.length > 1 && !/\s$/.test(acc) && !/^\s/.test(piece)) acc += ' ';
             acc += piece; lastChunk = piece; kern = 0;
           }
@@ -903,6 +984,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
     }
     // Merge glyph-level runs into words (see _voMergeGlyphRuns).
     texts = _voMergeGlyphRuns(texts);
+    if (pictures.length) texts.voPictures = pictures;
 
     // Covered text (voCoveredTextScan): the page's streams are one content
     // sequence, scanned in order. The result rides on the returned array; the
@@ -939,13 +1021,35 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
   return texts;
 }
 
+// The pictures worth reading, by page (1-based): large enough to hold words, and not a
+// logo, watermark or QR code that repeats through the file. drawn: { page: [{ id, w, h }] }.
+var VO_PICTURE_MIN_SIDE = 100, VO_PICTURE_MIN_PIXELS = 20000, VO_PICTURE_MAX_PER_PAGE = 12;
+function voEvidencePictures(drawn, pageCount) {
+  var on = {}, out = {}, p, i;
+  for (p in drawn) for (i = 0; i < drawn[p].length; i++) { var id = drawn[p][i].id; (on[id] || (on[id] = {}))[p] = true; }
+  for (p in drawn) {
+    var kept = [], seen = {};
+    for (i = 0; i < drawn[p].length && kept.length < VO_PICTURE_MAX_PER_PAGE; i++) {
+      var pic = drawn[p][i], times = Object.keys(on[pic.id]).length;
+      if (seen[pic.id] || Math.min(pic.w, pic.h) < VO_PICTURE_MIN_SIDE || pic.w * pic.h < VO_PICTURE_MIN_PIXELS) continue;
+      if (times >= 10 || (times >= 3 && times * 2 >= pageCount)) continue;
+      seen[pic.id] = true; kept.push(pic);
+    }
+    if (kept.length) out[p] = kept;
+  }
+  return out;
+}
+
 // A literal string drawn with a ONE-BYTE-code font that carries a ToUnicode
 // map is a run of codes, not of characters: pdfTeX draws "fi" as \014 and a
 // Chromium Type3 font may draw (9) for "T". Each byte is looked up in the
 // map and kept as itself when the map does not name it (so a font whose map
 // is partial loses nothing). Two-byte maps never apply to literal strings
 // here: those fonts draw hex strings.
-function _voMapLiteral(text, cmap) {
+// Without a map, a WinAnsi font's codes 0x80-0x9F are the curly quotes, dashes and
+// bullets ("buyer\222s" is "buyer’s", never "buyers").
+function _voMapLiteral(text, cmap, winAnsi) {
+  if (!cmap && winAnsi && text) return text.replace(/[\x80-\x9F]/g, function (c) { return VO_WINANSI_HIGH[c.charCodeAt(0) - 0x80]; });
   if (!cmap || _voCmapCodeBytes(cmap) !== 1 || !text) return text;
   var out = '';
   for (var i = 0; i < text.length; i++) {

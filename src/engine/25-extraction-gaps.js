@@ -4,7 +4,7 @@
 // diagnostic, never dropped silently. An extraction gap is NOT a finding: it
 // states where a person must look, never what is there. Deterministic: built
 // only from the run's own inputs, with a fixed kind order and sorted pages.
-var VO_EXTRACTION_GAP_KINDS = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'LOW_CONFIDENCE_OCR',
+var VO_EXTRACTION_GAP_KINDS = ['RAW_TEXT_FALLBACK', 'OCR_FAILED', 'UNREAD_PAGE', 'UNREAD_PICTURE', 'LOW_CONFIDENCE_OCR',
   'OCR_CANDIDATE_WITHHELD', 'UNRESOLVED_ANCHOR', 'AMBIGUOUS_DATE'];
 var VO_UNREAD_REASONS = [
   ['capped', 'ocr_cap', 'image-only page beyond the on-device OCR limit; never converted to text'],
@@ -84,6 +84,11 @@ function voBuildExtractionGaps(input) {
     for (var lp = 0; lp < pages.length; lp++) listed[pages[lp]] = true;
     out.push({ kind: 'UNREAD_PAGE', reason_code: VO_UNREAD_REASONS[r][1], pages: pages,
       description: 'Page' + (pages.length === 1 ? ' ' : 's ') + pages.join(', ') + ': ' + VO_UNREAD_REASONS[r][2] + '. Nothing on ' + (pages.length === 1 ? 'it' : 'them') + ' was examined.' });
+  }
+  var pics = voSortedPages(up.pictures).filter(function (pg) { return !listed[pg]; });
+  if (pics.length) {
+    out.push({ kind: 'UNREAD_PICTURE', reason_code: 'picture_not_read_reliably', pages: pics,
+      description: 'Page' + (pics.length === 1 ? ' ' : 's ') + pics.join(', ') + ': the typed text was examined, but a picture on ' + (pics.length === 1 ? 'this page' : 'each of these pages') + ' could not be read reliably by OCR (too small, unclear, without words, or not reached). A person must look at it.' });
   }
   var low = [], conf = g.ocrConfidence || null, thr = typeof g.lowConfidenceThreshold === 'number' ? g.lowConfidenceThreshold : VO_OCR_FIGURE_MIN_CONFIDENCE;
   if (conf && typeof conf === 'object') {
