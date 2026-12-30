@@ -4542,6 +4542,9 @@ the blockchain there is no pending it just needs confirmation and links need to 
   calendar's "not yet" reply has no CORS header, so a browser cannot read it and reports the same error as for no
   connection. `VoOts.upgradeReceipt` now asks a second time only whether the calendar answers at all, and if so the page
   says that the receipt anchors the file and that confirmation follows.
+- **The transcript report.** Each recording got an .ots receipt, but the Voice-Note Evidence Report, which holds the
+  transcript, was sealed and never timestamped (founder, the same day: "shouldn't it come with a ots file too"). It now
+  gets its own receipt for the exact file delivered, in the ZIP and as a download beside the report.
 
 Tests: `tests/transport-furniture.test.mjs`, `tests/ots-upgrade-receipt.test.mjs`, `tests/seal-share-zip.test.mjs`, and
 the browser test that seals a PDF holding a link.
