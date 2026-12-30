@@ -615,6 +615,8 @@ marked.
   was read. The reader is repaired, pictures are read whole, and one that cannot be read reliably is named. `ENGINE.md` §13.18.
 - **26 December 2026, long recordings.** A recording over 6 MB was sealed without a transcript. It is now cut into pieces
   on the device, and the report prints the whole transcript and the whole fingerprint. `ENGINE.md` §13.19.
+- **30 December 2026, anchored by its receipt.** Founder: with the .ots receipt the document is anchored, and only the
+  confirmation follows. The words changed everywhere, and the addresses a seal prints are now links. `ENGINE.md` §13.20.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -622,8 +624,9 @@ language gate and the PD2 anchor gate are never loosened; no secret is ever comm
 never "de-duplicated"; the rules-manifest URL and the QR verify URL never move; no court is
 ever described as having adopted, endorsed or validated anything; a seal or a record is
 tamper-evident, never permanent, immutable or unalterable, and "anchored to the Bitcoin
-blockchain" is written only once the OpenTimestamps proof is confirmed, and then only to say the
-file existed no later than that block (`anchorPhrase`); D16 is never revived by restoring
+blockchain" is written only where an `.ots` receipt was issued, naming that receipt (founder, 30
+December 2026, `ENGINE.md` §13.20); a Bitcoin block is named only once it is read, and proves only
+that the file existed no later than that block (`anchorPhrase`); D16 is never revived by restoring
 newlines; the optional Case details "Parties" field never becomes a required input.
 Secondary-report exclusion is classification, not authentication: platform output — report
 pages, seal footers, and manifest blocks — is never evidence, and every exclusion is disclosed.

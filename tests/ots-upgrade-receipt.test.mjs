@@ -84,6 +84,14 @@ try {
   assert.equal((await ots.upgradeReceipt(receipt, [])).status, 'pending');
   calls = []; mode = 'offline';
   assert.equal((await ots.upgradeReceipt(receipt, [])).status, 'offline');
+  // A browser cannot read a calendar's "not yet" reply (no CORS header). The calendar still answered.
+  const plainFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.mode === 'no-cors') return { type: 'opaque', status: 0, ok: false };
+    throw new TypeError('Failed to fetch');
+  };
+  assert.equal((await ots.upgradeReceipt(receipt, [])).status, 'pending');
+  globalThis.fetch = plainFetch;
 
   await assert.rejects(() => ots.upgradeReceipt(new Uint8Array([1, 2, 3]), []));
 } finally {

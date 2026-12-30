@@ -144,7 +144,7 @@
     if (lfa && lfa.digestHex) {
       row('LATER ANCHOR OF THIS FILE\'S BYTES (SHA-256)', splitHash(lfa.digestHex));
       if (lfa.ok) {
-        row('LATER ANCHOR STATUS', 'ANCHORED THROUGH OPENTIMESTAMPS: .ots receipt issued; Bitcoin normally confirms it within a couple of hours');
+        row('LATER ANCHOR STATUS', 'ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .ots RECEIPT; confirmation normally follows within a couple of hours');
         if (lfa.submittedAtUtc) row('LATER ANCHOR SUBMITTED (UTC)', String(lfa.submittedAtUtc) +
           (lfa.calendar ? ' (' + String(lfa.calendar) + ')' : ''));
       } else {
@@ -164,9 +164,9 @@
         ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + ots.blockHeight +
           ', not independently re-checked from this device'
         : anchorState === 'submitted'
-          ? 'ANCHORED THROUGH OPENTIMESTAMPS — .ots receipt issued' +
-            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (submitting device\'s clock)' : '') +
-            '; Bitcoin normally confirms it within a couple of hours'
+          ? 'ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .ots RECEIPT — issued' +
+            (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (submitting device\'s clock)' : ' through OpenTimestamps') +
+            '; confirmation normally follows within a couple of hours'
         : anchorState === 'pending'
           ? 'NO BLOCK FOUND YET — a new seal is normally confirmed within a couple of hours of sealing; or this digest was not submitted'
           : anchorState === 'offline'
@@ -194,8 +194,8 @@
         : vaState === 'attested' && vaBlock
           ? 'ATTESTED BY THE RECEIPT — Bitcoin block #' + va.blockHeight + ', not independently re-checked from this device'
           : vaState === 'submitted'
-            ? 'SUBMITTED — an OpenTimestamps calendar accepted the verification custody digest' +
-              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) + ' (this device\'s clock)' : '') + '; Bitcoin normally confirms it within a couple of hours'
+            ? 'ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .ots RECEIPT — an OpenTimestamps calendar accepted the verification custody digest' +
+              (va.submittedAtUtc ? ' at ' + String(va.submittedAtUtc) + ' (this device\'s clock)' : '') + '; confirmation normally follows within a couple of hours'
             : vaState === 'offline'
               ? 'not submitted — the calendars could not be reached when this verification ran'
               : 'not established by this check');
@@ -260,7 +260,7 @@
         : anchorState === 'submitted'
           ? 'An OpenTimestamps calendar accepted this fingerprint' +
             (ots.submittedAtUtc ? ' at ' + String(ots.submittedAtUtc) + ' (UTC, submitting device\'s clock)' : '') +
-            '; Bitcoin normally confirms it within a couple of hours. Once confirmed, ' +
+            ' and issued the .ots receipt that anchors it to the Bitcoin blockchain. Confirmation normally follows within a couple of hours. Once confirmed, ' +
             'the Bitcoin block proves the fingerprint existed no later than that block\'s time. The seal ' +
             'time and the anchor submission time are separate facts, printed in separate rows above.'
         : anchorState === 'pending'
@@ -501,6 +501,13 @@
       pg.drawText(model.governance, { x: cx(model.governance, helv, 6.4), y: 56, size: 6.4, font: helv, color: MUTE });
       pg.drawText(model.footerA, { x: cx(model.footerA, helvBold, 7), y: 44, size: 7, font: helvBold, color: LIGHT });
       pg.drawText(model.footerB, { x: cx(model.footerB, helv, 7.6), y: 32, size: 7.6, font: helv, color: GOLD });
+      try { // a printed web address is only text: put a real link over it
+        var P = window.PDFLib, N = P.PDFName, ctx = doc.context, fw = helv.widthOfTextAtSize(model.footerB, 7.6), fx = cx(model.footerB, helv, 7.6);
+        var linkRef = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [fx, 29, fx + fw, 41], Border: [0, 0, 0], F: 4,
+          A: { Type: 'Action', S: 'URI', URI: P.PDFString.of('https://verumglobal.foundation/verify.html') } }));
+        var annots = pg.node.lookup(N.of('Annots'));
+        if (annots && annots.push) annots.push(linkRef); else pg.node.set(N.of('Annots'), ctx.obj([linkRef]));
+      } catch (eLink) { /* the certificate stands without the link */ }
     }
 
     try { doc.setTitle('Verum Omnis Verification Certificate - ' + (opts.sealId || '')); } catch (e) {}

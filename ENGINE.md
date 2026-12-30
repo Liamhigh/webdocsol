@@ -4522,6 +4522,30 @@ request, so it was not transcribed; the panel had said "Transcription: on" and t
 
 Tests: `tests/seal-verify-audit.test.mjs`, and a browser test that seals an 8.9 MB recording.
 
+### 13.20 Anchored by its receipt, and links that open (30 December 2026)
+
+The founder sealed a document and wrote: "If the user sends the ots file to the recipient the document will be anchored to
+the blockchain there is no pending it just needs confirmation and links need to still work".
+
+- **The words.** With a receipt in hand, the certificates, the reports, the ZIP's README, the share message and the verify
+  page say "anchored to the Bitcoin blockchain by its .ots receipt", that confirmation normally follows within a couple of
+  hours, and to send the two together. This replaces the older rule that the words "anchored to the Bitcoin blockchain"
+  wait for the confirmed proof. What did not move: a Bitcoin block is named only once it is read, it proves that the file
+  existed no later than that block, and without a receipt no anchor is claimed.
+- **The footer** is drawn before the receipt is asked for, so it states the condition: "With its .ots receipt, anchored to
+  the Bitcoin blockchain (confirmation normally takes a couple of hours)". The engine strips this footer and all older ones.
+- **Links.** Sealing keeps the links a PDF has; a browser test now holds that. The file the founder sealed had already lost
+  its links when a phone app saved it again. Nothing the seal itself printed could be clicked: the check address and the
+  code on the cover, on every page, in the reports and on the certificates now open the check of that seal
+  (`voVerifyLink`). The link is laid over the print; the document's own words are untouched. The `?h=...&m=...` form is unchanged.
+- **"The calendars could not be reached."** The verify page said this about a good receipt while the device was online. A
+  calendar's "not yet" reply has no CORS header, so a browser cannot read it and reports the same error as for no
+  connection. `VoOts.upgradeReceipt` now asks a second time only whether the calendar answers at all, and if so the page
+  says that the receipt anchors the file and that confirmation follows.
+
+Tests: `tests/transport-furniture.test.mjs`, `tests/ots-upgrade-receipt.test.mjs`, `tests/seal-share-zip.test.mjs`, and
+the browser test that seals a PDF holding a link.
+
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
 The seal maths and the verify page came out of the review clean: no way to fake a Bitcoin

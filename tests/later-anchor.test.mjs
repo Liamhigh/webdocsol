@@ -143,7 +143,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(txt('SEALED') === '23/12/2026 14:09:43 Africa/Johannesburg', 'SEALED row keeps the seal time');
   ok(txt('ANCHOR SUBMITTED (UTC)').indexOf('2026-12-23T13:30:00.000Z') === 0, 'ANCHOR SUBMITTED row carries the submission time');
   ok(/Bitcoin block, once confirmed, proves the fingerprint existed no later than that block/.test(txt('ANCHOR SUBMITTED (UTC)')), 'submission row states only the upper bound a Bitcoin block gives');
-  ok(/^ANCHORED THROUGH OPENTIMESTAMPS — \.ots receipt issued at .*Bitcoin normally confirms it within a couple of hours$/.test(txt('BITCOIN ANCHOR')), 'with a receipt the anchor row says anchored, and when Bitcoin confirms');
+  ok(/^ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS \.ots RECEIPT — issued at .*confirmation normally follows within a couple of hours$/.test(txt('BITCOIN ANCHOR')), 'with a receipt the anchor row says anchored, and when Bitcoin confirms');
   const all = JSON.stringify(m);
   ok(!/does not (prove|verify) (the )?(truth|authenticity)/i.test(all), 'no wording that a seal or hash does not prove truth or authenticity');
   const m2 = VC.buildModel(Object.assign({}, base, { sealedAt: null }));
@@ -298,7 +298,7 @@ const sealedPdf = (marker = true, extra = '') => Buffer.from(
   ok(txt('SEALED') === '23/12/2026 14:09:43 Africa/Johannesburg', 'certificate has the SEALED row');
   ok(labels.includes('BITCOIN ANCHOR') && labels.includes('VERIFICATION ANCHOR'), 'document anchor and verification anchor are separate rows');
   ok(labels.indexOf('VERIFICATION ANCHOR') > labels.indexOf('BITCOIN ANCHOR'), 'verification anchor rows follow the document anchor');
-  ok(/^SUBMITTED/.test(txt('VERIFICATION ANCHOR')), 'verification anchor shows SUBMITTED');
+  ok(/^ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS \.ots RECEIPT/.test(txt('VERIFICATION ANCHOR')), 'the verification anchor names its receipt');
   ok(/separate from the document seal anchor/.test(txt('VERIFICATION ANCHOR NOTE')), 'certificate says the verification anchor is separate from the seal anchor');
   ok(/not independent proof of presence/.test(txt('VERIFICATION LOCATION (DEVICE-REPORTED)')), 'device-reported location is shown as reported, not as proof');
   const c = VC.buildModel({ verdict: 'MATCH', sha512: 'c'.repeat(128), ots: { state: 'pending' },

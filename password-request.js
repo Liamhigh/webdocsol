@@ -122,7 +122,7 @@
       return 'Confirmed in Bitcoin block ' + ots.block + (ots.blockTime ? ', mined ' + utc(ots.blockTime) + ' UTC' : '') + '. This record existed no later than that.';
     }
     if (ots && ots.state === 'pending') {
-      return 'Anchored through OpenTimestamps when this request was made; the receipt is below. Bitcoin normally confirms it within a couple of hours. To see its block then, open this PDF at verumglobal.foundation/verify.html.';
+      return 'Anchored to the Bitcoin blockchain by the .ots receipt below (OpenTimestamps), made with this request. Confirmation normally follows within a couple of hours. To see its block then, open this PDF at verumglobal.foundation/verify.html.';
     }
     return 'NOT timestamped: the OpenTimestamps servers could not be reached when this was made.';
   }

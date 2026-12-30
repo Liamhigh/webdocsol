@@ -151,11 +151,11 @@ const sealFooter = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: VO-6C263A308CB7  |  SH
 {
   const sealHtml = fs.readFileSync(new URL('../seal-document.html', import.meta.url),'utf8');
   const report = fs.readFileSync(new URL('../forensic-report.js', import.meta.url),'utf8');
-  const NOW = 'verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', BEFORE = 'verumglobal.foundation/verify.html  |  Anchoring: not performed  |  Patent Pending';
+  const NOW = 'verumglobal.foundation/verify.html  |  With its .ots receipt, anchored to the Bitcoin blockchain (confirmation normally takes a couple of hours)  |  Patent Pending', DEC25 = 'verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', BEFORE = 'verumglobal.foundation/verify.html  |  Anchoring: not performed  |  Patent Pending';
   ok(sealHtml.includes("var siteTxt = '" + NOW + "';") && report.includes("['" + NOW + "'"), 'the document footer and the report footer both point to the verify page');
   ok(!sealHtml.includes("'" + BEFORE + "'") && !report.includes("'" + BEFORE + "'"), 'no footer says that anchoring was not performed: the receipt is asked for after the footer is drawn');
   const E = require('../forensic-engine-page.js');
-  for (const line of [NOW, NOW.replace('once its .ots receipt is issued', 'by its .ots receipt'), BEFORE, 'verumglobal.foundation  |  OpenTimestamps  |  Patent Pending', 'verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending']) {
+  for (const line of [NOW, DEC25, DEC25.replace('once its .ots receipt is issued', 'by its .ots receipt'), BEFORE, 'verumglobal.foundation  |  OpenTimestamps  |  Patent Pending', 'verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending']) {
     const s = E.voStripSealFurniture('Clause 3 applies. PRIVATE SEAL — FREE TIER ' + line + ' Clause 4 applies.');
     ok(!/verumglobal\.foundation|OpenTimestamps|verify at|Anchoring|Anchored|receipt|Bitcoin|Patent\s+Pending/i.test(s), 'the footer line is stripped as seal furniture: ' + JSON.stringify(s));
     ok(/Clause 3 applies\./.test(s) && /Clause 4 applies\./.test(s), 'the text around the footer line is kept');
@@ -164,7 +164,7 @@ const sealFooter = 'VERUM OMNIS SEALED ORIGINAL  |  Seal: VO-6C263A308CB7  |  SH
   ok(/Anchored once its \.ots receipt is issued/.test(E.voStripSealFurniture('The letter was Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing), says the witness.')), 'the same words in a witness statement are not stripped');
   const band = (site) => 'PRIVATE SEAL — FREE TIER ' + site + ' VERUM OMNIS SEALED ORIGINAL | Seal: VO-EFEFEFEFEFEF | SHA-512: cdcdcdcdcdcdcdcd... | 23/12/2026 12:00:05 Africa/Johannesburg | 2/9';
   ok(E.voIsFooterOnlyPage(band('verumglobal.foundation  |  OpenTimestamps: verify at /verify  |  Patent Pending')), 'a page that holds only that footer is still a footer-only page (review of PR #460)');
-  ok(E.voIsFooterOnlyPage(band(NOW)) && E.voIsFooterOnlyPage(band(BEFORE)), 'and so is one with the present footer or the one before it');
+  ok(E.voIsFooterOnlyPage(band(NOW)) && E.voIsFooterOnlyPage(band(DEC25)) && E.voIsFooterOnlyPage(band(BEFORE)), 'and so is one with the present footer or an earlier one');
 }
 
 console.log('\n[transport-furniture] PASS=' + pass + ' FAIL=' + fail);

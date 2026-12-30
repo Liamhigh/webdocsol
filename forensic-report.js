@@ -1236,12 +1236,13 @@ function quotedSpan(text) {
 }
 // What the seal can truthfully say about the blockchain at the moment the
 // report is written: the OpenTimestamps proof is submitted at sealing and
-// the Bitcoin confirmation follows hours later, so "anchored" is said only
-// when it has (institutional honesty, non-negotiable 8).
+// the Bitcoin confirmation follows hours later. With a receipt the report says that
+// the receipt anchors it and that the confirmation follows (founder, 25 and 30
+// December 2026); a block is named only once it is read.
 function anchorPhrase(data) {
   var o = data && data.ots;
   if (o && o.confirmed) return 'anchored to the Bitcoin blockchain via OpenTimestamps';
-  if (o && o.submitted) return 'anchored through its OpenTimestamps receipt (.ots), which Bitcoin normally confirms within a couple of hours of sealing';
+  if (o && o.submitted) return 'anchored to the Bitcoin blockchain by its .ots receipt (OpenTimestamps), with confirmation normally following within a couple of hours of sealing';
   return 'recorded without a blockchain anchor in this report';
 }
 function timestampClause(data, they) {
@@ -2701,9 +2702,9 @@ function secMethodology(ctx, data) {
   }
 
   ctx.subHeading('OpenTimestamps status');
-  if (voEarlierSources(data).length) ctx.bullet(withPeriod(voAnchoringLine('delivered-file digest ' + (data.ots && data.ots.submitted ? 'anchored through OpenTimestamps, .ots receipt issued; Bitcoin normally confirms it within a couple of hours of sealing' : 'not submitted, calendar unreachable; the SHA-256 digest was recorded for retry'), data)), { size: 9.5 });
+  if (voEarlierSources(data).length) ctx.bullet(withPeriod(voAnchoringLine('delivered-file digest ' + (data.ots && data.ots.submitted ? 'anchored to the Bitcoin blockchain by its .ots receipt (OpenTimestamps); confirmation normally follows within a couple of hours of sealing' : 'not submitted, calendar unreachable; the SHA-256 digest was recorded for retry'), data)), { size: 9.5 });
   else if (data.ots && data.ots.submitted) {
-    ctx.bullet('Source document delivered-file digest: anchored through OpenTimestamps, .ots receipt issued by ' + (data.ots.calendar || 'a public calendar') + '. Bitcoin normally confirms it within a couple of hours of sealing.', { size: 9.5 });
+    ctx.bullet('Source document delivered-file digest: anchored to the Bitcoin blockchain by its .ots receipt, issued through OpenTimestamps by ' + (data.ots.calendar || 'a public calendar') + '. Confirmation normally follows within a couple of hours of sealing.', { size: 9.5 });
   } else {
     ctx.bullet('Source document delivered-file digest: OpenTimestamps submission OFFLINE — calendar unreachable; the SHA-256 digest was recorded for retry.', { size: 9.5 });
   }
@@ -5851,6 +5852,21 @@ function voEmbedSealedFileHash(savedBytes) {
   });
 }
 
+// A web address printed on a page is only text: many viewers do not open it. This puts a
+// real link over it, to the check of this very seal. A page that cannot take one is left as it is.
+function voVerifyLink(P, page, sha512, sealId, x, y, w, h) {
+  try {
+    var meta = JSON.stringify({ sealId: String(sealId || '') });
+    var b64 = typeof btoa === 'function' ? btoa(meta) : Buffer.from(meta, 'utf8').toString('base64');
+    var url = 'https://verumglobal.foundation/verify.html' + (/^[0-9a-f]{128}$/i.test(String(sha512 || '')) ? '?h=' + sha512.substring(0, 32) + '&m=' + encodeURIComponent(b64) : '');
+    var N = P.PDFName, ctx = page.doc.context;
+    var ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, y, x + w, y + h], Border: [0, 0, 0], F: 4,
+      A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(url) } }));
+    var annots = page.node.lookup(N.of('Annots'));
+    if (annots && annots.push) annots.push(ref); else page.node.set(N.of('Annots'), ctx.obj([ref]));
+  } catch (e) { /* the seal never fails for a link */ }
+}
+
 async function seal(reportBytes, sealOpts) {
   sealOpts = sealOpts || {};
   var PDFDocument = PDFLibRef.PDFDocument, StandardFonts = PDFLibRef.StandardFonts, rgb = PDFLibRef.rgb;
@@ -5908,13 +5924,14 @@ async function seal(reportBytes, sealOpts) {
     // order (protocol v3-4, section 14); a long line shrinks to fit.
     var band = [
       [sealOpts.sealLabel || 'PRIVATE SEAL — FREE TIER', helvBold, GOLD],
-      ['verumglobal.foundation/verify.html  |  Anchored once its .ots receipt is issued (Bitcoin normally confirms within a couple of hours of sealing)  |  Patent Pending', helv, FOOT_TXT],
+      ['verumglobal.foundation/verify.html  |  With its .ots receipt, anchored to the Bitcoin blockchain (confirmation normally takes a couple of hours)  |  Patent Pending', helv, FOOT_TXT],
       ['VERUM OMNIS SEALED ORIGINAL  |  Seal: ' + sealId + '  |  SHA-512: ' + short + '  |  ' + voSast(now) + '  |  page ' + (p + 1) + '/' + pages.length, courier, FOOT_TXT]
     ];
     for (var bl = 0; bl < band.length; bl++) {
       var bs = 6.6;
       while (bs > 3.5 && band[bl][1].widthOfTextAtSize(band[bl][0], bs) > pageW - 32) bs -= 0.2;
       pg.drawText(band[bl][0], { x: 16, y: fh - 12 - bl * 11, size: bs, font: band[bl][1], color: band[bl][2] });
+      if (bl === 1) voVerifyLink(PDFLibRef, pg, sha512, sealId, 16, fh - 14 - bl * 11, band[bl][1].widthOfTextAtSize('verumglobal.foundation/verify.html', bs), bs + 3);
     }
     if (p === 0 && sealOpts.sealedLine) {
       var sl = 'Sealed: ' + voSast(now);
@@ -6708,7 +6725,7 @@ async function buildHumanReport(opts) {
   var plainTerms = (ce && ce.plainTerms && typeof ce.plainTerms === 'object') ? ce.plainTerms : {};
   var srcSeal = doc0.sealId ? String(doc0.sealId) : 'not recorded';
   var otsState = (data.ots && data.ots.confirmed) ? 'ANCHORED: Bitcoin confirmation recorded'
-    : (data.ots && data.ots.submitted) ? 'ANCHORED THROUGH OPENTIMESTAMPS: .ots receipt held; Bitcoin normally confirms it within a couple of hours of sealing'
+    : (data.ots && data.ots.submitted) ? 'ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .ots RECEIPT (OpenTimestamps); confirmation normally follows within a couple of hours of sealing'
     : 'Anchoring: not performed';
   otsState = voAnchoringLine(otsState, data);
   var upAll = data.unreadPages || {};
@@ -7719,7 +7736,7 @@ function voReleaseMetadata(ctx, any, ots) {
 // document, one string per page with its line breaks. `sealId` adds the footer
 // check on a sealed one. Returns what is wrong; [] is a pass.
 function voLayoutProblems(pageTexts, sealId, titles) {
-  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored (?:once its \.ots receipt is issued|by its \.ots receipt) \(Bitcoin normally confirms within a couple of hours of sealing\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
+  var out = [], band = /(PRIVATE SEAL — FREE TIER|COMMERCIAL SEAL — [^\n]+)\s+verumglobal\.foundation\/verify\.html\s+\|\s+(?:Anchoring: not performed|Anchored (?:once its \.ots receipt is issued|by its \.ots receipt) \(Bitcoin normally confirms within a couple of hours of sealing\)|With its \.ots receipt, anchored to the Bitcoin blockchain \(confirmation normally takes a couple of hours\))\s+\|\s+Patent Pending\s+VERUM OMNIS SEALED ORIGINAL\s+\|\s+Seal: (VO-[0-9A-F]+)[^\n]*?page (\d+)\/(\d+)/, body = '';
   (pageTexts || []).forEach(function (t, i) {
     var lines = String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean), no = i + 1;
     lines.forEach(function (l, ln) {
@@ -7785,7 +7802,7 @@ async function buildRecordReport(opts) {
   var full = air.statements.filter(function (x) { return !x.contractClause || voWhyMaterial(x, air.byId); });
   var background = air.statements.filter(function (x) { return full.indexOf(x) < 0; });
   var printed = { full: 0, clause: 0, more: 0 }, wentIn = air.statements.length + regS.length, any = wentIn > 0;
-  var anchoring = data.ots && data.ots.confirmed ? 'Anchored: OpenTimestamps receipt held, Bitcoin confirmation recorded' : data.ots && data.ots.submitted ? 'Anchored through OpenTimestamps: .ots receipt held; Bitcoin normally confirms it within a couple of hours of sealing' : 'Anchoring: not performed';
+  var anchoring = data.ots && data.ots.confirmed ? 'Anchored: OpenTimestamps receipt held, Bitcoin confirmation recorded' : data.ots && data.ots.submitted ? 'Anchored to the Bitcoin blockchain by its .ots receipt (OpenTimestamps); confirmation normally follows within a couple of hours of sealing' : 'Anchoring: not performed';
   var src = voSources(data), several = src && src.length > 1;
   anchoring = voAnchoringLine(anchoring, data);
 

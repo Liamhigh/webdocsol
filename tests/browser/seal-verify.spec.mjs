@@ -18,7 +18,7 @@ test('QR query and fragment payloads prefill and show document-free anchor guida
   await expect(page.locator('#qrParamBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toContainText('drop the sealed PDF to check it');
-  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED THROUGH|CALENDAR ATTESTATION/);
+  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED T|CALENDAR ATTESTATION/);
   await expect(page.locator('#resultBox')).not.toBeVisible();
 
   const linkMeta = Buffer.from(JSON.stringify({
@@ -42,7 +42,7 @@ test('QR query and fragment payloads prefill and show document-free anchor guida
   await expect(page.locator('#qrPasteInput')).toHaveValue(`m=${bareMeta}`);
   await expect(page.locator('#otsAnchorBox')).toBeVisible();
   await expect(page.locator('#otsAnchorBox')).toContainText('drop the sealed PDF to check it');
-  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED THROUGH|CALENDAR ATTESTATION/);
+  await expect(page.locator('#otsAnchorBox')).not.toContainText(/CONFIRMED|NO BLOCK FOUND|ANCHORED T|CALENDAR ATTESTATION/);
 
   const legacy = JSON.stringify({
     scheme: 'verum-omnis-seal',
@@ -81,7 +81,7 @@ test('synthetic PDF seals with QR and manifest metadata, then verifies at root v
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.stack || error.message));
   await page.goto('/seal-document.html');
-  const pdf = await makeSyntheticPdf(page, SYNTHETIC_TEXT);
+  const pdf = await makeSyntheticPdf(page, SYNTHETIC_TEXT, 'https://example.org/judgment');
   await page.locator('#fileInput').setInputFiles({ name: 'synthetic-browser-fixture.pdf', mimeType: 'application/pdf', buffer: pdf });
   await expect(page.locator('#sealBtn')).toBeEnabled();
   await page.locator('#sealBtn').click();
@@ -116,7 +116,11 @@ test('synthetic PDF seals with QR and manifest metadata, then verifies at root v
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const doc = await PDFLib.PDFDocument.load(bytes);
-    return { subject: doc.getSubject() || '', producer: doc.getProducer() || '', pages: doc.getPageCount() };
+    const links = doc.getPages().map((p) => {
+      const annots = p.node.lookup(PDFLib.PDFName.of('Annots'));
+      return (annots ? annots.asArray() : []).map((ref) => doc.context.lookup(ref).lookup(PDFLib.PDFName.of('A')).lookup(PDFLib.PDFName.of('URI')).decodeText());
+    });
+    return { subject: doc.getSubject() || '', producer: doc.getProducer() || '', pages: doc.getPageCount(), links };
   }, sealedPdf.toString('base64'));
   expect(sealedMetadata.subject).toContain('VO-SEAL2|');
   expect(sealedMetadata.subject).toContain('|ORIG:');
@@ -124,6 +128,10 @@ test('synthetic PDF seals with QR and manifest metadata, then verifies at root v
   // Since 2026-12-08 every sealed bundle opens with a front cover page, so a
   // one-page source seals as two pages: the cover, then the document.
   expect(sealedMetadata.pages).toBe(2);
+  // The document's own link survives sealing, and the addresses the seal prints open this seal's check.
+  const checkLink = `https://verumglobal.foundation/verify.html?h=${expectedOriginalSha512.slice(0, 32)}&m=`;
+  expect(sealedMetadata.links[1]).toContain('https://example.org/judgment');
+  for (const pageLinks of sealedMetadata.links) expect(pageLinks.filter((url) => url.startsWith(checkLink)).length).toBeGreaterThan(1);
 
   await page.goto('/verify.html');
   const shareMetadata = page.locator('#shareMetaOptIn');

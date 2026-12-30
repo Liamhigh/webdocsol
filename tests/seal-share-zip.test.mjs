@@ -93,8 +93,8 @@ const names = (e) => e.map((x) => x.name);
   ok(/A seal proves the truth of the record: the sealed file is an exact,\r\nbyte-for-byte copy of the evidence as it stood when it was sealed\. Any later\r\nchange gives the file a different SHA-512, so it no longer matches its seal\./.test(readme), 'README uses the Report\'s own sentence about the seal');
   ok(!/can never be changed/.test(readme), 'README does not call a seal unchangeable');
   ok(!/does not prove|does not verify/i.test(readme), 'README never says a seal does not prove truth or authenticity');
-  ok(/Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later/.test(readme) &&
-    /pending or absent proof does not establish/.test(readme), 'README distinguishes a confirmed timestamp from pending or absent proof');
+  ok(/names the\r\n   block, which proves that the file existed no later than that block/.test(readme) &&
+    /anchored to the Bitcoin blockchain/.test(readme) && /send the document and its \.ots receipt together/i.test(readme) && !/pending/i.test(readme), 'README says that the receipt anchors the document, that the block follows, and to send both');
 }
 {
   // Private certificate smuggled in under other slots: excluded by bytes and by name.
