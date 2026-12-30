@@ -29395,6 +29395,19 @@ function voChosenPassword() {
   return null;
 }
 
+// The .ots file for a digest a calendar accepted, or null.
+function voReceiptFor(digestHex, otsResult) {
+  if (!otsResult || !otsResult.success || !window.VoOts) return null;
+  try {
+    if (otsResult.proof && otsResult.proof.length > 0) {
+      var cand = VoOts.buildFileFromFragment(digestHex, otsResult.proof);
+      var probe = VoOts.parseSummary(cand);
+      if (probe.valid && probe.attestations.some(function (a) { return a.type === 'pending'; })) return cand;
+    }
+  } catch (eF) {}
+  try { return VoOts.buildPendingReceipt(digestHex, [otsResult.calendar]); } catch (eP) { return null; }
+}
+
 async function voSealAudioBatch() {
   var files = selectedAudioFiles.slice(0, VO_AUDIO_MAX_FILES);
   if (!files.length) return;
@@ -29474,15 +29487,7 @@ async function voSealAudioBatch() {
         } catch (privErr) { console.warn('Private certificate failed for ' + f.name + ':', privErr); }
       }
       if (otsResult.success && window.VoOts) {
-        var receiptBytes = null;
-        try {
-          if (otsResult.proof && otsResult.proof.length > 0) {
-            var cand = VoOts.buildFileFromFragment(otsDigestHex, otsResult.proof);
-            var probe = VoOts.parseSummary(cand);
-            if (probe.valid && probe.attestations.some(function (a) { return a.type === 'pending'; })) receiptBytes = cand;
-          }
-        } catch (eF) { receiptBytes = null; }
-        if (!receiptBytes) { try { receiptBytes = VoOts.buildPendingReceipt(otsDigestHex, [otsResult.calendar]); } catch (eP) { receiptBytes = null; } }
+        var receiptBytes = voReceiptFor(otsDigestHex, otsResult);
         if (receiptBytes) shareEntries.push({ name: baseName + '-' + sealId + '.ots', bytes: new Uint8Array(receiptBytes) });
       }
       reportItems.push({ name: f.name, size: f.size, lastModified: f.lastModified || null,
@@ -29523,7 +29528,7 @@ async function voSealAudioBatch() {
   }
   // The Voice-Note Evidence Report: built from the sealed items, then itself
   // sealed through the standard report path (QR + footer + self-integrity).
-  var voiceReportUrl = null;
+  var voiceReportUrl = null, voiceReceipt = null;
   if (reportItems.length) {
     try {
       status.textContent = 'Building Voice-Note Evidence Report…';
@@ -29532,9 +29537,20 @@ async function voSealAudioBatch() {
       var vrSealId = 'VO-' + vrSha512.substring(0, 12).toUpperCase();
       var vrQr = await voPageCode(vrSha512, vrSealId);
       var vrSealed = (window.VerumReport && typeof window.VerumReport.seal === 'function')
-        ? await window.VerumReport.seal(vrBytes, { sealId: vrSealId, sha512: vrSha512, qrDataURL: vrQr, sourceName: 'voice-note batch (' + reportItems.length + ' recordings)' })
+        ? await window.VerumReport.seal(vrBytes, { sealId: vrSealId, sha512: vrSha512, qrDataURL: vrQr, otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME, sourceName: 'voice-note batch (' + reportItems.length + ' recordings)' })
         : vrBytes;
       shareEntries.push({ name: 'voice-note-evidence-report-sealed.pdf', bytes: new Uint8Array(vrSealed) });
+      // The report holds the transcript, so it gets its own receipt, for the exact file delivered.
+      status.textContent = 'Anchoring the Voice-Note Evidence Report…';
+      var vrDigest = await computeSHA256(new Uint8Array(vrSealed));
+      var vrReceipt = voReceiptFor(vrDigest, await submitToOTS(vrDigest));
+      if (vrReceipt) {
+        voiceReceipt = { name: 'voice-note-evidence-report-' + vrSealId + '.ots', bytes: new Uint8Array(vrReceipt) };
+        shareEntries.push(voiceReceipt);
+      } else {
+        anyPending = true;
+        rows.push('• Voice-Note Evidence Report — sealed, not timestamped: no calendar could be reached');
+      }
       if (manifestInfo) shareEntries.push({ name: manifestInfo.name, bytes: manifestInfo.bytes });
       for (var so = 0; so < shotInfos.length; so++) shareEntries.push({ name: shotInfos[so].name, bytes: shotInfos[so].bytes });
       voiceReportUrl = URL.createObjectURL(new Blob([vrSealed], { type: 'application/pdf' }));
@@ -29547,6 +29563,7 @@ async function voSealAudioBatch() {
   var out = ['<div style="margin-top:10px;">'];
   if (voiceReportUrl) {
     out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="voice-note-evidence-report-sealed.pdf">⬇ Download Voice-Note Evidence Report (sealed PDF)</a>');
+    if (voiceReceipt) out.push('<a class="download-btn" href="' + URL.createObjectURL(new Blob([voiceReceipt.bytes], { type: 'application/octet-stream' })) + '" download="' + voiceReceipt.name + '">⬇ Download the report\'s .ots receipt</a>');
   }
   if (shareEntries.length) {
     var shareZip = zipPassword ? await voLockedZip(shareEntries, zipPassword) : voZipBundle(shareEntries);
@@ -29559,7 +29576,7 @@ async function voSealAudioBatch() {
     var privUrl = URL.createObjectURL(voZipBundle(privEntries));
     out.push('<a class="download-btn" href="' + privUrl + '" download="voice-notes-PRIVATE-certificates-do-not-share.zip">⬇ Download PRIVATE certificates (your records only)</a>');
   }
-  out.push('<div style="font-size:12px;color:#8ea3b5;margin-top:8px;line-height:1.6;">Keep each audio file together with its certificate and .ots receipt — the audio bytes are the evidence and were not modified. The certificate preserves the exact file state and makes later alteration detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never gives a verdict. Verdicts belong to the court.' +
+  out.push('<div style="font-size:12px;color:#8ea3b5;margin-top:8px;line-height:1.6;">Keep each audio file together with its certificate and .ots receipt, and the report together with its own .ots receipt — the audio bytes are the evidence and were not modified. The certificate preserves the exact file state and makes later alteration detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never gives a verdict. Verdicts belong to the court.' +
     (privEntries.length ? ' The PRIVATE ZIP carries your identity details — never place it in a shared folder.' : '') +
     (anyPending ? ' One or more blockchain submissions did not reach a calendar — re-seal those files later to anchor them.' : ' Each file is anchored to the Bitcoin blockchain by its .ots receipt. Confirmation normally follows within a couple of hours of sealing; see the block later at verumglobal.foundation/verify.html.') + '</div></div>');
   // Restore the per-file seal rows: "Building report…" must not be the last

@@ -376,7 +376,10 @@ test('a long recording is transcribed in pieces and its report prints every word
     window.__pieces = [];
     window.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input.url;
-      if (/opentimestamps\.org|eternitywall\.com/.test(url)) throw new TypeError('Offline test: no timestamping');
+      if (/opentimestamps\.org|eternitywall\.com/.test(url)) { // a calendar that accepts every digest
+        const uri = new TextEncoder().encode('https://alice.btc.calendar.opentimestamps.org');
+        return new Response(new Uint8Array([0, 0x83, 0xdf, 0xe3, 0x0d, 0x2e, 0xf9, 0x0c, 0x8e, uri.length + 1, uri.length, ...uri]));
+      }
       if (/\/api\/v1\/site\/health$/.test(url)) return Response.json({ ok: true });
       if (!/\/api\/v1\/ai\/transcribe$/.test(url)) return nativeFetch(input, init);
       const wav = Uint8Array.from(atob(JSON.parse(init.body).audio), (c) => c.charCodeAt(0));
@@ -410,6 +413,20 @@ test('a long recording is transcribed in pieces and its report prints every word
   await page.locator('#sealBtn').click();
   await expect(page.locator('#audioSealStatus a[download="voice-note-evidence-report-sealed.pdf"]')).toBeVisible({ timeout: 90000 });
   await expect(page.locator('#audioSealStatus')).toContainText('transcribed, see the Evidence Report (1 of 3 pieces could not be)');
+  // The report holds the transcript, so it has its own receipt, beside it and in the ZIP.
+  const files = await page.evaluate(async () => {
+    const read = async (a) => {
+      const blob = await (await fetch(a.href)).blob();
+      const url = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(blob); });
+      return { name: a.download, base64: url.slice(url.indexOf(',') + 1) };
+    };
+    return Promise.all(Array.from(document.querySelectorAll('#audioSealStatus a[download]'), read));
+  });
+  const file = (pattern) => Buffer.from(files.find((f) => pattern.test(f.name)).base64, 'base64');
+  const receipt = file(/^voice-note-evidence-report-VO-[0-9A-F]{12}\.ots$/), sealedReport = file(/^voice-note-evidence-report-sealed\.pdf$/), zip = file(/^voice-notes-sealed\.zip$/);
+  expect(receipt.includes(createHash('sha256').update(sealedReport).digest()), 'the receipt is for the report as delivered').toBeTruthy();
+  expect(zip.includes(receipt) && zip.includes(sealedReport), 'the ZIP holds both').toBeTruthy();
+  await expect(page.locator('#audioSealStatus')).not.toContainText('did not reach a calendar');
   const pieces = await page.evaluate(() => window.__pieces);
   expect(pieces.map((x) => x.head), 'three pieces, the failed one sent twice').toEqual(['RIFF', 'RIFF', 'RIFF', 'RIFF']);
   expect(pieces[0].seconds).toBeGreaterThan(55); expect(pieces[0].seconds).toBeLessThan(56);
