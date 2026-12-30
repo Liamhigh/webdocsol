@@ -617,6 +617,9 @@ marked.
   on the device, and the report prints the whole transcript and the whole fingerprint. `ENGINE.md` §13.19.
 - **30 December 2026, anchored by its receipt.** Founder: with the .ots receipt the document is anchored, and only the
   confirmation follows. The words changed everywhere, and the addresses a seal prints are now links. `ENGINE.md` §13.20.
+- **31 December 2026, founder ruling 28, same-page contradictions.** Two separate passages of one page can be a [D]
+  contradiction, on the same conditions as passages of two pages. A scan of one schedule also led to six repairs: every
+  page of one continuous document is read, and the narrative no longer loops or leaves dates out. `ENGINE.md` §13.21.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
@@ -647,7 +650,7 @@ failure looks like).
 - Forensic engine: `forensic-engine-page.js` (CT01–CT62, 64 registered detector entries, `VO_ENGINE_VERSION 5.7.6-web`); report generator: `forensic-report.js` (`ENGINE_VERSION 5.7.6-web`, report builder v1.3.1); production findings JSON is 1.15.0 (`source_files` names the sealed files of a run when one came in already sealed; `extraction_gaps` disclose the run's extraction limits for human review, never as findings; the `constitution` block carries the governing rules in-band; `advisory_layer_disclosure` and `b9_candidates_evaluated` disclose B9 without adopting its raw recommendations) with verifier provenance confined to the printed report. The proposed `analysis_extensions` v0.1.0 is not emitted in production. Detector terminology: 47 numeric prefixes, 46 unsuffixed entries and 18 suffixed entries; 62 entries in the main run-list, D37 runs separately, and D10A is retained but inactive.
 - Adjudication: one deterministic engine plus two named advisory verifiers, DeepSeek and Mistral. Their verdicts can confirm, refute or abstain on existing engine output, but can never create, promote, remove or alter a finding or candidate; missing or failed providers are reported explicitly.
 - The ten existing forensic scripts are inlined into `seal-document.html` between `/* VO-INLINE:<file>:START/END */` markers. After editing one, re-splice its inline copy — `tests/inline-scripts.test.mjs` byte-compares them and fails on drift. The engine is edited in `src/engine/` and assembled with `npm run build:engine` before the re-splice. Do NOT "de-duplicate" them into a shared module. The QPDF active-graph adapter is deliberately external and opt-in.
-- Tests: `node tests/run-all.js` — **100 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 45 added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite and 1 reading-faults suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
+- Tests: `node tests/run-all.js` — **101 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 46 added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite and 1 reading-faults suite, 1 schedule-scan suite), **must be green before any push**. Ordinary CI also runs syntax checks and Chromium/Firefox/WebKit gates. Many exist solely to stop specific regressions; the per-suite counts and what each guards are in `ENGINE.md` §10.
 - Report language is constitutional (PD16): findings stated as fact and anchored — no scores, no confidence bands, no hedging; the verdict on any named person is for the court.
 - Deterministic: no `Date.now()` / `Math.random()` in analysis paths. (`setTimeout` for an OCR deadline is a deadline, not a clock reading — permitted and disclosed.)
 - **No regex lookbehind in new code.** Safari < 16.4 throws at parse time and the whole scan dies silently. See `ENGINE.md` §4.16.
@@ -999,8 +1002,9 @@ and in `ENGINE.md` §12.12–§12.15.
      `tests/preliminary-review.test.mjs`):
      - A finding does not require a contradiction. One verbatim passage located in the sealed
        bundle at its page is a [D] documented statement.
-     - A [D] documented contradiction keeps ruling 22's rules: two different located passages,
-       on two different pages, with a non-blank contradiction field. A contradiction that fails
+     - *(Amended by ruling 28, 31 December 2026: a pair the AI raises, with its reason and a completed
+       antithesis pass, may stand on one page.)* A [D] documented contradiction keeps ruling 22's rules:
+       two different located passages, on two different pages, with a non-blank contradiction field. A contradiction that fails
        a rule keeps its located passages as a documented statement, and the rejected reading is
        kept with its reason.
      - Only an entry with no located passage is [I]. The engine's reading of a statement prints

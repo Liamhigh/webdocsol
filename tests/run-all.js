@@ -25,6 +25,7 @@ const suites = [
   'digital-forensics.test.mjs',
   'ocr-rescue.test.mjs',
   'reading-faults.test.mjs',
+  'schedule-scan.test.mjs',
   'rule-classify.test.mjs',
   'findings-json.test.mjs',
   'constitution-in-seal.test.mjs',

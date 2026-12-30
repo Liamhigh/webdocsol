@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   100 registered suites — the 55-suite audited baseline of 15 November 2026 plus 45 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite; many exist solely to stop the regressions in §4 and §12.
+   101 registered suites — the 55-suite audited baseline of 15 November 2026 plus 46 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**100 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 45 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite; recount assertions after any test change).
+**101 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 46 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -921,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 91 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 558 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 188 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two located passages on two different pages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 189 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two separate located passages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -929,6 +929,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
+| `schedule-scan.test.mjs` | 19 | **One scan of a schedule of contradictions** (§13.21, ruling 28): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
 | `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
@@ -4073,7 +4074,7 @@ unread or pairs untested; the review names them.
   merely stands near prints as the AI's attribution, NOT CONFIRMED, and any other is left off; a reading that states a
   figure, or puts words in quotation marks, that the page does not carry is withheld and kept on the record, while the located quotation stands. A statement about forgery is an `integritySignal`,
   gate (b): never a finding of tampering.
-- `voConfirmAiPairs`: both sides located, two different passages, two different pages.
+- `voConfirmAiPairs`: both sides located, two separate passages, on one page or on two (ruling 28, §13.21).
 - `voApplyAntithesis`: REMAINS, EXPLAINED, UNCLEAR or NOT_RUN. EXPLAINED needs `support` located on
   one of the two pages; an explanation without it is a guess ("a misunderstanding") and is UNCLEAR. An explanation that quotes the bundle
   is itself located first. EXPLAINED needs an explanation the engine and the language gate both
@@ -4122,7 +4123,7 @@ Independence and the closed gate are in the release metadata at the end (`voRele
 | Protocol rule | Where |
 |---|---|
 | IDs: F- a documentary finding, R- a contradiction, [I] context, [E] the bundle itself | `voAiId`, reading convention |
-| [D] only with "These cannot both be true because ...", different pages, antithesis REMAINS | `voAiPairTier` |
+| [D] only with "These cannot both be true because ...", two separate passages, antithesis REMAINS | `voAiPairTier` |
 | Detector pairs carry no such reason, so they print as [I] | part 3, lower register |
 | Anchors: a field to a line, names whole, missing fields named, titles unbroken | `voAnchorLines`, `ctx.titleLine`, `voAiDocumentOn` |
 | Count in equals count out; a difference prints as a defect | "Findings reconciliation" |
@@ -4548,6 +4549,38 @@ the blockchain there is no pending it just needs confirmation and links need to 
 
 Tests: `tests/transport-furniture.test.mjs`, `tests/ots-upgrade-receipt.test.mjs`, `tests/seal-share-zip.test.mjs`, and
 the browser test that seals a PDF holding a link.
+
+### 13.21 Same-page contradictions, and a scan of one schedule (ruling 28, 31 December 2026)
+
+A schedule that sets out contradictions side by side, eight typed pages, was sealed and scanned by itself on 30 December
+2026. The founder was shown the faults of the result and ruled: "yes, fix all the faults including the same-page rule".
+
+- **The same-page rule.** A pair the AI raised was held as [I] when both passages stood on one page, so a schedule, a
+  letter or an affidavit that sets both sides out together could never yield a [D] contradiction. Two **separate** passages
+  of one page now count like passages of two pages (`voAiPairTier`). What did not move: both passages located, the reason
+  why both cannot be true, and an antithesis pass that ended in REMAINS. Passages that overlap are one passage
+  (`voConfirmAiPairs`). The verification table says that both stand on one page and that the page must be read as a whole.
+  The engine's own fixed rules, which write no reason, still need two pages (`voPreliminaryRegister`).
+- **Three pages were not read.** Pages 1, 5 and 8 spoke of contradictions and were set aside as an earlier analysis.
+  `voIsOneContinuousDocument`: a file that opens on such a page, is one document that goes on from page to page (mid-sentence,
+  or by its entry numbers), and has no platform masthead, report reference, finding table or brain ledger, is read on every
+  page, and the extraction note says so. An analysis bound in front of exhibits stays excluded.
+- **WF7 called the upload an earlier sealed file** because it cites the seal IDs of other documents. A page now counts only
+  with the seal's own line, or one same ID on at least two pages and a third of the document.
+- **CT61 read "was never cancelled" as cancelled.** A sentence that denies the end of a licence is no assertion of it.
+  Quotations are cut at whole words, and CT47 shows the words that matched.
+- **A true quotation was refused** because the AI left out a quotation mark. The words must still all match; the page's
+  own characters print.
+- **The narrative** gave one false sentence 21 times ("the signature pages are blank": the engine's own advice, "verify
+  against the signature pages", turned round), repeated one block of events four times, stopped in the middle of a word,
+  and told nothing of the last two months. Now: a sentence prints once, also across parts; a sentence that denies words
+  standing on its cited page is removed (`humanDeniesPage`, a comparison of words, no word list); the engine's advice is
+  not sent to the narrator; text is cut at whole words; each part is sent the dated entries of its own period (all parts
+  had been sent the first forty); and each dated entry the AI leaves out is printed in the record's own words, at its
+  page. The provenance page counts all of it.
+- **The duplicate-page map** compared the engine's own placeholder text on pages it had set aside. It skips them.
+
+Tests: `tests/schedule-scan.test.mjs`, `tests/ai-reading.test.mjs`.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

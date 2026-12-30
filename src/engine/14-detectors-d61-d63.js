@@ -207,17 +207,50 @@
     var TRACK_G = /\b(?:section|s)\s*12b\b|\b12b\s+of\s+the\s+act\b/gi;
     var PART_G = /\bnominat\w*|appoint\w*\s+(?:an?\s+|the\s+)?arbitrator|prospective\s+arbitrators?\b/gi;
     var DEAD_G = /\blicen[cs]e\b[^.]{0,100}\b(?:terminat\w*|expir\w*|defunct|cancel\w*|laps\w*|inoperative|invalid|no\s+longer\s+(?:valid|operative)|not\s+valid)\b|\b(?:terminat\w*|expir\w*|defunct|cancelled|canceled|lapsed|inoperative|invalid|no\s+longer\s+(?:valid|operative))\b[^.]{0,100}\blicen[cs]e\b/gi;
-    function flags(s) {
-      TRACK_G.lastIndex = 0; PART_G.lastIndex = 0; DEAD_G.lastIndex = 0;
-      return { track: TRACK_G.test(s), part: PART_G.test(s), dead: DEAD_G.test(s) };
+    // "The licence was never cancelled" says the licence lives. The live scan of 30
+    // December 2026 quoted those words as the assertion that it was dead.
+    var DENIED = /\b(?:never|not|nor|neither|without|cannot|(?:is|was|were|has|had|have|did|does)n['\u2019]t)\b(?:\s+(?:been|be|yet|being|was|is|validly|lawfully|formally|ever)){0,3}\s*$/i;
+    var DEAD_WORD = /\b(?:terminat\w*|expir\w*|defunct|cancel\w*|laps\w*|inoperative|invalid|no\s+longer\s+(?:valid|operative)|not\s+valid)\b/gi;
+    // True when a sentence about a licence denies that it ended.
+    function denies(s) {
+      var w;
+      DEAD_WORD.lastIndex = 0;
+      while ((w = DEAD_WORD.exec(s))) {
+        var before = s.slice(Math.max(0, w.index - 160), w.index);
+        if (DENIED.test(before) && /\blicen[cs]e\b[^.]*$/i.test(before)) return true;
+      }
+      return false;
     }
-    function quote(s, re) {
-      re.lastIndex = 0;
-      var m = re.exec(s);
+    // Where a page asserts that a licence ended, or null. A sentence that also denies
+    // it ("a cancellation record against the confirmation that the licence was never
+    // cancelled") sets two records side by side and asserts neither. Beside such a
+    // denial (alive), "the first licence" is another licence, not the counterparty's.
+    var OTHER_LICENCE = /\b(?:first|second|third|other|earlier|previous|former|new)\s+(?:[a-z]+\s+)?licen[cs]e\b/i;
+    function deadAt(s, alive) {
+      var m;
+      DEAD_G.lastIndex = 0;
+      while ((m = DEAD_G.exec(s))) {
+        // The next match may start inside this one ("never cancelled ... lapsed licence").
+        DEAD_G.lastIndex = m.index + 1;
+        var from = s.lastIndexOf('.', m.index) + 1, to = s.indexOf('.', m.index + m[0].length);
+        var sentence = s.slice(from, to < 0 ? s.length : to);
+        if (denies(sentence) || (alive && OTHER_LICENCE.test(s.slice(Math.max(0, m.index - 30), m.index + m[0].length)))) continue;
+        return m;
+      }
+      return null;
+    }
+    function flags(s) {
+      TRACK_G.lastIndex = 0; PART_G.lastIndex = 0;
+      return { track: TRACK_G.test(s), part: PART_G.test(s), dead: !!deadAt(s), alive: denies(s) };
+    }
+    function quote(s, m) {
       if (!m) return '';
-      var start = Math.max(0, m.index - 40);
-      var q = s.slice(start, m.index + m[0].length + 80).replace(/\s+/g, ' ').trim();
-      if (q.length > 160) q = q.slice(0, 157) + '...';
+      var start = Math.max(0, m.index - 40), end = Math.min(s.length, m.index + m[0].length + 80);
+      // Whole words only: "er of 4 May" is not what the page says.
+      while (start > 0 && start < m.index && /\S/.test(s[start - 1])) start++;
+      while (end < s.length && end > m.index + m[0].length && /\S/.test(s[end])) end--;
+      var q = s.slice(start, end).replace(/\s+/g, ' ').trim();
+      if (q.length > 160) q = q.slice(0, 157).replace(/\s+\S*$/, '') + '...';
       return q;
     }
     var F = [];
@@ -235,14 +268,15 @@
       // The licence-death assertion within two pages either side.
       var dp = -1;
       for (var w2 = Math.max(0, tp - 2); w2 <= Math.min(blocks.length - 1, tp + 2); w2++) {
-        if (F[w2].dead) { dp = w2; break; }
+        if (F[w2].dead && (!F[tp].alive || deadAt(String(blocks[w2] || ''), true))) { dp = w2; break; }
       }
       if (dp < 0) continue;
       var key = tp + ':' + dp;
       if (seen[key]) continue;
       seen[key] = 1;
-      var q1 = quote(String(blocks[tp] || ''), TRACK_G);
-      var q2 = quote(String(blocks[dp] || ''), DEAD_G);
+      TRACK_G.lastIndex = 0;
+      var q1 = quote(String(blocks[tp] || ''), TRACK_G.exec(String(blocks[tp] || '')));
+      var q2 = quote(String(blocks[dp] || ''), deadAt(String(blocks[dp] || ''), F[tp].alive));
       findings.push({ type: 'CT61', severity: 3,
         evidence: 'The record invokes section 12B of the Petroleum Products Act 120 of 1977 — a mechanism that operates between licensed participants ("' + q1 + '", p. ' + (tp + 1) + ') — while asserting the counterparty\'s licence is terminated, expired or inoperative ("' + q2 + '", p. ' + (dp + 1) + '). If the licence lives, the licence-death assertion fails; if the licence is dead, the s 12B track has no subject: either horn is adverse to the party advancing both. An indicator for legal review, never a determination.',
         location: 'Page ' + (tp + 1) + ' vs Page ' + (dp + 1),

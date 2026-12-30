@@ -291,6 +291,44 @@ function voStampedSeals(text) {
   while ((m = re.exec(String(text || '')))) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
   return ids.sort().join(' ');
 }
+// One document that goes on from page to page. A schedule of contradictions uploaded
+// by itself (30 December 2026, 8 pages) says "this schedule
+// sets out the contradictions": three pages read as an earlier analysis, five did not,
+// and the report left out what stood on the three. A page is a continuation when it
+// opens in the middle of the sentence before it, or when a numbered entry on it
+// follows one on the page before (A4 then A5).
+function voEntryNumbers(text) {
+  var out = {}, m, re = /(?:^|\s)([A-Z]?)(\d{1,3})\.\s+(?=["'\u2018\u201c(]?[A-Z])/g;
+  while ((m = re.exec(String(text || '')))) out[m[1] + Number(m[2])] = true;
+  return out;
+}
+function voPageGoesOn(previous, current) {
+  var end = String(previous || '').trim(), head = String(current || '').trim();
+  if (/[A-Za-z0-9,;(\u2013\u2014-]$/.test(end) && /^[a-z]/.test(head)) return true;
+  var a = voEntryNumbers(end), b = voEntryNumbers(head);
+  return Object.keys(a).some(function (k) {
+    var next = k.replace(/\d+$/, function (n) { return String(Number(n) + 1); });
+    return !a[next] && b[next] === true;
+  });
+}
+// True when the words that read as analysis are the document's own way of speaking:
+// the file is one continuous document that opens on such a page, some of its pages do
+// not read as analysis, and no page carries this platform's report masthead, report
+// reference, finding table or brain ledger. An earlier report, and an analysis bound
+// into a bundle of exhibits, fail one of these and stay excluded.
+function voIsOneContinuousDocument(textBlocks, isReport) {
+  if (textBlocks.length < 2 || !isReport[0]) return false;
+  if (textBlocks.every(function (t, i) { return isReport[i] === true; })) return false;
+  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); });
+  for (var i = 0; i < own.length; i++) {
+    var t = own[i], head = t.slice(0, 300);
+    if (voIsPlatformOutputPage(t) || voHasStructuredAnalysisContent(t) || voHasAnalysisFindingTable(t) || voIsStandaloneAnalysisCover(t) ||
+        VO_SECONDARY_REPORT_MASTHEAD_RE.test(t) || VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) ||
+        VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t)) return false;
+    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || !voPageGoesOn(own[i - 1], t))) return false;
+  }
+  return true;
+}
 var VO_SEAL_COVER_HEAD_RE = /^[\s\S]{0,60}?\bSEALED\s+(?:BUNDLE|DOCUMENT)\b[\s\S]{0,240}?\bScan\s+with\s+any\s+phone\s+camera\b/i;
 function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
   if (!textBlocks || !textBlocks.length) return null;
@@ -354,6 +392,11 @@ function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
     }
     analysisOpen = false;
     previousMarker = null;
+  }
+  if (!seededPages.length && voIsOneContinuousDocument(textBlocks, isReport)) {
+    var ownPages = [];
+    for (i = 0; i < textBlocks.length; i++) if (isReport[i]) ownPages.push(i + 1);
+    return { pages: [], ownAnalysisPages: ownPages, note: 'One continuous document that compares other records: page(s) ' + ownPages.join(', ') + ' discuss contradictions or findings in the document\'s own words. Every page was read. What the file says about another document is this file\'s account of it; check it against that document.' };
   }
   var pages = [];
   for (i = 0; i < textBlocks.length; i++) {

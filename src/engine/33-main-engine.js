@@ -146,9 +146,19 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
 
   var _sweepOriginalPages = textBlocks.slice();
   // Capture footer signals before exclusions replace page text.
-  var _voBrandFooterRe = /VERUM\s+OMNIS\s+SEALED\s+(?:ORIGINAL|DOCUMENT)|\bVO-[0-9A-F]{6,}\b/i;
-  var _voBrandPages = [];
-  for (var bfp = 0; bfp < textBlocks.length; bfp++) _voBrandPages.push(_voBrandFooterRe.test(String(textBlocks[bfp] || '')));
+  // A seal prints its line, or one and the same ID, on page after page. A page that
+  // only names the seals of other documents was not sealed by this platform (an
+  // unsealed schedule of 30 December 2026 cited nine of them).
+  var _voSealLineRe = /VERUM\s+OMNIS\s+SEALED\s+(?:ORIGINAL|DOCUMENT)/i, _voIdPages = {};
+  var _voPageIds = textBlocks.map(function (t) {
+    var ids = (String(t || '').match(/\bVO-[0-9A-F]{6,}\b/gi) || []).map(function (s) { return s.toUpperCase(); });
+    ids = ids.filter(function (s, n) { return ids.indexOf(s) === n; });
+    ids.forEach(function (s) { _voIdPages[s] = (_voIdPages[s] || 0) + 1; });
+    return ids;
+  });
+  var _voBrandPages = textBlocks.map(function (t, n) {
+    return _voSealLineRe.test(String(t || '')) || _voPageIds[n].some(function (s) { return _voIdPages[s] >= 2 && _voIdPages[s] * 3 >= textBlocks.length; });
+  });
 
   // Cache source document boundaries before any analysis/template page is
   // replaced by a placeholder; the later detectors use this original map.

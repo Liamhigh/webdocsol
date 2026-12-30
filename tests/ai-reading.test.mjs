@@ -5,8 +5,8 @@
  *     it is kept with its proposed text and the reason;
  *   - what prints is the source's own characters, at the page the engine found;
  *   - a figure, speaker or forgery claim the page does not support is withheld;
- *   - a contradiction needs two located, different passages on different pages,
- *     and counts only after the antithesis pass left it standing;
+ *   - a contradiction needs two located, separate passages, on one page or on two
+ *     (ruling 28), and counts only after the antithesis pass left it standing;
  *   - every page, comparison and pair that was not completed is recorded;
  *   - the three states print apart, and the detectors' findings are not touched.
  */
@@ -106,7 +106,7 @@ const st = confirm([
   const A = id('R100,000', 1), B = id('No deposit', 2), A5 = id('R100,000', 5), O = id('remains open', 2);
   const r = E.voConfirmAiPairs([{ a: B, b: A, reading: 'One page records payment and the other denies receipt.' }, { a: A, b: B }, { a: A, b: A }, { a: A, b: 'F-999' }, { a: A, b: A5 }, { a: B, b: O }, { a: A5, b: B, reading: 'R5 differs.' }], st.statements, pages);
   ok(r.pairs.length === 3 && r.pairs[0].a === A && r.pairs[0].b === B && r.pairs[0].pageA === 1 && r.pairs[0].pageB === 2 && r.duplicates === 1, 'a pair is two located statements on two pages, counted once whichever way round');
-  ok(r.rejected.length === 3 && r.pairs[1].samePage === true && ['same statement', 'not a statement the engine located', 'same passage'].every(t => r.rejected.some(x => x.reason.includes(t))), 'every rejected pair is kept with its reason, and a same-page pair is kept for the [I] register');
+  ok(r.rejected.length === 3 && r.pairs[1].samePage === true && ['same statement', 'not a statement the engine located', 'same passage'].every(t => r.rejected.some(x => x.reason.includes(t))), 'every rejected pair is kept with its reason, and a pair of separate passages on one page is kept');
   ok(r.pairs[2].reading === '' && /which is not on the cited page/.test(r.pairs[2].readingWithheld), 'an invented figure withholds the pair\'s reading too');
   ok(r.pairs.every(p => p.antithesis.outcome === 'NOT_RUN'), 'a pair starts untested');
   E.voApplyAntithesis(r.pairs, [{ id: 'R-01', outcome: 'remains', explanation: 'Neither text gives another deposit.' }, { id: 'R-02', outcome: 'CONFIRMED' }, null], pages);
@@ -367,7 +367,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const tier = (p) => R._voAiPairTier(p, mail);
   ok(tier(pair('These cannot both be true because one says it was paid and the other says it was never received')).tier === 'D' && /^one says/.test(pair('These cannot both be true because one says it was paid').because), 'a pair is [D] with a reason why both cannot be true, said once');
   ok(tier(pair('')).tier === 'I' && /no usable reason/.test(tier(pair('')).reason) && tier(pair('R9,999 was paid')).tier === 'I' && tier(pair('one was paid', 'EXPLAINED', 'They concern different deposits.')).tier === 'I' && tier(pair('one was paid', 'UNCLEAR')).tier === 'I', 'without the reason, or with an explanation, it is [I] and says why');
-  ok(/same page/.test(tier({ ...pair('one was paid'), samePage: true }).reason), 'a pair on one page is [I]');
+  ok(tier({ ...pair('one was paid'), samePage: true }).tier === 'D' && tier({ ...pair(''), samePage: true }).tier === 'I' && tier({ ...pair('one was paid', 'UNCLEAR'), samePage: true }).tier === 'I', 'a pair on one page is [D] on the same conditions as a pair on two: the reason, and an antithesis pass that found no explanation');
   const rows = R._voRecordChronology(got, [{ key: 20250304, date: '4 March 2025', page: 1, evidence: 'I paid the full deposit' }, { key: 20240101, date: '1 January 2024', page: 2, evidence: 'The lease began.', who: ['A One', 'B Two'] }]);
   ok(rows.length === 3 && rows[0].person === 'A One, B Two' && rows.filter(r => r.page === 1).length === 1, 'one chronology, in date order, each event once, with every person named');
   const told2 = R._voRecordChronology([
@@ -400,7 +400,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/\[Person: Thandi M\] 1 \(F-001\)/.test(part(3)) && /\(date: PDF 2\) \[Person: not stated in document\]/.test(part(3)), 'each event names its person and page, and a date outside the words says where it stands');
   ok(/From: Thandi M\. To: Sipho K, Lerato P\. Date: 5 March 2025\. 'Deposit - unit 4' \(PDF p\. 1\) Person: Thandi M PDF page: 1 /.test(part(4)) && /Author: not stated in document/.test(part(4)), 'the anchor gives every field the page has and says which it has not');
   ok(/Why material: /.test(part(4)) && !part(4).includes(register.id + ' [D]'), 'a material clause is in full with its reason; a background clause is not');
-  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Result PDF page Quote A: source present Yes\. Context present: yes 1 Quote B: source present Yes\. Context present: yes 2 Different pages Yes 1 and 2 Person and date Quote A: Thandi M, .*Second source None recorded in this run none Quorum Met: three engine checks passed/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
+  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Result PDF page Quote A: source present Yes\. Context present: yes 1 Quote B: source present Yes\. Context present: yes 2 Separate passages Yes, on different pages 1 and 2 Person and date Quote A: Thandi M, .*Second source None recorded in this run none Quorum Met: three engine checks passed/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
   ok(/Not-found register/.test(part(6)) && /the quotation is not in the sealed bundle/.test(part(6)) && /The verdict on any named person is reserved for the court\.(?: Verum Omnis Forensic Report Source: a\.pdf)? ?$/.test(part(6)), 'part 4 holds the not-found register and closes with the verdict line');
   ok(/5 documented findings in, 5 documented findings out: 4 in full, 1 in the background clause schedule, 0 in the additional schedule\./.test(part(7)) && /keeps the shareholder register/.test(part(7)), 'the count of findings in equals the count out, and the background clause is in its schedule');
   ok(['Duplicate map', 'Financial reconciliation', 'Engine verification ledger', 'Coverage ledger'].every(h => part(7).includes(h)), 'every schedule is present');
