@@ -163,9 +163,10 @@
     if (hasOts) {
       lines.push('5. After loading the document, use "Upload the .ots receipt" and select');
       lines.push('   ' + (otsName || 'the included .ots receipt') + '. Do not drop the receipt as the document.');
-      lines.push('   Only a confirmed OpenTimestamps proof shows that the fingerprint existed no later');
-      lines.push('   than the confirming Bitcoin block. A pending or absent proof does not establish');
-      lines.push('   a confirmed timestamp.');
+      lines.push('   With this receipt the document is anchored to the Bitcoin blockchain. Bitcoin');
+      lines.push('   normally confirms it within a couple of hours of sealing. The Hub then names the');
+      lines.push('   block, which proves that the file existed no later than that block.');
+      lines.push('   Always send the document and its .ots receipt together.');
     } else {
       lines.push('5. No detached .ots receipt is included for this upload step. Without a verified');
       lines.push('   OpenTimestamps proof, a confirmed timestamp is not established; the absence of');

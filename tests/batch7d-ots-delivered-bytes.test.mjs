@@ -279,16 +279,16 @@ for (const [name, source] of [
     }
   };
   const buildAnchorCertificate = new Function('PDFDocument', 'StandardFonts', 'rgb',
-    source.slice(certStart, certEnd) + '\nreturn buildAnchorCertificate;')(PDFDocument, pdfLib.StandardFonts, pdfLib.rgb);
+    (name === 'live' ? 'var voVerifyLink = function () {}, voLinkInLine = function () {};\n' : '') + source.slice(certStart, certEnd) + '\nreturn buildAnchorCertificate;')(PDFDocument, pdfLib.StandardFonts, pdfLib.rgb);
   const options = { timestampISO: result.submittedAt, sealId: 'VO-TEST', sha512: 'a'.repeat(128),
     sealedSha512: 'b'.repeat(128), otsDigest: 'c'.repeat(64), calendars: ['https://calendar.example'] };
   const certBytes = await buildAnchorCertificate(options);
   const loaded = await pdfLib.PDFDocument.load(certBytes);
   const text = (await engine.extractPageText(certBytes, 0, loaded)).join(' ').replace(/\s+/g, ' ');
-  t.ok(text.includes('ANCHORED THROUGH OPENTIMESTAMPS — RECEIPT ISSUED') && !/pending/i.test(text.replace(/patent pending/gi, '')) && text.includes('Submitted ' + result.submittedAt) &&
-    text.includes('Bitcoin normally confirms within a couple of hours of sealing, here by about 2027-01-02T01:30:45.123Z') &&
+  t.ok(text.includes('ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .OTS RECEIPT') && !/pending/i.test(text.replace(/patent pending/gi, '')) && text.includes('Submitted ' + result.submittedAt) &&
+    text.includes('Confirmation normally follows within a couple of hours of sealing, here by about 2027-01-02T01:30:45.123Z') &&
     text.includes('an estimate; the Bitcoin network sets the time, not this platform') &&
-    text.includes('Upgrade the receipt at verumglobal.foundation/verify.html after that time.'),
+    text.includes('To see the Bitcoin block then, check the sealed file and its .ots receipt at verumglobal.foundation/verify.html.'),
     name + ': rendered certificate carries the submission, estimated UTC window and upgrade pointer');
   t.ok(draws.filter(d => d.text === result.submittedAt).length === 1 &&
     source.slice(source.indexOf('// Anchor Certificate (BOTH modes')).includes('timestampISO: otsResult.submittedAt'),

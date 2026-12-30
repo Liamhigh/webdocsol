@@ -611,6 +611,13 @@
    * @param {string[]} [extraCalendars] calendars to ask besides the ones the receipt names
    */
   async function upgradeReceipt(otsBytes, extraCalendars) {
+    async function calendarAnswers(url) {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 15000);
+      try { await fetch(url, { method: 'GET', mode: 'no-cors', credentials: 'omit', signal: ctrl.signal }); return true; }
+      catch (e) { return false; }
+      finally { clearTimeout(timer); }
+    }
     var bytes = otsBytes instanceof Uint8Array ? otsBytes : new Uint8Array(otsBytes);
     if (bytes.length > 1048576) throw new Error('receipt is larger than 1 MB');
     if (!tagEquals(bytes.slice(0, HEADER_MAGIC.length), Uint8Array.from(HEADER_MAGIC))) {
@@ -669,6 +676,9 @@
         } finally { clearTimeout(timer); }
       } catch (e) {
         lastError = (e && e.message) ? e.message : String(e);
+        // A calendar's "not yet" reply carries no CORS header, so a browser cannot read it and
+        // reports the same error as for no connection. This asks only whether the calendar answers.
+        if (await calendarAnswers(url)) reached = true;
         continue;
       }
       if (res.status === 404) { reached = true; continue; }

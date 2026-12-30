@@ -61,12 +61,16 @@ export function expectNoDocumentEgress(expect, external, syntheticText, expected
   expect(unexpected, `only the test origin, static fonts and the exact expected 32-byte OTS digest submission are permitted: ${JSON.stringify(unexpected)}`).toEqual([]);
 }
 
-export async function makeSyntheticPdf(page, text) {
-  const base64 = await page.evaluate(async (sourceText) => {
+export async function makeSyntheticPdf(page, text, linkUrl) {
+  const base64 = await page.evaluate(async ([sourceText, link]) => {
     const doc = await PDFLib.PDFDocument.create();
     const page = doc.addPage([595.28, 841.89]);
     const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
     page.drawText(sourceText, { x: 50, y: 760, size: 11, font });
+    if (link) {
+      page.node.set(PDFLib.PDFName.of('Annots'), doc.context.obj([doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link',
+        Rect: [50, 755, 350, 775], Border: [0, 0, 0], A: { S: 'URI', URI: PDFLib.PDFString.of(link) } }))]));
+    }
     doc.setTitle('Synthetic browser contract fixture');
     doc.setAuthor('Verum Omnis synthetic test');
     doc.setCreationDate(new Date('2026-11-15T00:00:00.000Z'));
@@ -75,6 +79,6 @@ export async function makeSyntheticPdf(page, text) {
     let binary = '';
     for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(binary);
-  }, text);
+  }, [text, linkUrl || null]);
   return Buffer.from(base64, 'base64');
 }

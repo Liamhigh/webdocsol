@@ -94,7 +94,7 @@ test('a locked document: the page sent with it, the request, and the request ope
   await page.locator('#pwReqCompany').fill('Dube & Partners');
   const request = await download(page, page.locator('#pwReqBtn'));
   expect(request.name).toBe('Password-request-' + sealId + '.pdf');
-  await expect(page.locator('#pwReqNote')).toContainText('anchored through OpenTimestamps, and the receipt is inside the PDF. Bitcoin normally confirms it within a couple of hours');
+  await expect(page.locator('#pwReqNote')).toContainText('anchored to the Bitcoin blockchain by its .ots receipt, which is inside the PDF. Confirmation normally follows within a couple of hours');
   const printed = await words(page, request.bytes);
   expect(printed.text).toContain('Zanele Dube');
   expect(printed.text).toContain('Dube & Partners');
