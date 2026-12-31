@@ -185,6 +185,23 @@ const human = async (text, over) => (await worker.fetch(new Request('https://exa
   ok(left.count === 1 && left.lines.length === 2 && left.lines[1].startsWith('The entry for 8 July 2025 and 9 July 2025 states: \u201cThe council wrote') && left.lines[1].endsWith('9 July 2025.\u201d (p. 3).'), 'a dated entry the AI left out is added once, in the record\'s own words (' + left.lines[1] + ')');
 }
 
+{
+  const page9 = 'Record: Conduct Report, Second Edition, and Supplementary Affidavit of Thabo Nkosi (8 October 2026, paras 8 and 9). The rent was refused on 9 October 2026.';
+  const said = (await human('The rent was refused on 9 October 2026 (p. 9).\nINSUFFICIENT: The dates of the Conduct Report, Second Edition, and the Supplementary Affidavit of Thabo Nkosi are not specified in the record.\nINSUFFICIENT: The date of the Conduct Report, Second Edition, is not specified in the record.', { pageCount: 9, excerpt: '[Page 9] ' + page9 })).text || '';
+  ok(!/Thabo Nkosi are not specified/.test(said) && /The date of the Conduct Report, Second Edition, is not specified/.test(said), 'a gap the page itself fills is removed, and a true gap stays');
+}
+
+// ---- a date in the foot of every page is not an event on each of them ------------
+{
+  const foot = (n) => ' Harbour Site Analysis \u00b7 v2 \u00b7 25 December 2026 \u00b7 Page ' + n + ' of 4';
+  const own = ['The tenant paid the rent on 3 March 2025.', 'The agent called on 9 May 2025.', 'As at 25 December 2026 no reply had come.', 'The meter was read on 11 July 2025.'];
+  const e = E.voBuildTimeline([], own.map((t, i) => 'HARBOUR SITE FORENSIC LEGAL ANALYSIS ' + t + foot(i + 1)), []).events;
+  ok(e.length === 4 && e.map((x) => x.page).sort().join() === '1,2,3,4', 'only the dates in the text of the pages are listed');
+  ok(e.every((x) => !/HARBOUR SITE|Page \d of 4/.test(x.evidence)) && /As at 25 December 2026/.test(e.find((x) => x.page === 3).evidence), 'the running title and foot are not quoted, and the same date in the text still counts');
+  const letters = ['Dear Ms Dlamini, the rent is due on 1 May 2025. Regards, A One', 'Dear Mr Botha, the lease ends on 2 June 2025. Regards, A One', 'Tax invoice 14, dated 7 July 2025, amount due R500.'];
+  ok(E.voBuildTimeline([], letters, []).events.length === 3, 'the dates of separate letters are untouched');
+}
+
 // ---- what the page sends to the narrator ---------------------------------------
 {
   const html = fs.readFileSync(path.join(root, 'seal-document.html'), 'utf8');

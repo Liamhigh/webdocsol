@@ -26,7 +26,7 @@ founder rulings and dated history. Then, by area:
   anchored by its receipt, and links that open → §13.20; same-page contradictions, and a narrative that
   neither loops nor leaves dates out (ruling 28) → §13.21;
   the case-law citation check, by two AIs that check each other → §13.22;
-  a sealed document read behind its seal page → §13.23
+  a sealed document read behind its seal page → §13.23; the citation check's first real run → §13.24
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`

@@ -191,6 +191,23 @@ let reading;
   const plan = c.plan(241), pairs = new Set(); plan.forEach(b => b.forEach(x => b.forEach(y => pairs.add(x + '-' + y))));
   ok(plan.length === 10 && pairs.size === 25 && c.plan(60).length === 1 && c.plan(1).length === 0, 'the comparison plan puts every two statements in one call');
 }
+// A reply that leaves pairs out is asked for again once (31 December 2026: 3 of 9 pairs answered).
+{
+  const asked = [];
+  const texts = Array.from({ length: 6 }, (_, i) => 'The rent for unit ' + (i + 1) + (i % 2 ? ' was never paid to the landlord.' : ' was paid in full to the landlord.'));
+  const ask = (second) => pageRun(async (p, body) => {
+    if (body.mode === 'read') return { answered: true, model: 'm', findings: body.pages.map(x => ({ quote: x.text, page: x.page })) };
+    if (body.mode === 'compare') return { answered: true, model: 'm', pairs: [['F-001', 'F-002'], ['F-003', 'F-004'], ['F-005', 'F-006'], ['F-001', 'F-004'], ['F-002', 'F-003'], ['F-003', 'F-006']].map(([a, b]) => ({ a, b, reading: 'The two differ.', because: 'one says the rent was paid and the other says it was not.' })) };
+    asked.push(body.pairs.length);
+    const list = asked.length === 1 ? body.pairs.slice(0, 1) : second ? body.pairs : [];
+    return { answered: true, model: 'm', results: list.map(p => ({ id: p.id, outcome: 'REMAINS', explanation: 'The text gives no other rent.' })) };
+  }).run(texts, {});
+  const r = await ask(true);
+  ok(r.coverage.antithesisPlanned === 6 && r.coverage.antithesisRun === 6 && asked.join() === '6,4,1', 'the pairs a reply left out are asked for again, in shorter lists (' + asked.join() + ', ' + r.coverage.antithesisRun + ')');
+  asked.length = 0;
+  const still = await ask(false);
+  ok(still.coverage.antithesisRun === 1 && asked.length === 3 && still.pairs.filter(p => p.antithesis.outcome === 'NOT_RUN').length === 5, 'only once, and a pair still unanswered stays open');
+}
 // Calls made again after a phone slept may be counted twice by the Worker (§13.14).
 {
   const run = async (repeats) => {

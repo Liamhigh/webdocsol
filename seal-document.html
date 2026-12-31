@@ -21676,6 +21676,42 @@ function voDatedPassage(raw, at, len) {
   if (next.length > VO_DATED_SIDE) next = next.slice(0, VO_DATED_SIDE).replace(/\s\S*$/, '') + '…'; else next += stop;
   return (first + raw.slice(at, at + len).replace(/\s+/g, ' ') + next).trim();
 }
+// Where the running head and the running foot of each page end and begin: the words a
+// page opens or closes with that stand in the same place on two pages near it, page
+// numbers apart, four words at least. A document that prints "Analysis, v2, 25 December
+// 2026, Page 12 of 19" at the foot of every page records no event on each of them.
+function voRunningEnds(blocks) {
+  var words = blocks.map(function (t) {
+    var out = [], re = /\S+/g, m;
+    while ((m = re.exec(t))) out.push({ w: m[0], at: m.index, end: m.index + m[0].length });
+    return out;
+  });
+  function shared(a, b, foot) {
+    var n = 0, most = Math.min(a.length, b.length, 40);
+    while (n < most) {
+      var x = a[foot ? a.length - 1 - n : n].w, y = b[foot ? b.length - 1 - n : n].w;
+      // A page number changes from page to page; a date in the foot does not.
+      if (x !== y && !(/^\d{1,4}(?:\/\d{1,4})?$/.test(x) && /^\d{1,4}(?:\/\d{1,4})?$/.test(y))) break;
+      n++;
+    }
+    return n;
+  }
+  return words.map(function (w, p) {
+    var end = [false, true].map(function (foot) {
+      var times = {}, best = 0;
+      for (var q = Math.max(0, p - 4); q <= Math.min(words.length - 1, p + 4); q++) if (q !== p) {
+        var n = shared(w, words[q], foot);
+        if (n >= 4 && n < w.length) times[n] = (times[n] || 0) + 1;
+      }
+      // The length most pages agree on: two pages may also open with the same first word.
+      Object.keys(times).forEach(function (k) { if (times[k] > 1 && (!best || times[k] >= times[best])) best = +k; });
+      // "... 2025." at the end of two pages is the end of their sentences, not of the foot.
+      if (foot) for (var k = 3; k > 0; k--) if (best > k && /[.!?]["'\u2019\u201d)]?$/.test(w[w.length - best + k - 1].w)) return best - k >= 4 ? best - k : 0;
+      return best;
+    });
+    return { from: end[0] ? w[end[0] - 1].end : 0, to: end[1] ? w[w.length - end[1]].at : blocks[p].length };
+  });
+}
 function voBuildTimeline(findings, textBlocks, secondaryPages) {
   var events = [];
   var seen = {}; // one event per (calendar date, page), findings first
@@ -21700,13 +21736,13 @@ function voBuildTimeline(findings, textBlocks, secondaryPages) {
   }
   if (textBlocks && textBlocks.length) {
     var VO_TL_MAX_DOC = 150;
-    var added = 0;
+    var added = 0, texts = textBlocks.map(function (t) { return String(t || '').replace(VO_SEAL_BOILERPLATE_RE, ' '); }), ends = voRunningEnds(texts);
     for (var p = 0; p < textBlocks.length && added < VO_TL_MAX_DOC; p++) {
       // A secondary-source, submission or analysis page is an account OF the
       // record, not the record; its dates are not presented as record events
       // (the engine demotes findings on these pages the same way).
       if (secSet[p + 1] || voIsVerumAnalysisPage(textBlocks[p])) continue;
-      var raw = String(textBlocks[p] || '').replace(VO_SEAL_BOILERPLATE_RE, ' ');
+      var raw = texts[p].slice(ends[p].from, Math.max(ends[p].from, ends[p].to));
       var ds = voExtractDates(raw);
       for (var k = 0; k < ds.length && added < VO_TL_MAX_DOC; k++) {
         // A numeric date with a two-digit year does not establish its century;
@@ -23962,10 +23998,23 @@ function voCaseRegister(pageTexts, aiItems) {
   (Array.isArray(aiItems) ? aiItems : []).forEach(function (raw) {
     var x = raw && typeof raw === 'object' ? raw : {}, given = voAiClean(x.citation, 700), reader = String(x.reader || '');
     function refuse(why) { refused.push({ reader: reader, page: Number(x.page) || 0, citation: given, reason: why }); }
-    if (given.length < 6) return refuse('no citation was given');
+    if (given.length < 3) return refuse('no citation was given');
+    // "Botha, Khumalo and Mokoena were read": a short name of a case the pages cite in full. It
+    // is one more page of that case, and a short name is no fault in the citation.
+    var brief = /^[^\d]{3,60}$/.test(given) && !/\sv(?:s?\.?|ersus)\s/i.test(given) && voCaseFlat(given).trim(), whole = null;
+    if (brief) {
+      var same = cases.filter(function (k) { return k.cites.length && (' ' + k.name.replace(/[^\p{L}\p{M}]+/gu, ' ') + ' ').indexOf(' ' + brief.replace(/[^\p{L}\p{M}]+/gu, ' ').trim() + ' ') >= 0; });
+      if (same.length === 1) whole = same[0];
+    }
+    if (given.length < 6 && !whole) return refuse('no citation was given');
     var page = Number(x.page) || 0, hit = onPage(page, given);
     if (!hit || hit.cut) { hit = null; for (var p = 1; p <= pages.length && !hit; p++) { var h = onPage(p, given); if (h && !h.cut) { hit = h; page = p; } } }
     if (!hit) return refuse('these words are not on any page');
+    if (whole) {
+      if (!whole.mentions.some(function (m) { return m.page === page; })) whole.mentions.push({ page: page, at: hit.start, to: hit.end, raw: hit.quote, point: '', dated: null, passage: voCasePassage(pages[page - 1], hit.start, hit.end) });
+      if (reader && whole.readers.indexOf(reader) < 0) whole.readers.push(reader);
+      return;
+    }
     var c = null;
     cases.some(function (k) { return k.mentions.some(function (m) { return m.page === page && m.at < hit.end && hit.start < m.to ? ((c = k), true) : false; }); });
     if (!c) {
@@ -30899,6 +30948,7 @@ var AI_READ_COMPARE_BLOCK = 60;      // statements per block; each call compares
 var AI_READ_COMPARE_SPLIT = 4;       // a short list is still compared in this many blocks: the AI missed a pair in a list of 17
 var AI_READ_COMPARE_LEAST = 5;
 var AI_READ_PAIRS_PER_ANTITHESIS = 8;
+var AI_READ_PAIRS_ASKED_AGAIN = 4;    // a reply that left pairs out is asked again in lists of this size
 
 // Every readable page in page order. A page longer than a window is split, so
 // no text is left out. `segments` counts the windows each page needs.
@@ -31180,15 +31230,25 @@ async function aiParalegalRead(pageTexts, options) {
     var byId = {}, batches = [];
     out.statements.forEach(function (s) { byId[s.id] = s; });
     for (var b = 0; b < out.pairs.length && batches.length < AI_READ_MAX_ANTITHESIS; b += AI_READ_PAIRS_PER_ANTITHESIS) batches.push(out.pairs.slice(b, b + AI_READ_PAIRS_PER_ANTITHESIS));
-    var aReplies = await ask(batches.map(function (list) {
+    var counter = function (list) {
       return { mode: 'antithesis', pairs: list.map(function (p) {
         function side(s) { return { page: s.page, quote: s.quote, context: s.context }; }
         return { id: p.id, a: side(byId[p.a]), b: side(byId[p.b]) };
       }) };
-    }), 'antithesis pass');
+    };
+    var aReplies = await ask(batches.map(counter), 'antithesis pass');
     var results = [];
     aReplies.forEach(function (r) { if (r && Array.isArray(r.results)) results = results.concat(r.results); });
     voApplyAntithesis(out.pairs, results, pageTexts);
+    // A reply that left pairs out, or did not come, is asked for again once, in shorter
+    // lists: on 31 December 2026 it covered 3 of 9 pairs and every other pair stayed open.
+    var open = out.pairs.filter(function (p) { return p.antithesis.outcome === 'NOT_RUN'; }), again = [];
+    for (var o = 0; o < open.length && batches.length + again.length < AI_READ_MAX_ANTITHESIS; o += AI_READ_PAIRS_ASKED_AGAIN) again.push(open.slice(o, o + AI_READ_PAIRS_ASKED_AGAIN));
+    if (again.length) {
+      results = [];
+      (await ask(again.map(counter), 'antithesis pass')).forEach(function (r) { if (r && Array.isArray(r.results)) results = results.concat(r.results); });
+      voApplyAntithesis(open, results, pageTexts);
+    }
     cov.antithesisRun = out.pairs.filter(function (p) { return p.antithesis.outcome !== 'NOT_RUN'; }).length;
   }
   return out;

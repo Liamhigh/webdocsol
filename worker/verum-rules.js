@@ -2925,6 +2925,23 @@ function humanDeniesPage(s, citedPages, pageTextNorms, corpusNorm) {
   return false;
 }
 __name(humanDeniesPage, "humanDeniesPage");
+// "INSUFFICIENT: the date of the Supplementary Affidavit of Jane Smith is not specified"
+// over a page that writes "Supplementary Affidavit of Jane Smith (8 October 2026, ...)".
+// Words are compared, not meaning: a name of three words or more in the sentence stands on a
+// supplied page with a full date directly behind it.
+function humanDeniesDate(s, corpusNorm) {
+  const m = /\bdates?\b[^.]*?\b(?:is|are|was|were) not (?:specified|stated|given|recorded|shown)\b/i.exec(String(s || ""));
+  if (!m) return false;
+  const corpus = " " + humanNorm(corpusNorm) + " ";
+  const months = "(?:january|february|march|april|may|june|july|august|september|october|november|december)";
+  for (const name of m[0].match(/[A-Z][\w'\u2019-]*(?: (?:(?:of|for|and|the|in|to) ){0,2}[A-Z][\w'\u2019-]*)+/g) || []) {
+    const key = humanNorm(name);
+    if (key.split(" ").length < 3) continue;
+    if (new RegExp(" " + key + " (?:dated |of )?(?:\\d{1,2} " + months + "|" + months + " \\d{1,2}) \\d{4} ").test(corpus)) return true;
+  }
+  return false;
+}
+__name(humanDeniesDate, "humanDeniesDate");
 function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMatchers, pageText, idText, tolerantCorpus, tolerantPages, corpusQuoteNorms, tolerantCorpusQuoteNorms, quotePageText, tolerantQuotePageText) {
   const out = [];
   const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, fragment: 0, repeated: 0, denied: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
@@ -3053,7 +3070,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           if (humanSentenceBanned(langProbe)) bad = "language";
         }
         if (!bad && humanOverclaim(s, ac, pageContradiction)) bad = "overclaim";
-        if (!bad && humanDeniesPage(s, citedPages, pageTextNorms, corpusNorm)) bad = "denied";
+        if (!bad && (humanDeniesPage(s, citedPages, pageTextNorms, corpusNorm) || humanDeniesDate(s, corpusNorm))) bad = "denied";
         if (!bad && humanPillarBad(s, paraPillars || curPillars, types, pillarMode)) bad = "pillar";
         if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "unanchored";
         // A bracketed [Page N] tag must agree with the sentence's prose page cites.
