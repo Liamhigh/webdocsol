@@ -629,7 +629,8 @@ marked.
   followed: short case names, dates in page feet, unanswered pairs asked again, and false "date not specified" lines.
   `ENGINE.md` §13.24.
 - **31 December 2026, `why-the-seal-matters.html`.** The founder's point that the victim usually seals first, and that
-  a sealed lie is on the record, as a public page linked from the home page.
+  a sealed lie is on the record, as a public page linked from the home page. It offers the founder's sealed Standard v2.0
+  (`Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf`) and its `.ots` for anyone to check.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
