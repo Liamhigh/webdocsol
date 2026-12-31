@@ -56,6 +56,14 @@ const schedule = [
   ok(r.timeline.events.some((e) => e.page === 1) && r.timeline.events.some((e) => e.page === 4), 'the dates on the first and the last page reach the timeline');
 }
 
+// ---- what a sentence that denies one status says of another ---------------------
+{
+  const run = (licence) => E.DETECTORS.D63_DETECT_HORNS_OF_DILEMMA([
+    'The notice invokes section 12B of the Act and nominated three arbitrators for the site.', licence]).length;
+  ok(run('The retail licence was never cancelled but later expired on 3 March 2025.') === 1 && run('The retail licence expired on 3 March 2025 and was never cancelled.') === 1, 'a denied cancellation does not hide a stated expiry');
+  ok(run('The retail licence was never cancelled, lapsed or terminated.') === 0 && run('A licence-cancellation record stands beside the confirmation that the licence was never cancelled.') === 0 && run('One letter says the licence was cancelled, another that the licence was never cancelled.') === 0, 'a denial covers its whole list, and two records set side by side assert neither');
+}
+
 // ---- same-page contradictions (ruling 28) --------------------------------------
 {
   const st = E.voConfirmAiStatements([
@@ -69,6 +77,9 @@ const schedule = [
   const paid = id('The deposit'), none = id('No deposit'), long = id('The landlord');
   const got = E.voConfirmAiPairs([{ a: paid, b: none, reading: 'One records payment, the other denies it.', because: 'one says the deposit was paid and the other says none was received' }, { a: paid, b: long, because: 'x' }], st.statements, schedule);
   ok(got.pairs.length === 1 && got.pairs[0].samePage === true && got.rejected.some((r) => /same passage/.test(r.reason)), 'two separate passages of one page are a pair; a passage inside the other is not');
+  const wide = ['He wrote that    the    deposit    was    paid    in    full    and that no second deposit was ever asked for by the agent.'];
+  const w = E.voConfirmAiStatements([{ quote: 'the deposit was paid in full and that no second', page: 1 }, { quote: 'no second deposit was ever asked for', page: 1 }], wide).statements;
+  ok(w.length === 2 && E.voConfirmAiPairs([{ a: w[0].id, b: w[1].id, because: 'x' }], w, wide).pairs.length === 0, 'an overlap is measured on the page, where the spaces are wider than in the quotation');
   const run = (outcome, because) => { const p = JSON.parse(JSON.stringify(got.pairs)); p[0].because = because === undefined ? p[0].because : because; E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation: 'No other deposit is mentioned.' }], schedule); return R._voAiPairTier(p[0], schedule).tier; };
   ok(run('REMAINS') === 'D', 'a same-page pair with a reason, left standing by the antithesis pass, is [D]');
   ok(run('REMAINS', '') === 'I' && run('UNCLEAR') === 'I' && run('NONSENSE') === 'I', 'without the reason, or without a completed antithesis pass, it stays [I]');
@@ -106,6 +117,11 @@ const human = async (text, over) => (await worker.fetch(new Request('https://exa
   const a = R._voNarrativeOnce('On 3 March 2025 the landlord wrote that the deposit was paid in full (p. 1). On 9 May 2025 the landlord wrote that none was received (p. 1).', printed);
   const b = R._voNarrativeOnce('On 3 March 2025 the landlord wrote that the deposit was paid in full (p. 1). The keys were returned on 2 June 2025 (p. 2). The record says that both cann', printed);
   ok(a.sentences.length === 2 && b.repeated === 1 && b.unfinished === 1 && b.text === 'The keys were returned on 2 June 2025 (p. 2).', 'a later part does not repeat an earlier one, and an unfinished sentence is left out');
+  const seen = {}, cutShort = R._voNarrativeOnce('The keys were returned to the landlord on 2 June 2025 (p. 2)', seen), whole = R._voNarrativeOnce('The keys were returned to the landlord on 2 June 2025 (p. 2).', seen);
+  ok(cutShort.unfinished === 1 && whole.sentences.length === 1 && whole.repeated === 0, 'an unfinished sentence does not stop a later part from printing it whole');
+  const lead = 'The bank statement for the trust account of the managing agent at the branch in the main road shows for the unit in question that a payment was ';
+  const twoEntries = R._voNarrativeEntriesLeft([{ date: '3 March 2025', page: 1, evidence: lead + 'received on 3 March 2025.' }, { date: '9 May 2025', page: 1, evidence: lead + 'refunded on 9 May 2025.' }], [], [lead + 'received on 3 March 2025. ' + lead + 'refunded on 9 May 2025.']);
+  ok(twoEntries.count === 2 && /refunded on 9 May/.test(twoEntries.lines.join(' ')), 'two entries that only begin alike stay two entries');
   const left = R._voNarrativeEntriesLeft([
     { date: '2 June 2025', page: 2, evidence: 'The keys were returned on 2 June 2025.' },
     { date: '8 July 2025', page: 3, evidence: '• The council wrote on 8 July 2025 and the rent was paid on 9 July 2025. A6.' },

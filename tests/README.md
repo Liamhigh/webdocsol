@@ -152,7 +152,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 98 | `word-pieces` | `word-pieces.test.mjs` | 14 | A word a PDF draws in pieces is read as one word; a real gap stays a gap (`ENGINE.md` §13.14) |
 | 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 51 | Long recordings read in pieces (`ENGINE.md` §13.19), and the seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
 | 100 | `reading-faults` | `reading-faults.test.mjs` | 31 | Words the reader lost, and pictures on typed pages it never read; one that cannot be read reliably is named (`ENGINE.md` §13.18) |
-| 101 | `schedule-scan` | `schedule-scan.test.mjs` | 19 | One scan of a schedule of contradictions: every page read, same-page contradictions, and a narrative that neither loops nor leaves dates out (`ENGINE.md` §13.21) |
+| 101 | `schedule-scan` | `schedule-scan.test.mjs` | 24 | One scan of a schedule of contradictions: every page read, same-page contradictions, and a narrative that neither loops nor leaves dates out (`ENGINE.md` §13.21) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 

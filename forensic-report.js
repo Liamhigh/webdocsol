@@ -8109,18 +8109,19 @@ function voRepeatKeys(s) {
 function voNarrativeOnce(text, printed) {
   var out = { text: '', repeated: 0, unfinished: 0, sentences: [] };
   var paras = String(text || '').split(/\n{2,}/).map(function (para) {
-    return splitSentences(para).filter(function (s) {
+    return splitSentences(para).map(function (s) { return s.trim(); }).filter(Boolean);
+  }).filter(function (p) { return p.length; });
+  // The unfinished sentence goes first: a later part may print it whole.
+  var last = paras[paras.length - 1], tail = last && last[last.length - 1];
+  if (last && !/[.!?:\u2026]["'\u201d\u2019)\]]*$/.test(tail) && !/^[A-Z0-9 ,'&()\u2013\u2014-]+$/.test(tail)) { last.pop(); out.unfinished++; }
+  paras = paras.map(function (p) {
+    return p.filter(function (s) {
       var keys = voRepeatKeys(s);
       if (keys.some(function (k) { return printed[k]; })) { out.repeated++; return false; }
       keys.forEach(function (k) { printed[k] = true; });
       return true;
-    }).map(function (s) { return s.trim(); });
+    });
   }).filter(function (p) { return p.length; });
-  var last = paras[paras.length - 1];
-  if (last && !/[.!?:\u2026]["'\u201d\u2019)\]]*$/.test(last[last.length - 1]) && !/^[A-Z0-9 ,'&()\u2013\u2014-]+$/.test(last[last.length - 1])) {
-    last.pop(); out.unfinished++;
-    if (!last.length) paras.pop();
-  }
   paras.forEach(function (p) { out.sentences = out.sentences.concat(p); });
   out.text = paras.map(function (p) { return p.join(' '); }).join('\n\n');
   return out;
@@ -8137,10 +8138,11 @@ function voNarrativeEntriesLeft(entries, sentences, quoteSources) {
   });
   // One passage that carries several dates is one entry. A bullet before it and the
   // number of the next entry after it belong to the page's layout.
-  var merged = [];
+  // Two entries that only begin alike are two entries.
+  var merged = [], bare = function (t) { return t.replace(/[\s\u2026]+$/, ''); };
   left.forEach(function (e) {
     var words = String(e.evidence).replace(/^[\s\u2022]+/, '').replace(/([.!?]["'\u201d\u2019]?)\s+[A-Z]\d{1,2}\.\s*$/, '$1').trim();
-    var same = merged.filter(function (m) { return m.page === e.page && m.evidence.slice(0, 120) === words.slice(0, 120); })[0];
+    var same = merged.filter(function (m) { return m.page === e.page && (bare(m.evidence).indexOf(bare(words)) === 0 || bare(words).indexOf(bare(m.evidence)) === 0); })[0];
     if (!same) { merged.push({ dates: [e.date], page: e.page, evidence: words }); return; }
     if (same.dates.indexOf(e.date) < 0) same.dates.push(e.date);
     if (words.length > same.evidence.length) same.evidence = words;

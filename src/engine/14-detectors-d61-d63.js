@@ -211,18 +211,26 @@
     // December 2026 quoted those words as the assertion that it was dead.
     var DENIED = /\b(?:never|not|nor|neither|without|cannot|(?:is|was|were|has|had|have|did|does)n['\u2019]t)\b(?:\s+(?:been|be|yet|being|was|is|validly|lawfully|formally|ever)){0,3}\s*$/i;
     var DEAD_WORD = /\b(?:terminat\w*|expir\w*|defunct|cancel\w*|laps\w*|inoperative|invalid|no\s+longer\s+(?:valid|operative)|not\s+valid)\b/gi;
-    // True when a sentence about a licence denies that it ended.
-    function denies(s) {
-      var w;
+    // A status told as a fact ("expired"), not a noun ("a cancellation record").
+    var TOLD = /^(?:terminated|expire[ds]|defunct|cancell?ed|lapse[ds]|inoperative|invalid|no\s+longer\s+\w+|not\s+valid)$/i;
+    // The statuses a sentence about a licence denies ("never cancelled, lapsed or
+    // terminated"), and those it states as a fact beside the denial ("never cancelled
+    // but later expired"). A status both denied and stated is two records side by side.
+    function statuses(s) {
+      var w, out = { denied: [], told: [] }, deniedTo = -1;
       DEAD_WORD.lastIndex = 0;
       while ((w = DEAD_WORD.exec(s))) {
-        var before = s.slice(Math.max(0, w.index - 160), w.index);
-        if (DENIED.test(before) && /\blicen[cs]e\b[^.]*$/i.test(before)) return true;
+        var before = s.slice(Math.max(0, w.index - 160), w.index), to = w.index + w[0].length;
+        var listed = deniedTo >= 0 && /^[\s,]*(?:(?:or|nor|and)\s+)?$/i.test(s.slice(deniedTo, w.index));
+        if (listed || (DENIED.test(before) && /\blicen[cs]e\b[^.]*$/i.test(before))) { out.denied.push(w[0].slice(0, 4).toLowerCase()); deniedTo = to; }
+        else if (TOLD.test(w[0])) out.told.push({ stem: w[0].slice(0, 4).toLowerCase(), at: w.index, to: to });
       }
-      return false;
+      out.told = out.told.filter(function (t) { return out.denied.indexOf(t.stem) < 0; });
+      return out;
     }
-    // Where a page asserts that a licence ended, or null. A sentence that also denies
-    // it ("a cancellation record against the confirmation that the licence was never
+    function denies(s) { return statuses(s).denied.length > 0; }
+    // Where a page asserts that a licence ended, or null. A sentence that only denies
+    // it, or also denies it ("a cancellation record against the confirmation that the licence was never
     // cancelled") sets two records side by side and asserts neither. Beside such a
     // denial (alive), "the first licence" is another licence, not the counterparty's.
     var OTHER_LICENCE = /\b(?:first|second|third|other|earlier|previous|former|new)\s+(?:[a-z]+\s+)?licen[cs]e\b/i;
@@ -233,8 +241,9 @@
         // The next match may start inside this one ("never cancelled ... lapsed licence").
         DEAD_G.lastIndex = m.index + 1;
         var from = s.lastIndexOf('.', m.index) + 1, to = s.indexOf('.', m.index + m[0].length);
-        var sentence = s.slice(from, to < 0 ? s.length : to);
-        if (denies(sentence) || (alive && OTHER_LICENCE.test(s.slice(Math.max(0, m.index - 30), m.index + m[0].length)))) continue;
+        var said = statuses(s.slice(from, to < 0 ? s.length : to)), at = m.index - from, upTo = at + m[0].length;
+        if (said.denied.length && !said.told.some(function (t) { return t.at >= at && t.to <= upTo; })) continue;
+        if ((alive && OTHER_LICENCE.test(s.slice(Math.max(0, m.index - 30), m.index + m[0].length)))) continue;
         return m;
       }
       return null;

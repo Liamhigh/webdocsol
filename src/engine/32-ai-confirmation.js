@@ -74,6 +74,7 @@ function voAiLocateOn(folded, needle) {
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
       start: a,
+      end: b,
       fragment: /[A-Za-z0-9,;]$/.test(lead) && !VO_AI_GREETING_RE.test(lead.slice(-90)),
       before: folded.source.slice(from0, a),
       context: (c0 > 0 ? '… ' : '') + folded.source.slice(folded.at[c0], folded.end[c1 - 1]).replace(/\s+/g, ' ').trim() + (c1 < hay.length ? ' …' : '')
@@ -292,7 +293,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
-      quote: hit.quote, page: page, at: hit.start, context: hit.context, fragment: hit.fragment,
+      quote: hit.quote, page: page, at: hit.start, to: hit.end, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
       speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
@@ -395,7 +396,7 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
     // Two passages of one page that run into each other are one passage as well.
-    var overlap = a.page === b.page && a.at < b.at + b.quote.length && b.at < a.at + a.quote.length;
+    var overlap = a.page === b.page && a.at < b.to && b.at < a.to;
     if (overlap || fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
     var key = a.id + '|' + b.id;
     if (seen[key]) { out.duplicates++; return; }
