@@ -37,7 +37,7 @@ Constitution v8.0 (governance charter, seal `VO-9A4F3C5E825C`)
    are dropped, not demoted (`voEnforceAnchorRule`).
 4. **No scores, no bands, no hedging** in anything a reader sees (Prime Directive 16, §6).
 5. **`node tests/run-all.js` must be green and `npm run check` clean before every push.**
-   101 registered suites — the 55-suite audited baseline of 15 November 2026 plus 46 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite; many exist solely to stop the regressions in §4 and §12.
+   102 registered suites — the 55-suite audited baseline of 15 November 2026 plus 47 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite, 1 case-citations suite; many exist solely to stop the regressions in §4 and §12.
 6. **The report leads with the Constitution's §15.4 template** (§7): cover, contents, sections
    1–7, then the annexes with the plain-language pages first. That order is a founder ruling of
    5 October 2026, not a layout preference. No report calls a finding "verified" (§12.16).
@@ -909,7 +909,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 
 ### What the tests guard
 
-**101 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 46 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite; recount assertions after any test change).
+**102 registered suites** (the 55-suite audited baseline of 15 November 2026 plus 47 suites added since, including 1 Phase 0 contract suite, 4 Phase 1 evaluation suites, 2 Phase 2 citation suites, 1 Phase 3 redaction-fixture suite, 1 Phase 4 active-graph suite, 1 PR #327 review suite, 1 detection-credibility suite, 1 OTS chain-confirmation suite, 1 OTS receipt-upgrade suite, 3 recipient-UX suites, 1 Brief R guard suite, 1 constitution-in-seal suite, 1 seal-cover suite, 1 evidence-bundle-3 suite, 1 verification-certificate suite 1 Southbridge regression suite, 1 public-claims suite, 1 covered-text suite, 1 font-subset suite, 1 sentence-split suite, 1 engine-parts suite, 1 mode-disclosure suite, 1 hybrid-protocol suite, 1 preliminary-review suite, 1 ai-reading suite, 1 contradiction-learning suite, 1 later-anchor suite, 1 quick-share suite 1 share-ZIP suite and 1 reading-faults suite, 1 schedule-scan suite, 1 case-citations suite; recount assertions after any test change).
 `tests/run-all.js` is the registry — a new test file that is not registered there does not run.
 
 | Suite | Checks | Guards |
@@ -930,6 +930,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `schedule-scan.test.mjs` | 24 | **One scan of a schedule of contradictions** (§13.21, ruling 28): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
+| `case-citations.test.mjs` | 56 | **The case-law citation check** (§13.22): citations of many countries with their court and page; the court a page names against the court cited; an invented case refused; two AIs that read apart and check only each other; the country sent and the GPS position never; no judgment opened, and the Report says so |
 | `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
@@ -4581,6 +4582,35 @@ A schedule that sets out contradictions side by side, eight typed pages, was sea
 - **The duplicate-page map** compared the engine's own placeholder text on pages it had set aside. It skips them.
 
 Tests: `tests/schedule-scan.test.mjs`, `tests/ai-reading.test.mjs`.
+
+### 13.22 The case-law citation check (31 December 2026)
+
+The founder gave a citation check made by hand as the model and asked for it in the scan: "the citation check should be added
+for the ai it's something a paralegal would do", "must be global the GPS coordinates tell the ai what jurisdiction", and
+"perhaps deepseek and mistral could do this two ai so they can check each other's findings".
+
+- **The engine reads the citations** (`src/engine/32-case-citations.js`, `voCaseRegister`): neutral citations and the common
+  law reports of South Africa, the United Kingdom, Ireland, Australia, New Zealand, Canada, India, Singapore, Hong Kong, the
+  DIFC and ADGM, the United States, the European courts and other African courts. References that follow each other are one
+  case, listed once with every page and paragraph cited. A court code it does not know is said to be unknown.
+- **Two AIs read apart and check each other** (`POST /api/v1/ai/citations`, `aiCaseCitations` in `seal-document.html`).
+  DeepSeek (`LLM3_*`) and Mistral (`LLM2_*`) get the same pages and give, for each case, the page's words for the citation,
+  the court and what it is cited for. The engine locates every word; a reference that is not on a page is refused and
+  listed. Each AI is then shown only what the other said and answers whether the passage supports it. A reference in a form
+  the engine has no rule for, in any language, is listed as the page writes it. Neither may answer from memory.
+- **What is compared:** the court the page names against the court the citation shows; two citations or two courts for one
+  case; a judgment date or a report year that does not fit the year of the citation.
+- **The country** comes from the GPS position, worked out on the device from `vendor/countries-50m.json` (`country-lookup.js`),
+  or from the case details. Only the country's name goes to the AIs, never the position (§13.15). It helps read a short
+  reference; the citation itself decides the court. The Report's starting jurisdiction names that country too. The candidate
+  statutes in the Ledger still cover only South Africa, the UAE, the United Kingdom and the United States.
+- **What it does not do.** It opens no judgment. The Report's schedule says so, gives the address where it follows from the
+  citation and the site to search where it does not, and tells the reader to open each case before filing. Nothing is added
+  to the findings or to the findings JSON.
+- **Limits:** 8 readings and 3 cross-checks a scan, 33 calls an hour for one caller. Pages the AIs did not read are named. If one
+  AI fails the Report says that no second AI checked; if both fail, the engine's own list prints.
+
+Tests: `tests/case-citations.test.mjs` (invented cases).
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

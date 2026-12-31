@@ -1409,6 +1409,8 @@ function makeCtx(doc, fonts, images, sourceName, ctxOpts) {
       ctx.y -= size * 1.35;
       if (i === 0) ctx.page.drawText('–', { x: LM + 2, y: ctx.y, size: size, font: ctx.f.timesBold, color: GOLD });
       ctx.page.drawText(lines[i], { x: LM + 16, y: ctx.y, size: size, font: font, color: o.color || INK });
+      var at = o.link ? lines[i].indexOf(o.link) : -1;
+      if (at >= 0) voUriLink(PDFLibRef, ctx.page, o.link, LM + 16 + font.widthOfTextAtSize(lines[i].slice(0, at), size), ctx.y - 2, font.widthOfTextAtSize(o.link, size), size + 2);
     }
     ctx.y -= (o.after !== undefined ? o.after : 3);
   };
@@ -5859,6 +5861,11 @@ function voVerifyLink(P, page, sha512, sealId, x, y, w, h) {
     var meta = JSON.stringify({ sealId: String(sealId || '') });
     var b64 = typeof btoa === 'function' ? btoa(meta) : Buffer.from(meta, 'utf8').toString('base64');
     var url = 'https://verumglobal.foundation/verify.html' + (/^[0-9a-f]{128}$/i.test(String(sha512 || '')) ? '?h=' + sha512.substring(0, 32) + '&m=' + encodeURIComponent(b64) : '');
+    voUriLink(P, page, url, x, y, w, h);
+  } catch (e) { /* the seal never fails for a link */ }
+}
+function voUriLink(P, page, url, x, y, w, h) {
+  try {
     var N = P.PDFName, ctx = page.doc.context;
     var ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, y, x + w, y + h], Border: [0, 0, 0], F: 4,
       A: { Type: 'Action', S: 'URI', URI: P.PDFString.of(url) } }));
@@ -7825,7 +7832,7 @@ async function buildRecordReport(opts) {
   var up = opts.unreadPages || {}, engUnread = [].concat(up.capped || [], up.noText || [], up.renderFailed || [], up.timedOut || []).filter(function (v, i, l) { return l.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
   var juris = {}, jurisList = [];
   air.statements.forEach(function (x) { var j = san((x.document && x.document.jurisdiction) || ''); if (!j) return; if (!juris[j.toLowerCase()]) { juris[j.toLowerCase()] = { name: j, pages: [] }; jurisList.push(juris[j.toLowerCase()]); } var pg = juris[j.toLowerCase()].pages; if (pg.indexOf(x.page) < 0) pg.push(x.page); });
-  var home = detectJurisdictions(data);
+  var home = detectJurisdictions(data), cites = opts.caseCitations || null;
   ctx.subHeading('Source and status');
   // Which file a cited page is in. The full record of each file closes the report.
   if (src) { voSourceTable(ctx, src); ctx.gap(6); }
@@ -7838,7 +7845,7 @@ async function buildRecordReport(opts) {
     { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
     { k: 'Pages examined', v: (several ? 'The files have ' + data.pageCount + ' pages together. ' : 'The bundle has ' + data.pageCount + ' pages. ') + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
-    { k: 'Starting jurisdiction', v: (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
+    { k: 'Starting jurisdiction', v: cites && cites.country && cites.countryBasis === 'gps' ? san(cites.country) + ' (GPS, as entered by the sealer)' : (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
     { k: 'Candidate law', v: (opts.ledgerAbsent ? 'The technical report' : 'The Ledger') + ' lists provisions beside its findings, for screening only. The question for the court is whether any of them applies. No breach is found.' }
   ]), { size: 9 });
@@ -8002,6 +8009,8 @@ async function buildRecordReport(opts) {
     asked++; ctx.bullet((x.p.pageA === x.p.pageB ? 'Can both passages at PDF p. ' + x.p.pageA + ' be true (' : 'Can the passages at PDF p. ' + x.p.pageA + ' and PDF p. ' + x.p.pageB + ' both be true (') + x.p.id + ')? The text read here does not settle it.', { size: 10 });
   });
   reg.inference.forEach(function (e) { asked++; ctx.bullet(e.id + ' [I] ' + san(e.name) + ' (' + e.location + '): ' + withPeriod(hintFor(e.f)), { size: 10 }); });
+  var citeOpen = voCaseLawOpen(cites, qs);
+  if (citeOpen) { asked++; ctx.bullet('Is the reference right for ' + n(citeOpen, 'cited case') + '? The schedule "Case-law citations" says what to look at in ' + (citeOpen === 1 ? 'it' : 'each') + '.', { size: 10 }); }
   if (!asked) ctx.para('None was recorded in this run.', { size: 10.5, after: 6 });
   ctx.gap(8);
   ctx.subHeading('Extraction limits');
@@ -8041,6 +8050,7 @@ async function buildRecordReport(opts) {
   ctx.subHeading('Findings reconciliation');
   var cameOut = printed.full + printed.clause + printed.more;
   ctx.para(n(wentIn, 'documented finding') + ' in, ' + n(cameOut, 'documented finding') + ' out: ' + printed.full + ' in full, ' + printed.clause + ' in the background clause schedule, ' + printed.more + ' in the additional schedule.' + (cameOut === wentIn ? '' : ' THE COUNTS DIFFER. This is a defect to be found and explained.') + (air.duplicates ? ' The AI put forward ' + n(air.duplicates, 'repeat') + ' of an earlier line, counted once.' : ''), { size: 9.5, after: 8 });
+  voCaseLawSchedule(ctx, opts.caseCitations, qs);
   ctx.subHeading('Seal audit');
   var runs = ri.sealRuns || [];
   if (runs.length) ctx.table([{ key: 'p', title: 'PDF pages', w: 70 }, { key: 's', title: 'Seal printed there', w: 120 }, { key: 't', title: 'Seal time printed', w: 124 }, { key: 'c', title: 'Its own page numbers', w: 110 }, { key: 'w', title: 'Complete', w: 80 }], runs.slice(0, 60).map(function (r) {
@@ -8093,6 +8103,65 @@ async function buildRecordReport(opts) {
   try { doc.setProducer('Verum Omnis Forensic Report Builder v1.3.1 (pdf-lib)'); } catch (e5) {}
   try { doc.setCreationDate(generatedAt); } catch (e6) {}
   return await doc.save();
+}
+
+// ---- Case-law citations (ENGINE.md 13.22) ----------------------------------------
+// The register voCaseRegister built, as a paralegal lists authorities: the case, the
+// court its citation shows, the pages, what it is cited for, what does not agree, and
+// what a person must still open. Nothing here says that a case exists or what it held.
+var VO_READER_NAME = { deepseek: 'DeepSeek', mistral: 'Mistral' };
+function voReaderName(r) { return VO_READER_NAME[r] || san(r); }
+// What is open on one case: the engine's own comparisons, then what an AI saw on the page.
+function voCaseLawPoints(c, qs) {
+  var pages = c.mentions.map(function (m) { return m.page; }).filter(function (v, i, l) { return l.indexOf(v) === i; });
+  var out = (c.checks || []).map(function (t) { return san(t); });
+  (c.notes || []).forEach(function (x) {
+    if (!x.problem || x.courtDiffers) return;
+    var said = voAiPrintable(x.problem, [x.page], qs);
+    if (said) out.push('[AI] ' + voReaderName(x.reader) + ': ' + said);
+  });
+  (c.reviews || []).forEach(function (r) {
+    if (r.agree) return;
+    var why = r.reason ? voAiPrintable(r.reason, pages, qs) : '';
+    out.push('[AI] ' + voReaderName(r.reader) + ' does not agree with the other AI\'s reading of this reference' + (why ? ': ' + why : '. Its reason could not be printed.'));
+  });
+  return out;
+}
+function voCaseLawOpen(reg, qs) {
+  return reg && reg.cases ? reg.cases.filter(function (c) { return voCaseLawPoints(c, qs).length; }).length : 0;
+}
+function voCaseLawSchedule(ctx, reg, qs) {
+  if (!reg || !((reg.cases || []).length || (reg.refused || []).length)) return;
+  function quote(t, max) { return '"' + capText(String(t || '').replace(/^["\u201c\u201d'\s]+|["\u201c\u201d'\s]+$/g, ''), max, '...') + '"'; }
+  var small = { size: 9.5, after: 8 }, cases = reg.cases || [], answered = (reg.readers || []).filter(function (r) { return r.ok; });
+  ctx.subHeading('Case-law citations');
+  if (cases.length) {
+    ctx.table([{ key: 'i', title: 'No.', w: 38 }, { key: 'c', title: 'Case and citation', w: 170 }, { key: 'k', title: 'Court the citation shows', w: 100 }, { key: 'p', title: 'PDF page', w: 54 }, { key: 'u', title: 'What the page cites it for', w: 142 }], cases.map(function (c) {
+      var cites = c.cites.map(function (x) { return x.raw; }).join('; '), named = (c.notes || []).filter(function (x) { return x.court; })[0], use = (c.notes || []).filter(function (x) { return x.citedFor; })[0], seen = {};
+      return { i: c.id, c: san((c.name ? c.name + (cites ? '. ' : '') : '') + (cites || (c.name ? '' : c.asWritten || ''))) + (c.name || c.asWritten ? '' : ' (no case name stands before it)'),
+        k: c.court ? san(c.court) + ', ' + san(c.country) : 'The citation does not show it' + (c.country ? ' (' + san(c.country) + ')' : '') + (named ? '. The page says ' + quote(named.court, 80) : ''),
+        p: c.mentions.map(function (m) { return m.page + (m.point ? ' (' + san(m.point) + ')' : ''); }).filter(function (t) { return seen[t] ? false : (seen[t] = true); }).join(', '),
+        u: use ? quote(use.citedFor, 260) + ' (PDF p. ' + use.page + ')' : (c.notes || []).length ? 'the page does not say' : 'no AI read this one' };
+    }), { size: 8.5 });
+    ctx.gap(4);
+    ctx.para('To correct or look at', { size: 10.5, font: ctx.f.timesBold, color: NAVY2, after: 3 });
+    var any = 0;
+    cases.forEach(function (c) { voCaseLawPoints(c, qs).forEach(function (t) { any++; ctx.bullet(c.id + (c.name ? ' ' + san(capText(c.name, 90, '...')) : '') + ': ' + t, { size: 9.5 }); }); });
+    if (!any) ctx.para('Nothing on the pages themselves disagrees with a citation.', small); else ctx.gap(4);
+    ctx.para('Still to check on the court\'s own copy', { size: 10.5, font: ctx.f.timesBold, color: NAVY2, after: 3 });
+    ctx.para('This check read the sealed pages only. It did not open the judgments, so it does not say that a case exists, that the paragraph cited is the right one, or that the case decides what it is cited for. A person must open each one before it is filed.', { size: 9.5, after: 4 });
+    cases.forEach(function (c) {
+      ctx.bullet(c.id + (c.name ? ' ' + san(capText(c.name, 90, '...')) : '') + ': ' + (c.link || (c.source ? 'look it up on ' + c.source : 'look it up in the reports of the court named on the page')), { size: 9, link: c.link || '' });
+    });
+    ctx.gap(4);
+  }
+  if ((reg.refused || []).length) ctx.para('Put forward by an AI and not used, because the engine could not find it in the sealed bundle: ' + reg.refused.slice(0, 12).map(function (x) { return voReaderName(x.reader) + ', ' + quote(x.citation, 120); }).join('; ') + (reg.refused.length > 12 ? '; and ' + (reg.refused.length - 12) + ' more' : '') + '.', { size: 9.5, after: 6 });
+  var checked = cases.filter(function (c) { return (c.reviews || []).length; }).length, unread = reg.pagesNotRead || [];
+  ctx.para((answered.length === 2 ? 'DeepSeek and Mistral each read the pages without seeing the other\'s answer, and then checked what the other said (' + checked + ' of ' + cases.length + ' cases were cross-checked). '
+    : answered.length === 1 ? 'Only ' + voReaderName(answered[0].reader) + ' answered in this run, so no second AI checked its reading. '
+    : 'No AI answered in this run. The list is the engine\'s own reading of the citation forms it knows, so a case written in another form may be missing. ') +
+    (unread.length ? 'The AIs did not read these pages for citations: ' + pageRanges(unread) + '. ' : '') +
+    'The engine located every reference at its page and compared the citations. ' + (reg.country ? 'The starting country was ' + san(reg.country) + (reg.countryBasis === 'gps' ? ', from the GPS position' : ', as typed in the case details') + '; the citation itself decides which court it is.' : 'No country was given; the citation itself decides which court it is.'), small);
 }
 
 // The same sentence prints once in a narrative, whichever part repeats it. The key is
@@ -8428,7 +8497,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _voPrintedAnchorTolerance: voPrintedAnchorTolerance,
   _voHumanNarratorSuppression: voHumanNarratorSuppression,
   _detectJurisdictions: detectJurisdictions, _statutesForSubject: statutesForSubject,
-  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine,
+  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
   _voNarrativeOnce: voNarrativeOnce, _voNarrativeEntriesLeft: voNarrativeEntriesLeft, _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
