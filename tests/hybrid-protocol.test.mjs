@@ -4,6 +4,7 @@
  * verbatim on the new page, the homepage methodology section and the report
  * methodology; the page is linked from the homepage navigation.
  */
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -64,5 +65,12 @@ const why = decode(readFileSync('why-the-seal-matters.html', 'utf8'));
 ok((home.match(/href="\/why-the-seal-matters\.html"/g) || []).length === 4 && readFileSync('sitemap.xml', 'utf8').includes('why-the-seal-matters.html'), 'homepage links "Why the seal matters" from the hero, the sealing section, the menu and the footer, and the sitemap lists it');
 ok(/The seal does not say who is guilty or whether a statement is true/.test(why) && /The blockchain holds the fingerprint, not the document/.test(why) && /Once it is confirmed there, no one can change that record/.test(why), 'the page says what a seal does not decide, what the blockchain holds, and when the record is fixed');
 ok(!/immutable|court[- ]?(?:approved|endorsed|validated)|proves (?:guilt|fraud)/i.test(why), 'the page claims no immutable file, court approval or proof of guilt');
+
+// The founder's sealed Standard v2.0 is offered there with its receipt: both files must stay byte for byte as sealed.
+const sealedPdf = readFileSync('Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf'), sealedOts = readFileSync('Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf.ots');
+const sealedSha = createHash('sha256').update(sealedPdf).digest('hex');
+ok(sealedSha === '3fedd819d2623609bbb8980c54269fabcc005f2e2a60ee91a06d3666702d8834' && sealedOts.includes(Buffer.from(sealedSha, 'hex')), 'the sealed Standard is unchanged, and its .ots receipt covers this exact file');
+const whyHtml = readFileSync('why-the-seal-matters.html', 'utf8');
+ok(whyHtml.includes('href="/Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf" download') && whyHtml.includes('href="/Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf.ots" download'), 'the page offers the sealed PDF and its .ots together');
 
 done('hybrid-protocol');
