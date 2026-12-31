@@ -23,7 +23,8 @@ founder rulings and dated history. Then, by area:
   report, words drawn in pieces → §13.14; the seal and verify audit → §13.15;
   the QR page for a Google Drive file → §13.16; asking for the password of a locked file → §13.17;
   words the reader lost and pictures it never read → §13.18; long recordings → §13.19;
-  anchored by its receipt, and links that open → §13.20
+  anchored by its receipt, and links that open → §13.20; same-page contradictions, and a narrative that
+  neither loops nor leaves dates out (ruling 28) → §13.21
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`

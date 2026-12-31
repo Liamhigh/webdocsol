@@ -977,7 +977,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
     const expandSeen = [];
     const expandEnv = { ...env, AI: { run: async (model, opts) => {
       expandSeen.push({ user: (opts.messages.find(m => m.role === 'user') || {}).content || '', maxTokens: opts.max_tokens });
-      return { response: JSON.stringify({ text: expandSeen.length === 1 ? PAD : PAD.repeat(12) }) };
+      return { response: JSON.stringify({ text: expandSeen.length === 1 ? PAD : ['date', 'page', 'signature', 'counterpart', 'agreement', 'letter', 'block', 'copy', 'year', 'month', 'reply', 'notice'].map((w) => 'The record states the first finding about the ' + w + ' [F1] (p. 2). The record states the second finding about the ' + w + ' [F2] (p. 7). ').join('') }) };
     } } };
     const ej = await (await hPost(body, expandEnv)).json();
     ok(ej.generated === true && ej.repair === 'expanded' && expandSeen.length === 2 && expandSeen[1].maxTokens === 2048 &&

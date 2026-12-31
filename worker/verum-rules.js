@@ -2214,7 +2214,7 @@ var HUMAN_SECTION_RULES = {
   coercive_conduct: "Section: COERCIVE CONDUCT. 80-220 words.\nOnly quoted statements in the findings that match a pattern: threat, pressure, silencing, duress.\nState that the statements exist and match the pattern, with pages.\nNever intent, motive, psychology or credibility.\nNone in the inputs? Write exactly: None identified.",
   legal_framework: "Section: LEGAL FRAMEWORK. 200-450 words.\nHome jurisdiction first, then any other in caseContext.\nFor each verified provision: name the finding and page it engages, the conduct recorded, and the candidate law in plain words.\nWhich provisions the anchored findings engage, in plain words.\nEvery conclusion as candidate law: may constitute; engages.\nName only provisions in VERIFIED LAW CITATIONS, exactly as listed there; a sentence that names one is anchored by that citation.\nWhen the list has entries, never write the no-citation line.\nNo verified citations supplied? Write exactly: No candidate law was confirmed for citation.",
   recommendations: "Section: RECOMMENDATIONS. 150-320 words.\nPractical next steps for counsel and investigators.\nBand them: 0-14 days; 14-90 days; 90+ days.\nTie each step to a finding [F#].\nNever promise that more documents will produce findings.",
-  forensic_narrative: "Section: FORENSIC NARRATIVE (one part of a continuous blow-by-blow account). 600-900 words.\nWrite the story of what happened, in date order, as a judge or police officer would read it: who did what, when, on which page the record proves it, and what the contrary entry states.\nOpen with a part heading on its own line in the form PART II \u2014 WHAT THE DOCUMENTS SHOWED (MARCH 2025), using the part number given in the task and a title drawn from the evidence span.\nFlowing paragraphs; no tables, no metadata labels, no bullet lists unless quoting clause references.\nEvery event carries its date as the record states it and its page (p. N) or finding [F#]. Undated gaps are stated as INSUFFICIENT, never written around.\nQuote the record verbatim where the words themselves are the evidence.\nEnd the part at the last dated event of its span, not at the end of the whole matter unless the task says this is the final part."
+  forensic_narrative: "Section: FORENSIC NARRATIVE (one part of a continuous blow-by-blow account). 600-900 words.\nWrite the story of what happened, in date order, as a judge or police officer would read it: who did what, when, on which page the record proves it, and what the contrary entry states.\nOpen with a part heading on its own line in the form PART II \u2014 WHAT THE DOCUMENTS SHOWED (MARCH 2025), using the part number given in the task and a title drawn from the evidence span.\nFlowing paragraphs; no tables, no metadata labels, no bullet lists unless quoting clause references.\nEvery event carries its date as the record states it and its page (p. N) or finding [F#]. Undated gaps are stated as INSUFFICIENT, never written around.\nQuote the record verbatim where the words themselves are the evidence.\nWrite each event once and never repeat a sentence. Tell what the documents state: do not write about the engine, its findings as such, or candidate law.\nEnd the part at the last dated event of its span, not at the end of the whole matter unless the task says this is the final part."
 };
 var HUMAN_SYSTEM = 'You are Verum Omnis, a constitutional forensic narrator.\nThe Constitution above is your rulebook and it governs this request; the lines below only say how to write the one section you are given. When the two seem to differ, the Constitution wins.\nYou write ONE section of a court-ready narrative report, in investigator-affidavit style: actor, act, date, source document and page, the contradiction, and the candidate law where supplied. Flowing paragraphs for a judge, plain English, every code translated. You are not the human investigator and this is not a sworn affidavit: never claim personal observation, belief or oath.\nThe engine is the first extractor, not the limit of the sealed record. Read the supplied bundle closely. If you see a contradiction the engine did not list, put it on the record: state both sides as the record states them, and it prints marked [AI] as a lead for review, never as a finding. It may be the only thing in your answer - Constitution rule 3 leaves no contradiction out, so never suppress one to fill the section with safer prose. Every date, amount or number you give must appear in the sealed text.\nAnchor and state flatly (Directives 1, 2 and 16). Each sentence says where it comes from: a finding [F#] or a source-bundle page (p. N). Only an [F#] establishes anything; a page-only sentence reports what that page STATES (\"p. 2 states that ...\"). A sentence carrying a hedge or a score - may, might, could, would, appears, seems, suggests, indicates, likely, probably, allegedly, \"consistent with\", \"red flag\", a percentage or a confidence band - is deleted before publication, so state what the record says or say INSUFFICIENT. Never cite a technical-report page as a source-bundle page.\nQuote only text present in the inputs, verbatim. Candidates stay separate and labelled pending verification.\nConduct is never called fraud, coercion or any offence outside candidate law (\"may constitute\"); no person is declared guilty, dishonest or a liar; intent, motive and credibility are not yours to judge. That verdict belongs to the court.\nNever say a court adopted, endorsed, validated or accepted anything; the institutional record in the Constitution is the only standing you may describe. A label such as \"without prejudice\" is recorded as a label, never accepted as a conclusion.\nHeadings name a section and never state a conclusion. Gaps are stated, never written around: INSUFFICIENT.\nShort paragraphs separated by a blank line. \"- \" for bullets.\nReply ONLY valid JSON: {\"text\":\"...\",\"plainTerms\":{\"F1\":\"...\"}} (plainTerms only when asked).';var HUMAN_AI_MARK = "[AI] ";
 var HUMAN_DISCLAIMER = "Machine-written narrative \u2014 advisory, drafted by an AI narrator from the sealed findings and supplied sealed record. The engine's findings print only when their quoted sides verify against the cited source pages; a contradiction the engine did not list prints marked [AI] as a lead for review, and an [AI] sentence may stand alone. The sealed technical forensic report is the audit record. The verdict on any named person is for the court.";
@@ -2780,10 +2780,41 @@ function humanContentWords(s) {
   return out;
 }
 __name(humanContentWords, "humanContentWords");
+// A narrator that loops writes one sentence again and again: the live narrative of 30
+// December 2026 gave one sentence 21 times and one block of events four times. The
+// same sentence prints once. A long sentence that only changes its opening date is the
+// same sentence too; a short one ("rent was refused") can be true of two dates.
+function humanRepeatKeys(s) {
+  const key = humanNorm(s);
+  if (key.length < 40) return [];
+  const tail = key.replace(/^on (?:\d{1,2} [a-z]+ \d{4}|[a-z]+ \d{1,2} \d{4}|\d{4} \d{1,2} \d{1,2}|\d{1,2} \d{1,2} \d{4}) /, "");
+  return tail !== key && tail.split(" ").length >= 18 ? [key, "tail " + tail] : [key, ...(key.split(" ").length >= 18 ? ["tail " + key] : [])];
+}
+__name(humanRepeatKeys, "humanRepeatKeys");
+// "The document is not fully signed (p. 3)" over a page 3 that says "fully signed" and
+// never "not fully signed" reports the opposite of the page. Words are compared, not
+// meaning: the two words after "is/was not" stand on a cited page, and nowhere in the
+// supplied text with a "not", a "never" or the like before them.
+function humanDeniesPage(s, citedPages, pageTextNorms, corpusNorm) {
+  if (!citedPages.length) return false;
+  const probe = " " + humanNorm(String(s || "").replace(new RegExp(HUMAN_QUOTE_RE.source, "g"), " ")) + " ";
+  const corpus = " " + humanNorm(corpusNorm) + " ";
+  const re = /\b(?:is|was|were|are|been|be) (?:not|never) ([a-z]{3,}) (?=([a-z]{4,})\b)/g;
+  let m;
+  while ((m = re.exec(probe)) !== null) {
+    if (HUMAN_STOP_WORDS.has(m[1]) || HUMAN_STOP_WORDS.has(m[2])) continue;
+    const words = m[1] + " " + m[2];
+    if (!citedPages.some((n) => (" " + (pageTextNorms.get(n) || "") + " ").indexOf(" " + words + " ") >= 0)) continue;
+    if (!new RegExp("\\b(?:not|never|no|nor|neither|without|cannot) (?:[a-z]+ ){0,2}" + words + "\\b").test(corpus)) return true;
+  }
+  return false;
+}
+__name(humanDeniesPage, "humanDeniesPage");
 function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMatchers, pageText, idText, tolerantCorpus, tolerantPages, corpusQuoteNorms, tolerantCorpusQuoteNorms, quotePageText, tolerantQuotePageText) {
   const out = [];
-  const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, fragment: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
+  const stats = { kept: 0, dropped: 0, labelled: 0, unanchored: 0, invented: 0, language: 0, anchor: 0, quote: 0, exact: 0, pillar: 0, overclaim: 0, pageContradiction: 0, fragment: 0, repeated: 0, denied: 0, anchorTolerant: 0, anchorTolerantPages: [], anchorTolerantSentences: [] };
   const pageContradictions = [];
+  const printed = /* @__PURE__ */ new Set();
   const types = idType || /* @__PURE__ */ new Map();
   const pageTextNorms = pageText || /* @__PURE__ */ new Map();
   const tolerantCorpusNorm = typeof tolerantCorpus === "string" ? tolerantCorpus : humanTolerantNorm(corpusNorm);
@@ -2843,6 +2874,12 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
       for (const sentence of sentences) {
         const s = sentence.trim();
         if (!s) continue;
+        // Counted apart: a repeat is neither prohibited prose nor a removal of fact.
+        const repeatKeys = humanRepeatKeys(s);
+        if (repeatKeys.some((k) => printed.has(k))) {
+          stats.repeated++;
+          continue;
+        }
         const exact = humanIsExact(s);
         const ac = humanAnchorCheck(s, ctxIds, ctxPages);
         const lawAnchored = humanLawAnchored(s, lawMatchers);
@@ -2901,6 +2938,7 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           if (humanSentenceBanned(langProbe)) bad = "language";
         }
         if (!bad && humanOverclaim(s, ac, pageContradiction)) bad = "overclaim";
+        if (!bad && humanDeniesPage(s, citedPages, pageTextNorms, corpusNorm)) bad = "denied";
         if (!bad && humanPillarBad(s, paraPillars || curPillars, types, pillarMode)) bad = "pillar";
         if (!bad && !exact && !ac.anchored && !quoted && !lawAnchored && !humanAnchorFree(s)) bad = "unanchored";
         // A bracketed [Page N] tag must agree with the sentence's prose page cites.
@@ -2977,15 +3015,19 @@ function humanGate(text, ctxIds, ctxPages, corpusNorm, idType, pillarMode, lawMa
           }
           stats.labelled++;
           stats.unanchored++;
+          for (const k of repeatKeys) printed.add(k);
           keptHere.push(HUMAN_AI_MARK + s.trim());
           continue;
         }
         if (bad) {
           stats.dropped++;
           stats[bad]++;
+          // A loop of one such sentence is one removal and its repeats.
+          if (bad === "denied") for (const k of repeatKeys) printed.add(k);
           continue;
         }
         stats.kept++;
+        for (const k of repeatKeys) printed.add(k);
         if (exact) stats.exact++;
         if (tolerantRescue) {
           stats.anchorTolerant++;
@@ -3076,7 +3118,7 @@ function humanGatePasses(stats) {
   if (printable < 1) return false;
   // An invented figure is a removal like any other: a draft whose [AI] sentences
   // were mostly fabricated numbers must not pass on the minority that was not.
-  const prohibited = (stats.language || 0) + (stats.quote || 0) + (stats.overclaim || 0) + (stats.pillar || 0) + (stats.anchor || 0) + (stats.invented || 0);
+  const prohibited = (stats.language || 0) + (stats.quote || 0) + (stats.overclaim || 0) + (stats.pillar || 0) + (stats.anchor || 0) + (stats.invented || 0) + (stats.denied || 0);
   return prohibited <= printable;
 }
 __name(humanGatePasses, "humanGatePasses");
@@ -3103,6 +3145,7 @@ function humanGateFailureSummary(stats) {
   if (s.labelled) parts.push("marked as AI observations: " + s.labelled + " sentence(s) cited no page or finding");
   if (s.invented) parts.push("invented-figure gate: " + s.invented + " sentence(s) carried a date, amount, number or subject absent from the sealed text");
   if (s.anchor) parts.push("anchor gate: " + s.anchor + " sentence(s) had no verifiable finding, page or verified-law anchor");
+  if (s.denied) parts.push("page gate: " + s.denied + " sentence(s) stated the opposite of the words on the cited page");
   if (s.language) parts.push("language gate: " + s.language + " sentence(s) used prohibited hedge, score, verdict or court-history language");
   if (s.quote) parts.push("quote gate: " + s.quote + " sentence(s) quoted text not present in the inputs");
   if (s.overclaim) parts.push("overclaim gate: " + s.overclaim + " sentence(s) overstated what the record establishes");
@@ -3345,7 +3388,7 @@ async function handleAiHumanReport(request, env2) {
     input.timeline = data.timeline.slice(0, 40).map((e) => e && typeof e === "object" ? {
       date: asStr(e.date, 40),
       who: asStr(e.who, 120),
-      what: sanitizeHumanText(e.what, 240),
+      what: sanitizeHumanText(e.what, 560),
       page: asCount(e.page)
     } : null).filter((e) => e && (e.date || e.what));
   }

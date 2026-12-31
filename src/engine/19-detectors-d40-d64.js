@@ -186,8 +186,8 @@
         // passage of coercive conduct either.
         var complaintFrame = /\b(?:complaint|matter|referral|summary|allegation|charge)\b[^.]{0,160}\b(?:concerns?|reports?|alleges?|describes?|coerc(?:ion|ive))\b/i.test(sen);
         if (complaintFrame && /\bcoerc(?:ion|ive)\b/i.test(sen) && !/\b(?:coerced|pressur(?:ed|ised)|forced\s+(?:me|us|them)|under\s+duress)\b/i.test(sen)) continue;
-        var hit = false;
-        for (var ci = 0; ci < VO_COERCE_CUES.length; ci++) { if (VO_COERCE_CUES[ci].test(sen)) { hit = true; break; } }
+        var hit = false, cueAt = null;
+        for (var ci = 0; ci < VO_COERCE_CUES.length; ci++) { cueAt = VO_COERCE_CUES[ci].exec(sen); if (cueAt) { hit = true; break; } }
         if (!hit) continue;
         // "under duress" in a PROTECTION claim is the opposite of coercion.
         // The Southbridge run counted the platform's own privacy paragraph --
@@ -216,7 +216,11 @@
         seenPassages[passageKey] = true;
         pages.push(cp + 1);
         if (examples.length < 3 && sen.length >= 40) {
-          examples.push(sen.length > 220 ? sen.slice(0, 220).replace(/\s+\S*$/, '') + '...' : sen);
+          // A long sentence is cut around the words that matched, so the reader sees why.
+          var cut0 = sen.length > 220 ? Math.max(0, Math.min(cueAt.index - 90, sen.length - 220)) : 0, shown = sen.slice(cut0, cut0 + 220);
+          if (cut0 && /\S/.test(sen[cut0 - 1])) shown = shown.replace(/^\S+\s+/, '');
+          if (cut0 + 220 < sen.length) shown = shown.replace(/\s+\S*$/, '') + '...';
+          examples.push((cut0 ? '...' : '') + shown);
         }
         break; // one count per page
       }

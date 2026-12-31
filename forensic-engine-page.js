@@ -4697,17 +4697,59 @@ var DETECTORS = {
     var TRACK_G = /\b(?:section|s)\s*12b\b|\b12b\s+of\s+the\s+act\b/gi;
     var PART_G = /\bnominat\w*|appoint\w*\s+(?:an?\s+|the\s+)?arbitrator|prospective\s+arbitrators?\b/gi;
     var DEAD_G = /\blicen[cs]e\b[^.]{0,100}\b(?:terminat\w*|expir\w*|defunct|cancel\w*|laps\w*|inoperative|invalid|no\s+longer\s+(?:valid|operative)|not\s+valid)\b|\b(?:terminat\w*|expir\w*|defunct|cancelled|canceled|lapsed|inoperative|invalid|no\s+longer\s+(?:valid|operative))\b[^.]{0,100}\blicen[cs]e\b/gi;
-    function flags(s) {
-      TRACK_G.lastIndex = 0; PART_G.lastIndex = 0; DEAD_G.lastIndex = 0;
-      return { track: TRACK_G.test(s), part: PART_G.test(s), dead: DEAD_G.test(s) };
+    // "The licence was never cancelled" says the licence lives. The live scan of 30
+    // December 2026 quoted those words as the assertion that it was dead.
+    var DENIED = /\b(?:never|not|nor|neither|without|cannot|(?:is|was|were|has|had|have|did|does)n['\u2019]t)\b(?:\s+(?:been|be|yet|being|was|is|validly|lawfully|formally|ever)){0,3}\s*$/i;
+    var DEAD_WORD = /\b(?:terminat\w*|expir\w*|defunct|cancel\w*|laps\w*|inoperative|invalid|no\s+longer\s+(?:valid|operative)|not\s+valid)\b/gi;
+    // A status told as a fact ("expired"), not a noun ("a cancellation record").
+    var TOLD = /^(?:terminated|expire[ds]|defunct|cancell?ed|lapse[ds]|inoperative|invalid|no\s+longer\s+\w+|not\s+valid)$/i;
+    // The statuses a sentence about a licence denies ("never cancelled, lapsed or
+    // terminated"), and those it states as a fact beside the denial ("never cancelled
+    // but later expired"). A status both denied and stated is two records side by side.
+    function statuses(s) {
+      var w, out = { denied: [], told: [] }, deniedTo = -1;
+      DEAD_WORD.lastIndex = 0;
+      while ((w = DEAD_WORD.exec(s))) {
+        var before = s.slice(Math.max(0, w.index - 160), w.index), to = w.index + w[0].length;
+        var listed = deniedTo >= 0 && /^[\s,]*(?:(?:or|nor|and)\s+)?$/i.test(s.slice(deniedTo, w.index));
+        if (listed || (DENIED.test(before) && /\blicen[cs]e\b[^.]*$/i.test(before))) { out.denied.push(w[0].slice(0, 4).toLowerCase()); deniedTo = to; }
+        else if (TOLD.test(w[0])) out.told.push({ stem: w[0].slice(0, 4).toLowerCase(), at: w.index, to: to });
+      }
+      out.told = out.told.filter(function (t) { return out.denied.indexOf(t.stem) < 0; });
+      return out;
     }
-    function quote(s, re) {
-      re.lastIndex = 0;
-      var m = re.exec(s);
+    function denies(s) { return statuses(s).denied.length > 0; }
+    // Where a page asserts that a licence ended, or null. A sentence that only denies
+    // it, or also denies it ("a cancellation record against the confirmation that the licence was never
+    // cancelled") sets two records side by side and asserts neither. Beside such a
+    // denial (alive), "the first licence" is another licence, not the counterparty's.
+    var OTHER_LICENCE = /\b(?:first|second|third|other|earlier|previous|former|new)\s+(?:[a-z]+\s+)?licen[cs]e\b/i;
+    function deadAt(s, alive) {
+      var m;
+      DEAD_G.lastIndex = 0;
+      while ((m = DEAD_G.exec(s))) {
+        // The next match may start inside this one ("never cancelled ... lapsed licence").
+        DEAD_G.lastIndex = m.index + 1;
+        var from = s.lastIndexOf('.', m.index) + 1, to = s.indexOf('.', m.index + m[0].length);
+        var said = statuses(s.slice(from, to < 0 ? s.length : to)), at = m.index - from, upTo = at + m[0].length;
+        if (said.denied.length && !said.told.some(function (t) { return t.at >= at && t.to <= upTo; })) continue;
+        if ((alive && OTHER_LICENCE.test(s.slice(Math.max(0, m.index - 30), m.index + m[0].length)))) continue;
+        return m;
+      }
+      return null;
+    }
+    function flags(s) {
+      TRACK_G.lastIndex = 0; PART_G.lastIndex = 0;
+      return { track: TRACK_G.test(s), part: PART_G.test(s), dead: !!deadAt(s), alive: denies(s) };
+    }
+    function quote(s, m) {
       if (!m) return '';
-      var start = Math.max(0, m.index - 40);
-      var q = s.slice(start, m.index + m[0].length + 80).replace(/\s+/g, ' ').trim();
-      if (q.length > 160) q = q.slice(0, 157) + '...';
+      var start = Math.max(0, m.index - 40), end = Math.min(s.length, m.index + m[0].length + 80);
+      // Whole words only: "er of 4 May" is not what the page says.
+      while (start > 0 && start < m.index && /\S/.test(s[start - 1])) start++;
+      while (end < s.length && end > m.index + m[0].length && /\S/.test(s[end])) end--;
+      var q = s.slice(start, end).replace(/\s+/g, ' ').trim();
+      if (q.length > 160) q = q.slice(0, 157).replace(/\s+\S*$/, '') + '...';
       return q;
     }
     var F = [];
@@ -4725,14 +4767,15 @@ var DETECTORS = {
       // The licence-death assertion within two pages either side.
       var dp = -1;
       for (var w2 = Math.max(0, tp - 2); w2 <= Math.min(blocks.length - 1, tp + 2); w2++) {
-        if (F[w2].dead) { dp = w2; break; }
+        if (F[w2].dead && (!F[tp].alive || deadAt(String(blocks[w2] || ''), true))) { dp = w2; break; }
       }
       if (dp < 0) continue;
       var key = tp + ':' + dp;
       if (seen[key]) continue;
       seen[key] = 1;
-      var q1 = quote(String(blocks[tp] || ''), TRACK_G);
-      var q2 = quote(String(blocks[dp] || ''), DEAD_G);
+      TRACK_G.lastIndex = 0;
+      var q1 = quote(String(blocks[tp] || ''), TRACK_G.exec(String(blocks[tp] || '')));
+      var q2 = quote(String(blocks[dp] || ''), deadAt(String(blocks[dp] || ''), F[tp].alive));
       findings.push({ type: 'CT61', severity: 3,
         evidence: 'The record invokes section 12B of the Petroleum Products Act 120 of 1977 — a mechanism that operates between licensed participants ("' + q1 + '", p. ' + (tp + 1) + ') — while asserting the counterparty\'s licence is terminated, expired or inoperative ("' + q2 + '", p. ' + (dp + 1) + '). If the licence lives, the licence-death assertion fails; if the licence is dead, the s 12B track has no subject: either horn is adverse to the party advancing both. An indicator for legal review, never a determination.',
         location: 'Page ' + (tp + 1) + ' vs Page ' + (dp + 1),
@@ -7466,8 +7509,8 @@ var DETECTORS = {
         // passage of coercive conduct either.
         var complaintFrame = /\b(?:complaint|matter|referral|summary|allegation|charge)\b[^.]{0,160}\b(?:concerns?|reports?|alleges?|describes?|coerc(?:ion|ive))\b/i.test(sen);
         if (complaintFrame && /\bcoerc(?:ion|ive)\b/i.test(sen) && !/\b(?:coerced|pressur(?:ed|ised)|forced\s+(?:me|us|them)|under\s+duress)\b/i.test(sen)) continue;
-        var hit = false;
-        for (var ci = 0; ci < VO_COERCE_CUES.length; ci++) { if (VO_COERCE_CUES[ci].test(sen)) { hit = true; break; } }
+        var hit = false, cueAt = null;
+        for (var ci = 0; ci < VO_COERCE_CUES.length; ci++) { cueAt = VO_COERCE_CUES[ci].exec(sen); if (cueAt) { hit = true; break; } }
         if (!hit) continue;
         // "under duress" in a PROTECTION claim is the opposite of coercion.
         // The Southbridge run counted the platform's own privacy paragraph --
@@ -7496,7 +7539,11 @@ var DETECTORS = {
         seenPassages[passageKey] = true;
         pages.push(cp + 1);
         if (examples.length < 3 && sen.length >= 40) {
-          examples.push(sen.length > 220 ? sen.slice(0, 220).replace(/\s+\S*$/, '') + '...' : sen);
+          // A long sentence is cut around the words that matched, so the reader sees why.
+          var cut0 = sen.length > 220 ? Math.max(0, Math.min(cueAt.index - 90, sen.length - 220)) : 0, shown = sen.slice(cut0, cut0 + 220);
+          if (cut0 && /\S/.test(sen[cut0 - 1])) shown = shown.replace(/^\S+\s+/, '');
+          if (cut0 + 220 < sen.length) shown = shown.replace(/\s+\S*$/, '') + '...';
+          examples.push((cut0 ? '...' : '') + shown);
         }
         break; // one count per page
       }
@@ -8503,6 +8550,44 @@ function voStampedSeals(text) {
   while ((m = re.exec(String(text || '')))) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
   return ids.sort().join(' ');
 }
+// One document that goes on from page to page. A schedule of contradictions uploaded
+// by itself (30 December 2026, 8 pages) says "this schedule
+// sets out the contradictions": three pages read as an earlier analysis, five did not,
+// and the report left out what stood on the three. A page is a continuation when it
+// opens in the middle of the sentence before it, or when a numbered entry on it
+// follows one on the page before (A4 then A5).
+function voEntryNumbers(text) {
+  var out = {}, m, re = /(?:^|\s)([A-Z]?)(\d{1,3})\.\s+(?=["'\u2018\u201c(]?[A-Z])/g;
+  while ((m = re.exec(String(text || '')))) out[m[1] + Number(m[2])] = true;
+  return out;
+}
+function voPageGoesOn(previous, current) {
+  var end = String(previous || '').trim(), head = String(current || '').trim();
+  if (/[A-Za-z0-9,;(\u2013\u2014-]$/.test(end) && /^[a-z]/.test(head)) return true;
+  var a = voEntryNumbers(end), b = voEntryNumbers(head);
+  return Object.keys(a).some(function (k) {
+    var next = k.replace(/\d+$/, function (n) { return String(Number(n) + 1); });
+    return !a[next] && b[next] === true;
+  });
+}
+// True when the words that read as analysis are the document's own way of speaking:
+// the file is one continuous document that opens on such a page, some of its pages do
+// not read as analysis, and no page carries this platform's report masthead, report
+// reference, finding table or brain ledger. An earlier report, and an analysis bound
+// into a bundle of exhibits, fail one of these and stay excluded.
+function voIsOneContinuousDocument(textBlocks, isReport) {
+  if (textBlocks.length < 2 || !isReport[0]) return false;
+  if (textBlocks.every(function (t, i) { return isReport[i] === true; })) return false;
+  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); });
+  for (var i = 0; i < own.length; i++) {
+    var t = own[i], head = t.slice(0, 300);
+    if (voIsPlatformOutputPage(t) || voHasStructuredAnalysisContent(t) || voHasAnalysisFindingTable(t) || voIsStandaloneAnalysisCover(t) ||
+        VO_SECONDARY_REPORT_MASTHEAD_RE.test(t) || VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) ||
+        VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t)) return false;
+    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || !voPageGoesOn(own[i - 1], t))) return false;
+  }
+  return true;
+}
 var VO_SEAL_COVER_HEAD_RE = /^[\s\S]{0,60}?\bSEALED\s+(?:BUNDLE|DOCUMENT)\b[\s\S]{0,240}?\bScan\s+with\s+any\s+phone\s+camera\b/i;
 function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
   if (!textBlocks || !textBlocks.length) return null;
@@ -8566,6 +8651,11 @@ function voExcludeSecondaryReportPages(textBlocks, selfAuthoredPages) {
     }
     analysisOpen = false;
     previousMarker = null;
+  }
+  if (!seededPages.length && voIsOneContinuousDocument(textBlocks, isReport)) {
+    var ownPages = [];
+    for (i = 0; i < textBlocks.length; i++) if (isReport[i]) ownPages.push(i + 1);
+    return { pages: [], ownAnalysisPages: ownPages, note: 'One continuous document that compares other records: page(s) ' + ownPages.join(', ') + ' discuss contradictions or findings in the document\'s own words. Every page was read. What the file says about another document is this file\'s account of it; check it against that document.' };
   }
   var pages = [];
   for (i = 0; i < textBlocks.length; i++) {
@@ -12620,6 +12710,18 @@ function voAiFold(text) {
   }
   return { text: out, at: at, end: end, source: text };
 }
+// The same page without its double quotation marks. A page that writes: the lease ended
+// "by notice given on 3 March 2025" was given back by the AI without the mark
+// in the middle, and the only passage carrying that date was refused (30 December 2026).
+// Every word must still match, and the page's own marks are what is printed.
+function voAiUnquoted(folded) {
+  var out = { text: '', at: [], end: [], source: folded.source };
+  for (var i = 0; i < folded.text.length; i++) {
+    if (folded.text[i] === '"') continue;
+    out.text += folded.text[i]; out.at.push(folded.at[i]); out.end.push(folded.end[i]);
+  }
+  return out;
+}
 // The quote on one page: { quote, context, fragment } in the source's own
 // characters, { cut: true } when it matches only part of a word or a figure
 // ("R100" inside "R100,000"), or null.
@@ -12644,6 +12746,7 @@ function voAiLocateOn(folded, needle) {
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
       start: a,
+      end: b,
       fragment: /[A-Za-z0-9,;]$/.test(lead) && !VO_AI_GREETING_RE.test(lead.slice(-90)),
       before: folded.source.slice(from0, a),
       context: (c0 > 0 ? '… ' : '') + folded.source.slice(folded.at[c0], folded.end[c1 - 1]).replace(/\s+/g, ' ').trim() + (c1 < hay.length ? ' …' : '')
@@ -12802,7 +12905,7 @@ function voAiDateOn(raw, quote, pageText) {
 function voConfirmAiStatements(proposals, pageTexts, opts) {
   opts = opts || {};
   var pages = Array.isArray(pageTexts) ? pageTexts : [], excluded = opts.excludedPages || [], ocr = opts.ocrPages || [];
-  var folded = pages.map(voAiFold);
+  var folded = pages.map(voAiFold), unquoted = null;
   var out = { statements: [], rejected: [], duplicates: 0 }, seen = {};
   (Array.isArray(proposals) ? proposals : []).forEach(function (raw) {
     var p = raw && typeof raw === 'object' ? raw : {};
@@ -12814,13 +12917,17 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     if (claimed >= 1 && claimed <= pages.length && claimed === Math.floor(claimed)) order.push(claimed);
     for (i = 1; i <= pages.length; i++) if (order.indexOf(i) < 0) order.push(i);
     var hit = null, page = 0, cut = false, onExcluded = false;
-    for (i = 0; i < order.length && !hit; i++) {
-      var r = voAiLocateOn(folded[order[i] - 1], needle);
-      if (!r) continue;
-      if (r.cut) { cut = true; continue; }
-      if (excluded.indexOf(order[i]) >= 0) { onExcluded = true; continue; }
-      hit = r; page = order[i];
+    function look(from, words) {
+      for (i = 0; i < order.length && !hit; i++) {
+        var r = voAiLocateOn(from[order[i] - 1], words);
+        if (!r) continue;
+        if (r.cut) { cut = true; continue; }
+        if (excluded.indexOf(order[i]) >= 0) { onExcluded = true; continue; }
+        hit = r; page = order[i];
+      }
     }
+    look(folded, needle);
+    if (!hit && !cut && !onExcluded) look(unquoted || (unquoted = folded.map(voAiUnquoted)), needle.replace(/"/g, ''));
     if (!hit) return reject(onExcluded ? 'the quotation stands only on a page excluded from the evidence (an earlier analysis, a template or a seal page)'
       : cut ? 'the quotation matches only part of a word or a figure in the sealed text'
       : 'the quotation is not in the sealed bundle');
@@ -12858,7 +12965,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
-      quote: hit.quote, page: page, at: hit.start, context: hit.context, fragment: hit.fragment,
+      quote: hit.quote, page: page, at: hit.start, to: hit.end, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
       speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
@@ -12873,7 +12980,8 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
 
 // The AI's contradictions: pairs of statements the engine has already located.
 // pairs: [{ a, b, reading }] by statement id. The engine checks that both sides
-// are confirmed, different and on different pages. It does not judge the pairing.
+// are confirmed and are two separate passages, on one page or on two. It does not
+// judge the pairing.
 // Material or background (protocol v3-4, section 16), as a fixed rule. A charter,
 // contract or memorandum clause is material when a dispute document raises the
 // subject of its duty or right:
@@ -12959,7 +13067,9 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (a.id === b.id) return reject('the two sides are the same statement');
     if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
-    if (fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
+    // Two passages of one page that run into each other are one passage as well.
+    var overlap = a.page === b.page && a.at < b.to && b.at < a.to;
+    if (overlap || fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
     var key = a.id + '|' + b.id;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
@@ -13286,9 +13396,19 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
 
   var _sweepOriginalPages = textBlocks.slice();
   // Capture footer signals before exclusions replace page text.
-  var _voBrandFooterRe = /VERUM\s+OMNIS\s+SEALED\s+(?:ORIGINAL|DOCUMENT)|\bVO-[0-9A-F]{6,}\b/i;
-  var _voBrandPages = [];
-  for (var bfp = 0; bfp < textBlocks.length; bfp++) _voBrandPages.push(_voBrandFooterRe.test(String(textBlocks[bfp] || '')));
+  // A seal prints its line, or one and the same ID, on page after page. A page that
+  // only names the seals of other documents was not sealed by this platform (an
+  // unsealed schedule of 30 December 2026 cited nine of them).
+  var _voSealLineRe = /VERUM\s+OMNIS\s+SEALED\s+(?:ORIGINAL|DOCUMENT)/i, _voIdPages = {};
+  var _voPageIds = textBlocks.map(function (t) {
+    var ids = (String(t || '').match(/\bVO-[0-9A-F]{6,}\b/gi) || []).map(function (s) { return s.toUpperCase(); });
+    ids = ids.filter(function (s, n) { return ids.indexOf(s) === n; });
+    ids.forEach(function (s) { _voIdPages[s] = (_voIdPages[s] || 0) + 1; });
+    return ids;
+  });
+  var _voBrandPages = textBlocks.map(function (t, n) {
+    return _voSealLineRe.test(String(t || '')) || _voPageIds[n].some(function (s) { return _voIdPages[s] >= 2 && _voIdPages[s] * 3 >= textBlocks.length; });
+  });
 
   // Cache source document boundaries before any analysis/template page is
   // replaced by a placeholder; the later detectors use this original map.

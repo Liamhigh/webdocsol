@@ -38,6 +38,18 @@ function voAiFold(text) {
   }
   return { text: out, at: at, end: end, source: text };
 }
+// The same page without its double quotation marks. A page that writes: the lease ended
+// "by notice given on 3 March 2025" was given back by the AI without the mark
+// in the middle, and the only passage carrying that date was refused (30 December 2026).
+// Every word must still match, and the page's own marks are what is printed.
+function voAiUnquoted(folded) {
+  var out = { text: '', at: [], end: [], source: folded.source };
+  for (var i = 0; i < folded.text.length; i++) {
+    if (folded.text[i] === '"') continue;
+    out.text += folded.text[i]; out.at.push(folded.at[i]); out.end.push(folded.end[i]);
+  }
+  return out;
+}
 // The quote on one page: { quote, context, fragment } in the source's own
 // characters, { cut: true } when it matches only part of a word or a figure
 // ("R100" inside "R100,000"), or null.
@@ -62,6 +74,7 @@ function voAiLocateOn(folded, needle) {
     return {
       quote: folded.source.slice(a, b).replace(/\s+/g, ' ').trim(),
       start: a,
+      end: b,
       fragment: /[A-Za-z0-9,;]$/.test(lead) && !VO_AI_GREETING_RE.test(lead.slice(-90)),
       before: folded.source.slice(from0, a),
       context: (c0 > 0 ? '… ' : '') + folded.source.slice(folded.at[c0], folded.end[c1 - 1]).replace(/\s+/g, ' ').trim() + (c1 < hay.length ? ' …' : '')
@@ -220,7 +233,7 @@ function voAiDateOn(raw, quote, pageText) {
 function voConfirmAiStatements(proposals, pageTexts, opts) {
   opts = opts || {};
   var pages = Array.isArray(pageTexts) ? pageTexts : [], excluded = opts.excludedPages || [], ocr = opts.ocrPages || [];
-  var folded = pages.map(voAiFold);
+  var folded = pages.map(voAiFold), unquoted = null;
   var out = { statements: [], rejected: [], duplicates: 0 }, seen = {};
   (Array.isArray(proposals) ? proposals : []).forEach(function (raw) {
     var p = raw && typeof raw === 'object' ? raw : {};
@@ -232,13 +245,17 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     if (claimed >= 1 && claimed <= pages.length && claimed === Math.floor(claimed)) order.push(claimed);
     for (i = 1; i <= pages.length; i++) if (order.indexOf(i) < 0) order.push(i);
     var hit = null, page = 0, cut = false, onExcluded = false;
-    for (i = 0; i < order.length && !hit; i++) {
-      var r = voAiLocateOn(folded[order[i] - 1], needle);
-      if (!r) continue;
-      if (r.cut) { cut = true; continue; }
-      if (excluded.indexOf(order[i]) >= 0) { onExcluded = true; continue; }
-      hit = r; page = order[i];
+    function look(from, words) {
+      for (i = 0; i < order.length && !hit; i++) {
+        var r = voAiLocateOn(from[order[i] - 1], words);
+        if (!r) continue;
+        if (r.cut) { cut = true; continue; }
+        if (excluded.indexOf(order[i]) >= 0) { onExcluded = true; continue; }
+        hit = r; page = order[i];
+      }
     }
+    look(folded, needle);
+    if (!hit && !cut && !onExcluded) look(unquoted || (unquoted = folded.map(voAiUnquoted)), needle.replace(/"/g, ''));
     if (!hit) return reject(onExcluded ? 'the quotation stands only on a page excluded from the evidence (an earlier analysis, a template or a seal page)'
       : cut ? 'the quotation matches only part of a word or a figure in the sealed text'
       : 'the quotation is not in the sealed bundle');
@@ -276,7 +293,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
-      quote: hit.quote, page: page, at: hit.start, context: hit.context, fragment: hit.fragment,
+      quote: hit.quote, page: page, at: hit.start, to: hit.end, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
       speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
       reading: reading.text, readingWithheld: reading.withheld, readingProposed: reading.proposed || '',
@@ -291,7 +308,8 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
 
 // The AI's contradictions: pairs of statements the engine has already located.
 // pairs: [{ a, b, reading }] by statement id. The engine checks that both sides
-// are confirmed, different and on different pages. It does not judge the pairing.
+// are confirmed and are two separate passages, on one page or on two. It does not
+// judge the pairing.
 // Material or background (protocol v3-4, section 16), as a fixed rule. A charter,
 // contract or memorandum clause is material when a dispute document raises the
 // subject of its duty or right:
@@ -377,7 +395,9 @@ function voConfirmAiPairs(pairs, statements, pageTexts) {
     if (a.id === b.id) return reject('the two sides are the same statement');
     if (order[a.id] > order[b.id]) { var t = a; a = b; b = t; }
     var fa = voAiFold(a.quote).text.toLowerCase(), fb = voAiFold(b.quote).text.toLowerCase();
-    if (fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
+    // Two passages of one page that run into each other are one passage as well.
+    var overlap = a.page === b.page && a.at < b.to && b.at < a.to;
+    if (overlap || fa.indexOf(fb) >= 0 || fb.indexOf(fa) >= 0) return reject('the two sides are the same passage');
     var key = a.id + '|' + b.id;
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
