@@ -631,6 +631,8 @@ marked.
 - **31 December 2026, `why-the-seal-matters.html`.** The founder's point that the victim usually seals first, and that
   a sealed lie is on the record, as a public page linked from the home page. It offers the founder's sealed Standard v2.0
   (`Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf`) and its `.ots` for anyone to check.
+- **31 December 2026, one place for a receipt.** The verify page had two `.ots` uploads and three receipt downloads; it
+  has one upload that knows both kinds, and the files for machines are folded away. `ENGINE.md` §13.25.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

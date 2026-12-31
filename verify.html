@@ -274,6 +274,8 @@
   .custody-row:last-of-type { border-bottom: none; }
   .custody-label { font-family: 'Courier New', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #4A7EC7; flex-shrink: 0; }
   .custody-value { font-family: 'Courier New', monospace; font-size: 12px; color: #D5D8DD; word-break: break-all; text-align: right; }
+  /* A long label pushed its value off the edge of a phone: there the value goes under the label. */
+  @media (max-width: 600px) { .custody-row { display: block; } .custody-label { display: block; margin-bottom: 4px; } .custody-value { display: block; text-align: left; word-break: normal; overflow-wrap: anywhere; } }
   #custodyOts { word-break: normal; overflow-wrap: anywhere; }
   .custody-badge { word-break: normal; overflow-wrap: anywhere; display: inline-block; padding: 3px 14px; border-radius: 999px; font-size: 11px; letter-spacing: 0.08em; font-weight: 600; }
   .custody-badge.match { background: rgba(34, 139, 104, 0.15); border: 1px solid rgba(34, 139, 104, 0.4); color: #4ADE80; }
@@ -515,25 +517,29 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          unrelated network call hid them on a phone with a weak signal. -->
     <div class="custody-anchor" id="humanActionsBox" style="display:none">
       <h3>Your certificate</h3>
-      <p class="custody-caption">The <strong>certificate</strong> is the human copy: one printable page stating that this file is the file that was sealed, with its fingerprint, the seal, the time, and the Bitcoin block once it is confirmed. Print it, sign it, file it. The JSON below is the machine copy.</p>
+      <p class="custody-caption">The <strong>certificate</strong> is the human copy: one printable page stating that this file is the file that was sealed, with its fingerprint, the seal, the time, and the Bitcoin block once it is confirmed. Print it, sign it, file it.</p>
       <div style="text-align:center;margin-top:14px">
         <button class="btn btn-primary" id="verifyCertificateBtn" onclick="downloadVerifyCertificate()">Download your certificate (PDF)</button>
-      </div>
-      <h3>Your verification receipt</h3>
-      <p class="custody-caption">Your receipt records the verdict, including whether the fingerprint matches, the verification time (UTC), and the custody chain; a fingerprint of its custody record is submitted to OpenTimestamps for Bitcoin anchoring when available.</p>
-      <div style="text-align:center;margin-top:10px">
-        <button class="btn btn-outline" id="custodyReceiptBtn" onclick="downloadCustodyReceipt()">Download your verification receipt (JSON)</button>
       </div>
       <!-- Bitcoin confirmation arrives after sealing (typically 1-2 hours). The
            recipient holds the small .ots they were handed; the upgraded one is
            what that becomes. Either can be uploaded: the page polls the
            calendars itself and upgrades a pending receipt in place. -->
       <div id="otsUploadBox" style="display:none;text-align:center;margin-top:16px">
-        <p class="custody-caption">Have the <strong>.ots</strong> receipt? Upload it — <strong>either</strong> the small one you were given at sealing, or the upgraded one. The page asks the OpenTimestamps calendars itself: if Bitcoin has confirmed it, the block is named and the certificate is rebuilt with it. The one from today works too — it is upgraded here, not at another website.</p>
+        <p class="custody-caption">Have an <strong>.ots</strong> receipt? Upload it, <strong>either</strong> the small one you were given at sealing or the upgraded one. If Bitcoin has confirmed it, the page names the block; it is upgraded here, not at another website. The blockchain cannot be searched by a document's fingerprint, so the receipt is what finds the block. The one from the day of sealing is the best: it shows the earliest time.</p>
         <input type="file" id="otsReceiptInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleOtsReceiptUpload(this)">
         <button class="btn btn-outline" id="otsUploadBtn" onclick="document.getElementById('otsReceiptInput').click()">Upload the .ots receipt</button>
         <p class="custody-caption" id="otsUploadNote" style="display:none"></p>
       </div>
+      <!-- Files for machines, folded away: "Download all" carries what a person has to keep. -->
+      <details class="qr-seal-details" id="technicalFiles" style="margin-top:18px">
+        <summary>Your verification receipt (technical files)</summary>
+        <p class="custody-caption">These files are about this check, not the document, and most people do not need them. Your receipt records the verdict, including whether the fingerprint matches, the verification time (UTC), and the custody chain; a fingerprint of its custody record is submitted to OpenTimestamps for Bitcoin anchoring when available.</p>
+        <div style="text-align:center;margin-top:10px">
+          <button class="btn btn-outline" id="custodyReceiptBtn" onclick="downloadCustodyReceipt()">Download your verification receipt (JSON)</button>
+        </div>
+        <div id="custodyOtsActions" style="text-align:center;margin-top:12px"></div>
+      </details>
     </div>
 
     <div class="document-preview" id="previewBox">
@@ -828,6 +834,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { renderOlderLaterAnchor(null); } catch (e) {}
     voCustodyOts = null;
     voCustodyAnchor = null;
+    var custodyFilesReset = document.getElementById('custodyOtsActions');
+    if (custodyFilesReset) custodyFilesReset.innerHTML = '';
     voShareGen++;
     voShareCert = null;
     voCustodySettled = false;
@@ -3143,21 +3151,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function renderCustodyOtsActions() {
     var host = document.getElementById('custodyOtsActions');
-    if (!host) {
-      var box = document.getElementById('custodyBox');
-      if (!box) return;
-      host = document.createElement('div');
-      host.id = 'custodyOtsActions';
-      host.style.cssText = 'text-align:center;margin-top:12px';
-      box.appendChild(host);
-    }
+    if (!host) return;
     var html = '';
     if (voCustodyOts) {
       html += '<button class="btn btn-outline" id="custodyOtsBtn" onclick="downloadCustodyOts()">Download verification receipt (.ots)</button> ';
-    }
-    if (voCustodyAnchor && voCustodyAnchor.digest) {
-      html += '<input type="file" id="custodyOtsInput" accept=".ots,application/octet-stream" style="display:none" onchange="handleCustodyOtsUpload(this)">' +
-        '<button class="btn btn-outline" id="custodyOtsUploadBtn" onclick="document.getElementById(\'custodyOtsInput\').click()">Upload the verification .ots to check its Bitcoin anchor</button>';
     }
     html += '<p class="custody-caption" id="custodyOtsNote" style="display:none"></p>';
     host.innerHTML = html;
@@ -3177,9 +3174,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   // Upgrade and confirm the verification event's own receipt. It is tied to the
   // custody digest of THIS verification, never to the document's seal digest.
-  async function handleCustodyOtsUpload(input) {
-    var note = document.getElementById('custodyOtsNote');
-    function say(m) { if (note) { note.style.display = 'block'; note.textContent = m; } }
+  // The page has one upload button: handleOtsReceiptUpload reads which record a
+  // receipt is for and hands this verification's own receipt over with its say().
+  async function handleCustodyOtsUpload(input, say) {
     try {
       var f = input && input.files && input.files[0];
       if (!f) return;
@@ -3218,18 +3215,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var otsEl = document.getElementById('custodyOts');
       if (otsEl && checked) { otsEl.textContent = 'CONFIRMED — Bitcoin block #' + height; }
       renderCustodyOtsActions();
-      var n2 = document.getElementById('custodyOtsNote');
-      if (n2) {
-        n2.style.display = 'block';
-        n2.textContent = checked
-          ? 'Verification anchor CONFIRMED — Bitcoin block #' + height + (voCustodyAnchor.blockTime ? ', mined ' + voCustodyAnchor.blockTime : '') + ', path re-checked against two independent Bitcoin explorers. Download the certificate again to include it.'
-          : 'The receipt names Bitcoin block #' + height + ', but the chain could not be re-checked from this device, so it is not shown as confirmed.';
-      }
+      say(checked
+        ? 'Verification anchor CONFIRMED — Bitcoin block #' + height + (voCustodyAnchor.blockTime ? ', mined ' + voCustodyAnchor.blockTime : '') + ', path re-checked against two independent Bitcoin explorers. This is the record of this check, not the document. Download the certificate again to include it.'
+        : 'The receipt names Bitcoin block #' + height + ', but the chain could not be re-checked from this device, so it is not shown as confirmed.');
     } catch (e) {
       say(e && e.message ? e.message : String(e));
     }
   }
-  window.handleCustodyOtsUpload = handleCustodyOtsUpload;
 
   function downloadCustodyReceipt() {
     try {
@@ -3369,6 +3361,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var sum = window.VoOts.parseSummary(buf);
       if (!sum || !sum.valid) throw new Error('not a valid OpenTimestamps receipt');
       var receiptDigest = String(sum.digestHex || '').toLowerCase();
+      if (voCustodyAnchor && voCustodyAnchor.digest && receiptDigest === voCustodyAnchor.digest) {
+        await handleCustodyOtsUpload(input, say);
+        return;
+      }
       var candidates = [];
       function addDigest(h) { if (h && /^[0-9a-f]{64}$/i.test(String(h))) candidates.push(String(h).toLowerCase()); }
       addDigest(voLastAnchorView && voLastAnchorView.digestHex);
@@ -3378,6 +3374,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         throw new Error('this page could not work out which fingerprint to expect, so it cannot tie a receipt to this file');
       }
       if (candidates.indexOf(receiptDigest) < 0) {
+        if (/^vo-verification-/i.test(f.name || '')) {
+          throw new Error('this receipt is for an earlier check, not for the document. Upload the .ots you were given at sealing.');
+        }
         throw new Error('this receipt belongs to a different file \u2014 its digest matches neither this file nor the seal');
       }
       // A pending receipt is not a dead end. Upgrading it is a plain HTTP poll of
@@ -3911,7 +3910,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } else if (view.state === 'chain-unavailable') {
         anchorSummaryText = 'Bitcoin anchor: calendar attestation received — independent chain check unavailable';
       } else if (view.state === 'submitted') {
-        anchorSummaryText = 'Anchored to the Bitcoin blockchain by its .ots receipt, issued' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : ' through OpenTimestamps') + '. Confirmation normally follows within a couple of hours. The sealed file itself was not changed.';
+        anchorSummaryText = 'Anchored to the Bitcoin blockchain by its .ots receipt, issued' + (view.submittedAtUtc ? ' at ' + view.submittedAtUtc + ' (this device\'s clock)' : ' through OpenTimestamps') + '.';
       } else if (view.state === 'pending') {
         anchorSummaryText = lastVerifyVerdict === 'TAMPERED' || lastVerifyVerdict === 'CERT_DIFFERS'
           ? 'Bitcoin anchor: none found for this copy. A timestamp made for the original file does not cover a changed copy.'
@@ -3939,7 +3938,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       caption = 'The independent chain check could not be completed. The calendar attestation remains unconfirmed; the integrity verdict is unaffected.';
     } else if (view.state === 'submitted') {
       badge = '<span class="custody-badge seal_found">ANCHORED TO THE BITCOIN BLOCKCHAIN BY ITS .ots RECEIPT — confirmation normally follows within a couple of hours</span>';
-      caption = 'This file was already sealed by Verum Omnis, so it was not sealed again and no watermark was added: its bytes are unchanged. Only its SHA-256 digest was sent to the OpenTimestamps calendars. The seal time is the sealing device\'s clock; the anchor submission time is when a calendar accepted the digest, by this device\'s clock, which can be later when a file sealed offline is anchored afterwards. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block. A seal proves the truth of the record.';
+      caption = 'This .ots is a new one, made on this device when the file was checked, so it carries the submission time shown here and not the seal time. If you have the .ots from the day of sealing, keep it: it shows the earlier time. The sealed file was not changed, and only its SHA-256 digest was sent to the OpenTimestamps calendars. Once confirmed, the Bitcoin block proves the fingerprint existed no later than that block. A seal proves the truth of the record.';
     } else if (view.state === 'pending') {
       badge = '<span class="custody-badge no_seal">NO BLOCK FOUND YET — a new seal is normally confirmed within a couple of hours of sealing; or this digest was not submitted</span>';
       caption = 'The calendars returned no confirmed Bitcoin attestation for this exact digest. A recent seal may still be waiting for its block, but a missing or different digest is not proof of submission. If this was a password-protected delivery, the new receipt covers the encrypted copy—not the unprotected sender copy. Older encrypted deliveries may use the legacy digest recorded on their anchor certificate. Re-check with the exact delivered file and certificate. A confirmed anchor proves that the fingerprint existed no later than its Bitcoin block. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards.';

@@ -73,4 +73,6 @@ ok(sealedSha === '3fedd819d2623609bbb8980c54269fabcc005f2e2a60ee91a06d3666702d88
 const whyHtml = readFileSync('why-the-seal-matters.html', 'utf8');
 ok(whyHtml.includes('href="/Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf" download') && whyHtml.includes('href="/Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf.ots" download'), 'the page offers the sealed PDF and its .ots together');
 
+ok(/Lost the \.ots\? Put the sealed PDF into the verify page and it makes a new one\. The new one carries the later date, so keep the first\./.test(why), 'a lost .ots can be made again, with the later date');
+
 done('hybrid-protocol');

@@ -441,6 +441,23 @@ function stubPdfLib() {
     'the caption says the upgrade happens on this page');
 }
 
+// ---- §6e One place to upload a receipt (31 December 2026) -----------------
+{
+  const page = read('verify.html');
+  ok((page.match(/type="file"[^>]*accept="\.ots/g) || []).length === 1 && page.indexOf('custodyOtsInput') < 0,
+    'the page has one .ots upload button, not one for the document and one for the check');
+  ok(/receiptDigest === voCustodyAnchor\.digest\) \{\s*await handleCustodyOtsUpload\(input, say\);\s*return;/.test(page),
+    'that button knows this check\'s own receipt by its fingerprint and hands it on');
+  ok(page.indexOf('this receipt is for an earlier check, not for the document') > 0,
+    'the receipt of an earlier check is named for what it is');
+  const technical = page.slice(page.indexOf('<details class="qr-seal-details" id="technicalFiles"'), page.indexOf('id="previewBox"'));
+  ok(technical.indexOf('id="custodyReceiptBtn"') > 0 && technical.indexOf('id="custodyOtsActions"') > 0,
+    'the files for machines are folded away together');
+  ok(page.indexOf('The blockchain cannot be searched by a document\'s fingerprint, so the receipt is what finds the block') > 0 &&
+     page.indexOf('If you have the .ots from the day of sealing, keep it: it shows the earlier time') > 0,
+    'the page says why the receipt is needed and that a new one never replaces the first');
+}
+
 // ---- §7 The chain check reports a time only when two explorers agree ------
 {
   const ots = read('ots-proof.js');
