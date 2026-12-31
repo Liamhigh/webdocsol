@@ -59,4 +59,10 @@ ok(html.includes('The Hybrid Protocol (AI Paralegal Protocol)'), 'the inline rep
 
 ok(readFileSync('sitemap.xml', 'utf8').includes('hybrid-protocol.html'), 'sitemap lists the Hybrid Protocol page');
 
+// "Why the seal matters" (31 December 2026): linked from home, and within what a seal shows.
+const why = decode(readFileSync('why-the-seal-matters.html', 'utf8'));
+ok((home.match(/href="\/why-the-seal-matters\.html"/g) || []).length === 4 && readFileSync('sitemap.xml', 'utf8').includes('why-the-seal-matters.html'), 'homepage links "Why the seal matters" from the hero, the sealing section, the menu and the footer, and the sitemap lists it');
+ok(/The seal does not say who is guilty or whether a statement is true/.test(why) && /The blockchain holds the fingerprint, not the document/.test(why) && /Once it is confirmed there, no one can change that record/.test(why), 'the page says what a seal does not decide, what the blockchain holds, and when the record is fixed');
+ok(!/immutable|court[- ]?(?:approved|endorsed|validated)|proves (?:guilt|fraud)/i.test(why), 'the page claims no immutable file, court approval or proof of guilt');
+
 done('hybrid-protocol');

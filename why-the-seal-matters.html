@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="canonical" href="https://verumglobal.foundation/why-the-seal-matters.html">
+<link rel="icon" type="image/png" sizes="96x96" href="/images/favicon.png">
+<title>Why the Seal Matters — Verum Omnis</title>
+<meta name="description" content="Seal what you receive, the day you receive it. How a sealed document, anchored to the Bitcoin blockchain, stops anyone from quietly changing the paper later or denying what it said.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Why the Seal Matters — Verum Omnis">
+<meta property="og:description" content="Seal what you receive, the day you receive it. How a sealed document, anchored to the Bitcoin blockchain, stops anyone from quietly changing the paper later or denying what it said.">
+<meta property="og:url" content="https://verumglobal.foundation/why-the-seal-matters.html">
+<meta property="og:image" content="https://verumglobal.foundation/images/logo-full.png">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #040D1B;
+    color: #D5D8DD;
+    min-height: 100vh;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; }
+  a { color: #4A7EC7; }
+  a:hover { color: #F8F9FA; }
+  .container { max-width: 900px; margin: 0 auto; padding: 40px 20px 20px; }
+
+  .topnav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(4, 13, 27, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  .topnav-inner {
+    max-width: 1200px; margin: 0 auto;
+    min-height: 64px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 10px clamp(1rem, 4vw, 2.5rem);
+  }
+  .topnav-logo { display: flex; align-items: center; text-decoration: none; flex-shrink: 0; }
+  .topnav-logo img { height: 40px; width: auto; }
+  .topnav-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; }
+  .topnav-links a {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: #4A7EC7; text-decoration: none;
+  }
+  .topnav-links a:hover { color: #F8F9FA; }
+  .topnav-links a.active { color: #D4A843; }
+
+  .header { text-align: center; margin: 108px 0 36px; }
+  .header .logo-main { margin: 0 auto 20px; max-width: min(280px, 68vw); height: auto; }
+  .header .label {
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.15em;
+    color: #D4A843; margin-bottom: 14px;
+  }
+  .header h1 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(2.4rem, 7vw, 3.6rem);
+    font-weight: 300; color: #F8F9FA;
+    letter-spacing: -0.03em; line-height: 1.05;
+  }
+  .header .sub {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-style: italic; font-size: clamp(1.15rem, 3vw, 1.45rem);
+    color: #D4A843; margin-top: 12px;
+  }
+  .header .intro {
+    font-size: 1.05rem; color: #D5D8DD; margin: 18px auto 0;
+    max-width: 720px; line-height: 1.7;
+  }
+
+  section.block { margin-top: 56px; scroll-margin-top: 96px; }
+  section.block h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(1.7rem, 4vw, 2.15rem); font-weight: 400;
+    color: #F8F9FA; line-height: 1.15;
+  }
+  .gold-rule { height: 1px; background: linear-gradient(90deg, #D4A843 0%, rgba(212,168,67,0.1) 100%); border: none; margin: 12px 0 18px; }
+  .lead { font-size: 1.05rem; color: #F8F9FA; margin-bottom: 16px; }
+  section.block p { font-size: 1rem; line-height: 1.7; margin-bottom: 12px; }
+  section.block h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.35rem; font-weight: 500; color: #F8F9FA; margin: 22px 0 8px;
+  }
+
+  .callout {
+    background: #0A1628; color: #E6EAF1;
+    border-left: 3px solid #D4A843; border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .callout .lbl, .note .lbl {
+    font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600;
+    color: #D4A843; margin-bottom: 8px;
+  }
+  .callout p { margin: 0; font-size: 0.98rem; line-height: 1.65; color: #E6EAF1; }
+  .note {
+    background: rgba(212, 168, 67, 0.06);
+    border: 1px solid rgba(212, 168, 67, 0.35);
+    border-left: 3px solid #D4A843;
+    border-radius: 0 12px 12px 0;
+    padding: 16px 18px; margin: 16px 0;
+  }
+  .note p { margin: 0 0 10px; font-size: 0.98rem; }
+  .note p:last-child { margin-bottom: 0; }
+
+  ol.vsteps { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: v; }
+  ol.vsteps li {
+    position: relative; padding: 0 0 12px 36px; counter-increment: v; font-size: 0.98rem;
+  }
+  ol.vsteps li::before {
+    content: counter(v); position: absolute; left: 0; top: 0;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #040D1B; border: 1px solid #D4A843; color: #D4A843;
+    text-align: center; line-height: 22px;
+    font-family: 'Courier New', monospace; font-size: 12px;
+  }
+
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th {
+    background: #0A1628; color: #D4A843; text-align: left; font-weight: 600;
+    padding: 10px 12px; font-family: 'Courier New', monospace; font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid rgba(26, 46, 82, 0.5);
+  }
+  td {
+    padding: 10px 12px; vertical-align: top; line-height: 1.55;
+    border: 1px solid rgba(26, 46, 82, 0.5); color: #D5D8DD;
+  }
+  tr:nth-child(even) td { background: rgba(15, 52, 96, 0.12); }
+  td.file { color: #F8F9FA; font-weight: 600; width: 28%; }
+
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
+  .btn-gold {
+    display: inline-block; padding: 14px 22px; border-radius: 10px; text-decoration: none;
+    background: linear-gradient(135deg, #D4A843 0%, #b8942a 100%);
+    color: #040D1B; font-family: 'Courier New', monospace; font-size: 12px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-gold:hover { background: #E8C567; color: #040D1B; box-shadow: 0 0 20px rgba(212,168,67,0.3); }
+  .btn-outline {
+    display: inline-block; padding: 13px 22px; border-radius: 10px; text-decoration: none;
+    border: 1px solid #4A7EC7; color: #4A7EC7;
+    font-family: 'Courier New', monospace; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .btn-outline:hover { border-color: #D4A843; color: #D4A843; }
+
+  .site-footer {
+    margin-top: 64px; padding: 28px 20px 48px;
+    border-top: 1px solid rgba(26, 46, 82, 0.5);
+    text-align: center; font-size: 12px; color: #4A7EC7;
+    font-family: 'Courier New', monospace; text-transform: uppercase;
+    letter-spacing: 0.08em; line-height: 2;
+  }
+
+  @media (max-width: 800px) {
+    section.block { scroll-margin-top: 132px; }
+    .tablewrap { overflow: visible; }
+    table thead { display: none; }
+    table, tbody, tr, td { display: block; width: auto; }
+    table tr {
+      margin-bottom: 12px;
+      border: 1px solid rgba(26, 46, 82, 0.5);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table td { border: none; border-bottom: 1px solid rgba(26, 46, 82, 0.35); }
+    table tr td:last-child { border-bottom: none; }
+    td.file { width: auto; white-space: normal; }
+  }
+  @media (max-width: 560px) {
+    .header { margin-top: 128px; }
+    .topnav-links { gap: 8px 14px; }
+    .topnav-links a { font-size: 11px; }
+    .container { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<nav class="topnav" aria-label="Primary">
+  <div class="topnav-inner">
+    <a href="/" class="topnav-logo"><img src="/images/logo-full.png" alt="Verum Omnis"></a>
+    <div class="topnav-links">
+      <a href="/">Home</a>
+      <a href="/seal-document.html">Seal</a>
+      <a href="/why-the-seal-matters.html" class="active" aria-current="page">Why seal</a>
+      <a href="/cryptographic-sealing.html">Sealing</a>
+      <a href="/verify.html">Verify</a>
+      <a href="/documents-resources.html">Documents</a>
+      <a href="/constitution.html">Constitution</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+
+  <header class="header">
+    <img src="/images/logo-full.png" alt="Verum Omnis" class="logo-main">
+    <div class="label">For anyone holding a document</div>
+    <h1>Why the seal matters</h1>
+    <p class="sub">Seal what you receive, the day you receive it</p>
+    <p class="intro"><strong>Fraud usually depends on being able to change the paper later, or deny what it said. A seal takes that away.</strong> The document is fixed as it stood that day, with the writer's own words in it. It is usually the victim who seals first: they have the document, and they have every reason to protect it.</p>
+    <div class="cta-row">
+      <a class="btn-gold" href="/seal-document.html">Seal a document</a>
+      <a class="btn-outline" href="/verify.html">Check a sealed file</a>
+    </div>
+  </header>
+
+  <section class="block" id="how">
+    <h2>How it works</h2>
+    <hr class="gold-rule">
+    <ol class="vsteps">
+      <li><strong>Seal what you receive, the day you receive it.</strong> Use the original email or file, not a screenshot or a retyped copy.</li>
+      <li><strong>The file gets a fingerprint.</strong> Change one letter, one date or one figure, and the fingerprint is completely different.</li>
+      <li><strong>The fingerprint is anchored to the Bitcoin blockchain.</strong> Once it is confirmed there, no one can change that record, delete it or backdate it. Not the other side, not you, not Verum Omnis.</li>
+      <li><strong>Anyone can check it.</strong> With the sealed file and its .ots, a lawyer, an investigator or a court can test it without having to trust you or us.</li>
+    </ol>
+  </section>
+
+  <section class="block" id="other-side">
+    <h2>What the other side can try</h2>
+    <hr class="gold-rule">
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>If they &hellip;</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td class="file">change the document</td><td>The fingerprint is different. It fails when it is compared with your sealed original.</td></tr>
+          <tr><td class="file">make a false version and seal it</td><td>Their seal comes after yours, and they have put their own lie on the record.</td></tr>
+          <tr><td class="file">backdate it</td><td>They cannot. The blockchain record shows when a file already existed, and an earlier date cannot be added later.</td></tr>
+          <tr><td class="file">delete their copy</td><td>Yours is still there, and so is the record of its fingerprint.</td></tr>
+          <tr><td class="file">deny that it ever said that</td><td>The sealed copy shows exactly what you held, and by when.</td></tr>
+          <tr><td class="file">say that you changed it first</td><td>They must produce their own version. The two are compared, together with the email records on both sides.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <div class="lbl">What stays on the record</div>
+      <p>Sealing a lie does not hide it. It puts the lie on the record, in the writer's own words. The seal does not say who is guilty or whether a statement is true. It makes sure that the court sees what was really written.</p>
+    </div>
+  </section>
+
+  <section class="block" id="keep">
+    <h2>Keep two things together</h2>
+    <hr class="gold-rule">
+    <div class="note">
+      <p><strong>The sealed PDF and its .ots file,</strong> with a second copy somewhere safe.</p>
+      <p>The blockchain holds the fingerprint, not the document. That keeps your evidence private, but it cannot bring back a file you have lost.</p>
+    </div>
+    <p>Sealing is free for private citizens, police and law enforcement, worldwide.</p>
+    <div class="cta-row">
+      <a class="btn-gold" href="/seal-document.html">Seal a document</a>
+      <a class="btn-outline" href="/cryptographic-sealing.html">How a sealed file works</a>
+    </div>
+  </section>
+
+  <div class="site-footer">
+    Verum Omnis Foundation &mdash; Patent Pending<br>
+    Constitution v8.0 FINAL governs the platform &middot; v6.1 is the engine&rsquo;s operating instrument
+  </div>
+</div>
+
+</body>
+</html>

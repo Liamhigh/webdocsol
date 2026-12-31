@@ -628,6 +628,8 @@ marked.
 - **31 December 2026, the citation check on a real scan.** Both AIs found the same two wrong court names. Four repairs
   followed: short case names, dates in page feet, unanswered pairs asked again, and false "date not specified" lines.
   `ENGINE.md` §13.24.
+- **31 December 2026, `why-the-seal-matters.html`.** The founder's point that the victim usually seals first, and that
+  a sealed lie is on the record, as a public page linked from the home page.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no
