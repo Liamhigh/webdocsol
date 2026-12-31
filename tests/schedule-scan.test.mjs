@@ -135,7 +135,7 @@ const build = async (pages) => {
   const wide = ['He wrote that    the    deposit    was    paid    in    full    and that no second deposit was ever asked for by the agent.'];
   const w = E.voConfirmAiStatements([{ quote: 'the deposit was paid in full and that no second', page: 1 }, { quote: 'no second deposit was ever asked for', page: 1 }], wide).statements;
   ok(w.length === 2 && E.voConfirmAiPairs([{ a: w[0].id, b: w[1].id, because: 'x' }], w, wide).pairs.length === 0, 'an overlap is measured on the page, where the spaces are wider than in the quotation');
-  const run = (outcome, because) => { const p = JSON.parse(JSON.stringify(got.pairs)); p[0].because = because === undefined ? p[0].because : because; E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation: 'No other deposit is mentioned.' }], schedule); return R._voAiPairTier(p[0], schedule).tier; };
+  const run = (outcome, because) => { const p = JSON.parse(JSON.stringify(got.pairs)); p[0].because = because === undefined ? p[0].because : because; E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation: 'No other deposit is mentioned.' }], schedule); E.voApplyAgreement(p, [{ readers: ['deepseek', 'mistral'].map((reader) => ({ reader, outcome: 'ok', items: [{ id: 'R-01', both_can_be_true: false }] })) }], schedule); return R._voAiPairTier(p[0], schedule).tier; };
   ok(run('REMAINS') === 'D', 'a same-page pair with a reason, left standing by the antithesis pass, is [D]');
   ok(run('REMAINS', '') === 'I' && run('UNCLEAR') === 'I' && run('NONSENSE') === 'I', 'without the reason, or without a completed antithesis pass, it stays [I]');
 }

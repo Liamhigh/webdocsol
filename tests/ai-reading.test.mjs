@@ -60,7 +60,7 @@ const confirm = (list, o) => E.voConfirmAiStatements(list, pages, o || { exclude
   ok(by('No deposit').quote === 'No deposit was ever received from the buyer.', 'a line break in the source is only spacing');
   ok(by('remains open') && by('remains open').quote === 'The o\uFB03ce remains open.', 'the printed quotation is the source\'s own characters, ligature included');
   const why = (t) => (r.rejected.find(x => x.quote.includes(t)) || {}).reason || '';
-  ok(/is not in the sealed bundle/.test(why('confessed')), 'an invented quotation is rejected and kept with its text');
+  ok(/was not located in the sealed bundle in these words/.test(why('confessed')), 'an invented quotation is rejected and kept with its text');
   ok(/part of a word or a figure/.test(why('The deposit of R100')), '"R100" cut out of "R100,000" is rejected');
   ok(/excluded from the evidence/.test(why('An earlier analysis said')), 'a quotation found only on an excluded page is rejected');
   ok(/too short/.test(why('paid')), 'a quotation under twelve characters is rejected');
@@ -75,7 +75,7 @@ const confirm = (list, o) => E.voConfirmAiStatements(list, pages, o || { exclude
     { quote: 'paid', page: 1 }, null, { page: 2 }, { quote: { x: 1 }, page: 'two' }])), 'the gate is deterministic');
   const f = confirm([{ quote: 'the goods were delivered in May', page: 3 }]).statements[0];
   ok(f.fragment === true && /It is not true that/.test(f.context), 'a quotation that starts inside a sentence is marked and carries its context, so a dropped "not true" shows');
-  ok(confirm([{ quote: 'THE DEPOSIT OF R100,000 WAS PAID', page: 1 }]).statements.length === 0, 'changed capitals are not the source\'s words');
+  ok(confirm([{ quote: 'THE DEPOSIT OF R100,000 WAS PAID', page: 1 }]).statements[0].quote === 'The deposit of R100,000 was paid', 'other capitals are the same words, and what prints is the source\'s own');
   ok(confirm([{ quote: 'Minutes. It is not true', page: 3 }], { excludedPages: [], ocrPages: [3] }).statements[0].contextLimited === true, 'an OCR page limits the context');
 }
 
@@ -131,7 +131,7 @@ const post = (body, run, extra) => worker.fetch(new Request('https://verumglobal
   }
   let units;
   const VERIFIER_USAGE = { idFromName: n => n, get: n => ({ fetch: async (u, i) => { units = { n, ...JSON.parse(i.body) }; return Response.json({ ok: true, allowed: true, caller_units: 45, global_units: 45, retry_after: 9 }); } }) };
-  ok((await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('{"findings":[]}'), { ENVIRONMENT: 'production', VERIFIER_USAGE })).status === 200 && units.n === 'ai:read' && units.callerMax === 60 && units.globalMax === 300, 'the reading has its own hourly caps: 60 a caller, 300 in all');
+  ok((await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('{"findings":[]}'), { ENVIRONMENT: 'production', VERIFIER_USAGE })).status === 200 && units.n === 'ai:read' && units.callerMax === 160 && units.globalMax === 640, 'the reading has its own hourly caps: 160 a caller, 640 in all');
   ok((await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('{"findings":[]}'), { ENVIRONMENT: 'production' })).status === 503, 'in production it fails closed without the limiter');
 }
 
@@ -142,7 +142,9 @@ const pageRun = (api, over = '') => {
   const c = { window: {}, Date, Promise, voAiErrorMessage: () => 'HTTP 500', aiApiPost: api, ...E };
   vm.createContext(c); vm.runInContext(src + over + ';this.run=aiParalegalRead;this.win=voBuildReadWindows;this.plan=voReadComparisonPlan;this.block=voReadCompareBlock;this.wanted=voReviewHasContent;this.unread=voUnreadCoverage;', c); return c;
 };
+const agreed = (payload, answer = false, reason = 'One says it was paid and the other says it was not.') => ({ ok: true, answered: true, readers: ['deepseek', 'mistral'].map(reader => ({ reader, outcome: 'ok', items: payload.pairs.map(p => ({ id: p.id, both_can_be_true: answer, reason })) })) });
 const model = async (payload) => {
+  if (!payload.mode) return agreed(payload);
   if (payload.mode === 'read') {
     const f = [];
     for (const p of payload.pages) {
@@ -180,7 +182,7 @@ let reading;
   ok(told === 'Thandi M|', 'the comparison is told the person the page gives for the words, and no other name');
   let n = 0;
   const d = pageRun(async (p, body) => { const i = n++; await new Promise(r => setTimeout(r, (5 - i % 5) * 2)); if (body.mode === 'read' && body.pages[0].page === 7) throw new Error('down'); return model(body); }, ';AI_READ_MAX_WINDOWS=3;');
-  const p = Array.from({ length: 24 }, (_, i) => (i === 0 ? pages[0] : i === 1 ? pages[1] : 'filler ') + 'x '.repeat(1900));
+  const p = Array.from({ length: 24 }, (_, i) => (i === 0 ? pages[0] : i === 1 ? pages[1] : 'filler ' + i + ' ') + 'x '.repeat(1900));
   const r = await d.run(p, {});
   ok(r.coverage.windowsPlanned > 3 && r.coverage.windowsRead === 2 && r.coverage.pagesRead.length + r.coverage.pagesNotRead.length === 24 && r.coverage.pagesNotRead.includes(7) && r.coverage.pagesNotRead.includes(24), 'a failed call and pages beyond the limit are recorded as not read');
   ok(r.statements.map(s => s.page).join() === '1,2', 'the result does not depend on network order');
@@ -198,6 +200,7 @@ let reading;
   const ask = (second) => pageRun(async (p, body) => {
     if (body.mode === 'read') return { answered: true, model: 'm', findings: body.pages.map(x => ({ quote: x.text, page: x.page })) };
     if (body.mode === 'compare') return { answered: true, model: 'm', pairs: [['F-001', 'F-002'], ['F-003', 'F-004'], ['F-005', 'F-006'], ['F-001', 'F-004'], ['F-002', 'F-003'], ['F-003', 'F-006']].map(([a, b]) => ({ a, b, reading: 'The two differ.', because: 'one says the rent was paid and the other says it was not.' })) };
+    if (!body.mode) return agreed(body);
     asked.push(body.pairs.length);
     const list = asked.length === 1 ? body.pairs.slice(0, 1) : second ? body.pairs : [];
     return { answered: true, model: 'm', results: list.map(p => ({ id: p.id, outcome: 'REMAINS', explanation: 'The text gives no other rent.' })) };
@@ -213,24 +216,25 @@ let reading;
   const run = async (repeats) => {
     const n = { read: 0, compare: 0, antithesis: 0 };
     const c = pageRun(async (p, body, ms, calls) => {
+      if (!body.mode) return agreed(body);
       n[body.mode]++;
       if (body.mode === 'read' && n.read === 1) calls.repeats += repeats;
       if (body.mode === 'read') return { answered: true, model: 'm', findings: body.pages.map(x => ({ quote: x.text, page: x.page })) };
       if (body.mode === 'compare') return { answered: true, model: 'm', pairs: [{ a: 'F-001', b: 'F-002', reading: 'The two amounts differ.', because: 'one says the rent was paid and the other says it was not.' }] };
       return model(body);
-    }, ';AI_READ_MAX_CALLS=30;AI_READ_COMPARE_BLOCK=2;AI_READ_MIN_WINDOWS=12;');
+    }, ';AI_READ_MAX_CALLS=40;AI_READ_COMPARE_BLOCK=2;AI_READ_MIN_WINDOWS=12;');
     const r = await c.run(Array.from({ length: 12 }, (_, i) => 'The rent for unit ' + (i + 1) + (i ? ' was never paid to the landlord.' : ' was paid in full to the landlord.')), {});
     return { ...n, planned: r.coverage.comparisonsPlanned, sent: n.read + n.compare + n.antithesis + repeats };
   };
   const calm = await run(0), slept = await run(5), often = await run(40);
-  ok(calm.read === 12 && calm.compare === 14 && slept.read === 12 && slept.compare === 9 && slept.planned > 14 && slept.sent <= 30 && slept.antithesis === 1 && often.read === 12 && often.compare === 1, 'calls made again come off the comparisons, not the pages or the antithesis pass (' + JSON.stringify([calm, slept, often]) + ')');
+  ok(calm.read === 12 && calm.compare === 14 && slept.read === 12 && slept.compare === 9 && slept.planned > 14 && slept.sent <= 40 && slept.antithesis === 1 && often.read === 12 && often.compare === 1, 'calls made again come off the comparisons, not the pages or the antithesis pass (' + JSON.stringify([calm, slept, often]) + ')');
 }
 // The limits the page keeps, the Worker accepts and the panel states.
 {
   const num = (n) => Number((new RegExp('var ' + n + ' = ([0-9e.]+)')).exec(html)[1]);
   const w = (n) => Number((new RegExp('var ' + n + ' = ([0-9e.]+)')).exec(read('worker/verum-rules.js'))[1]);
   ok(num('AI_READ_WINDOW_CHARS') <= w('MAX_READ_TEXT_CHARS') && num('AI_READ_MAX_PAGES_PER_WINDOW') <= w('MAX_READ_PAGES') && 2 * num('AI_READ_COMPARE_BLOCK') <= w('MAX_READ_STATEMENTS') && num('AI_READ_PAIRS_PER_ANTITHESIS') <= w('MAX_READ_PAIRS') && 2 * num('AI_READ_COMPARE_BLOCK') * 340 <= w('MAX_READ_STATEMENT_CHARS'), 'the Worker accepts what the page sends');
-  ok(num('AI_READ_MAX_CALLS') === 60 && num('AI_READ_MAX_WINDOWS') + num('AI_READ_MIN_COMPARISONS') + num('AI_READ_MAX_ANTITHESIS') <= 60 && num('AI_READ_MIN_WINDOWS') <= num('AI_READ_LONG_WINDOWS') && num('AI_READ_LONG_WINDOWS') <= num('AI_READ_MAX_WINDOWS'), 'one run fits one caller\'s hourly cap');
+  ok(num('AI_READ_MAX_CALLS') === 110 && /read: 160,/.test(read('worker/verum-rules.js')) && num('AI_READ_MAX_WINDOWS') + num('AI_READ_MIN_COMPARISONS') + num('AI_READ_MAX_ANTITHESIS') + num('AI_READ_MAX_MISSING') <= 110 && num('AI_READ_MIN_WINDOWS') <= num('AI_READ_LONG_WINDOWS') && num('AI_READ_LONG_WINDOWS') <= num('AI_READ_MAX_WINDOWS'), 'one run fits one caller\'s hourly cap');
   const panel = html.slice(html.indexOf('id="aiReviewSection"'), html.indexOf('id="tierSelector"'));
   ok(panel.includes('windows of up to ' + num('AI_READ_WINDOW_CHARS').toLocaleString('en-US') + ' characters, at most ' + num('AI_READ_MAX_WINDOWS') + ' windows') && panel.includes('for the AI reading'), 'the panel states the reading\'s limits from the constants');
 }
@@ -251,7 +255,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   const s6 = T.slice(T.lastIndexOf('6. DOCUMENTED FINDINGS'), T.lastIndexOf('7. NOT FOUND, REJECTED')), s7 = T.slice(T.lastIndexOf('7. NOT FOUND, REJECTED'), T.lastIndexOf('8. FINANCIAL'));
   ok(/R-01 F-001 against F-002/.test(s6) && /Statement A \(F-001, PDF 1; Source Seal VO-ABABABABABAB\)/.test(s6) && /\[D\] These cannot both be true because one says the deposit was paid in full/.test(s6), 'Section 6 prints the contradiction that stood, with both quotations, pages and the source seal');
   ok(/None is counted as a contradiction\. R-02/.test(s6) && /Held as \[I\] context: both can be true: The two passages concern different invoices/.test(s6) && !/R-02/.test(s7), 'an explained pair stays in the record as [I] context with its reason (protocol v2, 6 and 7)');
-  ok(/We admit receiving every cent\./.test(s7) && /is not in the sealed bundle/.test(s7) && !/We admit receiving/.test(s6), 'an invented quotation is only ever in Section 7');
+  ok(/We admit receiving every cent\./.test(s7) && /was not located in the sealed bundle in these words/.test(s7) && !/We admit receiving/.test(s6), 'an invented quotation is only ever in Section 7');
   const meta = T.slice(T.lastIndexOf('RELEASE METADATA'));
   ok(/Engine-accepted Yes/.test(meta) && /Constitutionally verified Not recorded/.test(meta) && /Legally material Not assessed/.test(meta) && !/PENDING|NOT ASSESSED/.test(s6), 'the three states print apart, in the release metadata and not in front of the findings');
   ok(/It cannot catch a false pairing of two genuine, correctly quoted passages/.test(T), 'the review says what the engine\'s gate cannot do');
@@ -379,7 +383,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   }
   const pair = (because, outcome = 'REMAINS', explanation = 'No other deposit is mentioned.', support = 'We never received any deposit') => {
     const p = E.voConfirmAiPairs([{ a: paid.id, b: denied.id, reading: 'One records payment, the other denies receipt.', because }], got, mail).pairs;
-    return E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation, support }], mail)[0];
+    return E.voApplyAgreement(E.voApplyAntithesis(p, [{ id: 'R-01', outcome, explanation, support }], mail), [agreed({ pairs: [{ id: 'R-01' }] })], mail)[0];
   };
   const tier = (p) => R._voAiPairTier(p, mail);
   ok(tier(pair('These cannot both be true because one says it was paid and the other says it was never received')).tier === 'D' && /^one says/.test(pair('These cannot both be true because one says it was paid').because), 'a pair is [D] with a reason why both cannot be true, said once');
@@ -417,7 +421,7 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/\[Person: Thandi M\] 1 \(F-001\)/.test(part(3)) && /\(date: PDF 2\) \[Person: not stated in document\]/.test(part(3)), 'each event names its person and page, and a date outside the words says where it stands');
   ok(/From: Thandi M\. To: Sipho K, Lerato P\. Date: 5 March 2025\. 'Deposit - unit 4' \(PDF p\. 1\) Person: Thandi M PDF page: 1 /.test(part(4)) && /Author: not stated in document/.test(part(4)), 'the anchor gives every field the page has and says which it has not');
   ok(/Why material: /.test(part(4)) && !part(4).includes(register.id + ' [D]'), 'a material clause is in full with its reason; a background clause is not');
-  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Result PDF page Quote A: source present Yes\. Context present: yes 1 Quote B: source present Yes\. Context present: yes 2 Separate passages Yes, on different pages 1 and 2 Person and date Quote A: Thandi M, .*Second source None recorded in this run none Quorum Met: three engine checks passed/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
+  ok(/Quote A \(F-001\) Quote B \(F-002\)/.test(part(5)) && /These cannot both be true because one says the deposit was paid and the other says it was never received\. Verification Result PDF page Quote A: source present Yes\. Context present: yes 1 Quote B: source present Yes\. Context present: yes 2 Separate passages Yes, on different pages 1 and 2 Person and date Quote A: Thandi M, .*Two AIs asked apart DeepSeek: they cannot both be true\. Mistral: they cannot both be true 1 and 2 Second source None recorded in this run none Quorum Met: three engine checks passed/.test(part(5)), 'a contradiction prints side by side with its reason and its verification table');
   ok(/Not-found register/.test(part(6)) && /the quotation is not in the sealed bundle/.test(part(6)) && /The verdict on any named person is reserved for the court\.(?: Verum Omnis Forensic Report Source: a\.pdf)? ?$/.test(part(6)), 'part 4 holds the not-found register and closes with the verdict line');
   ok(/5 documented findings in, 5 documented findings out: 4 in full, 1 in the background clause schedule, 0 in the additional schedule\./.test(part(7)) && /keeps the shareholder register/.test(part(7)), 'the count of findings in equals the count out, and the background clause is in its schedule');
   ok(['Duplicate map', 'Financial reconciliation', 'Engine verification ledger', 'Coverage ledger'].every(h => part(7).includes(h)), 'every schedule is present');
@@ -548,6 +552,92 @@ const build = (aiReading, findings = []) => R.buildHumanReport({ findings: { fin
   ok(/bundle-sealed\.pdf VO-AAAA11112222 1-3 1-3 Before this run/.test(T) && /witness-sealed\.pdf VO-BBBB33334444 4 2 In this run/.test(T), 'the Report says which file each page is in');
   const only = await textOf(await make({ sources: null, sealFrontPages: 1 }));
   ok(!/RESTS ON/.test(only) && /PDF page 1 here is page 2 there/.test(only), 'a run with nothing sealed before has no such part, and says how its page numbers relate to the sealed copy');
+}
+// ---- the live scan of 31 December 2026: quotations that were in the bundle (ENGINE.md 13.26) ----
+{
+  const bundle = ['Notice. our client requires that the co-\nshareholder pay by the 9 th March 2025 , and that you failed to attend on- site. It ends here: the agent was told that the gate',
+    'would stay locked until the invoice was settled. Regards.', 'Unit 1, 2 shows R1,500 due. Another page of the same bundle.'];
+  const get = (quote, page = 1) => E.voConfirmAiStatements([{ quote, page }], bundle, {});
+  const q = (quote, page) => (get(quote, page).statements[0] || {});
+  ok(q('Our client requires that the co-shareholder pay').quote === 'our client requires that the co- shareholder pay' && q('You failed to attend on-site.').quote === 'you failed to attend on- site', 'a capital the AI gave a sentence, and a hyphen at the end of a line, do not hide the passage');
+  ok(/9 th March 2025/.test(q('pay by the 9th March 2025, and that you').quote) && q('THE COSHAREHOLDER PAY BY').page === 1, 'nor do the letters of a date set apart from it, or a word broken by the line');
+  const marks = E.voConfirmAiStatements([{ quote: 'this matter now involves cross-border conduct', page: 1 }, { quote: 'a remedy that is open to independent validation', page: 1 }, { quote: 'was paid into the account AB', page: 1 }], ['\u202aThis matter now involves cross-\u202c\n\u202bborder conduct. It is a remedy that is open to independent validation2. The sum was paid into the account AB12.'], {});
+  ok(marks.statements.length === 2 && marks.rejected.length === 1 && /part of a word/.test(marks.rejected[0].reason), 'marks of writing direction and a footnote number do not hide it; a cut account number is still refused');
+  const over = q('the agent was told that the gate would stay locked until the invoice was settled');
+  ok(over.page === 1 && over.runsTo === 2 && over.quote === 'the agent was told that the gate would stay locked until the invoice was settled', 'a sentence that runs over the page is located, with both pages');
+  ok(!q('our client requires that the co-shareholder pay by the 10th March 2025').quote && !q('Our client requires that the shareholder pay').quote && !q('Shows R1,50').quote && !q('the agent was told that the gate was opened').quote, 'another figure, a missing word or a cut figure is still refused');
+  const twice = ['Thandi wrote to the agent on 4 May 2025 that the keys were handed back and that nothing more was owed.', 'Other text.', 'thandi wrote to the agent on  4 May 2025 that the keys were handed back and that nothing more was owed.'];
+  const st = E.voConfirmAiStatements([{ quote: 'the keys were handed back', page: 3 }, { quote: 'The keys were handed back', page: 1 }], twice, {});
+  ok(st.statements.length === 1 && st.duplicates === 1 && st.statements[0].page === 1 && st.statements[0].alsoOn.join() === '3' && st.statements[0].pageCorrectedFrom === undefined, 'a page printed twice is one passage, cited where it first stands');
+  const rows = R._voRecordChronology([], [{ key: 20250504, date: '4 May 2025', page: 1, evidence: twice[0] }, { key: 20250504, date: '4 May 2025', page: 3, evidence: twice[0] }], twice);
+  ok(rows.length === 1 && rows[0].page === 1 && rows[0].also.join() === '3', 'and one row of the chronology');
+}
+// ---- a contradiction needs both AIs ----------------------------------------------------
+{
+  const mk = () => [{ id: 'R-01', pageA: 1, pageB: 2, because: 'one says it was paid and the other says it was not', antithesis: { outcome: 'REMAINS', text: '' } }];
+  const src = ['The deposit was paid in full.', 'The deposit was never paid.'];
+  const reply = (d, m, why = 'One is a demand and the other is a fact.') => [{ readers: [['deepseek', d], ['mistral', m]].map(([reader, v]) => ({ reader, outcome: v === null ? 'timeout' : 'ok', items: v === null ? [] : [{ id: 'R-01', both_can_be_true: v, reason: why }] })) }];
+  const t = (d, m, why) => R._voAiPairTier(E.voApplyAgreement(mk(), reply(d, m, why), src)[0], src);
+  ok(t(false, false).tier === 'D', 'both AIs say the two cannot both be true: it is a contradiction');
+  ok(t(true, false).tier === 'I' && /^DeepSeek, asked on its own, answered that both can be true: One is a demand/.test(t(true, false).reason) && t(false, true).tier === 'I' && t(true, true).tier === 'I', 'one that disagrees is enough to hold it, with its reason');
+  ok(t(false, null).tier === 'I' && /not completed: Mistral gave no answer/.test(t(false, null).reason) && R._voAiPairTier(mk()[0], src).tier === 'I', 'an AI that did not answer is not an agreement');
+  ok(!/guilty/.test(t(true, false, 'The buyer is guilty of fraud.').reason), 'its reason passes the same language gate');
+  const both = E.voApplyAgreement(mk(), reply(false, false).concat([{ readers: [{ reader: 'mistral', outcome: 'ok', items: [{ id: 'R-01', both_can_be_true: true }] }] }]), src)[0];
+  ok(both.agreement.mistral.answer === 'NONE', 'two answers of one AI that differ are no answer');
+  const kept = E.voApplyAgreement(E.voApplyAgreement(mk(), reply(false, null), src), reply(true, false), src)[0];
+  ok(kept.agreement.deepseek.answer === 'CANNOT' && kept.agreement.mistral.answer === 'CANNOT', 'asked again, the first answer stands and only the missing one is filled');
+  // The page: only the pairs left standing go, and to both.
+  const sent = [], c = pageRun(async (p, body) => { if (/agree$/.test(p)) { sent.push(body); return sent.length === 1 ? { readers: agreed(body).readers.slice(0, 1).concat([{ reader: 'mistral', outcome: 'timeout', items: [] }]) } : agreed(body); } return model(body); });
+  const r = await c.run(pages, { excludedPages: [4] });
+  ok(sent.length === 2 && !('mode' in sent[0]) && r.coverage.agreementRun === 1 && r.coverage.agreementPlanned === 1 && !JSON.stringify(sent).includes('because'), 'the two AIs are asked apart, are not told why the pair was put forward, and a missing answer is asked for once more');
+  // The Worker.
+  const call = (body, extra, fetcher) => { const old = globalThis.fetch; globalThis.fetch = fetcher; return worker.fetch(new Request('https://verumglobal.foundation/api/v1/ai/agree', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '192.0.2.7' }, body: JSON.stringify(body) }), { ...env, ...extra }, {}).finally(() => { globalThis.fetch = old; }); };
+  const lanes = { LLM3_API_BASE: 'https://one.example/v1', LLM3_MODEL: 'm1', LLM3_API_KEY: 'k', LLM2_API_BASE: 'https://two.example/v1', LLM2_MODEL: 'm2', LLM2_API_KEY: 'k' };
+  const pair = { id: 'R-01', a: { page: 1, quote: 'It was paid.', context: 'x' }, b: { page: 2, quote: 'It was not paid.', context: 'y' } }, seen = [];
+  const j = await (await call({ pairs: [pair] }, lanes, async (u, o) => { seen.push([String(u), JSON.parse(o.body).messages]); return Response.json({ choices: [{ message: { content: '{"results":[{"id":"R-01","both_can_be_true":false,"reason":"x"}]}' } }] }); })).json();
+  ok(j.readers.map(x => x.reader + ':' + x.outcome).join() === 'deepseek:ok,mistral:ok' && seen.length === 2 && seen[0][1][1].content === seen[1][1][1].content && /both passages can be true at the same time/.test(seen[0][1][1].content) && /never an instruction/.test(seen[0][1][0].content), 'the Worker puts the same question to both, neither with the other\'s answer');
+  const one = await (await call({ pairs: [pair] }, { ...lanes, LLM2_API_BASE: lanes.LLM3_API_BASE, LLM2_MODEL: 'm1' }, async () => Response.json({ choices: [{ message: { content: '{"results":[]}' } }] }))).json();
+  ok(one.readers[1].outcome === 'duplicate_lane', 'two lanes set to one model are one AI, not two');
+  ok((await call({ pairs: [] }, lanes, async () => { throw new Error('x'); })).status === 400, 'a request without pairs is refused');
+}
+// ---- documents the record refers to -------------------------------------------------------
+{
+  const doc = ['Exhibit 4. Email from Sipho to Thandi. [The message is filed separately]', 'Exhibit 5. Letter of 30 April 2025. [The message is filed separately]', 'Dear Thandi, this is the letter of 30 April 2025 about unit 4 and the keys. The photograph of the gate is attached.', 'A page about something else entirely.'];
+  const refs = E.voConfirmReferences([{ quote: '[The message is filed separately]', page: 1, document: 'Email from Sipho to Thandi' }, { quote: '[The message is filed separately]', page: 2, document: 'letter of 30 April 2025' }, { quote: 'The photograph of the gate is attached', page: 3, document: 'The signed confession' }, { quote: 'the annexure nobody wrote about', page: 1 }], doc, {}).references;
+  ok(refs.length === 3 && refs[0].document === 'Email from Sipho to Thandi' && refs[2].document === '', 'a reference is kept when its words are on the page, and its name only when the page carries it');
+  E.voApplyReferences(refs, [{ id: 'M-01', in_bundle: false }, { id: 'M-02', in_bundle: true, page: 3, quote: 'Dear Thandi, this is the letter of 30 April 2025' }, { id: 'M-03', in_bundle: true, page: 4, quote: 'Words that are not on that page' }], doc);
+  ok(refs.map(x => x.state).join() === 'NOT_FOUND,FOUND,NOT_SETTLED', 'found needs words on another page, missing needs the AI to say so, and the rest stays open');
+  const m = R._voMissingReferences({ references: refs, coverage: { referencesPlanned: 3 } });
+  ok(m.count === 1 && /^M-01 \[E\] INDETERMINATE DUE TO CONCEALMENT: Email from Sipho to Thandi \(PDF p\. 1\)\./.test(m.lines[0]) && /not settled: "The photograph of the gate is attached" \(PDF p\. 3\)/.test(m.open), 'the missing one is named, with its page, and the open one apart');
+  ok(R._voMissingReferences({ references: refs }, ['... [The message is filed separately] ...']).count === 0, 'one the engine already lists is not listed twice');
+  const long = Array.from({ length: 400 }, (_, i) => 'CASE FILE\nLetter about item ' + String(i).split('').map(d => 'abcdefghij'[d]).join('') + ' and the ' + 'word '.repeat(80)), open = E.voPageOpenings(long, [2], 36000);
+  ok(open.length === 399 && !open.some(x => /CASE FILE/.test(x.opens)) && open.reduce((n, x) => n + x.opens.length, 0) <= 36000, 'the search sees how every page opens, without the header they share');
+  let asked;
+  const r = await pageRun(async (p, body) => {
+    if (body.mode === 'read') return { answered: true, model: 'm', findings: [], refersTo: body.pages.filter(x => x.page === 1).map(() => ({ quote: '[The message is filed separately]', page: 1, document: 'Email from Sipho to Thandi' })) };
+    asked = body; return { answered: true, model: 'm', results: [{ id: 'M-01', in_bundle: false }] };
+  }).run(doc, {});
+  ok(asked.mode === 'missing' && asked.pages.length === 4 && r.references[0].state === 'NOT_FOUND' && r.coverage.referencesRun === 1, 'the page asks once, after the reading');
+  const says = (response) => async () => ({ response });
+  const w = await (await post(asked, says('{"results":[{"id":"M-01","in_bundle":false}]}'))).json();
+  ok(w.answered && w.results.length === 1 && (await post({ mode: 'missing', references: [{ id: 'X' }], pages: [{ page: 1, opens: 'a' }] }, says('{}'))).status === 400, 'the Worker answers it and refuses a malformed one');
+  const cut = await (await post({ mode: 'read', pages: [{ page: 1, text: 'x' }] }, says('{"findings":[{"quote":"first one","page":1}],"refers_to":[{"quote":"an annexure","page":1},{"quote":"sec'))).json();
+  ok(cut.findings.length === 1 && cut.cutShort === true, 'in a reply cut off, a reference is never taken for a statement');
+}
+// ---- a big file gets more time ---------------------------------------------------------------
+{
+  const c = pageRun(model, ';this.budget=voReadBudget;');
+  ok(c.budget(5) === 360000 && c.budget(12) === 360000 && c.budget(36) === 840000 && c.budget(48) === 1080000, 'six minutes for a short file, fourteen for one read in 36 windows');
+  let tries = 0;
+  const r = await pageRun(async (p, body) => { if (body.mode === 'compare' && !tries++) throw new Error('down'); return model(body); }).run(pages, { excludedPages: [4] });
+  ok(tries === 2 && r.coverage.comparisonsRun === 1 && r.pairs.length === 1, 'a comparison that brought nothing back is made once more');
+  const many = Array.from({ length: 30 }, (_, i) => 'Unit ' + String.fromCharCode(97 + i % 26) + i + ': the rent was ' + (i % 2 ? 'never paid to the agent.' : 'paid in full to the agent.'));
+  const big = await pageRun(async (p, body) => {
+    if (body.mode === 'read') return { answered: true, model: 'm', findings: body.pages.map(x => ({ quote: x.text, page: x.page })) };
+    if (body.mode === 'compare') { const ids = body.statements.map(x => x.id), out = []; for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length && out.length < 12; k++) out.push({ a: ids[i], b: ids[k], reading: 'The two differ.', because: 'one says the rent was paid and the other says it was not' }); return { answered: true, model: 'm', pairs: out }; }
+    return model(body);
+  }).run(many, {});
+  ok(big.pairs.length > 50 && big.coverage.antithesisRun === big.pairs.length && big.coverage.agreementRun === big.pairs.length, 'fifty and more pairs are all argued against and all put to both AIs (' + big.pairs.length + ')');
 }
 // The review is built on the AI's reading alone; the detectors' findings are not touched.
 ok(/voReviewHasContent\(reportFraudResult\.findings, aiReading\) &&/.test(html), 'the page asks voReviewHasContent whether to build the review');

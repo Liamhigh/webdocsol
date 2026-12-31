@@ -24,7 +24,8 @@ function voAiFold(text) {
   var out = '', at = [], end = [];
   for (var i = 0; i < text.length; i++) {
     var ch = text[i];
-    if (ch === '\u00ad' || ch === '\u200b' || ch === '\ufeff') continue;
+    // Characters that print nothing: soft hyphens, joiners and marks of writing direction.
+    if (/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/.test(ch)) continue;
     if (/\s/.test(ch)) {
       if (out && out[out.length - 1] !== ' ') { out += ' '; at.push(i); end.push(i + 1); }
       else if (out) end[end.length - 1] = i + 1;
@@ -50,6 +51,62 @@ function voAiUnquoted(folded) {
   }
   return out;
 }
+// The same page for a third look, when neither of the first two found the words. The
+// live scan of 31 December 2026 listed 23 quotations as absent and at least 17 of them
+// stood in the bundle: the AI had given a sentence a capital, the page had set the
+// letters of "9th" apart from the 9, or a line had ended on the hyphen of "on-site".
+// Capitals, a hyphen between two letters, the space before a mark and the space inside
+// "9 th" are layout. Every word and every figure must still match, and the page's own
+// characters are what is printed.
+// `joined` also drops the hyphen itself, for a word the page broke at the end of a line.
+function voAiLoose(folded, joined) {
+  var out = { text: '', at: [], end: [], source: folded.source }, t = folded.text.toLowerCase(), i;
+  function letter(ch) { return !!ch && /[a-z\u00c0-\u024f]/.test(ch); }
+  for (i = 0; i < t.length; i++) {
+    var ch = t[i];
+    if (ch === '"') continue;
+    if (ch === '-' && letter(t[i - 1])) {
+      var on = t[i + 1] === ' ' ? i + 2 : i + 1;
+      if (letter(t[on])) { if (!joined) { out.text += '-'; out.at.push(folded.at[i]); out.end.push(folded.end[on - 1]); } i = on - 1; continue; }
+    }
+    if (ch === ' ' && (/^ [,;:!?)]/.test(t.slice(i, i + 2)) || /^ \.(?!\d)/.test(t.slice(i, i + 3)))) continue;
+    if (ch === ' ' && /\d/.test(t[i - 1] || '') && /^ (?:st|nd|rd|th)(?![a-z])/.test(t.slice(i, i + 4))) continue;
+    if (ch === ' ' && out.text[out.text.length - 1] === ' ') continue;
+    out.text += ch; out.at.push(folded.at[i]); out.end.push(folded.end[i]);
+  }
+  return out;
+}
+function voAiLooseNeedle(needle, joined) { return voAiLoose(voAiFold(needle), joined).text.trim().replace(/[\s.,;:!?]+$/, '').replace(/^[\s.,;:!?]+/, ''); }
+// Words that begin at the foot of one page and end at the top of the next. Both parts
+// are whole words, together they are every word of the quotation, and only a header or
+// a footer stands between them. Returns { head, tail } as voAiLocateOn gives them.
+var VO_AI_SPAN_GAP = 420;
+function voAiAcrossPages(here, next, needle) {
+  var words = needle.split(' ');
+  for (var k = words.length - 2; k >= 2; k--) {
+    var a = words.slice(0, k).join(' '), b = words.slice(k).join(' ');
+    if (a.length < 8 || b.length < 8) continue;
+    var i = here.text.lastIndexOf(a), j = next.text.indexOf(b);
+    if (i < 0 || j < 0 || here.text.length - i - a.length > VO_AI_SPAN_GAP || j > VO_AI_SPAN_GAP) continue;
+    var from = Math.max(0, i - 200), cut = { text: here.text.slice(from), at: here.at.slice(from), end: here.end.slice(from), source: here.source };
+    var head = voAiLocateOn(cut, a), tail = voAiLocateOn(next, b);
+    if (head && !head.cut && tail && !tail.cut) return { head: head, tail: tail };
+  }
+  return null;
+}
+// Pages that repeat an earlier page word for word: { page: the first page that has it }.
+// Spacing and capitals are ignored and a page with little text is never matched, as in
+// the Report's duplicate map (voDuplicatePages).
+function voRepeatedPages(pageTexts, excluded) {
+  var seen = {}, out = {};
+  (pageTexts || []).forEach(function (t, i) {
+    if ((excluded || []).indexOf(i + 1) >= 0) return;
+    var k = String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (k.length < 80) return;
+    if (seen['=' + k]) out[i + 1] = seen['=' + k]; else seen['=' + k] = i + 1;
+  });
+  return out;
+}
 // The quote on one page: { quote, context, fragment } in the source's own
 // characters, { cut: true } when it matches only part of a word or a figure
 // ("R100" inside "R100,000"), or null.
@@ -62,7 +119,8 @@ function voAiLocateOn(folded, needle) {
     var j = i + needle.length, before = hay.slice(Math.max(0, i - 2), i), after = hay.slice(j, j + 5);
     var first = needle[0], last = needle[needle.length - 1];
     if ((/[A-Za-z0-9]/.test(first) && /[A-Za-z0-9]$/.test(before)) ||
-        (/[A-Za-z0-9]/.test(last) && /^[A-Za-z0-9]/.test(after)) ||
+        // The number of a footnote set against the last word ("validation2. ") is not part of it.
+        (/[A-Za-z0-9]/.test(last) && /^[A-Za-z0-9]/.test(after) && !(/[a-z]{5}$/.test(needle) && /^\d{1,2}(?:[.,;:]?(?: |$))/.test(after))) ||
         (/\d/.test(first) && /\d[.,]$/.test(before)) ||
         (/\d/.test(last) && (/^[.,]\d/.test(after) || /^ \d{3}(?!\d)/.test(after)))) { cut = true; continue; }
     var a = folded.at[i], b = folded.end[j - 1];
@@ -233,7 +291,7 @@ function voAiDateOn(raw, quote, pageText) {
 function voConfirmAiStatements(proposals, pageTexts, opts) {
   opts = opts || {};
   var pages = Array.isArray(pageTexts) ? pageTexts : [], excluded = opts.excludedPages || [], ocr = opts.ocrPages || [];
-  var folded = pages.map(voAiFold), unquoted = null;
+  var folded = pages.map(voAiFold), unquoted = null, loose = null, joined = null, repeated = voRepeatedPages(pages, excluded);
   var out = { statements: [], rejected: [], duplicates: 0 }, seen = {};
   (Array.isArray(proposals) ? proposals : []).forEach(function (raw) {
     var p = raw && typeof raw === 'object' ? raw : {};
@@ -256,10 +314,30 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
     }
     look(folded, needle);
     if (!hit && !cut && !onExcluded) look(unquoted || (unquoted = folded.map(voAiUnquoted)), needle.replace(/"/g, ''));
+    // The third look, and then the two pages a sentence runs across.
+    var over = 0, soft = '';
+    if (!hit && !cut && !onExcluded) {
+      loose = loose || folded.map(voAiLoose); soft = voAiLooseNeedle(proposed.replace(/^["'\u2018-\u201d]+/, ''));
+      if (soft.length >= VO_AI_READ_MIN_QUOTE) look(loose, soft);
+      if (!hit && !cut && !onExcluded && soft.length >= VO_AI_READ_MIN_QUOTE) look(joined || (joined = folded.map(function (f) { return voAiLoose(f, true); })), voAiLooseNeedle(proposed.replace(/^["'\u2018-\u201d]+/, ''), true));
+      if (!hit && !cut && !onExcluded && soft.length >= VO_AI_READ_MIN_QUOTE * 2) for (i = 0; i < order.length && !hit; i++) {
+        var pg = order[i];
+        if (pg >= pages.length || excluded.indexOf(pg) >= 0 || excluded.indexOf(pg + 1) >= 0) continue;
+        var two = voAiAcrossPages(loose[pg - 1], loose[pg], soft);
+        if (!two) continue;
+        page = pg; over = pg + 1;
+        hit = Object.assign({}, two.head, { quote: two.head.quote + ' ' + two.tail.quote, context: two.head.context + ' [PDF p. ' + over + '] ' + two.tail.context });
+      }
+    }
+    // A repeated page is one passage. The first page that has it is cited.
+    if (hit && !over && repeated[page]) {
+      var first = voAiLocateOn(folded[repeated[page] - 1], voAiFold(hit.quote).text);
+      if (first && !first.cut) { if (claimed === page) claimed = repeated[page]; page = repeated[page]; hit = first; }
+    }
     if (!hit) return reject(onExcluded ? 'the quotation stands only on a page excluded from the evidence (an earlier analysis, a template or a seal page)'
       : cut ? 'the quotation matches only part of a word or a figure in the sealed text'
-      : 'the quotation is not in the sealed bundle');
-    var key = page + '|' + needle;
+      : 'the quotation was not located in the sealed bundle in these words');
+    var key = page + '|' + voAiLooseNeedle(hit.quote);
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = true;
     // What the AI said about the passage and the page does not carry: kept, with the reason.
@@ -293,6 +371,7 @@ function voConfirmAiStatements(proposals, pageTexts, opts) {
       document: src.fields, documentNotFound: src.notFound, documentUnconfirmed: src.unlabelled, contractClause: p.contractClause === true, clauseNames: names.fields.author || '', detailsNotFound: lost, raisedBy: [],
       documentDateKey: sent.dateKey, documentDateAmbiguous: sent.dateAmbiguous,
       date: when.date, dateKey: when.dateKey, dateInQuote: when.dateInQuote, dateAmbiguous: when.dateAmbiguous,
+      runsTo: over || undefined, alsoOn: over ? [] : Object.keys(repeated).map(Number).filter(function (n) { return repeated[n] === page; }),
       quote: hit.quote, page: page, at: hit.start, to: hit.end, context: hit.context, fragment: hit.fragment,
       pageCorrectedFrom: claimed !== page ? (claimed > 0 ? claimed : null) : undefined,
       speaker: labelled ? speaker : '', speakerUnconfirmed: named && !labelled && !byPage ? speaker : '', speakerRejected: speaker && !named && !byPage ? speaker : '',
@@ -437,4 +516,96 @@ function voApplyAntithesis(pairs, replies, pageTexts) {
     p.antithesis = { outcome: o, text: said.text, withheld: said.withheld, integritySignal: said.signal, unsupported: guess, support: o === 'EXPLAINED' ? support : '' };
   });
   return pairs;
+}
+
+// The check by two AIs (founder, 31 December 2026: a contradiction prints only when both
+// AIs agree that the two statements cannot both be true). DeepSeek and Mistral are each
+// asked on their own; neither sees what the other said or why the pair was put forward.
+// replies: [{ readers: [{ reader, outcome, items: [{ id, both_can_be_true, reason }] }] }].
+// A reader that gave no usable answer for a pair is recorded as not having answered.
+var VO_AI_READERS = ['deepseek', 'mistral'];
+function voApplyAgreement(pairs, replies, pageTexts) {
+  var said = {};
+  (Array.isArray(replies) ? replies : []).forEach(function (reply) {
+    (reply && Array.isArray(reply.readers) ? reply.readers : []).forEach(function (r) {
+      if (!r || VO_AI_READERS.indexOf(r.reader) < 0 || r.outcome !== 'ok' || !Array.isArray(r.items)) return;
+      r.items.forEach(function (x) {
+        if (!x || typeof x.id !== 'string' || typeof x.both_can_be_true !== 'boolean') return;
+        var k = r.reader + '|' + x.id;
+        // Two answers that differ for one pair are no answer.
+        if (said[k] && said[k].both_can_be_true !== x.both_can_be_true) { said[k] = { both_can_be_true: null }; return; }
+        if (!said[k]) said[k] = x;
+      });
+    });
+  });
+  (pairs || []).forEach(function (p) {
+    var was = p.agreement || {}, out = {};
+    VO_AI_READERS.forEach(function (name) {
+      var x = said[name + '|' + p.id];
+      if (was[name] && was[name].answer !== 'NONE') { out[name] = was[name]; return; }
+      if (!x || x.both_can_be_true === null) { out[name] = { answer: 'NONE', text: '' }; return; }
+      var why = voAiReading(x.reason, [pageTexts[p.pageA - 1], pageTexts[p.pageB - 1]], [p.pageA, p.pageB]);
+      out[name] = { answer: x.both_can_be_true ? 'BOTH_CAN' : 'CANNOT', text: why.text, withheld: why.withheld };
+    });
+    p.agreement = out;
+  });
+  return pairs;
+}
+function voAgreementComplete(p) { return !!p.agreement && VO_AI_READERS.every(function (n) { return p.agreement[n] && p.agreement[n].answer !== 'NONE'; }); }
+
+// Documents the record says are attached, enclosed or relied on, as the AI listed them
+// while reading: [{ quote, page, document }]. The engine keeps one whose quotation it
+// located, and prints the name only when the page carries it. The same document named in
+// the same words on several pages is one entry.
+var VO_AI_MAX_REFERENCES = 60;
+function voConfirmReferences(raw, pageTexts, opts) {
+  var gate = voConfirmAiStatements((Array.isArray(raw) ? raw : []).map(function (x) { return x && typeof x === 'object' ? { quote: x.quote, page: x.page } : {}; }), pageTexts, opts);
+  var by = {}, names = {}, out = [];
+  (Array.isArray(raw) ? raw : []).forEach(function (x) { if (x && x.quote) { var k = voAiLooseNeedle(voAiClean(x.quote, 600)), n = voAiClean(x.document, 160); names[k + '|' + Number(x.page)] = n; if (!names[k]) names[k] = n; } });
+  gate.statements.forEach(function (s) {
+    var page = voAiLoose(voAiFold(pageTexts[s.page - 1])), k = voAiLooseNeedle(s.quote), name = names[k + '|' + (s.pageCorrectedFrom || s.page)] || names[k] || '', on = name && voAiLocateOn(page, voAiLooseNeedle(name));
+    name = on && !on.cut ? on.quote : '';
+    var key = voAiLooseNeedle(name || s.quote);
+    if (by[key]) { if (by[key].pages.indexOf(s.page) < 0) by[key].pages.push(s.page); return; }
+    out.push(by[key] = { quote: s.quote, page: s.page, pages: [s.page], document: name, state: 'NOT_LOOKED_FOR' });
+  });
+  var kept = out.slice(0, VO_AI_MAX_REFERENCES);
+  kept.forEach(function (x, n) { x.id = voAiId('M-', n + 1, 2); });
+  return { references: kept, more: out.length - kept.length };
+}
+// The answers to "is this document in the bundle?": [{ id, in_bundle, page, quote }]. A
+// document counts as found only when the words given for it stand on the page given, and
+// that is not a page that merely mentions it. It counts as missing only when the AI says
+// it found none. Anything else stays open.
+function voApplyReferences(refs, results, pageTexts) {
+  var by = {};
+  (Array.isArray(results) ? results : []).forEach(function (r) { if (r && typeof r.id === 'string' && !by[r.id]) by[r.id] = r; });
+  (refs || []).forEach(function (x) {
+    var r = by[x.id];
+    if (!r || typeof r.in_bundle !== 'boolean') return;
+    if (!r.in_bundle) { x.state = 'NOT_FOUND'; return; }
+    var n = Number(r.page), words = voAiLooseNeedle(voAiClean(r.quote, 300));
+    var hit = n >= 1 && n <= pageTexts.length && x.pages.indexOf(n) < 0 && words.length >= VO_AI_READ_MIN_QUOTE ? voAiLocateOn(voAiLoose(voAiFold(pageTexts[n - 1])), words) : null;
+    if (hit && !hit.cut) { x.state = 'FOUND'; x.foundOn = n; } else x.state = 'NOT_SETTLED';
+  });
+  return refs;
+}
+// The opening words of every page, so that a document can be looked for by what its first
+// page says. A line that a third of the pages carry is the bundle's own header.
+function voPageOpenings(pageTexts, excluded, room) {
+  var count = {}, lines = (pageTexts || []).map(function (t) {
+    var l = String(t || '').split(/\n+/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean), once = {};
+    l.forEach(function (x) { var k = x.toLowerCase().replace(/\d+/g, '#'); if (!once[k]) { once[k] = true; count[k] = (count[k] || 0) + 1; } });
+    return l;
+  });
+  var list = [], often = Math.max(3, lines.length / 3), each;
+  lines.forEach(function (l, i) {
+    if ((excluded || []).indexOf(i + 1) >= 0) return;
+    var t = l.filter(function (x) { return count[x.toLowerCase().replace(/\d+/g, '#')] < often; }).join(' ');
+    // A page that holds nothing but lines other pages share is still a page to look at.
+    t = t || l.join(' ');
+    if (t) list.push({ page: i + 1, opens: t });
+  });
+  each = Math.max(40, Math.min(220, Math.floor(room / Math.max(1, list.length))));
+  return list.map(function (x) { return { page: x.page, opens: x.opens.slice(0, each) }; });
 }

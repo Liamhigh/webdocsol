@@ -633,6 +633,10 @@ marked.
   (`Verum-Omnis-Standard-v2.0-sealed-VO-98209308AC65.pdf`) and its `.ots` for anyone to check.
 - **31 December 2026, one place for a receipt.** The verify page had two `.ots` uploads and three receipt downloads; it
   has one upload that knows both kinds, and the files for machines are folded away. `ENGINE.md` §13.25.
+- **31 December 2026, two AIs on every contradiction.** Four of five printed contradictions were two things that can both
+  be true, and quotations that were in the file were called missing. DeepSeek and Mistral must now both agree before a pair
+  is [D]; quotations are found across capitals, hyphens and page breaks; documents a page refers to are looked for; long
+  screenshots are read in parts; big files get more time. `ENGINE.md` §13.26.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

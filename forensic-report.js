@@ -4466,7 +4466,7 @@ function narrativeBlocks(narr) {
 // toward UNDER-splitting on purpose: merging two sentences at worst drops one
 // extra compliant sentence, while over-splitting puts fragments in the record.
 var VO_DOT = '\x01'; // sentinel; never present in extracted PDF text
-var VO_ABBREV_RE = /\b(?:mr|mrs|ms|dr|prof|hon|adv|inc|ltd|pty|cc|co|corp|no|nos|vs|v|etc|eg|ie|al|st|ave|rd|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|p|pp|para|paras|s|ss|cl|art|sec|fig|ch|ex)\.(?=\s|$)/gi;
+var VO_ABBREV_RE = /\b(?:mr|mrs|ms|dr|prof|hon|adv|inc|ltd|pty|cc|co|corp|no|nos|vs|v|etc|eg|ie|al|st|ave|rd|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|p|pp|para|paras|s|ss|cl|art|sec|fig|ch|ex)\.(?=\s|[,;:)]|$)/gi;
 
 function splitSentences(text) {
   var masked = String(text || '')
@@ -6446,10 +6446,11 @@ var VO_AI_STATE_TEXT = 'Each was located by the engine at its page';
 var VO_AI_SECTION6_CAP = 60;
 function voAiReadingView(air, quoteSources) {
   var v = { asked: !!air, ran: !!(air && air.ran), reason: (air && air.reason) || '', statements: [], standing: [], explained: [], open: [],
-    rejected: [], byId: {}, submitted: 0, located: 0, coverage: (air && air.coverage) || {}, models: (air && Array.isArray(air.models)) ? air.models : [] };
+    rejected: [], references: [], byId: {}, submitted: 0, located: 0, coverage: (air && air.coverage) || {}, models: (air && Array.isArray(air.models)) ? air.models : [] };
   if (!v.ran) return v;
   v.statements = Array.isArray(air.statements) ? air.statements : [];
   v.rejected = Array.isArray(air.rejected) ? air.rejected : [];
+  v.references = Array.isArray(air.references) ? air.references : [];
   v.located = v.statements.length;
   v.submitted = v.located + v.rejected.filter(function (x) { return x && x.kind === 'statement'; }).length; v.duplicates = air.duplicates | 0;
   v.statements.forEach(function (x) { v.byId[x.id] = x; });
@@ -6487,11 +6488,14 @@ function voAiCoverageLines(v) {
   var c = v.coverage, L = [];
   function pg(list) { return list && list.length ? list.length + ' (' + pageRanges(list) + ')' : 'none'; }
   L.push('Pages in the bundle: ' + (c.pagesTotal | 0) + '. Read in full: ' + pg(c.pagesRead) + '.');
+  if ((c.pagesRepeated || []).length) L.push('Not read again, because the text of the page is that of an earlier page, word for word: ' + pg(c.pagesRepeated) + '.');
   L.push('Read in part, because a segment was not answered or the reply was cut short: ' + pg(c.pagesPartlyRead) + '.');
   L.push('Not read, because the call failed or the time or call limit was reached: ' + pg(c.pagesNotRead) + '.');
   L.push('No machine-readable text: ' + pg(c.pagesWithoutText) + '. Excluded as an earlier analysis, a template or a seal page: ' + pg(c.pagesExcluded) + '.');
   L.push('Comparisons of the located statements completed: ' + (c.comparisonsRun | 0) + ' of ' + (c.comparisonsPlanned | 0) + ((c.comparisonsRun | 0) < (c.comparisonsPlanned | 0) ? '. Contradictions between statements that were not compared are not listed anywhere in this review' : '') + '.');
   L.push('Pairs that went through the antithesis pass: ' + (c.antithesisRun | 0) + ' of ' + (c.antithesisPlanned | 0) + '.');
+  L.push('Pairs it left standing on which DeepSeek and Mistral both answered: ' + (c.agreementRun | 0) + ' of ' + (c.agreementPlanned | 0) + '.');
+  if (c.referencesPlanned) L.push('Documents the pages refer to that were looked for in the bundle: ' + (c.referencesRun | 0) + ' of ' + c.referencesPlanned + '.');
   if (v.duplicates) L.push('Repeated proposals counted once: ' + v.duplicates + '.');
   return L;
 }
@@ -6786,6 +6790,8 @@ async function buildHumanReport(opts) {
     if (x.pageCorrectedFrom !== undefined) notes.push('The AI gave ' + (x.pageCorrectedFrom ? 'PDF ' + x.pageCorrectedFrom : 'no page') + '; the engine located the words at PDF ' + x.page + '.');
     if (x.speakerUnconfirmed) notes.push('Speaker NOT CONFIRMED: the AI attributes these words to "' + san(x.speakerUnconfirmed) + '". The name stands near the passage, but the page does not label the passage with it.');
     if (x.speakerRejected) notes.push('The AI named a speaker whose name does not stand near the passage, so none is given.');
+    if (x.runsTo) notes.push('The words begin at the foot of PDF ' + x.page + ' and end at the top of PDF ' + x.runsTo + '.');
+    if ((x.alsoOn || []).length) notes.push('The same words stand again at PDF ' + pageRanges(x.alsoOn) + '.');
     if (x.contextLimited) notes.push('Context LIMITED: the page was read by OCR; check the words against the page image.');
     voAnchorBlock(ctx, x);
     if (x.contractClause) notes.push(voWhyMaterial(x, air.byId) || 'Background clause: the engine\'s fixed rule found no dispute document that raises its subject.');
@@ -6802,6 +6808,7 @@ async function buildHumanReport(opts) {
     var tier = voAiPairTier(p, data.quoteSources);
     ctx.para(tier.tier === 'D' ? '[D] ' + voBecauseLine(tier.because) : 'Held as [I] context: ' + withPeriod(san(tier.reason)), { size: 9.5, font: ctx.f.timesBold, after: 3 });
     ctx.para('Antithesis pass: ' + ({ REMAINS: 'no explanation was found in the text around the two passages.', EXPLAINED: 'the text around the passages offers an explanation under which both can stand.', UNCLEAR: p.antithesis.unsupported ? 'the AI gave an explanation, but no words of the record carry it.' : 'the text supplied was not enough to say.', NOT_RUN: 'not completed.' })[p.antithesis.outcome] + (anti ? ' ' + anti : '') + (p.antithesis.support ? ' The record says: "' + san(p.antithesis.support) + '"' : ''), { size: 9.5, after: 3 });
+    if (voAgreementLine(p)) ctx.para(voAgreementLine(p), { size: 9.5, after: 3 });
     if (!anti && p.antithesis.withheld) ctx.para('The antithesis pass gave a reply that is withheld: ' + san(p.antithesis.withheld) + '.', { size: 9, color: GRAY, after: 3 });
     if (p.integritySignal || p.antithesis.integritySignal) ctx.para('Integrity signal [E]: the AI suggested that a document may have been altered. That is a signal, not a finding. Examine the originals.', { size: 9, after: 3 });
     if (p.contextLimited) ctx.para('Context LIMITED: a page was read by OCR; check the words against the page image.', { size: 9, color: GRAY, after: 3 });
@@ -7198,7 +7205,8 @@ async function buildHumanReport(opts) {
   ctx.newBodyPage();
   ctx.heading('10. MISSING DOCUMENTS REGISTER');
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
-  var gone = voMissingMediaLines(fr.recordIntegrity);
+  var missRef = voMissingReferences(air, reg.examination.filter(voMissingRecord).map(voMissingLine));
+  var gone = voMissingMediaLines(fr.recordIntegrity).concat(missRef.lines);
   if (gone.length) ctx.para(VO_MISSING_NOTE, { size: 9, color: GRAY, after: 5 });
   if (missing.length) {
     ctx.para('Documents, clauses, signatures or references the record points to and does not contain. Each is something to obtain, not a finding against anyone.', { size: 9.5, font: ctx.f.timesItalic, color: GRAY, after: 8 });
@@ -7208,9 +7216,10 @@ async function buildHumanReport(opts) {
       ctx.bullet(voMissingLine(me) + ' To obtain: ' + withPeriod(hintFor(me.f)), { size: 9 });
     }
   } else if (!gone.length) {
-    ctx.para('The engine recorded no reference to a document absent from the bundle. That does not establish that the bundle is complete.', { size: 10, after: 6 });
+    ctx.para('No reference to a document absent from the bundle was recorded. That does not establish that the bundle is complete.', { size: 10, after: 6 });
   }
   gone.forEach(function (t) { ctx.bullet(t, { size: 9 }); });
+  if (missRef.open) ctx.para(missRef.open, { size: 9, after: 6 });
 
   // ---- 11. MATTERS RESOLVED, LIMITED OR NOT ESTABLISHED ----------------------
   ctx.newBodyPage();
@@ -7562,7 +7571,8 @@ var VO_VERDICT_LINE = 'The verdict on any named person is reserved for the court
 var VO_STATUS_LINE = 'DOCUMENTED FINDINGS — PRESENCE IN SEALED BUNDLE VERIFIED.';
 var VO_REPORT_STATEMENT_CAP = 80;
 // A contradiction is [D] only when the AI has said why both cannot be true, the
-// antithesis pass found no explanation and the sentence passes the gates.
+// antithesis pass found no explanation, two AIs asked apart both say that they cannot
+// both be true, and the sentence passes the gates.
 // Otherwise it is [I], with the reason. Two separate passages of one page count
 // (founder, 31 December 2026): a schedule, a letter or an affidavit that sets both
 // sides out together states them on the same page. The engine's own fixed rules,
@@ -7572,12 +7582,32 @@ function voAiPairTier(p, quoteSources) {
   // The pages stand beside the two passages, so the sentence does not repeat them.
   function said(t) { return voAiPrintable(t, pp, quoteSources).replace(/\s*\(pp?\. [\d, ]+\)\.?$/, ''); }
   function ctxt(reason) { return { tier: 'I', because: '', reason: reason }; }
-  var because = said(p.because);
+  var because = said(p.because), two = voAgreementOf(p, said);
   if (o === 'EXPLAINED') return ctxt('both can be true: ' + (said(p.antithesis.text) || 'the text around the passages offers an explanation') + (p.antithesis.support ? '. The record says: "' + san(p.antithesis.support).replace(/[.\s]+$/, '') + '"' : ''));
   if (p.antithesis && p.antithesis.unsupported) return ctxt('the AI gave an explanation, but no words of the record carry it, so it settles nothing either way');
   if (o !== 'REMAINS') return ctxt(o === 'UNCLEAR' ? 'the text supplied does not settle whether both can be true' : 'the search for an ordinary explanation was not completed');
+  if (!two.both) return ctxt(two.reason);
   if (!because) return ctxt(p.becauseWithheld ? 'the reason given for why both cannot be true is withheld because ' + p.becauseWithheld : 'no usable reason was given for why both cannot be true');
   return { tier: 'D', because: because, reason: '' };
+}
+// The check by two AIs (founder, 31 December 2026): DeepSeek and Mistral are each asked on
+// their own whether both passages can be true. Unless both say no, the pair is [I]: the
+// live scan of that day printed five contradictions, and four of them were two things
+// that can both be true. The engine does not judge the pair; it records the two answers.
+function voAgreementOf(p, said) {
+  var a = p.agreement || {}, names = ['deepseek', 'mistral'];
+  var can = names.filter(function (n) { return a[n] && a[n].answer === 'BOTH_CAN'; }), none = names.filter(function (n) { return !a[n] || (a[n].answer !== 'BOTH_CAN' && a[n].answer !== 'CANNOT'); });
+  if (can.length) {
+    var why = can.map(function (n) { return said ? said(a[n].text) : ''; }).filter(Boolean)[0] || '';
+    return { both: false, reason: can.map(voReaderName).join(' and ') + ', asked on ' + (can.length > 1 ? 'their' : 'its') + ' own, answered that both can be true' + (why ? ': ' + why : '') };
+  }
+  if (none.length) return { both: false, reason: 'the check by two AIs was not completed: ' + none.map(voReaderName).join(' and ') + ' gave no answer' };
+  return { both: true, reason: '' };
+}
+function voAgreementLine(p) {
+  var a = p.agreement;
+  if (!a) return '';
+  return 'Two AIs were asked, each on its own, if both can be true. ' + ['deepseek', 'mistral'].map(function (n) { return voReaderName(n) + ': ' + ({ CANNOT: 'no', BOTH_CAN: 'yes' }[(a[n] || {}).answer] || 'no answer given'); }).join('. ') + '.';
 }
 // "These cannot both be true because ..." - the sentence the [D] test requires.
 function voBecauseLine(because) { return 'These cannot both be true because ' + withPeriod(because); }
@@ -7648,17 +7678,20 @@ function voRecordChronology(statements, events, pageTexts) {
       if (giver[x.page] === undefined) giver[x.page] = v; else if (giver[x.page] !== v) giver[x.page] = '';
     });
   });
+  // A page that repeats an earlier one tells the same event, so it is one row.
+  var same = voFirstCopies(pageTexts);
   var rows = statements.filter(voIsEvent).map(function (x) {
-    return { key: x.dateKey, date: x.date, page: x.page, id: x.id, quote: x.quote, reading: x.reading, person: voPersonOf(x), near: x.dateInQuote !== true, ambiguous: x.dateAmbiguous === true };
+    return { also: x.alsoOn || [], key: x.dateKey, date: x.date, page: x.page, id: x.id, quote: x.quote, reading: x.reading, person: voPersonOf(x), near: x.dateInQuote !== true, ambiguous: x.dateAmbiguous === true };
   });
   (events || []).forEach(function (ev) {
     if (!ev || !ev.key || !ev.page) return;
-    var t = norm(ev.evidence || ev.what);
+    var t = norm(ev.evidence || ev.what), on = same[ev.page];
     if (!t) return;
+    if (on) ev = Object.assign({}, ev, { page: on });
     // The heading of a message is not an event of its own when the message is listed.
     if (/^(?:From|To|Sent|Date|Subject):/.test(String(ev.evidence || '')) && statements.some(function (x) { return x.page === ev.page && x.documentDateKey === ev.key; })) return;
-    var same = rows.some(function (r) { var q = norm(r.quote); return r.page === ev.page && r.key === ev.key && (q.indexOf(t) >= 0 || t.indexOf(q) >= 0); });
-    if (!same) rows.push({ key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || 'not stated in document' + (giver[ev.page] ? '; the page is from ' + giver[ev.page] : ''), near: false, ambiguous: false });
+    var told = rows.some(function (r) { var q = norm(r.quote); return r.page === ev.page && r.key === ev.key && (q.indexOf(t) >= 0 || t.indexOf(q) >= 0); });
+    if (!told) rows.push({ also: Object.keys(same).map(Number).filter(function (n) { return same[n] === ev.page; }), key: ev.key, date: String(ev.date || ''), page: ev.page, id: '', quote: String(ev.evidence || ev.what), reading: '', person: (Array.isArray(ev.who) ? ev.who : []).map(san).filter(Boolean).join(', ') || 'not stated in document' + (giver[ev.page] ? '; the page is from ' + giver[ev.page] : ''), near: false, ambiguous: false });
   });
   return rows.sort(function (a, b) { var i = a.id || '~', j = b.id || '~'; return a.key - b.key || a.page - b.page || (i < j ? -1 : i > j ? 1 : a.quote < b.quote ? -1 : a.quote > b.quote ? 1 : 0); });
 }
@@ -7677,6 +7710,13 @@ function voDuplicatePages(pageTexts) {
   });
   return out;
 }
+// { a repeated page: the first page with that text }
+function voFirstCopies(pageTexts) {
+  var out = {};
+  voDuplicatePages(pageTexts).forEach(function (d) { for (var i = d.from; i <= d.to; i++) out[i] = d.ofFrom + (i - d.from); });
+  return out;
+}
+function voAlsoOn(list) { return list && list.length ? '; again at p. ' + pageRanges(list) : ''; }
 // The founder's phrase for a missing record (ruling of 24 December 2026, the same
 // as the Fraud Firewall): it is always followed by what is missing, and it
 // describes the record, never a person. Only an entry that names something the
@@ -7696,6 +7736,20 @@ function voMissingMediaLines(ri) {
     return '[E] ' + VO_MISSING_PHRASE + ': media from the chat export at PDF p. ' + m.page + '. The export' + (m.omitted ? ' says that media was left out ' + m.omitted + (m.omitted === 1 ? ' time' : ' times') : '') + (m.omitted && k ? ' and' : '') +
       (k ? ' names ' + k + (k === 1 ? ' media file' : ' media files') + ' (' + some + '). The engine cannot match a file name to a picture, so check whether the bundle holds ' + (k === 1 ? 'it' : 'them') : '') + '.';
   });
+}
+// Documents the pages say exist (an annexure, an attachment, a letter) that the AI looked
+// for among the opening words of every page. `quotes` holds the lines already printed.
+function voMissingReferences(air, quotes) {
+  var refs = (air && Array.isArray(air.references) ? air.references : []), had = (quotes || []).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  function where(x) { return 'PDF p. ' + (x.pages && x.pages.length ? x.pages.slice(0, 8).join(', ') + (x.pages.length > 8 ? ' and ' + (x.pages.length - 8) + ' more' : '') : x.page); }
+  function short(t, k) { return '"' + capText(san(String(t || '')).replace(/^["\u201c\s]+|["\u201d\s]+$/g, ''), k, '...') + '"'; }
+  var gone = refs.filter(function (x) { return x.state === 'NOT_FOUND' && !(x.quote.length > 20 && had.indexOf(x.quote.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()) >= 0); });
+  var open = refs.filter(function (x) { return x.state === 'NOT_SETTLED' || x.state === 'NOT_LOOKED_FOR'; }), more = Math.max(0, ((air && air.coverage && air.coverage.referencesPlanned) | 0) - refs.length);
+  return {
+    count: gone.length,
+    lines: gone.map(function (x) { return x.id + ' [E] ' + VO_MISSING_PHRASE + ': ' + (x.document ? san(x.document) : 'a document the page refers to') + ' (' + where(x) + '). The page says: ' + short(x.quote, 240) + '. The AI looked through the opening words of every page and did not find it.'; }),
+    open: open.length || more ? 'Whether these are in the bundle was not settled: ' + open.slice(0, 20).map(function (x) { return (x.document ? san(x.document) : short(x.quote, 90)) + ' (' + where(x) + ')'; }).join('; ') + (open.length > 20 || more ? (open.length ? '; and ' : '') + (Math.max(0, open.length - 20) + more) + ' more' : '') + '.' : ''
+  };
 }
 // The bullet for one completeness entry, in the Report and in the Ledger.
 function voMissingLine(e) {
@@ -7853,7 +7907,7 @@ async function buildRecordReport(opts) {
   ].concat(!src && opts.sealFrontPages ? [{ k: 'Page numbers', v: voPageNumbersNote(opts.sealFrontPages) }] : [])).concat([
     { k: 'Seal of this report', v: 'In the footer of every page. It is not the source seal.' },
     { k: 'Seal of the Ledger', v: opts.ledgerAbsent ? 'No Ledger was made in this run: ' + withPeriod(san(opts.ledgerAbsent)) : opts.ledgerSealId ? san(opts.ledgerSealId) : 'On the Ledger itself' },
-    { k: 'Pages examined', v: (several ? 'The files have ' + data.pageCount + ' pages together. ' : 'The bundle has ' + data.pageCount + ' pages. ') + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
+    { k: 'Pages examined', v: (several ? 'The files have ' + data.pageCount + ' pages together. ' : 'The bundle has ' + data.pageCount + ' pages. ') + (air.ran ? 'The AI read ' + (cov.pagesRead || []).length + ' in full.' + ((cov.pagesRepeated || []).length ? ' ' + cov.pagesRepeated.length + ' more carry the same text as an earlier page and were read there.' : '') : 'The AI did not read them: ' + san(air.reason || 'no AI reading was supplied') + '. This report rests on the engine\'s own reading and is less complete.') + (engUnread.length ? ' The engine could not read ' + engUnread.length + '.' : '') },
     { k: 'Source anchoring', v: anchoring },
     { k: 'Starting jurisdiction', v: cites && cites.country && cites.countryBasis === 'gps' ? san(cites.country) + ' (GPS, as entered by the sealer)' : (JURIS_LABEL[home.home] || home.home) + (home.homeBasis === 'gps' ? ' (GPS, as entered by the sealer)' : home.homeBasis === 'record' ? ' (named in the record)' : ' (default; no GPS was given)') },
     { k: 'Jurisdictions the documents name', v: jurisList.length ? jurisList.map(function (j) { return j.name + ' (PDF p. ' + j.pages.join(', ') + ')'; }).join('; ') + '. These are candidates. No local statute is applied as governing law; the court decides which law governs.' : 'None was recorded in this run.' },
@@ -7880,7 +7934,8 @@ async function buildRecordReport(opts) {
     return t ? withPeriod(t).replace(/\.$/, '') + ' (' + x.p.id + ', PDF p. ' + (x.p.pageA === x.p.pageB ? x.p.pageA : x.p.pageA + ' and ' + x.p.pageB) + ').' : '';
   }).filter(Boolean), headed = false;
   function shortHead() { if (headed) return; headed = true; ctx.gap(6); ctx.subHeading('What the record shows, in short', { keepWith: 40 }); }
-  var absent = reg.examination.filter(voMissingRecord).length + voMissingMediaLines(fr.recordIntegrity || {}).length;
+  var missRef = voMissingReferences(air, reg.examination.filter(voMissingRecord).map(voMissingLine));
+  var absent = reg.examination.filter(voMissingRecord).length + voMissingMediaLines(fr.recordIntegrity || {}).length + missRef.count;
   if (lead.length || absent) {
     shortHead();
     lead.forEach(function (t) { ctx.bullet(t, { size: 10.5 }); });
@@ -7904,7 +7959,7 @@ async function buildRecordReport(opts) {
   if (chron.length) {
     ctx.table([{ key: 'd', title: 'Date', w: 84 }, { key: 'w', title: 'What the record states', w: 350 }, { key: 'p', title: 'PDF page', w: 70 }], chron.map(function (r) {
       var said = voAiPrintable(r.reading, [r.page], qs).replace(/\s*\(p\. \d+\)\.?$/, '.');
-      return { d: san(r.date) + (r.ambiguous ? ' #' : ''), w: (said ? said + ' ' : '') + q(r.quote, 260) + (r.near ? ' (date: PDF ' + r.page + ')' : '') + ' [Person: ' + r.person + ']', p: r.page + (r.id ? ' (' + r.id + ')' : '') };
+      return { d: san(r.date) + (r.ambiguous ? ' #' : ''), w: (said ? said + ' ' : '') + q(r.quote, 260) + (r.near ? ' (date: PDF ' + r.page + ')' : '') + ' [Person: ' + r.person + ']', p: r.page + (r.id ? ' (' + r.id + ')' : '') + voAlsoOn(r.also) };
     }), { size: 9 });
     if (chron.some(function (r) { return r.ambiguous; })) ctx.para('# Read as day first. The page does not say which number is the month.', { size: 8.5, color: GRAY, after: 3 });
   } else ctx.para('No event with a full date was located in the sealed bundle.', { size: 10.5, after: 6 });
@@ -7937,6 +7992,8 @@ async function buildRecordReport(opts) {
     if (x.speakerUnconfirmed) ctx.para('The AI attributes these words to ' + san(x.speakerUnconfirmed) + '. The page does not label them with that name.', { size: 9, indent: 14, after: 1 });
     if (x.pageCorrectedFrom) ctx.para('The AI gave PDF p. ' + x.pageCorrectedFrom + '. The engine located the words at PDF p. ' + x.page + '.', { size: 9, indent: 14, after: 1 });
     if (x.integritySignal) ctx.para('[E] The AI suggested this document may have been altered. That is a signal to examine the original, not a finding.', { size: 9, indent: 14, after: 1 });
+    if (x.runsTo) ctx.para('The words begin at the foot of PDF p. ' + x.page + ' and end at the top of PDF p. ' + x.runsTo + '.', { size: 9, indent: 14, after: 1 });
+    if ((x.alsoOn || []).length) ctx.para('The same words stand again at PDF p. ' + pageRanges(x.alsoOn) + '.', { size: 9, indent: 14, after: 1 });
     if (x.contextLimited) ctx.para('Read by OCR: check the words against the page image.', { size: 9, indent: 14, after: 1 });
     ctx.gap(7);
   });
@@ -7958,7 +8015,7 @@ async function buildRecordReport(opts) {
 
   // ---- Part 3 ----------------------------------------------------------------
   part('3. WHERE THE RECORD CONTRADICTS ITSELF');
-  ctx.para('Each entry sets two separate passages side by side and says why both cannot be true. The reason is the AI\'s, given after it looked for an ordinary explanation in the surrounding text and found none. Which passage is right is for the court.', it);
+  ctx.para('Each entry sets two separate passages side by side and says why both cannot be true. The reason is the AI\'s, given after it looked for an ordinary explanation in the surrounding text and found none. DeepSeek and Mistral were then each asked on their own whether both can be true, and both answered no. Which passage is right is for the court.', it);
   dPairs.forEach(function (x) {
     var a = air.byId[x.p.a], b = air.byId[x.p.b], where = a.page === b.page ? String(a.page) : a.page + ' and ' + b.page;
     ctx.subHeading(x.p.id + ' [D]', { keepWith: 150 });
@@ -7972,6 +8029,7 @@ async function buildRecordReport(opts) {
     }).concat([
       { s: 'Separate passages', r: a.page === b.page ? 'Yes. Both stand on PDF p. ' + a.page + ', so read that page as a whole' : 'Yes, on different pages', p: where },
       { s: 'Person and date', r: 'Quote A: ' + who[0] + '. Quote B: ' + who[1] + '.', p: where },
+      { s: 'Two AIs asked apart', r: 'DeepSeek: they cannot both be true. Mistral: they cannot both be true', p: where },
       { s: 'Second source', r: 'None recorded in this run', p: 'none' },
       { s: 'Quorum', r: 'Met: three engine checks passed (A present, B present, ' + (a.page === b.page ? 'two separate passages' : 'different pages') + ')', p: where }
     ]), { size: 9 });
@@ -7994,10 +8052,11 @@ async function buildRecordReport(opts) {
   var missing = reg.examination.filter(function (x) { return x.cls === 'COMPLETENESS'; });
   var ri = fr.recordIntegrity || {};
   var gone = voMissingMediaLines(ri);
-  if (missing.some(voMissingRecord) || gone.length) ctx.para(VO_MISSING_NOTE, it);
+  if (missing.some(voMissingRecord) || gone.length || missRef.count) ctx.para(VO_MISSING_NOTE, it);
   missing.forEach(function (e) { ctx.bullet(voMissingLine(e), { size: 10 }); });
-  if (!missing.length && !gone.length) ctx.para('The engine found no reference to a document that is absent. That does not show the bundle is complete.', { size: 10.5, after: 6 });
-  gone.forEach(function (t) { ctx.bullet(t, { size: 10 }); });
+  if (!missing.length && !gone.length && !missRef.count) ctx.para('No reference to a document that is absent was found. That does not show the bundle is complete.', { size: 10.5, after: 6 });
+  gone.concat(missRef.lines).forEach(function (t) { ctx.bullet(t, { size: 10 }); });
+  if (missRef.open) ctx.para(missRef.open, { size: 9.5, after: 6 });
   ctx.gap(8);
   ctx.subHeading('Integrity indicators [E]', { keepWith: 70 });
   var ind = voIntegrityIndicators(fr.recordIntegrity, reg, air.statements, src);
@@ -8031,6 +8090,7 @@ async function buildRecordReport(opts) {
   if ((cov.pagesPartlyRead || []).length) gaps.push('Pages the AI read only in part: ' + pageRanges(cov.pagesPartlyRead) + '.');
   if ((cov.comparisonsRun | 0) < (cov.comparisonsPlanned | 0)) gaps.push('Only ' + (cov.comparisonsRun | 0) + ' of ' + (cov.comparisonsPlanned | 0) + ' comparisons were completed. A contradiction may have been missed.');
   if ((cov.antithesisRun | 0) < (cov.antithesisPlanned | 0)) gaps.push('The search for an ordinary explanation covered ' + (cov.antithesisRun | 0) + ' of ' + (cov.antithesisPlanned | 0) + ' pairs.');
+  if ((cov.agreementRun | 0) < (cov.agreementPlanned | 0)) gaps.push('Both AIs gave an answer on ' + (cov.agreementRun | 0) + ' of ' + (cov.agreementPlanned | 0) + ' pairs. The others are in the lower register of part 3.');
   gaps.forEach(function (g) { ctx.bullet(g, { size: 10 }); });
   if (!gaps.length) ctx.para('No unread page was recorded.', { size: 10.5, after: 6 });
   ctx.gap(8);
@@ -8090,7 +8150,7 @@ async function buildRecordReport(opts) {
   ctx.subHeading('Coverage ledger');
   function cv(what, pages, why) { return pages && pages.length ? [{ w: what, p: pageRanges(pages), r: why }] : []; }
   var covRows = [].concat(cv('Read by the AI', cov.pagesRead, 'read in full'), cv('Read in part by the AI', cov.pagesPartlyRead, 'part of the page was not returned'), cv('Not read by the AI', cov.pagesNotRead, san(air.reason || 'the time limit or the service stopped the reading')),
-    cv('Excluded', cov.pagesExcluded, 'an earlier analysis, a template or a seal page'), cv('Image only', cov.pagesWithoutText, 'no machine-readable text'), cv('Not read by the engine', engUnread, 'no text could be recovered'));
+    cv('Read once', cov.pagesRepeated, 'the same text as an earlier page (see the duplicate map)'), cv('Excluded', cov.pagesExcluded, 'an earlier analysis, a template or a seal page'), cv('Image only', cov.pagesWithoutText, 'no machine-readable text'), cv('Not read by the engine', engUnread, 'no text could be recovered'));
   if (covRows.length) ctx.table([{ key: 'w', title: 'Stage', w: 130 }, { key: 'p', title: 'PDF pages', w: 174 }, { key: 'r', title: 'Reason', w: 200 }], covRows, { size: 9 });
   else ctx.para('No page coverage was recorded in this run.', { size: 9.5, after: 8 });
   ctx.gap(8);
@@ -8230,17 +8290,24 @@ function voNarrativeEntriesLeft(entries, sentences, quoteSources) {
   var merged = [], bare = function (t) { return t.replace(/[\s\u2026]+$/, ''); };
   left.forEach(function (e) {
     var words = String(e.evidence).replace(/^[\s\u2022]+/, '').replace(/([.!?]["'\u201d\u2019]?)\s+[A-Z]\d{1,2}\.\s*$/, '$1').trim();
+    // The same words with the same date on another page are one entry, given at both pages.
+    var twin = merged.filter(function (m) { return m.page !== e.page && m.dates.indexOf(e.date) >= 0 && bare(m.evidence) === bare(words); })[0];
+    if (twin) { if (twin.also.indexOf(e.page) < 0) twin.also.push(e.page); return; }
     var same = merged.filter(function (m) { return m.page === e.page && (bare(m.evidence).indexOf(bare(words)) === 0 || bare(words).indexOf(bare(m.evidence)) === 0); })[0];
-    if (!same) { merged.push({ dates: [e.date], page: e.page, evidence: words }); return; }
+    if (!same) { merged.push({ dates: [e.date], page: e.page, also: [], evidence: words }); return; }
     if (same.dates.indexOf(e.date) < 0) same.dates.push(e.date);
     if (words.length > same.evidence.length) same.evidence = words;
   });
   left = merged;
-  var lines = left.slice(0, VO_NARRATIVE_ENTRY_CAP).map(function (e) {
+  var bareDates = [], lines = left.slice(0, VO_NARRATIVE_ENTRY_CAP).map(function (e) {
     e.date = e.dates.length > 1 ? e.dates.slice(0, -1).join(', ') + ' and ' + e.dates[e.dates.length - 1] : e.dates[0];
     var scrub = scrubNarrative('The entry for ' + e.date + ' states: \u201c' + e.evidence + '\u201d (p. ' + e.page + ').', [], quoteSources);
-    return scrub.kept > 0 && scrub.dropped === 0 ? scrub.text : 'The sealed record carries the date ' + e.date + ' (p. ' + e.page + ').';
-  });
+    if (scrub.kept > 0 && scrub.dropped === 0) return scrub.text + (e.also.length ? ' The same words stand on p. ' + e.also.join(', ') + '.' : '');
+    bareDates.push(e.date + ' (p. ' + [e.page].concat(e.also).join(', ') + ')');
+    return '';
+  }).filter(Boolean);
+  // Dates whose own words the language gate refuses are given together, not a line each.
+  if (bareDates.length) lines.push((bareDates.length === 1 ? 'The sealed record also carries the date ' : 'The sealed record also carries these dates: ') + bareDates.join('; ') + '.');
   if (lines.length) lines.unshift('The AI narrator left out the dated entries below. The engine gives each one in the record\'s own words, at its page.');
   if (left.length > VO_NARRATIVE_ENTRY_CAP) lines.push('This period has ' + (left.length - VO_NARRATIVE_ENTRY_CAP) + ' more dated entries that are not printed here.');
   return { count: Math.min(left.length, VO_NARRATIVE_ENTRY_CAP), lines: lines };
@@ -8519,7 +8586,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints, _caseLawMethod: voCaseLawMethod,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
-  _voNarrativeOnce: voNarrativeOnce, _voNarrativeEntriesLeft: voNarrativeEntriesLeft, _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
+  _voNarrativeOnce: voNarrativeOnce, _voNarrativeEntriesLeft: voNarrativeEntriesLeft, _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voMissingReferences: voMissingReferences, _voAgreementOf: voAgreementOf, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
 global.VerumReport = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 

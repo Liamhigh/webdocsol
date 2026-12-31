@@ -680,6 +680,8 @@ if (typeof module !== 'undefined' && module.exports) {
     voCitationsOn: voCitationsOn,
     voClassifyClauses: voClassifyClauses,
     voApplyAntithesis: voApplyAntithesis,
+    voApplyAgreement: voApplyAgreement, voAgreementComplete: voAgreementComplete, voRepeatedPages: voRepeatedPages,
+    voConfirmReferences: voConfirmReferences, voApplyReferences: voApplyReferences, voPageOpenings: voPageOpenings,
     voCoveredTextNotes: voCoveredTextNotes,
     voFontSubsetGroups: voFontSubsetGroups,
     voFontSubsetNotes: voFontSubsetNotes,

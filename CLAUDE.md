@@ -27,7 +27,8 @@ founder rulings and dated history. Then, by area:
   neither loops nor leaves dates out (ruling 28) → §13.21;
   the case-law citation check, by two AIs that check each other → §13.22;
   a sealed document read behind its seal page → §13.23; the citation check's first real run → §13.24;
-  one place for a receipt on the verify page → §13.25
+  one place for a receipt on the verify page → §13.25; two AIs on every contradiction, missing documents,
+  long screenshots → §13.26
 - Engine or report code → `ENGINE.md` (the bible; every guard has the evidence bundle that caused it)
 - Shipping, routing, static assets, the serving chain → `DEPLOYMENT.md`
 - Every file, page and endpoint → `REFERENCE.md`

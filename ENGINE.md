@@ -921,7 +921,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `finding-anchors.test.mjs` | 91 | WHO/WHERE/WHAT/WHEN anchoring per finding |
 | `worker.test.mjs` | 558 | Worker endpoints, limits, embedded constitution, **narrator prompt locks** (FORMAT / SYNTHESIS / WHY IT MATTERS), pattern-feedback contract, **the §12 institutional-engagement honesty clause** (no court has validated Verum Omnis — seven assertions), **the transcribe contract** (`machineGenerated:true`, clean failures, consent follows the sealing mode — no tick box, and the copy says the audio leaves the device), **the human-report endpoint** (anchor + §15.2 gate counts, temperature 0, no GPS/device, external-provider adapter) and **its gate hardening** (no anchor no sentence, headings gated, the BANNED list enforced, every anchor and quotation spelling checked, sanctioned one-line answers, the fallback budget), **the four-pillars gate** (a pillar claim is held to the elements-table types in every section; knowledge and inducement only as INSUFFICIENT; pillar headings recognised in any dress; findings held at reduced weight evidence no pillar), **the court-recognition ban** (paraphrases of court acceptance dropped, a statute's "admissible" kept), **the template quoting engine findings only**, **the overclaim rule** in the Worker gate and at render time (only an [F#] establishes; a contradiction only with its [F#]; no offence outside candidate law; reported speech and founding dates kept), **the tamper-evident wording of every AI prompt** (§12.16) and **the narrator failure diagnostics** (one metadata-only `[VO-WRITER-ROUTE]` record per failed narrate or human-report model call; no request text in the log; failure responses unchanged) |
 | `preliminary-review.test.mjs` | 96 | **The Preliminary Forensic Documentary Review** (§13.8, rulings 22 and 23): the register's hard rules (a located verbatim passage is a [D] documented statement; a [D] documented contradiction is two different located quotations on two different pages; a same-page, self-comparison, one-sided, unlocated-side or OCR-weighted contradiction keeps its located passages as a statement and its rejected reading with the reason; only an entry with no located passage is [I]), the fact check, duplicate control and its log, the not-found ledger, the 0–13 / A–G order read back from the rendered PDF, Section 0's principle, seal statement, Constitution seals and narrator model, independence PENDING and the gate CLOSED, no band, no "perjury", the masthead pattern |
-| `ai-reading.test.mjs` | 191 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two separate located passages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
+| `ai-reading.test.mjs` | 219 | **The AI reads, the engine confirms** (§13.9, ruling 24): an invented quotation is refused with its reason, an invented figure or speaker is withheld, and a wrong page is corrected; a contradiction the AI raises needs two separate located passages; a forgery suggestion stays a signal; the antithesis pass; the reading windows cover every readable page or name the ones left out; `/api/v1/ai/read` returns proposals only; the review prints the reading, its state and Appendix H, read back from the rendered PDF |
 | `human-report.test.mjs` | 124 | **The court-ready narrative** (§13): one section contract in three artefacts, part of "Seal document with forensic report" with no separate switch (since 2026-09-07) and a disclosure that says what leaves the device, the render-time §15.2 gate on every AI section, deterministic fallbacks labelled as not machine-written, seal-guarded delivery, and **the four-pillars map** pinned equal to the elements table (`HUMAN_PILLAR_TYPES` in the Worker = `OFFENCE_ELEMENTS` in the report; knowledge and inducement have no types) |
 | `site-serving.test.mjs` | 80 | **The site-serving chain** (DEPLOYMENT.md): the Worker's deny list mirrors `.assetsignore`; every local reference in every page resolves to a served file; the embedded fallback logo and watermark are real PNGs; the image tiers answer in order (assets → repo → KV → embedded) and name themselves; `/api/v1/site/health` reports the tier truthfully |
 | `pages-bridge.test.mjs` | 34 | **The www bridge** (DEPLOYMENT.md "The bridge"), a dormant fallback since 2026-09-27 when the www zone route took over: the Pages Function hands every request to the Worker at the same path and query with method, headers and body; redirects pass through; a request marked `X-VO-Chain` is served from static files (no loop); an unreachable Worker falls back to static with an honest header; a missing asset (script, Wasm, image, JSON, `.gz`) that the static host answers with HTML is a 404, never the home page under 200 (§12.45); `functions/` never ships as a Worker asset |
@@ -931,7 +931,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `schedule-scan.test.mjs` | 39 | **One scan of a schedule of contradictions, and of a document put in already sealed** (§13.21, ruling 28; §13.23): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
 | `case-citations.test.mjs` | 64 | **The case-law citation check** (§13.22): citations of many countries with their court and page; the court a page names against the court cited; an invented case refused; two AIs that read apart and check only each other; the country sent and the GPS position never; no judgment opened, and the Report says so |
-| `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
+| `reading-faults.test.mjs` | 34 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
 | `seal-cover.test.mjs` | 54 | **The front cover a judge scans** (§12.32): the cover code's payload is the seal record itself — seal id, sealing time with its zone, the full 128-hex SHA-512 and the page total — executed from `voCoverQrText`, so a plain phone camera shows those details without opening a page; identity/GPS/device only behind the `#includeIdentityInQr` latch; the record is measured before the QR is sized so no row is dropped; H-then-M level fallback that never truncates the hash; no frame around the code; the per-page band keeps the short verify link |
@@ -4050,8 +4050,8 @@ The Hybrid Protocol v1 (`AGENTS.md`, ruling 24): the AI under the Constitution i
 instrument and does the contradiction work; the engine confirms that what the AI said is in the
 sealed bundle. This section is how the page does it.
 
-**The AI's part (`POST /api/v1/ai/read`, `aiParalegalRead` in `seal-document.html`).** Three modes,
-all proposals, none checked or trusted in the Worker:
+**The AI's part (`POST /api/v1/ai/read`, `aiParalegalRead` in `seal-document.html`).** Four modes
+(`missing`, the fourth, is in §13.26), all proposals, none checked or trusted in the Worker:
 - `read`: a window of page-tagged sealed text (24,000 characters, up to 48 windows). The model names
   only a few statements a call however much text it is given: in the live trial of 24 December 2026
   one window of five pages gave 6 and missed "received R12,000"; the same pages one by one gave 17.
@@ -4065,7 +4065,7 @@ all proposals, none checked or trusted in the Worker:
   words copied from the record (`support`).
 
 It runs before the findings review and whether or not a detector recorded anything. A budget of 360
-seconds, the window limits and the hourly caps (60 calls per caller, 300 in all) can leave pages
+seconds or more (§13.26), the window limits and the hourly caps (160 calls per caller, 640 in all) can leave pages
 unread or pairs untested; the review names them.
 
 **The engine's part (`src/engine/32-ai-confirmation.js`).** Pure functions, no clock, no network:
@@ -4672,6 +4672,42 @@ check it offered three receipt downloads, two `.ots` uploads and the certificate
   blockchain holds one combined fingerprint for many files, and a calendar files its answer under the receipt's
   own commitment, so neither can be searched by a document's SHA-512 or SHA-256: the receipt finds the block.
 - On a phone a long label pushed its value off the screen; the value now goes under the label.
+
+### 13.26 Two AIs on every contradiction, and quotations that were there (31 December 2026)
+
+A 298-page file came back with five contradictions marked [D]; four were two things that can both be true (a demand and
+the answer to it, two steps of one timeline). Most of the quotations it listed as "not in the bundle" were in it.
+Founder: "yes, fix all of these and put them live".
+
+- **A contradiction needs both AIs.** A pair the antithesis pass leaves standing goes to `POST /api/v1/ai/agree`:
+  DeepSeek and Mistral are each asked on their own if both passages can be true, without the reason it was put forward and
+  without the other's answer. `voApplyAgreement` records the answers; `voAiPairTier` gives [D] only when both say no. One
+  "yes", a missing answer, two answers of one AI that differ, or two lanes set to one model leave the pair at [I], with the
+  reason printed. This adds a condition for [D] and removes none. The engine still does not judge the pair (ruling 23).
+- **Quotations are found when the words are there.** After the exact look, `voConfirmAiStatements` tries again without
+  regard to capitals, a hyphen at a line end, "9 th", marks of writing direction, or a footnote number on the last word, and then
+  across the foot of one page and the top of the next (`runsTo`). Every word and figure must still match, and the source's
+  own characters are what prints. A quotation still not found is "not located in these words", not "not in the bundle".
+- **Missing documents are looked for.** The reading also returns the documents a page refers to. The engine confirms the
+  words (`voConfirmReferences`), the AI is shown how every page opens (mode `missing`), and one it does not find is in part 4
+  with ruling 26's phrase. "Found" needs words located on another page; anything unsettled is listed apart, without the phrase.
+- **A repeated page is read once** (`voRepeatedPages`): cited at its first page, with "the same words stand again at" the
+  others, in the findings, the chronology and the narrative. Only the text is compared: two photographs under one stamp have the
+  same text, so the report never says that the pages are the same.
+- **A big file gets more time.** The budget is 20 seconds a window, six minutes at least; one run may use 110 calls, the
+  hourly caps are 160 a caller and 640 in all, and a call that failed or came back empty is made once more.
+- **Long screenshots are read in parts.** A picture over 2.2 times as tall as it is wide is read from the file's own pixels
+  in overlapping parts (`voPicParts`), each word kept once, each part judged by the same reliability rule. One drawn small on
+  its page is found too. On an invented screenshot the reader went from 1 word in 672 to 629.
+- **The narrative.** A dot inside a mail address or file name no longer ends a sentence, the prompt's own labels and
+  instructions are dropped, a summary cut off in transit is read as text, and dates whose words the language gate refuses are
+  one sentence instead of a line each. Every date stays (ruling 28).
+- **The progress line** of the seal page shows its whole message and counter on a phone and on a wide screen.
+
+What is not proved: the new questions were tested with invented replies, not yet with the live AIs on a real file. Two AIs
+that agree can both be wrong; the Report says who was asked and what each answered, and a person decides.
+
+Tests: `tests/ai-reading.test.mjs`, `tests/reading-faults.test.mjs`, `tests/schedule-scan.test.mjs`.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 
