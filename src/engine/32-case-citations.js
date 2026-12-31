@@ -207,10 +207,23 @@ function voCaseRegister(pageTexts, aiItems) {
   (Array.isArray(aiItems) ? aiItems : []).forEach(function (raw) {
     var x = raw && typeof raw === 'object' ? raw : {}, given = voAiClean(x.citation, 700), reader = String(x.reader || '');
     function refuse(why) { refused.push({ reader: reader, page: Number(x.page) || 0, citation: given, reason: why }); }
-    if (given.length < 6) return refuse('no citation was given');
+    if (given.length < 3) return refuse('no citation was given');
+    // "Botha, Khumalo and Mokoena were read": a short name of a case the pages cite in full. It
+    // is one more page of that case, and a short name is no fault in the citation.
+    var brief = /^[^\d]{3,60}$/.test(given) && !/\sv(?:s?\.?|ersus)\s/i.test(given) && voCaseFlat(given).trim(), whole = null;
+    if (brief) {
+      var same = cases.filter(function (k) { return k.cites.length && (' ' + k.name.replace(/[^\p{L}\p{M}]+/gu, ' ') + ' ').indexOf(' ' + brief.replace(/[^\p{L}\p{M}]+/gu, ' ').trim() + ' ') >= 0; });
+      if (same.length === 1) whole = same[0];
+    }
+    if (given.length < 6 && !whole) return refuse('no citation was given');
     var page = Number(x.page) || 0, hit = onPage(page, given);
     if (!hit || hit.cut) { hit = null; for (var p = 1; p <= pages.length && !hit; p++) { var h = onPage(p, given); if (h && !h.cut) { hit = h; page = p; } } }
     if (!hit) return refuse('these words are not on any page');
+    if (whole) {
+      if (!whole.mentions.some(function (m) { return m.page === page; })) whole.mentions.push({ page: page, at: hit.start, to: hit.end, raw: hit.quote, point: '', dated: null, passage: voCasePassage(pages[page - 1], hit.start, hit.end) });
+      if (reader && whole.readers.indexOf(reader) < 0) whole.readers.push(reader);
+      return;
+    }
     var c = null;
     cases.some(function (k) { return k.mentions.some(function (m) { return m.page === page && m.at < hit.end && hit.start < m.to ? ((c = k), true) : false; }); });
     if (!c) {

@@ -625,6 +625,9 @@ marked.
   what does not agree, and what a person must open. No judgment is opened. `ENGINE.md` §13.22.
 - **31 December 2026, a sealed document that came back empty.** Four of its five pages were set aside as an earlier
   analysis, and the report said it had no text. A document is now read behind its seal page. `ENGINE.md` §13.23.
+- **31 December 2026, the citation check on a real scan.** Both AIs found the same two wrong court names. Four repairs
+  followed: short case names, dates in page feet, unanswered pairs asked again, and false "date not specified" lines.
+  `ENGINE.md` §13.24.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

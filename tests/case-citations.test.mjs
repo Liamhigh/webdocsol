@@ -30,6 +30,16 @@ console.log('RUN  case-citations.test.mjs');
 const one = (t, ai) => E.voCaseRegister([].concat(t), ai || []);
 const brief = (c) => [c.name, c.court, c.country].join('|');
 
+// ---- a short name is the case the pages cite in full ----------------------------
+{
+  const full = 'See Botha v Bar Council 1999 (3) SA 918 (SCA) and Khumalo v Bar Council 2001 (2) SA 77 (SCA).', later = 'Botha, Khumalo and Mokoena were read. The Bar Council replied.';
+  const ai = (citation) => ({ reader: 'mistral', page: 2, citation, problem: 'citation incomplete' });
+  const r = E.voCaseRegister([full, later], [ai('Botha'), ai('Khumalo'), ai('Mokoena'), ai('Bar Council')]);
+  const botha = r.cases.find((c) => /^Botha/.test(c.name));
+  ok(botha.mentions.map((m) => m.page).join() === '1,2' && botha.readers.join() === 'mistral' && !botha.notes.length, 'a short name adds a page to its case, and no fault');
+  ok(r.cases.some((c) => c.asWritten === 'Mokoena') && r.cases.some((c) => c.asWritten === 'Bar Council'), 'a name no full citation carries, or two carry, stays on its own');
+}
+
 // ---- the engine reads citations of any country --------------------------------
 for (const [text, want] of [
   ['In Marlow v Teal Shipping Ltd [2019] UKSC 7, notice was needed.', 'Marlow v Teal Shipping Ltd|Supreme Court of the United Kingdom|United Kingdom'],
