@@ -843,7 +843,21 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   for (var _tb = 0; _tb < textBlocks.length; _tb++) _contentChars += voContentMass(textBlocks[_tb]);
   var unreadable = allFindings.length === 0 && textBlocks.length >= 3 &&
                    (_contentChars / textBlocks.length) < 200;
-  if (unreadable) {
+  // A page set aside as an earlier analysis or a template has its text; it was not
+  // scanned. On 31 December 2026 four typed pages of five were set aside and the
+  // report said the file had "effectively no text layer". The text layer is measured
+  // on the pages as they were read, and the two reasons are told apart.
+  var _layerChars = 0;
+  for (var _lb = 0; _lb < textBlocks.length; _lb++) {
+    _layerChars += voContentMass(_packageExcludedPages.indexOf(_lb + 1) === -1 ? textBlocks[_lb] : voStripSealFurniture(_sweepOriginalPages[_lb]));
+  }
+  var _setAsidePages = _packageExcludedPages.filter(function (p, i, a) { return a.indexOf(p) === i; }).length;
+  var _notScanned = unreadable && _setAsidePages > 0 && (_layerChars / textBlocks.length) >= 200;
+  if (_notScanned) {
+    confidence = 'INSUFFICIENT';
+    extractionNote += ' NOT EXAMINED: the document has readable text, but ' + _setAsidePages + ' of its ' + textBlocks.length +
+      ' pages were set aside before scanning and the rest hold too little text to scan. Zero findings here means the content was NOT examined, not that it is consistent.';
+  } else if (unreadable) {
     confidence = 'INSUFFICIENT';
     extractionNote += ' UNREADABLE: the document averages under 200 machine-readable characters per page (' +
       Math.round(_contentChars / textBlocks.length) + ' chars/page over ' + textBlocks.length +
@@ -860,7 +874,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _wfText = textBlocks.join('\n');
   var _wellFormed = voWellFormedness({
     textBlocks: textBlocks,
-    contentChars: _contentChars,
+    contentChars: _layerChars,
     imageOnlyPages: _imageOnlyPages,
     ocrRan: _ocrRan,
     ocrPages: _ocrPages,
@@ -934,6 +948,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     rulePackage: _rulePkgInfo,
     clean: unreadable ? false : overallScore < 20,
     unreadable: unreadable,
+    pagesSetAside: _notScanned ? _setAsidePages : 0,
     overallScore: overallScore,
     maxPossibleScore: 100,
     confidence: confidence,
@@ -987,7 +1002,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     bundleSealIntegrity: _bundleSealIntegrity,
     temporalNormalisation: _temporalNormalisation,
     recordIntegrity: _recordIntegrity,
-    summary: unreadable
+    summary: _notScanned
+      ? 'NOT EXAMINED: ' + _setAsidePages + ' of ' + textBlocks.length + ' pages were set aside before scanning (an earlier analysis, a template or a seal page). ' +
+        'No contradiction analysis was performed. This is NOT a clean result.'
+      : unreadable
       ? 'UNREADABLE: the document has no usable machine-readable text (scanned or image-only PDF). ' +
         'No contradiction analysis was performed. This is NOT a clean result -- it is an unread document. ' +
         'Re-submit a text-layer copy, or rely on the OCR-rescued pages disclosed in the extraction notes.'

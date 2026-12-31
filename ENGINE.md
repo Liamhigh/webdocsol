@@ -929,7 +929,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `photo-intake.test.mjs` | 41 | **Photos sealed as documents** (§12.18): the page's converter with the vendored pdf-lib against real images — one page per photo whose content paints the original JPEG byte for byte, the original file's SHA-512 recorded, EXIF orientation (JPEG and PNG, both byte orders) read and all eight cases mapped exactly onto the box, unreadable pictures named, and the intake wiring (selections queued in order; a voice-note batch keeps its screenshots) |
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
-| `schedule-scan.test.mjs` | 24 | **One scan of a schedule of contradictions** (§13.21, ruling 28): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
+| `schedule-scan.test.mjs` | 35 | **One scan of a schedule of contradictions, and of a document put in already sealed** (§13.21, ruling 28; §13.23): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
 | `case-citations.test.mjs` | 62 | **The case-law citation check** (§13.22): citations of many countries with their court and page; the court a page names against the court cited; an invented case refused; two AIs that read apart and check only each other; the country sent and the GPS position never; no judgment opened, and the Report says so |
 | `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
@@ -4613,6 +4613,30 @@ for the ai it's something a paralegal would do", "must be global the GPS coordin
   pages, the ones not read, and how many cases were cross-checked, from the answers that came back (`voCaseLawMethod`).
 
 Tests: `tests/case-citations.test.mjs` (invented cases).
+
+### 13.23 A sealed document put in to be scanned is read behind its seal page (31 December 2026)
+
+A five-page document of the founder's, sealed before, was scanned. Pages 2 to 5 were set aside as an earlier analysis, the
+Report came back empty, and the technical report said the file had "effectively no text layer".
+
+- **The seal page stood in front.** `voIsOneContinuousDocument` (§13.21) asks for a file that opens on a page of analysis;
+  a sealed file opens on its seal page. That page is now left out of the question, and so is the seal's own page count
+  ("page 3/9"), which had made every page look like more of the same analysis.
+- **A document that heads every page with its own title** is one document (`voRepeatedTitle`: the words every later page
+  opens with, three of them in a row also at the top of the first). It is read on every page.
+- **What stays set aside:** a report, narrative or Ledger of this platform, known by the masthead at the top of its pages,
+  its report reference, its finding table or its brain ledger; and an analysis bound into a bundle, whose other papers open
+  as records of their own. A document that only cites an earlier report by name is not that report.
+- **Set aside is not unreadable.** The text layer is measured on the pages as they were read. When the pages left hold too
+  little to scan, the result is still never clean, and it says that pages were set aside (`pagesSetAside`), not that
+  the file has no text.
+- **Two false findings the newly read pages showed.** Termination letters sent to several people are not one event at two
+  dates (CT03), and amounts stated to two named people are not one amount restated (CT02). The same person told two
+  amounts is still a finding.
+
+Checked by comparing the engine before and after on 28 sealed files: every earlier report stayed set aside.
+
+Tests: `tests/schedule-scan.test.mjs`.
 
 ### 12.42 The homepage promised four things the code never did (13 December 2026)
 

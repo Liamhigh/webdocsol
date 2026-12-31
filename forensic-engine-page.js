@@ -2628,8 +2628,16 @@ var DETECTORS = {
           var amtStop = { amount: 1, amounts: 1, total: 1, shall: 1, which: 1, their: 1, there: 1, where: 1, under: 1, terms: 1, hereof: 1, payable: 1, payment: 1, hundred: 1, thousand: 1, million: 1, rand: 1, rands: 1, every: 1, other: 1, being: 1, would: 1, could: 1, should: 1, about: 1, above: 1, below: 1 };
           for (var cw = 0; cw < cWin.length; cw++) if (cWin[cw].length >= 5 && !amtStop[cWin[cw]]) ctxWords[cWin[cw]] = 1;
         }
+        // The person the amount was stated to ("emailed Jane Smith ... holding an amount
+        // of R250 000"). Two letters to two people state two amounts, not one restated.
+        var toWhom = null;
+        if (label === 'amount') {
+          var toRe = /\b(?:e-?mailed|wrote\s+to|informed|advised|notified|told|paid|refunded)\s+([A-Z][a-z]+\s+[A-Z][a-z]+)/g, toM;
+          var toWin = block.slice(Math.max(0, marks[k].start - 300), marks[k].start);
+          while ((toM = toRe.exec(toWin)) !== null) toWhom = toM[1].replace(/\s+/g, ' ').toLowerCase();
+        }
         if (!byLabel[label]) byLabel[label] = [];
-        byLabel[label].push({ value: value, raw: rawAmt, page: i, qual: qual, hasCur: hasCur, ctx: ctxWords });
+        byLabel[label].push({ value: value, raw: rawAmt, page: i, qual: qual, hasCur: hasCur, ctx: ctxWords, to: toWhom });
       }
     }
 
@@ -2661,6 +2669,7 @@ var DETECTORS = {
         seenVals[cur.value] = true;
         // Different explicit qualifiers = different subjects, never a restatement.
         if (base.qual && cur.qual && base.qual !== cur.qual) continue;
+        if (base.to && cur.to && base.to !== cur.to) continue;
         // Different stated documents = different subjects (see d02Segs above).
         if (d02Segs.length && (d02DocOf(base.page) !== d02DocOf(cur.page) || d02DocOf(base.page) === -1)) continue;
         // Bare generic "amount" across different pages requires consistent currency
@@ -3203,6 +3212,10 @@ var DETECTORS = {
         }
       }
     }
+    function severalLetters(text) {
+      return /\b(?:termination|cancellation|expiry)\s+(?:letters|notices)\b/i.test(text) ||
+        (text.match(/\b(?:termination|cancellation|expiry)\s+(?:letter|notice)\b/gi) || []).length > 1;
+    }
     // Candidate conflicts, aggregated by date pair: one finding per event
     // restated at two values, every stating page cited on its own side.
     var conflicts = {};
@@ -3240,6 +3253,10 @@ var DETECTORS = {
           // on evidence-bundle-4, mostly correspondence noise).
           var VERB_BG = { terminated: 1, terminates: 1, termination: 1, effluxion: 1, expires: 1, expiry: 1, expired: 1, cancelled: 1, cancellation: 1, granted: 1, awarded: 1, judgment: 1, judgement: 1, dismissed: 1, reserved: 1, delivered: 1 };
           if (!VERB_BG[bw3[0]] && !VERB_BG[bw3[1]]) continue;
+          // An agreement terminates once; termination LETTERS are sent to many. A sentence
+          // that speaks of several of them ("issued a termination letter to A; on 1 September
+          // a termination letter to B") is not one event restated at another date.
+          if (severalLetters(A.text) || severalLetters(C.text)) continue;
           // A sentence can hold several dates ("bought in February 2003 ...
           // owned until August 2021"); only the date NEAREST the shared
           // subject belongs to the restated event. Pairing every date in
@@ -8570,21 +8587,45 @@ function voPageGoesOn(previous, current) {
     return !a[next] && b[next] === true;
   });
 }
+// The words every page after the first opens with, when they repeat at least three words
+// of the first page's own head: a title set at the top of each page. '' when there is none.
+function voRepeatedTitle(own) {
+  if (own.length < 3) return '';
+  var words = own.slice(1).map(function (t) { return t.slice(0, 300).split(/\s+/); }), n = 0;
+  while (n < words[0].length && words.every(function (w) { return w[n] === words[0][n]; })) n++;
+  var title = words[0].slice(0, n), plain = function (t) { return ' ' + t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; };
+  var first = plain(own[0].slice(0, 600)), said = plain(title.join(' ')).trim().split(' ');
+  for (var k = 0; k + 3 <= said.length; k++) if (first.indexOf(' ' + said.slice(k, k + 3).join(' ') + ' ') >= 0) return title.join(' ');
+  return '';
+}
 // True when the words that read as analysis are the document's own way of speaking:
-// the file is one continuous document that opens on such a page, some of its pages do
-// not read as analysis, and no page carries this platform's report masthead, report
-// reference, finding table or brain ledger. An earlier report, and an analysis bound
-// into a bundle of exhibits, fail one of these and stay excluded.
+// the file is one document from its first page to its last, and no page carries this
+// platform's own report masthead, report reference, finding table or brain ledger. An
+// earlier report, and an analysis bound into a bundle of exhibits, fail one of these and
+// stay excluded. One document is shown in one of two ways:
+//   - it opens on such a page, some of its pages do not read as analysis, and each page
+//     goes on from the one before; or
+//   - each page opens with the title of the first, and none is the start of another record.
+// In the second case the report masthead is looked for at the top of a page, where a report
+// prints it: a document that cites an earlier report by name in its text is not that report.
+// The seal cover of a file put in already sealed is not a page of the document: on 31
+// December 2026 it stood in front, and the whole document behind it was left unread.
+var VO_OWN_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-\u2013\u2014:\u00b7\u2022]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|FORENSIC\s+LEDGER|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
 function voIsOneContinuousDocument(textBlocks, isReport) {
-  if (textBlocks.length < 2 || !isReport[0]) return false;
-  if (textBlocks.every(function (t, i) { return isReport[i] === true; })) return false;
-  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); });
+  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); }), from = 0;
+  if (own.length && VO_SEAL_COVER_HEAD_RE.test(own[0])) { from = 1; own = own.slice(1); }
+  if (own.length < 2) return false;
+  // What the page itself says, not the run the seal's own page count ("page 3/9") carries on.
+  var read = own.map(function (t, i) { return isReport[i + from] === true && voIsSecondaryReportPage(textBlocks[i + from]); }), title = voRepeatedTitle(own);
+  if (!read.some(Boolean) || (!title && (!read[0] || read.every(Boolean)))) return false;
   for (var i = 0; i < own.length; i++) {
-    var t = own[i], head = t.slice(0, 300);
+    var t = own[i], head = (i > 0 ? t.slice(title.length) : t).trim().slice(0, 300);
     if (voIsPlatformOutputPage(t) || voHasStructuredAnalysisContent(t) || voHasAnalysisFindingTable(t) || voIsStandaloneAnalysisCover(t) ||
-        VO_SECONDARY_REPORT_MASTHEAD_RE.test(t) || VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) ||
-        VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t)) return false;
-    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || !voPageGoesOn(own[i - 1], t))) return false;
+        VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) || VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t) ||
+        (title ? VO_OWN_REPORT_MASTHEAD_RE.test(t.slice(0, 120)) : VO_SECONDARY_REPORT_MASTHEAD_RE.test(t))) return false;
+    // Under the document's own title, "Affidavit, paras 4.1" is the rest of a citation.
+    if (title && /^(?:[a-z]|[A-Za-z]+\s*[,(])/.test(head)) head = '';
+    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || (!title && !voPageGoesOn(own[i - 1], t)))) return false;
   }
   return true;
 }
@@ -14374,7 +14415,21 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   for (var _tb = 0; _tb < textBlocks.length; _tb++) _contentChars += voContentMass(textBlocks[_tb]);
   var unreadable = allFindings.length === 0 && textBlocks.length >= 3 &&
                    (_contentChars / textBlocks.length) < 200;
-  if (unreadable) {
+  // A page set aside as an earlier analysis or a template has its text; it was not
+  // scanned. On 31 December 2026 four typed pages of five were set aside and the
+  // report said the file had "effectively no text layer". The text layer is measured
+  // on the pages as they were read, and the two reasons are told apart.
+  var _layerChars = 0;
+  for (var _lb = 0; _lb < textBlocks.length; _lb++) {
+    _layerChars += voContentMass(_packageExcludedPages.indexOf(_lb + 1) === -1 ? textBlocks[_lb] : voStripSealFurniture(_sweepOriginalPages[_lb]));
+  }
+  var _setAsidePages = _packageExcludedPages.filter(function (p, i, a) { return a.indexOf(p) === i; }).length;
+  var _notScanned = unreadable && _setAsidePages > 0 && (_layerChars / textBlocks.length) >= 200;
+  if (_notScanned) {
+    confidence = 'INSUFFICIENT';
+    extractionNote += ' NOT EXAMINED: the document has readable text, but ' + _setAsidePages + ' of its ' + textBlocks.length +
+      ' pages were set aside before scanning and the rest hold too little text to scan. Zero findings here means the content was NOT examined, not that it is consistent.';
+  } else if (unreadable) {
     confidence = 'INSUFFICIENT';
     extractionNote += ' UNREADABLE: the document averages under 200 machine-readable characters per page (' +
       Math.round(_contentChars / textBlocks.length) + ' chars/page over ' + textBlocks.length +
@@ -14391,7 +14446,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
   var _wfText = textBlocks.join('\n');
   var _wellFormed = voWellFormedness({
     textBlocks: textBlocks,
-    contentChars: _contentChars,
+    contentChars: _layerChars,
     imageOnlyPages: _imageOnlyPages,
     ocrRan: _ocrRan,
     ocrPages: _ocrPages,
@@ -14465,6 +14520,7 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     rulePackage: _rulePkgInfo,
     clean: unreadable ? false : overallScore < 20,
     unreadable: unreadable,
+    pagesSetAside: _notScanned ? _setAsidePages : 0,
     overallScore: overallScore,
     maxPossibleScore: 100,
     confidence: confidence,
@@ -14518,7 +14574,10 @@ async function runForensicEngine(pdfBytes, pdfDoc, onProgress, opts) {
     bundleSealIntegrity: _bundleSealIntegrity,
     temporalNormalisation: _temporalNormalisation,
     recordIntegrity: _recordIntegrity,
-    summary: unreadable
+    summary: _notScanned
+      ? 'NOT EXAMINED: ' + _setAsidePages + ' of ' + textBlocks.length + ' pages were set aside before scanning (an earlier analysis, a template or a seal page). ' +
+        'No contradiction analysis was performed. This is NOT a clean result.'
+      : unreadable
       ? 'UNREADABLE: the document has no usable machine-readable text (scanned or image-only PDF). ' +
         'No contradiction analysis was performed. This is NOT a clean result -- it is an unread document. ' +
         'Re-submit a text-layer copy, or rely on the OCR-rescued pages disclosed in the extraction notes.'
