@@ -1821,7 +1821,13 @@ function secExecSummary(ctx, data, opts) {
   // A document with no machine-readable text must never present as clean:
   // zero findings on an unread document is an absence of analysis, not a
   // verdict of consistency (Prime Directive 6).
-  if (data.findings && data.findings.unreadable) {
+  if (data.findings && data.findings.unreadable && data.findings.pagesSetAside) {
+    ctx.box('DOCUMENT NOT ANALYSED — NOT A CLEAN RESULT', [
+      'The text of this document was read, but ' + data.findings.pagesSetAside + ' of its pages were set aside before the scan as an earlier analysis, a template or a seal page.',
+      'Zero findings below means NOTHING WAS EXAMINED — it does not mean the document is consistent.'
+    ]);
+    ctx.gap(10);
+  } else if (data.findings && data.findings.unreadable) {
     ctx.box('DOCUMENT NOT ANALYSED — NOT A CLEAN RESULT', [
       'This document contains no usable machine-readable text (scanned or image-only PDF).',
       'The deterministic engine could not read its content. Zero findings below means NOTHING WAS EXAMINED — it does not mean the document is consistent.',
@@ -2038,6 +2044,10 @@ function secMatrix(ctx, data) {
     return;
   }
 
+  if (data.findings && data.findings.unreadable && data.findings.pagesSetAside) {
+    ctx.para('No contradiction analysis was made: ' + data.findings.pagesSetAside + ' pages were set aside before the scan as an earlier analysis, a template or a seal page. This is NOT a clean result. The seal on the document (hash, timestamp) remains valid.', { size: 10 });
+    return;
+  }
   if (data.findings && data.findings.unreadable) {
     ctx.para('No contradiction analysis was possible: the document contains no usable machine-readable text (scanned or image-only PDF). The ' + DETECTOR_COUNT + ' detectors require text to examine, and there was none to give them.', { size: 10 });
     ctx.para('This is NOT a clean result and NOT a certification of consistency — the content was simply not read. The seal on the document (hash, timestamp) remains valid. Re-submit a text-layer copy for analysis; any pages recovered by on-device OCR are disclosed in the methodology section.', { size: 9, font: ctx.f.timesItalic, color: GRAY });
@@ -4191,7 +4201,7 @@ function secNarrative(ctx, data, opts) {
 
   // Unreadable document: an honest non-result, never a clean bill of health.
   if (fr.unreadable) {
-    ctx.para('The document could not be read as machine text, so no contradiction narrative can be written. The absence of findings here means nothing was examined — it does not mean the document is consistent.', { size: 10.5, color: RED, after: 8 });
+    ctx.para((fr.pagesSetAside ? fr.pagesSetAside + ' pages of the document were set aside before the scan as an earlier analysis, a template or a seal page, so' : 'The document could not be read as machine text, so') + ' no contradiction narrative can be written. The absence of findings here means nothing was examined — it does not mean the document is consistent.', { size: 10.5, color: RED, after: 8 });
     return;
   }
 

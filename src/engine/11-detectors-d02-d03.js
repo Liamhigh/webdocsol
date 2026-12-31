@@ -102,8 +102,16 @@
           var amtStop = { amount: 1, amounts: 1, total: 1, shall: 1, which: 1, their: 1, there: 1, where: 1, under: 1, terms: 1, hereof: 1, payable: 1, payment: 1, hundred: 1, thousand: 1, million: 1, rand: 1, rands: 1, every: 1, other: 1, being: 1, would: 1, could: 1, should: 1, about: 1, above: 1, below: 1 };
           for (var cw = 0; cw < cWin.length; cw++) if (cWin[cw].length >= 5 && !amtStop[cWin[cw]]) ctxWords[cWin[cw]] = 1;
         }
+        // The person the amount was stated to ("emailed Jane Smith ... holding an amount
+        // of R250 000"). Two letters to two people state two amounts, not one restated.
+        var toWhom = null;
+        if (label === 'amount') {
+          var toRe = /\b(?:e-?mailed|wrote\s+to|informed|advised|notified|told|paid|refunded)\s+([A-Z][a-z]+\s+[A-Z][a-z]+)/g, toM;
+          var toWin = block.slice(Math.max(0, marks[k].start - 300), marks[k].start);
+          while ((toM = toRe.exec(toWin)) !== null) toWhom = toM[1].replace(/\s+/g, ' ').toLowerCase();
+        }
         if (!byLabel[label]) byLabel[label] = [];
-        byLabel[label].push({ value: value, raw: rawAmt, page: i, qual: qual, hasCur: hasCur, ctx: ctxWords });
+        byLabel[label].push({ value: value, raw: rawAmt, page: i, qual: qual, hasCur: hasCur, ctx: ctxWords, to: toWhom });
       }
     }
 
@@ -135,6 +143,7 @@
         seenVals[cur.value] = true;
         // Different explicit qualifiers = different subjects, never a restatement.
         if (base.qual && cur.qual && base.qual !== cur.qual) continue;
+        if (base.to && cur.to && base.to !== cur.to) continue;
         // Different stated documents = different subjects (see d02Segs above).
         if (d02Segs.length && (d02DocOf(base.page) !== d02DocOf(cur.page) || d02DocOf(base.page) === -1)) continue;
         // Bare generic "amount" across different pages requires consistent currency
@@ -677,6 +686,10 @@
         }
       }
     }
+    function severalLetters(text) {
+      return /\b(?:termination|cancellation|expiry)\s+(?:letters|notices)\b/i.test(text) ||
+        (text.match(/\b(?:termination|cancellation|expiry)\s+(?:letter|notice)\b/gi) || []).length > 1;
+    }
     // Candidate conflicts, aggregated by date pair: one finding per event
     // restated at two values, every stating page cited on its own side.
     var conflicts = {};
@@ -714,6 +727,10 @@
           // on evidence-bundle-4, mostly correspondence noise).
           var VERB_BG = { terminated: 1, terminates: 1, termination: 1, effluxion: 1, expires: 1, expiry: 1, expired: 1, cancelled: 1, cancellation: 1, granted: 1, awarded: 1, judgment: 1, judgement: 1, dismissed: 1, reserved: 1, delivered: 1 };
           if (!VERB_BG[bw3[0]] && !VERB_BG[bw3[1]]) continue;
+          // An agreement terminates once; termination LETTERS are sent to many. A sentence
+          // that speaks of several of them ("issued a termination letter to A; on 1 September
+          // a termination letter to B") is not one event restated at another date.
+          if (severalLetters(A.text) || severalLetters(C.text)) continue;
           // A sentence can hold several dates ("bought in February 2003 ...
           // owned until August 2021"); only the date NEAREST the shared
           // subject belongs to the restated event. Pairing every date in

@@ -623,6 +623,8 @@ marked.
 - **31 December 2026, the case-law citation check.** Founder: a paralegal's check of the cases cited, for any country, by two
   AIs that check each other. DeepSeek and Mistral read apart, the engine locates every word, and the Report lists each case,
   what does not agree, and what a person must open. No judgment is opened. `ENGINE.md` §13.22.
+- **31 December 2026, a sealed document that came back empty.** Four of its five pages were set aside as an earlier
+  analysis, and the report said it had no text. A document is now read behind its seal page. `ENGINE.md` §13.23.
 
 **What must never be done.** The founder rulings and the seven regressions below; the §15.2
 language gate and the PD2 anchor gate are never loosened; no secret is ever committed; no

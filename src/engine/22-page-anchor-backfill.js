@@ -311,21 +311,45 @@ function voPageGoesOn(previous, current) {
     return !a[next] && b[next] === true;
   });
 }
+// The words every page after the first opens with, when they repeat at least three words
+// of the first page's own head: a title set at the top of each page. '' when there is none.
+function voRepeatedTitle(own) {
+  if (own.length < 3) return '';
+  var words = own.slice(1).map(function (t) { return t.slice(0, 300).split(/\s+/); }), n = 0;
+  while (n < words[0].length && words.every(function (w) { return w[n] === words[0][n]; })) n++;
+  var title = words[0].slice(0, n), plain = function (t) { return ' ' + t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; };
+  var first = plain(own[0].slice(0, 600)), said = plain(title.join(' ')).trim().split(' ');
+  for (var k = 0; k + 3 <= said.length; k++) if (first.indexOf(' ' + said.slice(k, k + 3).join(' ') + ' ') >= 0) return title.join(' ');
+  return '';
+}
 // True when the words that read as analysis are the document's own way of speaking:
-// the file is one continuous document that opens on such a page, some of its pages do
-// not read as analysis, and no page carries this platform's report masthead, report
-// reference, finding table or brain ledger. An earlier report, and an analysis bound
-// into a bundle of exhibits, fail one of these and stay excluded.
+// the file is one document from its first page to its last, and no page carries this
+// platform's own report masthead, report reference, finding table or brain ledger. An
+// earlier report, and an analysis bound into a bundle of exhibits, fail one of these and
+// stay excluded. One document is shown in one of two ways:
+//   - it opens on such a page, some of its pages do not read as analysis, and each page
+//     goes on from the one before; or
+//   - each page opens with the title of the first, and none is the start of another record.
+// In the second case the report masthead is looked for at the top of a page, where a report
+// prints it: a document that cites an earlier report by name in its text is not that report.
+// The seal cover of a file put in already sealed is not a page of the document: on 31
+// December 2026 it stood in front, and the whole document behind it was left unread.
+var VO_OWN_REPORT_MASTHEAD_RE = /V\s?E\s?R\s?U\s?M\s+O\s?M\s?N\s?I\s?S[\s|\-\u2013\u2014:\u00b7\u2022]{1,40}(?:FORENSIC\s+(?:EVIDENCE\s+)?REPORT|FORENSIC\s+NARRATIVE|COURT-?\s?READY\s+NARRATIVE|NARRATIVE\s+REPORT|FORENSIC\s+LEDGER|PRELIMINARY\s+(?:FORENSIC\s+)?DOCUMENTARY\s+REVIEW)/i;
 function voIsOneContinuousDocument(textBlocks, isReport) {
-  if (textBlocks.length < 2 || !isReport[0]) return false;
-  if (textBlocks.every(function (t, i) { return isReport[i] === true; })) return false;
-  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); });
+  var own = textBlocks.map(function (t) { return voStripSealFurniture(String(t || '')).replace(/^\s*(?:\[OCR\]\s*)?/, '').trim(); }), from = 0;
+  if (own.length && VO_SEAL_COVER_HEAD_RE.test(own[0])) { from = 1; own = own.slice(1); }
+  if (own.length < 2) return false;
+  // What the page itself says, not the run the seal's own page count ("page 3/9") carries on.
+  var read = own.map(function (t, i) { return isReport[i + from] === true && voIsSecondaryReportPage(textBlocks[i + from]); }), title = voRepeatedTitle(own);
+  if (!read.some(Boolean) || (!title && (!read[0] || read.every(Boolean)))) return false;
   for (var i = 0; i < own.length; i++) {
-    var t = own[i], head = t.slice(0, 300);
+    var t = own[i], head = (i > 0 ? t.slice(title.length) : t).trim().slice(0, 300);
     if (voIsPlatformOutputPage(t) || voHasStructuredAnalysisContent(t) || voHasAnalysisFindingTable(t) || voIsStandaloneAnalysisCover(t) ||
-        VO_SECONDARY_REPORT_MASTHEAD_RE.test(t) || VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) ||
-        VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t)) return false;
-    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || !voPageGoesOn(own[i - 1], t))) return false;
+        VO_SECONDARY_REPORT_REF_RE.test(t) || VO_SECONDARY_SPACED_REPORT_RE.test(t) || VO_CONSTITUTION_REPORT_TEMPLATE_RE.test(t) ||
+        (title ? VO_OWN_REPORT_MASTHEAD_RE.test(t.slice(0, 120)) : VO_SECONDARY_REPORT_MASTHEAD_RE.test(t))) return false;
+    // Under the document's own title, "Affidavit, paras 4.1" is the rest of a citation.
+    if (title && /^(?:[a-z]|[A-Za-z]+\s*[,(])/.test(head)) head = '';
+    if (i > 0 && (VO_PRIMARY_RECORD_HEAD_RE.test(head) || VO_NEW_RECORD_HEAD_RE.test(head) || VO_SEAL_COVER_HEAD_RE.test(t) || (!title && !voPageGoesOn(own[i - 1], t)))) return false;
   }
   return true;
 }

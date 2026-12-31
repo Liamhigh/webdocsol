@@ -39,6 +39,61 @@ const schedule = [
   ok(bundle && bundle.pages.join() === '1', 'the same page bound in front of a letter and an invoice stays excluded');
 }
 
+// ---- a document put in already sealed is read behind its seal page (31 December 2026) ----
+const cover = 'SEALED BUNDLE lease-guide.pdf Scan with any phone camera - the seal details are inside this code. SEAL ID VO-3E0A99428C31. PAGES 5 (this cover is page 1). SEALER A One';
+const foot = (n, of) => ' VERUM OMNIS SEALED ORIGINAL | Seal: VO-3E0A99428C31 | SHA-512: 3e0a99428c31aaaa... | 25/12/2026 19:25:57 | page ' + n + '/' + of;
+const title = 'HARBOUR SITE FORENSIC LEGAL ANALYSIS \u00b7 V2 ';
+const guide = [
+  'HARBOUR SITE FORENSIC LEGAL ANALYSIS v2. Contradiction analysis: this analysis sets out the contradictions in the lease file. The evidence shows two accounts of the deposit. It is given to the reader as one document.',
+  title + 'The landlord wrote on 3 March 2025 that the deposit was paid (Verum Omnis Forensic Report, 4th Edition, p. 3). Ms Dlamini confirmed it in the Founding',
+  title + 'Affidavit, paras 4.1 and 4.2. The tenant wrote on 7 June 2025 that the geyser was repaired. The agent replied on 8 June 2025.',
+  title + 'Executive summary: this analysis identifies two contradictions. The evidence shows two accounts of the meter reading of 11 July 2025.'
+];
+{
+  const stamp = (pages) => [cover].concat(pages).map((t, i, a) => t + foot(i + 1, a.length));
+  const sealedSchedule = E.voExcludeSecondaryReportPages(stamp(schedule));
+  ok(!!sealedSchedule && sealedSchedule.pages.length === 0 && /Every page was read/.test(sealedSchedule.note), 'the schedule is read when it is put in with its seal page in front');
+  const sealedGuide = E.voExcludeSecondaryReportPages(stamp(guide));
+  ok(!!sealedGuide && sealedGuide.pages.length === 0 && /Every page was read/.test(sealedGuide.note), 'a sealed document whose own title heads every page is read, though it cites an earlier report by name');
+  const report = guide.map((t, i) => (i ? 'Verum Omnis Forensic Report Source: lease.pdf ' : 'VERUM OMNIS FORENSIC REPORT Verum Omnis Forensic Report Source: lease.pdf ') + t.replace(title, ''));
+  ok(E.voExcludeSecondaryReportPages(stamp(report)).pages.length > 0, 'an earlier report of this platform, headed as one on every page, stays excluded');
+  const withRecord = guide.concat([title + 'IN THE HIGH COURT OF SOUTH AFRICA. Case 1/2025. The applicant states that the deposit was paid.']);
+  ok(E.voExcludeSecondaryReportPages(stamp(withRecord)).pages.length > 0, 'a bundle whose stamped title runs over a court paper is not one document');
+}
+
+// ---- pages set aside are not pages without text ---------------------------------
+const build = async (pages) => {
+  const P = g.PDFLib, d = await P.PDFDocument.create(), font = await d.embedFont(P.StandardFonts.Helvetica);
+  for (const t of pages) {
+    const pg = d.addPage([595, 842]); let y = 800, line = '';
+    for (const w of t.split(' ')) { if ((line + w).length > 95) { pg.drawText(line, { x: 40, y, size: 9, font }); y -= 12; line = ''; } line += w + ' '; }
+    pg.drawText(line, { x: 40, y, size: 9, font });
+  }
+  const b = await d.save(), log = console.log; console.log = () => {};
+  try { return await E.runForensicEngine(b, await P.PDFDocument.load(b), null, { referenceTime: '2026-12-31T00:00:00.000Z' }); } finally { console.log = log; }
+};
+{
+  const page = (n) => 'Verum Omnis Forensic Report Source: lease.pdf. Report Reference: VO-WEB-1. Contradiction analysis: this report sets out the contradictions. The evidence shows two accounts. ' + 'The reviewer records what every page says about the harbour lease, the missing deposit, the broken geyser, the meter reading, the retail licence and the inventory, compares each statement with its neighbours, notes where two passages disagree, and leaves the verdict to the court. ' + 'Page ' + n + ' of 4.';
+  const r = await build([1, 2, 3, 4].map(page)), wf1 = (r.wellFormedness || r.wellformedness).checks.find((c) => c.id === 'WF1');
+  ok(r.unreadable === true && r.pagesSetAside === 4 && r.clean === false, 'a file set aside whole is still never called clean');
+  ok(/^NOT EXAMINED: 4 of 4 pages were set aside/.test(r.summary) && !/UNREADABLE|no text layer/i.test(r.summary + r.extractionNotes), 'and is not called a file without text');
+  ok(wf1.pass && !/no text layer/.test(wf1.note), 'the text-layer check measures the pages as they were read');
+  const empty = await build(['Scan one of the lease', 'Scan two of the lease', 'Scan three of the lease']);
+  ok(empty.unreadable === true && empty.pagesSetAside === 0 && /^UNREADABLE/.test(empty.summary), 'a file with no text is still called unreadable');
+}
+
+// ---- two letters to two people are not one event, nor one amount ----------------
+{
+  const f = (await build([
+    'The history. On 29 January 2016 the company issued a termination letter to Peter Dube; on 1 September 2017 it issued a termination letter to Mary Botha under the clause 11 template. The site then closed.',
+    'The third site. On 15 November 2024 the company issued John Mokoena a termination letter under the clause 11 template sent to Peter Dube and Mary Botha. The company emailed John Mokoena stating that it was holding an amount of R250 000 for damages. The company emailed Mary Botha stating that it was holding an amount of R552 365.80 for damages.'
+  ])).findings;
+  ok(!f.some((x) => /CT03/.test(x.type)), 'termination letters to three people are not one event at two dates');
+  ok(!f.some((x) => /CT02/.test(x.type)), 'amounts stated to two people are not one amount restated');
+  const same = E.CONTRADICTION_DETECTORS ? E.CONTRADICTION_DETECTORS.D02_DETECT_NUMERICAL_DISCREPANCY(['The company emailed Mary Botha that it was holding an amount of R250 000 for damages. The company emailed Mary Botha that it was holding an amount of R552 365.80 for damages.']) : (await build(['The company emailed Mary Botha that it was holding an amount of R250 000 for damages. The company emailed Mary Botha that it was holding an amount of R552 365.80 for damages.'])).findings;
+  ok(same.some((x) => /CT02/.test(x.type)), 'two amounts stated to the same person are still set against each other');
+}
+
 // ---- the seals a page cites are not its own seal -------------------------------
 {
   const P = g.PDFLib, d = await P.PDFDocument.create(), font = await d.embedFont(P.StandardFonts.Helvetica);
