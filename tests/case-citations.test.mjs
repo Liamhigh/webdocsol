@@ -53,7 +53,13 @@ ok(one('Invoice [2020] 45 was paid. The parties met v 3 times. Section 12 of 202
 ok(/does not know the court or law report "ZZQC"/.test(one('Ash v Birch [2020] ZZQC 5.').cases[0].checks[0]), 'an unknown court is said to be unknown, never guessed');
 {
   const c = one('Ash v Birch [2020] UKSC 5 (4 May 2021) was cited. Later the text gives Ash v Birch [2020] UKSC 6 for it.').cases[0];
-  ok(c.checks.some((t) => /dates the judgment 4 May 2021/.test(t)) && c.checks.some((t) => /two different citations/.test(t)), 'a date that does not fit and two citations for one case are both raised');
+  ok(c.checks.some((t) => /dates the judgment 4 May 2021/.test(t)) && c.checks.length === 1 && /two different citations/.test(one(['Ash v Birch [2020] ZACC 905; 2021 (2) SA 911 (CC).', 'Ash v Birch [2020] ZACC 950; 2021 (2) SA 911 (CC).']).cases[0].checks[0]), 'a date that does not fit and two citations for one case are both raised');
+}
+
+{
+  const r = one(['Ash v Birch [2020] UKSC 5 was cited.', 'Ash v Birch [2018] EWCA Civ 90 came first. Ash v Birch [2020] UKSC 5 again.']);
+  ok(r.cases.length === 2 && r.cases[0].mentions.length === 2 && r.cases[0].checks.length === 0 && r.cases[1].checks.length === 1 && /same parties as C-01 .*two decisions or one/.test(r.cases[1].checks[0]), 'two decisions between the same parties stay two cases, and the reader is asked to look');
+  ok(one(['Ash v Birch [2020] ZACC 905 was cited.', 'Ash v Birch 2021 (2) SA 911 (CC) as well.']).cases.length === 1, 'a neutral citation and a report of the same court and time, given on two pages, are one case');
 }
 
 // ---- the court named against the court cited ------------------------------------
@@ -132,6 +138,14 @@ const page = (api, extra) => { const c = { window: {}, Date, Promise, AI_READ_WI
   const where = await page(api, { gpsCoords: { lat: -1.29, lng: 36.82 }, window: { VoCountry: { lookup: async (a, b) => { asked.push(a, b); return 'Kenya'; } } } }).where('Ghana');
   ok(where.country === 'Kenya' && where.basis === 'gps' && (await page(api).where('Ghana')).country === 'Ghana', 'the GPS position gives the country, and without one the country typed in does');
   ok(!/lat|lng|gps/i.test(JSON.stringify(calls)), 'no position is sent');
+  calls.length = 0;
+  const wide = await page(api).run(['Dupont contre Martin, n\u00b0 19-14.242, fut cit\u00e9.', 'Paid on 12/05/2020 at the shop.', '\u62bc\u91d1 (2019) \u6700\u9ad8\u6cd5\u6c11\u7ec8123\u53f7', 'Nothing here.'], {});
+  ok(calls[0].body.pages.map((x) => x.page).sort().join() === '1,3' && wide.pagesSent.join() === '1,3', 'a case in another language or script is sent by its number or bracketed year, and a bare date is not');
+  const words = (o) => R._caseLawMethod({ cases: reg.cases, readers: [{ reader: 'deepseek', ok: true }, { reader: 'mistral', ok: true }], pagesSent: [2], ...o });
+  const bare = reg.cases.map((c) => ({ ...c, reviews: [] })), half = reg.cases.map((c) => ({ ...c, reviews: c.reviews.filter((x) => x.reader === 'mistral') }));
+  ok(/DeepSeek and Mistral each checked what the other had said \(1 of 2 cases\)/.test(words({})) && /No cross-check came back/.test(words({ cases: bare })) && !/checked what/.test(words({ cases: bare })), 'the Report claims a cross-check only when one came back');
+  ok(/Only DeepSeek read the pages\. Mistral then checked what DeepSeek had said/.test(words({ cases: half, readers: [{ reader: 'deepseek', ok: true }, { reader: 'mistral', ok: false }] })), 'a read and a check are told apart');
+  ok(/sent only the pages .*: 2\./.test(words({})), 'the Report names the pages the AIs were sent');
   const bytes = await R.buildRecordReport({ documents: [{ name: 'x.pdf', pageCount: 3, sha512: '', sealId: '' }], pageCount: 3, quoteSources: ['a', list, 'b'], generatedAt: new Date('2026-12-31T00:00:00Z'), findings: { findings: [], totalFindings: 0 }, aiReading: { ran: true, statements: [], pairs: [], rejected: [], coverage: {} }, caseCitations: reg });
   ok(bytes.length > 5000 && R._caseLawPoints(reg.cases[1], ['a', list, 'b']).length === 1 && R._caseLawPoints(reg.cases[0], ['a', list, 'b']).length === 0, 'the Report builds with the schedule, and each difference is listed once');
 }

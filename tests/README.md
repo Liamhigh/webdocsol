@@ -153,7 +153,7 @@ The registry, in run order. The label is what the suite prints in its `PASS=` li
 | 99 | `seal-verify-audit` | `seal-verify-audit.test.mjs` | 51 | Long recordings read in pieces (`ENGINE.md` §13.19), and the seal and verify audit of 24 December 2026: position and device never sent to an AI, voice notes locked with the password, no invented transcript, readable page codes, a changed file never called harmless (`ENGINE.md` §13.15) |
 | 100 | `reading-faults` | `reading-faults.test.mjs` | 31 | Words the reader lost, and pictures on typed pages it never read; one that cannot be read reliably is named (`ENGINE.md` §13.18) |
 | 101 | `schedule-scan` | `schedule-scan.test.mjs` | 24 | One scan of a schedule of contradictions: every page read, same-page contradictions, and a narrative that neither loops nor leaves dates out (`ENGINE.md` §13.21) |
-| 102 | `case-citations` | `case-citations.test.mjs` | 56 | The case-law citation check: citations of many countries, the court named against the court cited, two AIs that check each other, and a country found on the device (`ENGINE.md` §13.22) |
+| 102 | `case-citations` | `case-citations.test.mjs` | 62 | The case-law citation check: citations of many countries, the court named against the court cited, two AIs that check each other, and a country found on the device (`ENGINE.md` §13.22) |
 Rows 36–55 are the later detector, conduct, OTS, timeline, fact-index and cross-document suites;
 `run-all.js` is always the authoritative complete production/baseline registry.
 

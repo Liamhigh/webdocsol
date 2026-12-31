@@ -930,7 +930,7 @@ Yesterday's extraction quality is the baseline. To protect it:
 | `greensky-regression.test.js` | 107 | The Greensky bundle: D01 conduct admission (§4.11) and `voDetectDocuments` (§4.15); §9 the 3 October 2026 re-run (§12.15): commodity codes are not dates, a commentator's label is not an admission, markdown analysis pages are secondary, this platform's own seal is not tampering |
 | `ocr-rescue.test.mjs` | 79 | OCR fallback path and the **deadline helper** — no unbounded `recognize()` promise |
 | `schedule-scan.test.mjs` | 24 | **One scan of a schedule of contradictions** (§13.21, ruling 28): one continuous document is read on every page and an analysis bound into a bundle is not; cited seal IDs are not the document's own seal; "never cancelled" is not a cancelled licence; two separate passages of one page can be [D]; a narrator that loops, denies the page or leaves dates out is corrected |
-| `case-citations.test.mjs` | 56 | **The case-law citation check** (§13.22): citations of many countries with their court and page; the court a page names against the court cited; an invented case refused; two AIs that read apart and check only each other; the country sent and the GPS position never; no judgment opened, and the Report says so |
+| `case-citations.test.mjs` | 62 | **The case-law citation check** (§13.22): citations of many countries with their court and page; the court a page names against the court cited; an invented case refused; two AIs that read apart and check only each other; the country sent and the GPS position never; no judgment opened, and the Report says so |
 | `reading-faults.test.mjs` | 31 | **Words the reader lost, and pictures it never read** (§13.18): broken strings, brackets, single-byte letters, ligatures, forms drawn on a page, two-byte literals; screenshots read whole, unreadable ones named |
 | `constitution-lock.test.mjs` | 44 | Version chain, seal IDs, taxonomy renumber lock, **governance-first cover** |
 | `constitution-in-seal.test.mjs` | 28 | **The Constitution travels inside sealed output** (§12.31): the report's binding-rules section prints all 16 directives plus Article X from one source, the Seal Certificate gains a constitutional governance page, every rule is verbatim from the narrator block (`worker/verum-rules.js` `VO_CONSTITUTION_V6`), the internal severity weights are never printed, and Findings JSON 1.13.0 carries the same block from the same source |
@@ -4593,6 +4593,7 @@ for the ai it's something a paralegal would do", "must be global the GPS coordin
   law reports of South Africa, the United Kingdom, Ireland, Australia, New Zealand, Canada, India, Singapore, Hong Kong, the
   DIFC and ADGM, the United States, the European courts and other African courts. References that follow each other are one
   case, listed once with every page and paragraph cited. A court code it does not know is said to be unknown.
+  Two decisions between the same parties stay two cases, and the reader is asked to look.
 - **Two AIs read apart and check each other** (`POST /api/v1/ai/citations`, `aiCaseCitations` in `seal-document.html`).
   DeepSeek (`LLM3_*`) and Mistral (`LLM2_*`) get the same pages and give, for each case, the page's words for the citation,
   the court and what it is cited for. The engine locates every word; a reference that is not on a page is refused and
@@ -4607,8 +4608,9 @@ for the ai it's something a paralegal would do", "must be global the GPS coordin
 - **What it does not do.** It opens no judgment. The Report's schedule says so, gives the address where it follows from the
   citation and the site to search where it does not, and tells the reader to open each case before filing. Nothing is added
   to the findings or to the findings JSON.
-- **Limits:** 8 readings and 3 cross-checks a scan, 33 calls an hour for one caller. Pages the AIs did not read are named. If one
-  AI fails the Report says that no second AI checked; if both fail, the engine's own list prints.
+- **Limits:** 8 readings and 3 cross-checks a scan, 33 calls an hour for one caller. The AIs are sent the pages that show a
+  citation, two names set against each other, a case number or a year in brackets, in any script. The Report names those
+  pages, the ones not read, and how many cases were cross-checked, from the answers that came back (`voCaseLawMethod`).
 
 Tests: `tests/case-citations.test.mjs` (invented cases).
 

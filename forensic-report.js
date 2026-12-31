@@ -8130,10 +8130,24 @@ function voCaseLawPoints(c, qs) {
 function voCaseLawOpen(reg, qs) {
   return reg && reg.cases ? reg.cases.filter(function (c) { return voCaseLawPoints(c, qs).length; }).length : 0;
 }
+// How the check was made, from what came back: a reading is not a cross-check.
+function voCaseLawMethod(reg) {
+  var cases = reg.cases || [], read = (reg.readers || []).filter(function (r) { return r.ok; }).map(function (r) { return voReaderName(r.reader); }), by = [];
+  cases.forEach(function (c) { (c.reviews || []).forEach(function (r) { var w = voReaderName(r.reader); if (by.indexOf(w) < 0) by.push(w); }); });
+  var checked = cases.filter(function (c) { return (c.reviews || []).length; }).length, count = ' (' + checked + ' of ' + cases.length + ' cases)', unread = reg.pagesNotRead || [], sent = reg.pagesSent || [];
+  var t = read.length === 2 ? 'DeepSeek and Mistral each read the pages without seeing the other\'s answer. ' : read.length === 1 ? 'Only ' + read[0] + ' read the pages. '
+    : 'No AI answered in this run. The list is the engine\'s own reading of the citation forms it knows, so a case written in another form may be missing. ';
+  if (by.length === 2) t += 'DeepSeek and Mistral each checked what the other had said' + count + '. ';
+  else if (by.length === 1) t += by[0] + ' then checked what ' + (by[0] === 'Mistral' ? 'DeepSeek' : 'Mistral') + ' had said' + count + '. ';
+  else if (read.length) t += 'No cross-check came back, so no reading was confirmed by a second AI. ';
+  if (sent.length) t += 'The AIs were sent only the pages that show a citation, two names set against each other, a case number or a year in brackets: ' + pageRanges(sent) + '. ';
+  if (unread.length) t += 'Of those, these were not read or were read only in part: ' + pageRanges(unread) + '. ';
+  return t + 'The engine located every reference at its page and compared the citations. ' + (reg.country ? 'The starting country was ' + san(reg.country) + (reg.countryBasis === 'gps' ? ', from the GPS position' : ', as typed in the case details') + '; the citation itself decides which court it is.' : 'No country was given; the citation itself decides which court it is.');
+}
 function voCaseLawSchedule(ctx, reg, qs) {
   if (!reg || !((reg.cases || []).length || (reg.refused || []).length)) return;
   function quote(t, max) { return '"' + capText(String(t || '').replace(/^["\u201c\u201d'\s]+|["\u201c\u201d'\s]+$/g, ''), max, '...') + '"'; }
-  var small = { size: 9.5, after: 8 }, cases = reg.cases || [], answered = (reg.readers || []).filter(function (r) { return r.ok; });
+  var small = { size: 9.5, after: 8 }, cases = reg.cases || [];
   ctx.subHeading('Case-law citations');
   if (cases.length) {
     ctx.table([{ key: 'i', title: 'No.', w: 38 }, { key: 'c', title: 'Case and citation', w: 170 }, { key: 'k', title: 'Court the citation shows', w: 100 }, { key: 'p', title: 'PDF page', w: 54 }, { key: 'u', title: 'What the page cites it for', w: 142 }], cases.map(function (c) {
@@ -8156,12 +8170,7 @@ function voCaseLawSchedule(ctx, reg, qs) {
     ctx.gap(4);
   }
   if ((reg.refused || []).length) ctx.para('Put forward by an AI and not used, because the engine could not find it in the sealed bundle: ' + reg.refused.slice(0, 12).map(function (x) { return voReaderName(x.reader) + ', ' + quote(x.citation, 120); }).join('; ') + (reg.refused.length > 12 ? '; and ' + (reg.refused.length - 12) + ' more' : '') + '.', { size: 9.5, after: 6 });
-  var checked = cases.filter(function (c) { return (c.reviews || []).length; }).length, unread = reg.pagesNotRead || [];
-  ctx.para((answered.length === 2 ? 'DeepSeek and Mistral each read the pages without seeing the other\'s answer, and then checked what the other said (' + checked + ' of ' + cases.length + ' cases were cross-checked). '
-    : answered.length === 1 ? 'Only ' + voReaderName(answered[0].reader) + ' answered in this run, so no second AI checked its reading. '
-    : 'No AI answered in this run. The list is the engine\'s own reading of the citation forms it knows, so a case written in another form may be missing. ') +
-    (unread.length ? 'The AIs did not read these pages for citations: ' + pageRanges(unread) + '. ' : '') +
-    'The engine located every reference at its page and compared the citations. ' + (reg.country ? 'The starting country was ' + san(reg.country) + (reg.countryBasis === 'gps' ? ', from the GPS position' : ', as typed in the case details') + '; the citation itself decides which court it is.' : 'No country was given; the citation itself decides which court it is.'), small);
+  ctx.para(voCaseLawMethod(reg), small);
 }
 
 // The same sentence prints once in a narrative, whichever part repeats it. The key is
@@ -8497,7 +8506,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _voPrintedAnchorTolerance: voPrintedAnchorTolerance,
   _voHumanNarratorSuppression: voHumanNarratorSuppression,
   _detectJurisdictions: detectJurisdictions, _statutesForSubject: statutesForSubject,
-  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints,
+  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints, _caseLawMethod: voCaseLawMethod,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
   _voNarrativeOnce: voNarrativeOnce, _voNarrativeEntriesLeft: voNarrativeEntriesLeft, _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };

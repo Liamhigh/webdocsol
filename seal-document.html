@@ -458,7 +458,7 @@
 
   <!-- Forensic-report disclosure — forensic mode only. No switches: choosing "Seal document with forensic report" IS the choice. -->
   <div id="aiReviewSection" style="margin-bottom:24px;background:rgba(15,52,96,0.08);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;display:none;">
-    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;">&#129302; <strong style="color:#F8F9FA;">Cloud-assisted mode: what "Seal document with forensic report" does.</strong> The AI reads the sealed text of your document (windows of up to 24,000 characters, at most 48 windows) and extracts statements and contradictions. The engine, on this device, then looks for every quotation in the sealed bundle; one it cannot find is never printed as a finding and is listed with the reason. The engine also runs its own detectors on this device. Their findings are kept apart, and AI providers cannot create, remove, or promote them. The Worker sends bounded finding packets and nearby quote context to the configured DeepSeek and Mistral endpoints for separate CONFIRM / REFUTE / UNCLEAR assessments. It also sends them the pages that cite a decided case and the name of the country, never your GPS position, so that each checks the citations and then the other&rsquo;s reading. Other AI steps use the existing server-side AI path, which may call Cloudflare Workers AI or a configured external provider. The court-ready narrative is written section by section beside the technical report. <strong style="color:#F8F9FA;">Brain 9 reads the sealed page text</strong> in bounded windows (about 11,000 characters, at most 16 windows); every suggestion must quote the text verbatim or it is discarded, and recommendations remain separate from engine findings. The reports record provider outcomes and unavailable or malformed responses; any verdict on a person belongs to the court. Providers may retain submitted text under their own service terms; do not use this mode for privileged or sensitive matters.</p>
+    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;">&#129302; <strong style="color:#F8F9FA;">Cloud-assisted mode: what "Seal document with forensic report" does.</strong> The AI reads the sealed text of your document (windows of up to 24,000 characters, at most 48 windows) and extracts statements and contradictions. The engine, on this device, then looks for every quotation in the sealed bundle; one it cannot find is never printed as a finding and is listed with the reason. The engine also runs its own detectors on this device. Their findings are kept apart, and AI providers cannot create, remove, or promote them. The Worker sends bounded finding packets and nearby quote context to the configured DeepSeek and Mistral endpoints for separate CONFIRM / REFUTE / UNCLEAR assessments. It also sends them the pages that may cite a decided case and the name of the country, never your GPS position, so that each checks the citations and then the other&rsquo;s reading. Other AI steps use the existing server-side AI path, which may call Cloudflare Workers AI or a configured external provider. The court-ready narrative is written section by section beside the technical report. <strong style="color:#F8F9FA;">Brain 9 reads the sealed page text</strong> in bounded windows (about 11,000 characters, at most 16 windows); every suggestion must quote the text verbatim or it is discarded, and recommendations remain separate from engine findings. The reports record provider outcomes and unavailable or malformed responses; any verdict on a person belongs to the court. Providers may retain submitted text under their own service terms; do not use this mode for privileged or sensitive matters.</p>
     <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;"><strong style="color:#F8F9FA;">What leaves this device for those steps:</strong> finding metadata — the type, severity and a short quote for each finding — plus bounded text context (up to 4,000 characters from the first pages for classification, up to 24,000 characters around each narrative section's findings, up to 196,000 characters of page-tagged sealed bundle text, the findings JSON up to 32,000 characters, the technical report text up to 32,000 characters, the sealed page text in windows of up to 24,000 characters for the AI reading, and the sealed page text in windows of about 11,000 characters for the Brain 9 sweep); voice-note audio for transcription. These inputs leave this device; the Worker does not persist them, while downstream provider retention follows each service's terms. GPS position, device and sealer identity are never sent; the country the position lies in may be, because the law depends on it. For privileged or sensitive matters choose <strong style="color:#F8F9FA;">Seal document</strong> instead: the document never leaves the device, and only its fingerprint is sent for the timestamp.</p>
     <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">I am sealing as (optional)</label>
     <select id="tierSelector" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;font-family:inherit;">
@@ -8968,10 +8968,24 @@ function voCaseLawPoints(c, qs) {
 function voCaseLawOpen(reg, qs) {
   return reg && reg.cases ? reg.cases.filter(function (c) { return voCaseLawPoints(c, qs).length; }).length : 0;
 }
+// How the check was made, from what came back: a reading is not a cross-check.
+function voCaseLawMethod(reg) {
+  var cases = reg.cases || [], read = (reg.readers || []).filter(function (r) { return r.ok; }).map(function (r) { return voReaderName(r.reader); }), by = [];
+  cases.forEach(function (c) { (c.reviews || []).forEach(function (r) { var w = voReaderName(r.reader); if (by.indexOf(w) < 0) by.push(w); }); });
+  var checked = cases.filter(function (c) { return (c.reviews || []).length; }).length, count = ' (' + checked + ' of ' + cases.length + ' cases)', unread = reg.pagesNotRead || [], sent = reg.pagesSent || [];
+  var t = read.length === 2 ? 'DeepSeek and Mistral each read the pages without seeing the other\'s answer. ' : read.length === 1 ? 'Only ' + read[0] + ' read the pages. '
+    : 'No AI answered in this run. The list is the engine\'s own reading of the citation forms it knows, so a case written in another form may be missing. ';
+  if (by.length === 2) t += 'DeepSeek and Mistral each checked what the other had said' + count + '. ';
+  else if (by.length === 1) t += by[0] + ' then checked what ' + (by[0] === 'Mistral' ? 'DeepSeek' : 'Mistral') + ' had said' + count + '. ';
+  else if (read.length) t += 'No cross-check came back, so no reading was confirmed by a second AI. ';
+  if (sent.length) t += 'The AIs were sent only the pages that show a citation, two names set against each other, a case number or a year in brackets: ' + pageRanges(sent) + '. ';
+  if (unread.length) t += 'Of those, these were not read or were read only in part: ' + pageRanges(unread) + '. ';
+  return t + 'The engine located every reference at its page and compared the citations. ' + (reg.country ? 'The starting country was ' + san(reg.country) + (reg.countryBasis === 'gps' ? ', from the GPS position' : ', as typed in the case details') + '; the citation itself decides which court it is.' : 'No country was given; the citation itself decides which court it is.');
+}
 function voCaseLawSchedule(ctx, reg, qs) {
   if (!reg || !((reg.cases || []).length || (reg.refused || []).length)) return;
   function quote(t, max) { return '"' + capText(String(t || '').replace(/^["\u201c\u201d'\s]+|["\u201c\u201d'\s]+$/g, ''), max, '...') + '"'; }
-  var small = { size: 9.5, after: 8 }, cases = reg.cases || [], answered = (reg.readers || []).filter(function (r) { return r.ok; });
+  var small = { size: 9.5, after: 8 }, cases = reg.cases || [];
   ctx.subHeading('Case-law citations');
   if (cases.length) {
     ctx.table([{ key: 'i', title: 'No.', w: 38 }, { key: 'c', title: 'Case and citation', w: 170 }, { key: 'k', title: 'Court the citation shows', w: 100 }, { key: 'p', title: 'PDF page', w: 54 }, { key: 'u', title: 'What the page cites it for', w: 142 }], cases.map(function (c) {
@@ -8994,12 +9008,7 @@ function voCaseLawSchedule(ctx, reg, qs) {
     ctx.gap(4);
   }
   if ((reg.refused || []).length) ctx.para('Put forward by an AI and not used, because the engine could not find it in the sealed bundle: ' + reg.refused.slice(0, 12).map(function (x) { return voReaderName(x.reader) + ', ' + quote(x.citation, 120); }).join('; ') + (reg.refused.length > 12 ? '; and ' + (reg.refused.length - 12) + ' more' : '') + '.', { size: 9.5, after: 6 });
-  var checked = cases.filter(function (c) { return (c.reviews || []).length; }).length, unread = reg.pagesNotRead || [];
-  ctx.para((answered.length === 2 ? 'DeepSeek and Mistral each read the pages without seeing the other\'s answer, and then checked what the other said (' + checked + ' of ' + cases.length + ' cases were cross-checked). '
-    : answered.length === 1 ? 'Only ' + voReaderName(answered[0].reader) + ' answered in this run, so no second AI checked its reading. '
-    : 'No AI answered in this run. The list is the engine\'s own reading of the citation forms it knows, so a case written in another form may be missing. ') +
-    (unread.length ? 'The AIs did not read these pages for citations: ' + pageRanges(unread) + '. ' : '') +
-    'The engine located every reference at its page and compared the citations. ' + (reg.country ? 'The starting country was ' + san(reg.country) + (reg.countryBasis === 'gps' ? ', from the GPS position' : ', as typed in the case details') + '; the citation itself decides which court it is.' : 'No country was given; the citation itself decides which court it is.'), small);
+  ctx.para(voCaseLawMethod(reg), small);
 }
 
 // The same sentence prints once in a narrative, whichever part repeats it. The key is
@@ -9335,7 +9344,7 @@ var api = { build: build, buildNarrative: buildNarrative, buildHumanReport: buil
   _voPrintedAnchorTolerance: voPrintedAnchorTolerance,
   _voHumanNarratorSuppression: voHumanNarratorSuppression,
   _detectJurisdictions: detectJurisdictions, _statutesForSubject: statutesForSubject,
-  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints,
+  _lawExclusionsOf: lawExclusionsOf, _lawDisclaimer: LAW_DISCLAIMER_TEXT, _gpsLine: gpsLine, _caseLawPoints: voCaseLawPoints, _caseLawMethod: voCaseLawMethod,
   _subjectOf: subjectOf, _attributeParty: attributeParty, _extractMoney: extractMoney,
   _voFindingClassOf: voFindingClassOf, _voClassBreakdownSentence: voClassBreakdownSentence, _VO_FINDING_CLASS_FALLBACK: VO_FINDING_CLASS_FALLBACK,
   _voNarrativeOnce: voNarrativeOnce, _voNarrativeEntriesLeft: voNarrativeEntriesLeft, _voPreliminaryRegister: voPreliminaryRegister, _voAiReadingView: voAiReadingView, _voAiPairTier: voAiPairTier, _voRecordChronology: voRecordChronology, _voNewSentences: voNewSentences, _voDuplicatePages: voDuplicatePages, _voWhyMaterial: voWhyMaterial, _voAnchorLines: voAnchorLines, _voIntegrityIndicators: voIntegrityIndicators, _voLayoutProblems: voLayoutProblems, layoutProblems: voLayoutProblems, _voPrelimLocate: voPrelimLocate, _voPrelimClosest: voPrelimClosest, _voPrelimNotFound: voPrelimNotFound, _voPrelimPageIndex: voPrelimPageIndex };
@@ -23875,16 +23884,23 @@ function voCaseRegister(pageTexts, aiItems) {
     r.dated = d ? { text: d[1], year: +d[2] } : null;
     r.passage = voCasePassage(text, Math.max(r.prev, r.at - (r.name ? r.name.length + 2 : 0)), r.to);
   });
-  // One case is every run that shares a citation, or the same two parties.
+  // One case is every run that shares a citation. The same two parties can have had two
+  // decisions, so a name joins runs only when nothing in the citations speaks against it.
   var cases = [], byKey = {}, byName = {};
+  function fits(c, run) {
+    return !run.cites.some(function (x) { return c.cites.some(function (y) {
+      return (x.neutral ? 'neutral' : x.series) === (y.neutral ? 'neutral' : y.series) || (x.level && y.level && x.level !== y.level) || (x.country && y.country && x.country !== y.country) || (x.year && y.year && Math.abs(x.year - y.year) > 2);
+    }); });
+  }
   function join(run) {
     var nk = voCaseNameKey(run.name), c = null;
     run.cites.some(function (x) { return (c = x.key && byKey[x.key]) || false; });
-    c = c || (nk.length > 6 && byName[nk]) || null;
-    if (!c) { c = { name: '', cites: [], mentions: [], readers: [], notes: [] }; cases.push(c); }
+    var named = (nk.length > 6 && byName[nk]) || [];
+    c = c || named.filter(function (k) { return fits(k, run); })[0] || null;
+    if (!c) { c = { twin: named[0] || null, name: '', cites: [], mentions: [], readers: [], notes: [] }; cases.push(c); }
     if (run.name && (!c.name || run.name.length > c.name.length)) c.name = run.name;
     run.cites.forEach(function (x) { if (x.key) byKey[x.key] = c; if (!c.cites.some(function (y) { return y.key === x.key && x.key; })) c.cites.push(x); });
-    if (nk.length > 6) byName[nk] = c;
+    if (nk.length > 6 && named.indexOf(c) < 0) byName[nk] = named.concat(c);
     c.mentions.push({ page: run.page, at: run.at, to: run.to, raw: pages[run.page - 1].slice(run.at, run.to), point: run.point, dated: run.dated, neutral: run.cites.filter(function (x) { return x.neutral; })[0] || null, passage: run.passage });
     return c;
   }
@@ -23904,8 +23920,8 @@ function voCaseRegister(pageTexts, aiItems) {
     if (!c) {
       // A case in a form the engine has no rule for. It is listed as the page writes it.
       var nm = /\sv(?:s?\.?|ersus)\s/i.test(hit.quote) ? hit.quote : '', nk2 = voCaseNameKey(nm);
-      c = (nk2.length > 6 && byName[nk2]) || null;
-      if (!c) { c = { name: nm, cites: [], mentions: [], readers: [], notes: [], asWritten: hit.quote }; cases.push(c); if (nk2.length > 6) byName[nk2] = c; }
+      c = (nk2.length > 6 && byName[nk2] && byName[nk2][0]) || null;
+      if (!c) { c = { name: nm, cites: [], mentions: [], readers: [], notes: [], asWritten: hit.quote }; cases.push(c); if (nk2.length > 6) byName[nk2] = [c]; }
       c.mentions.push({ page: page, at: hit.start, to: hit.end, raw: hit.quote, point: '', dated: null, passage: voCasePassage(pages[page - 1], hit.start, hit.end) });
     }
     if (reader && c.readers.indexOf(reader) < 0) c.readers.push(reader);
@@ -23927,6 +23943,10 @@ function voCaseRegister(pageTexts, aiItems) {
   });
   cases.sort(function (a, b) { return a.mentions[0].page - b.mentions[0].page || a.mentions[0].at - b.mentions[0].at; });
   cases.forEach(function (c, n) { c.id = voAiId('C-', n + 1, 2); });
+  cases.forEach(function (c) {
+    if (c.twin) c.checks.push('It names the same parties as ' + c.twin.id + ' under another citation. Look whether these are two decisions or one case cited in two ways.');
+    delete c.twin;
+  });
   return { cases: cases, refused: refused, pagesRead: pages.filter(function (t) { return t.trim(); }).length };
 }
 // What the pages themselves show to be wrong or unclear. Each is a sentence a person can check.
@@ -30860,14 +30880,20 @@ async function aiCaseCitations(pageTexts, options) {
   var progress = typeof options.onProgress === 'function' ? options.onProgress : function () {};
   var clock = typeof VoAwake !== 'undefined' ? VoAwake.time : Date.now, t0 = clock();
   var readers = { deepseek: { reader: 'deepseek', ok: false, outcome: null }, mistral: { reader: 'mistral', ok: false, outcome: null } };
-  // A page is sent when it carries a citation the engine knows, or a name in the form "A v B".
-  var known = [], maybe = [];
+  // A page is sent when it carries a citation the engine knows; then one with two names set
+  // against each other; then, for any language or script, one with a case number or a year
+  // in brackets. A date is not a case number. The Report names the pages sent.
+  var known = [], maybe = [], other = [];
   pageTexts.forEach(function (t, i) {
     if (voCitationsOn(t).length) known.push(i + 1);
-    else if (/[A-Z\u00C0-\u024F][^\s]*[)\]]?\s+(?:v|vs|versus|c|contra|gegen|tegen)\.?\s+[("]?[A-Z\u00C0-\u024F]/.test(t)) maybe.push(i + 1);
+    else if (/[A-Z\u00C0-\u024F][^\s]*[)\]]?\s+(?:v|vs|versus|c|ca|contra|contre|contro|gegen|tegen|mot)\.?\s+[("]?[A-Z\u00C0-\u024F]/.test(t)) maybe.push(i + 1);
+    else {
+      var bare = t.replace(/\p{Nd}{1,4}([\/.-])\p{Nd}{1,2}\1\p{Nd}{1,4}/gu, ' ');
+      if (/[(\uFF08\[]\p{Nd}{4}[)\uFF09\]]/u.test(bare) || /(?:^|[^\p{L}\p{Nd}\/.-])\p{L}{0,4}[.-]?\p{Nd}{1,6}[\/-]\p{Nd}{2,6}(?![\p{Nd}\/-])/u.test(bare)) other.push(i + 1);
+    }
   });
   var windows = [], cur = [], size = 0;
-  known.concat(maybe).forEach(function (n) {
+  known.concat(maybe, other).forEach(function (n) {
     for (var text = pageTexts[n - 1]; text; text = text.slice(AI_READ_WINDOW_CHARS)) {
       var piece = text.slice(0, AI_READ_WINDOW_CHARS);
       if (cur.length && (cur.length >= 10 || size + piece.length > AI_READ_WINDOW_CHARS)) { windows.push(cur); cur = []; size = 0; }
@@ -30923,6 +30949,7 @@ async function aiCaseCitations(pageTexts, options) {
   });
   voApplyCaseReview(reg, reviews);
   reg.readers = [readers.deepseek, readers.mistral];
+  reg.pagesSent = known.concat(maybe, other).sort(function (a, b) { return a - b; });
   reg.pagesNotRead = Object.keys(notRead).map(Number).sort(function (a, b) { return a - b; });
   reg.country = options.country || ''; reg.countryBasis = options.country ? options.countryBasis || 'typed' : '';
   return reg;

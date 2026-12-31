@@ -13292,16 +13292,23 @@ function voCaseRegister(pageTexts, aiItems) {
     r.dated = d ? { text: d[1], year: +d[2] } : null;
     r.passage = voCasePassage(text, Math.max(r.prev, r.at - (r.name ? r.name.length + 2 : 0)), r.to);
   });
-  // One case is every run that shares a citation, or the same two parties.
+  // One case is every run that shares a citation. The same two parties can have had two
+  // decisions, so a name joins runs only when nothing in the citations speaks against it.
   var cases = [], byKey = {}, byName = {};
+  function fits(c, run) {
+    return !run.cites.some(function (x) { return c.cites.some(function (y) {
+      return (x.neutral ? 'neutral' : x.series) === (y.neutral ? 'neutral' : y.series) || (x.level && y.level && x.level !== y.level) || (x.country && y.country && x.country !== y.country) || (x.year && y.year && Math.abs(x.year - y.year) > 2);
+    }); });
+  }
   function join(run) {
     var nk = voCaseNameKey(run.name), c = null;
     run.cites.some(function (x) { return (c = x.key && byKey[x.key]) || false; });
-    c = c || (nk.length > 6 && byName[nk]) || null;
-    if (!c) { c = { name: '', cites: [], mentions: [], readers: [], notes: [] }; cases.push(c); }
+    var named = (nk.length > 6 && byName[nk]) || [];
+    c = c || named.filter(function (k) { return fits(k, run); })[0] || null;
+    if (!c) { c = { twin: named[0] || null, name: '', cites: [], mentions: [], readers: [], notes: [] }; cases.push(c); }
     if (run.name && (!c.name || run.name.length > c.name.length)) c.name = run.name;
     run.cites.forEach(function (x) { if (x.key) byKey[x.key] = c; if (!c.cites.some(function (y) { return y.key === x.key && x.key; })) c.cites.push(x); });
-    if (nk.length > 6) byName[nk] = c;
+    if (nk.length > 6 && named.indexOf(c) < 0) byName[nk] = named.concat(c);
     c.mentions.push({ page: run.page, at: run.at, to: run.to, raw: pages[run.page - 1].slice(run.at, run.to), point: run.point, dated: run.dated, neutral: run.cites.filter(function (x) { return x.neutral; })[0] || null, passage: run.passage });
     return c;
   }
@@ -13321,8 +13328,8 @@ function voCaseRegister(pageTexts, aiItems) {
     if (!c) {
       // A case in a form the engine has no rule for. It is listed as the page writes it.
       var nm = /\sv(?:s?\.?|ersus)\s/i.test(hit.quote) ? hit.quote : '', nk2 = voCaseNameKey(nm);
-      c = (nk2.length > 6 && byName[nk2]) || null;
-      if (!c) { c = { name: nm, cites: [], mentions: [], readers: [], notes: [], asWritten: hit.quote }; cases.push(c); if (nk2.length > 6) byName[nk2] = c; }
+      c = (nk2.length > 6 && byName[nk2] && byName[nk2][0]) || null;
+      if (!c) { c = { name: nm, cites: [], mentions: [], readers: [], notes: [], asWritten: hit.quote }; cases.push(c); if (nk2.length > 6) byName[nk2] = [c]; }
       c.mentions.push({ page: page, at: hit.start, to: hit.end, raw: hit.quote, point: '', dated: null, passage: voCasePassage(pages[page - 1], hit.start, hit.end) });
     }
     if (reader && c.readers.indexOf(reader) < 0) c.readers.push(reader);
@@ -13344,6 +13351,10 @@ function voCaseRegister(pageTexts, aiItems) {
   });
   cases.sort(function (a, b) { return a.mentions[0].page - b.mentions[0].page || a.mentions[0].at - b.mentions[0].at; });
   cases.forEach(function (c, n) { c.id = voAiId('C-', n + 1, 2); });
+  cases.forEach(function (c) {
+    if (c.twin) c.checks.push('It names the same parties as ' + c.twin.id + ' under another citation. Look whether these are two decisions or one case cited in two ways.');
+    delete c.twin;
+  });
   return { cases: cases, refused: refused, pagesRead: pages.filter(function (t) { return t.trim(); }).length };
 }
 // What the pages themselves show to be wrong or unclear. Each is a sentence a person can check.
