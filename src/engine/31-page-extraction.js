@@ -1023,7 +1023,7 @@ async function extractPageText(pdfBytes, pageIndex, preloadedDoc) {
 
 // The pictures worth reading, by page (1-based): large enough to hold words, and not a
 // logo, watermark or QR code that repeats through the file. drawn: { page: [{ id, w, h }] }.
-var VO_PICTURE_MIN_SIDE = 100, VO_PICTURE_MIN_PIXELS = 20000, VO_PICTURE_MAX_PER_PAGE = 12;
+var VO_PICTURE_MIN_SIDE = 100, VO_PICTURE_THIN_SIDE = 60, VO_PICTURE_MIN_PIXELS = 20000, VO_PICTURE_MAX_PER_PAGE = 12;
 function voEvidencePictures(drawn, pageCount) {
   var on = {}, out = {}, p, i;
   for (p in drawn) for (i = 0; i < drawn[p].length; i++) { var id = drawn[p][i].id; (on[id] || (on[id] = {}))[p] = true; }
@@ -1031,7 +1031,10 @@ function voEvidencePictures(drawn, pageCount) {
     var kept = [], seen = {};
     for (i = 0; i < drawn[p].length && kept.length < VO_PICTURE_MAX_PER_PAGE; i++) {
       var pic = drawn[p][i], times = Object.keys(on[pic.id]).length;
-      if (seen[pic.id] || Math.min(pic.w, pic.h) < VO_PICTURE_MIN_SIDE || pic.w * pic.h < VO_PICTURE_MIN_PIXELS) continue;
+      // A long thin picture is a phone screenshot, even when it is under 100 pixels wide: it
+      // was passed over without a word (31 December 2026). A rule or a border is thinner.
+      var side = Math.min(pic.w, pic.h), thin = side >= VO_PICTURE_THIN_SIDE && Math.max(pic.w, pic.h) <= side * 10 && pic.w * pic.h >= VO_PICTURE_MIN_PIXELS * 2;
+      if (seen[pic.id] || (side < VO_PICTURE_MIN_SIDE && !thin) || pic.w * pic.h < VO_PICTURE_MIN_PIXELS) continue;
       if (times >= 10 || (times >= 3 && times * 2 >= pageCount)) continue;
       seen[pic.id] = true; kept.push(pic);
     }

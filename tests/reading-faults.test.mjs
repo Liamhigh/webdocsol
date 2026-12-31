@@ -131,16 +131,24 @@ const T = (body) => 'BT /F1 12 Tf 1 0 0 1 50 700 Tm ' + body + ' ET';
   const noise = { text: 'Rees Lone wsl pu CHL ein sr Vv', words: 'Reesx Lonex wslx pux CHLx einx srx Vvx'.split(' ').map((w) => word(w, 30)) };
   const wholePicture = { text: Array(60).fill('whole').join(' '), words: Array(60).fill(word('whole', 95)) };
   // pages: { n: { w, h, m, says } } — the picture each page draws.
+  const seenSizes = [];
   const run = async (blocks, pages, info, wrap) => {
-    const drawn = [];
+    const drawn = []; seenSizes.length = 0;
     const pdfjsLib = { OPS, GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ destroy: async () => {}, getPage: async (n) => ({
       cleanup() {},
       getViewport: ({ scale }) => ({ width: 600 * scale, height: 800 * scale, transform: [scale, 0, 0, -scale, 0, 800 * scale] }),
       render: (o) => { o.canvasContext.canvas.says = pages[n].page || { text: '' }; return { promise: Promise.resolve() }; },
       getOperatorList: async () => ({ fnArray: [1, 3, pages[n].mask ? 7 : 6, 2], argsArray: [null, pages[n].m, pages[n].mask ? [{ data: 'mask_img' + n, width: pages[n].w, height: pages[n].h, count: 1 }] : ['img' + n, pages[n].w, pages[n].h], null] }),
       objs: { get: (id, cb) => cb({ width: pages[n].w, height: pages[n].h, bitmap: pages[n].says }) } }) }) }) };
-    const Tesseract = { createWorker: async () => ({ recognize: async (c) => ({ data: c.says }), terminate: async () => {} }) };
-    const document = { createElement: () => { const c = {}; c.getContext = () => ({ canvas: c, fillRect() {}, setTransform(...t) { c.t = t; }, drawImage(img) { c.says = img; drawn.push(c); c.size = [c.width, c.height]; } }); return c; } };
+    // says.lines: [{ t, y }] in the picture's own pixels; the reader sees the ones this drawing holds.
+    const Tesseract = { createWorker: async () => ({ recognize: async (c) => {
+      if (!c.says || !c.says.lines) return { data: c.says };
+      seenSizes.push([c.width, c.height]);
+      const k = c.t[3], words = [];
+      c.says.lines.forEach((l) => { const y = l.y * k + c.t[5]; if (y >= 0 && y + 20 * k <= c.height) l.t.split(' ').forEach((w) => words.push({ text: w, confidence: l.c || 92, bbox: { y0: y, y1: y + 20 * k } })); });
+      return { data: { words, text: words.map((w) => w.text).join(' '), confidence: 90 } };
+    }, terminate: async () => {} }) };
+    const document = { createElement: () => { const c = {}; c.getContext = () => ({ canvas: c, fillRect() {}, setTransform(...t) { c.t = t; }, drawImage(img) { c.says = img.says || img; drawn.push(c); c.size = [c.width, c.height]; } }); return c; } };
     const fn = new Function('document', 'updateStep', 'pdfjsLib', 'Tesseract', 'window', 'navigator', '_voRunEvidenceSnapshot', '"use strict";' + src + '\nreturn voOcrRescuePages;');
     const res = await fn(document, () => {}, pdfjsLib, Tesseract, wrap || {}, { hardwareConcurrency: 4 }, null)(new Uint8Array([1]), blocks, () => {}, { pictures: info });
     return { res, drawn };
@@ -161,8 +169,18 @@ const T = (body) => 'BT /F1 12 Tf 1 0 0 1 50 700 Tm ' + body + ' ET';
     ok(res.pictureText[1] === clear.text && !res.unreadPages.pictures, 'a picture stored as a one-bit mask is read like any other');
   }
   {
-    const { res } = await run([typed, '', typed + ' three'], { 2: { w: 508, h: 3628, m: tall, says: wholePicture, page: { text: 'only the first part of the screenshot was on the page', confidence: 90 } } }, { 2: [{ w: 508, h: 3628 }] });
-    ok(res.textBlocks[1] === '[OCR] ' + wholePicture.text && res.ocrPages.join() === '2', 'a screenshot taller than its page is read to its end');
+    const lineList = Array.from({ length: 80 }, (_, i) => ({ t: 'message' + String.fromCharCode(97 + i % 26) + String.fromCharCode(97 + Math.floor(i / 26)) + ' was delivered', y: 20 + i * 45 }));
+    const long = { lines: lineList }, all = lineList.map((l) => l.t).join(' ');
+    const { res } = await run([typed, '', typed + ' three'], { 2: { w: 508, h: 3628, m: tall, says: long, page: { text: 'messageaa was delivered messageba was delivered messageca was delivered', confidence: 90 } } }, { 2: [{ w: 508, h: 3628 }] });
+    ok(res.textBlocks[1] === '[OCR] messageaa was delivered messageba was delivered messageca was delivered ' + all && res.ocrPages.join() === '2', 'a screenshot taller than its page is read to its end, in parts, with no line lost or read twice');
+    ok(seenSizes.length > 1 && seenSizes.every(([w, h]) => w === 1016 && h <= w * 1.7), 'each part keeps the picture\'s own size: ' + JSON.stringify(seenSizes));
+    // Drawn whole on its page, but 73 points wide: the page is read far below the picture's own size.
+    const thin = [73, 0, 0, 521, 50, 100], says = { lines: lineList.concat([]).map((l, i) => i > 30 && i < 40 ? { ...l, c: 20 } : l) };
+    const small = await run([typed, '', typed + ' three'], { 2: { w: 508, h: 3628, m: thin, says, page: { text: 'Exhibit twelve follows underneath this heading rn1 lII wsl', confidence: 40 } } }, { 2: [{ w: 508, h: 3628 }] });
+    const got = small.res.textBlocks[1];
+    ok(/^\[OCR\] Exhibit twelve follows/.test(got) && got.includes(lineList[0].t) && got.includes(lineList[79].t), 'a screenshot drawn small is read at its own size, and the words beside it are kept');
+    const typedPage = await run([typed, typed + ' two'], { 1: { w: 508, h: 3628, m: thin, says }, 2: { w: 1, h: 1, m: onPage } }, { 1: [{ w: 508, h: 3628 }] });
+    ok(typedPage.res.pictureText[1].includes(lineList[0].t) && typedPage.res.pictureText[1].includes(lineList[79].t), 'one part that cannot be read does not cost the reader the others');
     const inside = await run([typed, '', typed + ' three'], { 2: { w: 508, h: 900, m: onPage, says: wholePicture, page: { text: 'the page as it was read before this change, whole', confidence: 90 } } }, { 2: [{ w: 508, h: 900 }] });
     ok(inside.res.textBlocks[1].indexOf('[OCR] the page as it was read') === 0, 'a picture that fits its page is read once, as before');
   }
