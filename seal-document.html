@@ -418,7 +418,7 @@
       <button type="button" class="mode-card" id="modeForensic" onclick="setSealMode('forensic')">
         <span style="display:block;font-size:10px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">Cloud-assisted &middot; bounded text goes to AI services</span>
         <strong>&#128270; Seal document with forensic report</strong>
-        <span>Everything in Seal document, plus an AI reading of the document that the engine checks quotation by quotation, the on-device forensic scan, the AI review, the Brain 9 sweep, independent finding reviews, voice-note transcription, and two sealed reports. Bounded finding evidence and context are sent through this Worker to configured DeepSeek and Mistral endpoints; other AI payloads go to Cloudflare Workers AI. Provider retention is governed by those services. Do not use this mode for privileged or sensitive matters.</span>
+        <span>Everything in Seal document, plus an AI reading of the document that the engine checks quotation by quotation, the on-device forensic scan, the AI review, the Brain 9 sweep, independent finding reviews, voice-note and video transcription, and two sealed reports. Bounded finding evidence and context are sent through this Worker to configured DeepSeek and Mistral endpoints; other AI payloads go to Cloudflare Workers AI. Provider retention is governed by those services. Do not use this mode for privileged or sensitive matters.</span>
       </button>
     </div>
   </div>
@@ -471,7 +471,7 @@
   <!-- Forensic-report disclosure — forensic mode only. No switches: choosing "Seal document with forensic report" IS the choice. -->
   <div id="aiReviewSection" style="margin-bottom:24px;background:rgba(15,52,96,0.08);border:1px solid rgba(26,46,82,0.5);border-radius:12px;padding:20px;display:none;">
     <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;">&#129302; <strong style="color:#F8F9FA;">Cloud-assisted mode: what "Seal document with forensic report" does.</strong> The AI reads the sealed text of your document (windows of up to 24,000 characters, at most 48 windows) and extracts statements, contradictions and references to documents that may be missing. The engine, on this device, then looks for every quotation in the sealed bundle; one it cannot find is never printed as a finding and is listed with the reason. Two passages are printed as a contradiction only when DeepSeek and Mistral, each asked on its own, both answer that they cannot both be true; they are sent those two passages and the words around them for that. The engine also runs its own detectors on this device. Their findings are kept apart, and AI providers cannot create, remove, or promote them. The Worker sends bounded finding packets and nearby quote context to the configured DeepSeek and Mistral endpoints for separate CONFIRM / REFUTE / UNCLEAR assessments. It also sends them the pages that may cite a decided case and the name of the country, never your GPS position, so that each checks the citations and then the other&rsquo;s reading. Other AI steps use the existing server-side AI path, which may call Cloudflare Workers AI or a configured external provider. The court-ready narrative is written section by section beside the technical report. <strong style="color:#F8F9FA;">Brain 9 reads the sealed page text</strong> in bounded windows (about 11,000 characters, at most 16 windows); every suggestion must quote the text verbatim or it is discarded, and recommendations remain separate from engine findings. The reports record provider outcomes and unavailable or malformed responses; any verdict on a person belongs to the court. Providers may retain submitted text under their own service terms; do not use this mode for privileged or sensitive matters.</p>
-    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;"><strong style="color:#F8F9FA;">What leaves this device for those steps:</strong> finding metadata — the type, severity and a short quote for each finding — plus bounded text context (up to 4,000 characters from the first pages for classification, up to 24,000 characters around each narrative section's findings, up to 196,000 characters of page-tagged sealed bundle text, the findings JSON up to 32,000 characters, the technical report text up to 32,000 characters, the sealed page text in windows of up to 24,000 characters for the AI reading, and the sealed page text in windows of about 11,000 characters for the Brain 9 sweep); voice-note audio for transcription. These inputs leave this device; the Worker does not persist them, while downstream provider retention follows each service's terms. GPS position, device and sealer identity are never sent; the country the position lies in may be, because the law depends on it. For privileged or sensitive matters choose <strong style="color:#F8F9FA;">Seal document</strong> instead: the document never leaves the device, and only its fingerprint is sent for the timestamp.</p>
+    <p style="font-size:13px;color:#D5D8DD;line-height:1.7;margin-bottom:14px;"><strong style="color:#F8F9FA;">What leaves this device for those steps:</strong> finding metadata — the type, severity and a short quote for each finding — plus bounded text context (up to 4,000 characters from the first pages for classification, up to 24,000 characters around each narrative section's findings, up to 196,000 characters of page-tagged sealed bundle text, the findings JSON up to 32,000 characters, the technical report text up to 32,000 characters, the sealed page text in windows of up to 24,000 characters for the AI reading, and the sealed page text in windows of about 11,000 characters for the Brain 9 sweep); voice-note and video audio for transcription. These inputs leave this device; the Worker does not persist them, while downstream provider retention follows each service's terms. GPS position, device and sealer identity are never sent; the country the position lies in may be, because the law depends on it. For privileged or sensitive matters choose <strong style="color:#F8F9FA;">Seal document</strong> instead: the document never leaves the device, and only its fingerprint is sent for the timestamp.</p>
     <label style="display:block;font-size:11px;color:#4A7EC7;font-family:'Courier New',monospace;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px;">I am sealing as (optional)</label>
     <select id="tierSelector" style="width:100%;padding:12px 16px;border:1px solid #1A2E52;border-radius:10px;background:rgba(15,52,96,0.15);color:#F8F9FA;font-size:14px;font-family:inherit;">
       <option value="">Prefer not to say</option>
@@ -27863,8 +27863,9 @@ function voIsAudioFile(f) {
   return VO_AUDIO_RE.test(f.name || '') || /^audio\//.test(f.type || '');
 }
 // Video evidence (WhatsApp videos, camera clips) joins the same as-is batch:
-// hashed, sealed and certified exactly like audio, never modified, never
-// transcribed. Audio naming wins for .3gp-style ambiguity.
+// hashed, sealed and certified exactly like audio, never modified. With a
+// forensic report its sound is transcribed like a voice note, from a copy of
+// the audio track made on this device. Audio naming wins for .3gp-style ambiguity.
 var VO_VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv|avi)$/i;
 function voIsVideoFile(f) {
   if (VO_AUDIO_RE.test(f.name || '')) return false;
@@ -30051,7 +30052,7 @@ function voRenderAudioFiles() {
   var rows = selectedAudioFiles.map(function (f, i) {
     // A large recording that cannot be transcribed says so here, before it is sealed.
     var why = '';
-    if (tcOn && f.size > 6 * 1024 * 1024 && !voIsVideoFile(f)) {
+    if (tcOn && f.size > 6 * 1024 * 1024) {
       if (f.voSeconds === undefined) {
         f.voSeconds = null;
         voAudioDuration(f).then(function (d) { f.voSeconds = d; f.voAsked = true; voRenderAudioFiles(); });
@@ -30195,18 +30196,21 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
     var loc = dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + ' ' + p2(dt.getHours()) + ':' + p2(dt.getMinutes()) + ':' + p2(dt.getSeconds());
     return loc + ' (' + tz + ', device time) = ' + dt.toISOString().substring(0, 19) + ' UTC';
   }
+  // A batch with any video in it is reported as audio and video evidence.
+  var anyVideo = items.some(function (x) { return x.isVideo; });
+  var sealedWord = anyVideo ? 'recording' : 'audio';
   newPage();
-  page.drawText('VOICE-NOTE EVIDENCE REPORT', { x: MARGIN, y: y, size: 20, font: helvB, color: NAVY }); y -= 26;
-  page.drawText('Verum Omnis — sealed audio custody record', { x: MARGIN, y: y, size: 10, font: helv, color: GOLD }); y -= 22;
+  page.drawText(anyVideo ? 'AUDIO AND VIDEO EVIDENCE REPORT' : 'VOICE-NOTE EVIDENCE REPORT', { x: MARGIN, y: y, size: 20, font: helvB, color: NAVY }); y -= 26;
+  page.drawText(anyVideo ? 'Verum Omnis — sealed recording custody record' : 'Verum Omnis — sealed audio custody record', { x: MARGIN, y: y, size: 10, font: helv, color: GOLD }); y -= 22;
   para('Generated: ' + voDualStamp(generatedAt) + '   |   Recordings: ' + items.length +
     (manifest ? '   |   Chat export: supplied' : '   |   Chat export: not supplied') +
     (shots.length ? '   |   Screenshots: ' + shots.length : ''), { size: 9, color: GRAY, after: 10 });
   para('WHAT THIS REPORT IS', { font: helvB, size: 11, after: 2 });
-  para('The sealed audio files are the evidence. This report records, for each recording: its cryptographic fingerprint and seal identifier, the file details as supplied to the sealing device, and — where a WhatsApp chat export was supplied — the export line that references the file, quoted verbatim.', { size: 9.5 });
+  para((anyVideo ? 'The sealed recordings are the evidence.' : 'The sealed audio files are the evidence.') + ' This report records, for each recording: its cryptographic fingerprint and seal identifier, the file details as supplied to the sealing device, and — where a WhatsApp chat export was supplied — the export line that references the file, quoted verbatim.', { size: 9.5 });
   var anyTranscript = false;
   for (var atI = 0; atI < items.length; atI++) if (items[atI].transcript) { anyTranscript = true; break; }
   if (anyTranscript) {
-    para('At the sealer\'s explicit request, machine transcripts are included below. A transcript is a reading aid produced by a speech-recognition model, not evidence — the sealed audio is. Nothing in this report identifies who is speaking in any recording. Attribution of a voice is for a witness or the court.', { font: helvB, size: 9.5 });
+    para('At the sealer\'s explicit request, machine transcripts are included below. A transcript is a reading aid produced by a speech-recognition model, not evidence — the sealed ' + sealedWord + ' is. Nothing in this report identifies who is speaking in any recording. Attribution of a voice is for a witness or the court.', { font: helvB, size: 9.5 });
   } else {
     para('This report contains no transcription of any recording, and nothing in it identifies who is speaking in any recording. Attribution of a voice is for a witness or the court.', { font: helvB, size: 9.5 });
   }
@@ -30230,10 +30234,10 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
       (it.duration !== null ? '    |    Duration: ' + Math.floor(it.duration / 60) + 'm ' + Math.round(it.duration % 60) + 's (as decoded on the sealing device)' : '    |    Duration: not determined on this device'), { size: 9 });
     para('Blockchain anchor: ' + (it.otsSubmitted ? 'anchored to the Bitcoin blockchain by its .ots receipt; confirmation normally follows within a couple of hours of sealing' : 'not timestamped, no calendar could be reached; re-seal later to anchor'), { size: 9 });
     para('Device-reported file date: ' + (it.lastModified ? voDualStamp(it.lastModified) : 'not available') +
-      (it.isVideo ? '    |    Type: video recording (sealed as-is, not transcribed)' : ''), { size: 9 });
+      (it.isVideo ? '    |    Type: video recording (sealed as-is' + (it.transcript || it.transcriptFromSound ? '; the transcript is taken from its sound track' : '') + ')' : ''), { size: 9 });
     if (it.transcript) {
       para('MACHINE TRANSCRIPT — reading aid, not evidence', { font: helvB, size: 9, color: GOLD, after: 2 });
-      para('Produced by an automatic speech-recognition model at the sealer\'s request. The model can mis-hear words; verify every quoted word against the sealed audio, which is the evidence. Nothing in this transcript identifies who is speaking.', { size: 8, color: GRAY, after: 3 });
+      para('Produced by an automatic speech-recognition model at the sealer\'s request. The model can mis-hear words; verify every quoted word against the sealed ' + sealedWord + ', which is the evidence. Nothing in this transcript identifies who is speaking.', { size: 8, color: GRAY, after: 3 });
       if (it.transcript.length > 1) {
         para('For transcription only, the recording was cut into ' + it.transcript.length + ' pieces on the sealing device. The times are positions in the recording; a word at a cut can be missed. The sealed file was not changed.', { size: 8, color: GRAY, after: 5 });
       }
@@ -30286,7 +30290,7 @@ async function buildVoiceNoteReport(items, manifest, shots, generatedAt) {
       y -= 10;
     }
   }
-  try { doc.setTitle('Verum Omnis Voice-Note Evidence Report'); } catch (e) {}
+  try { doc.setTitle(anyVideo ? 'Verum Omnis Audio and Video Evidence Report' : 'Verum Omnis Voice-Note Evidence Report'); } catch (e) {}
   try { doc.setAuthor('Verum Omnis'); } catch (e) {}
   try { doc.setCreationDate(generatedAt); } catch (e) {}
   return await doc.save();
@@ -30455,6 +30459,7 @@ async function voSealAudioBatch() {
         });
       reportItems[ti].transcript = tcOut.parts;
       reportItems[ti].transcriptNote = tcOut.note;
+      reportItems[ti].transcriptFromSound = !!tcOut.parts;
       var tcMissed = (tcOut.parts || []).filter(function (x) { return !x.text; }).length;
       rows.push((tcOut.parts ? '✓ ' : '• ') + reportItems[ti].name + ' — ' + (tcOut.parts
         ? 'transcribed, see the Evidence Report' + (tcMissed ? ' (' + tcMissed + ' of ' + tcOut.parts.length + ' pieces could not be)' : '')
@@ -30465,9 +30470,10 @@ async function voSealAudioBatch() {
   // The Voice-Note Evidence Report: built from the sealed items, then itself
   // sealed through the standard report path (QR + footer + self-integrity).
   var voiceReportUrl = null, voiceReceipt = null;
+  var reportName = reportItems.some(function (x) { return x.isVideo; }) ? 'Audio and Video Evidence Report' : 'Voice-Note Evidence Report';
   if (reportItems.length) {
     try {
-      status.textContent = 'Building Voice-Note Evidence Report…';
+      status.textContent = 'Building ' + reportName + '…';
       var vrBytes = await buildVoiceNoteReport(reportItems, manifestInfo, shotInfos, new Date());
       var vrSha512 = await computeSHA512(new Uint8Array(vrBytes));
       var vrSealId = 'VO-' + vrSha512.substring(0, 12).toUpperCase();
@@ -30477,7 +30483,7 @@ async function voSealAudioBatch() {
         : vrBytes;
       shareEntries.push({ name: 'voice-note-evidence-report-sealed.pdf', bytes: new Uint8Array(vrSealed) });
       // The report holds the transcript, so it gets its own receipt, for the exact file delivered.
-      status.textContent = 'Anchoring the Voice-Note Evidence Report…';
+      status.textContent = 'Anchoring the ' + reportName + '…';
       var vrDigest = await computeSHA256(new Uint8Array(vrSealed));
       var vrReceipt = voReceiptFor(vrDigest, await submitToOTS(vrDigest));
       if (vrReceipt) {
@@ -30485,20 +30491,20 @@ async function voSealAudioBatch() {
         shareEntries.push(voiceReceipt);
       } else {
         anyPending = true;
-        rows.push('• Voice-Note Evidence Report — sealed, not timestamped: no calendar could be reached');
+        rows.push('• ' + reportName + ' — sealed, not timestamped: no calendar could be reached');
       }
       if (manifestInfo) shareEntries.push({ name: manifestInfo.name, bytes: manifestInfo.bytes });
       for (var so = 0; so < shotInfos.length; so++) shareEntries.push({ name: shotInfos[so].name, bytes: shotInfos[so].bytes });
       voiceReportUrl = URL.createObjectURL(new Blob([vrSealed], { type: 'application/pdf' }));
     } catch (vrErr) {
       console.warn('Voice-note report failed (individual seals unaffected):', vrErr);
-      rows.push('✕ Voice-Note Evidence Report could not be built — the individual seals and certificates are unaffected.');
+      rows.push('✕ ' + reportName + ' could not be built — the individual seals and certificates are unaffected.');
       status.innerHTML = escapeHtml(rows.join('\n')).replace(/\n/g, '<br>');
     }
   }
   var out = ['<div style="margin-top:10px;">'];
   if (voiceReportUrl) {
-    out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="voice-note-evidence-report-sealed.pdf">⬇ Download Voice-Note Evidence Report (sealed PDF)</a>');
+    out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="voice-note-evidence-report-sealed.pdf">⬇ Download ' + reportName + ' (sealed PDF)</a>');
     if (voiceReceipt) out.push('<a class="download-btn" href="' + URL.createObjectURL(new Blob([voiceReceipt.bytes], { type: 'application/octet-stream' })) + '" download="' + voiceReceipt.name + '">⬇ Download the report\'s .ots receipt</a>');
   }
   if (shareEntries.length) {
@@ -30532,7 +30538,12 @@ var VO_TC_RATE = 16000, VO_TC_MAX_SECONDS = 1800, VO_TC_CALLS = 20;
 function voTcPlan(items) {
   var plans = items.map(function (it) {
     var big = it.size > 6 * 1024 * 1024;
-    if (it.isVideo) return { why: 'not transcribed — video recordings are sealed as-is; transcription covers voice notes only' };
+    // A video is transcribed from its sound track, decoded on this device. Its file size says
+    // little about its sound, so it is always decoded and cut like a long recording.
+    if (it.isVideo) {
+      if (it.duration && it.duration > VO_TC_MAX_SECONDS) return { why: 'not transcribed — it is over 30 minutes long; seal it, then cut a copy into shorter recordings to have them transcribed' };
+      return { seconds: 60, of: it.duration || 0, big: big, video: true };
+    }
     if (big && !it.duration) return { why: 'not transcribed — it is over 6 MB and this browser could not open it to cut it into pieces' };
     if (big && it.duration > VO_TC_MAX_SECONDS) return { why: 'not transcribed — it is over 30 minutes long; seal it, then cut a copy into shorter recordings to have them transcribed' };
     if (!big && (!it.duration || it.duration <= 65 || it.duration > VO_TC_MAX_SECONDS)) return { seconds: 0 };
@@ -30575,11 +30586,201 @@ function voTcWav(pcm, from, to) {
   for (var i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[from + i])) * 32767, true);
   return new Uint8Array(v.buffer);
 }
+
+// ---- Audio track out of a video, for transcription only ----
+// A video file can be far larger than its sound. For MP4/MOV/M4V the audio samples are copied,
+// on this device, into a small audio-only MP4 that the browser then decodes; the video pictures
+// are never loaded. The sealed video itself is never touched. Anything this cannot read
+// (fragmented MP4, WebM, MKV, AVI) falls back to decoding the whole file, within a size limit.
+var VO_VIDEO_WHOLE_DECODE_MAX = 150 * 1024 * 1024;
+function voBoxType(u, o) { return String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]); }
+function voBoxes(u, start, end) {
+  var out = [], o = start, dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  while (o + 8 <= end) {
+    var size = dv.getUint32(o), type = voBoxType(u, o + 4), hdr = 8;
+    if (size === 1) { if (o + 16 > end) break; size = dv.getUint32(o + 8) * 4294967296 + dv.getUint32(o + 12); hdr = 16; }
+    else if (size === 0) size = end - o;
+    if (size < hdr || o + size > end) break;
+    out.push({ type: type, start: o, body: o + hdr, end: o + size });
+    o += size;
+  }
+  return out;
+}
+function voChild(u, box, type) {
+  if (!box) return null;
+  var kids = voBoxes(u, box.body, box.end);
+  for (var i = 0; i < kids.length; i++) if (kids[i].type === type) return kids[i];
+  return null;
+}
+async function voReadSlice(file, start, end) {
+  return new Uint8Array(await file.slice(start, end).arrayBuffer());
+}
+// Top-level boxes, reading only their headers.
+async function voTopBoxes(file) {
+  var out = [], o = 0;
+  while (o + 8 <= file.size) {
+    var h = await voReadSlice(file, o, Math.min(file.size, o + 16));
+    if (h.length < 8) break;
+    var dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+    var size = dv.getUint32(0), type = voBoxType(h, 4), hdr = 8;
+    if (size === 1) { if (h.length < 16) break; size = dv.getUint32(8) * 4294967296 + dv.getUint32(12); hdr = 16; }
+    else if (size === 0) size = file.size - o;
+    if (size < hdr) break;
+    out.push({ type: type, start: o, body: o + hdr, end: Math.min(file.size, o + size) });
+    o += size;
+  }
+  return out;
+}
+function voU32(u, o) { return ((u[o] << 24) >>> 0) + (u[o + 1] << 16) + (u[o + 2] << 8) + u[o + 3]; }
+// The audio samples of an MP4/MOV as one audio-only MP4 ({ bytes }), { none: true } when the
+// file has no audio track, or null when the layout is not one this reader handles.
+async function voMp4AudioOnly(file) {
+  try {
+    var top = await voTopBoxes(file), moovBox = null;
+    for (var t = 0; t < top.length; t++) {
+      if (top[t].type === 'moof') return null; // fragmented: read whole instead
+      if (top[t].type === 'moov' && !moovBox) moovBox = top[t];
+    }
+    if (!moovBox || moovBox.end - moovBox.start > 64 * 1024 * 1024) return null;
+    var moov = await voReadSlice(file, moovBox.start, moovBox.end);
+    var moovB = { body: moovBox.body - moovBox.start, end: moov.length };
+    if (voChild(moov, moovB, 'mvex')) return null;
+    var traks = voBoxes(moov, moovB.body, moovB.end).filter(function (b) { return b.type === 'trak'; });
+    var trak = null, stbl = null;
+    for (var i = 0; i < traks.length; i++) {
+      var mdia = voChild(moov, traks[i], 'mdia'), hdlr = voChild(moov, mdia, 'hdlr');
+      if (hdlr && voBoxType(moov, hdlr.body + 8) === 'soun') { trak = traks[i]; stbl = voChild(moov, mdia, 'minf') && voChild(moov, voChild(moov, mdia, 'minf'), 'stbl'); break; }
+    }
+    if (!traks.length) return null;
+    if (!trak) return { none: true };
+    if (!stbl) return null;
+    var stsd = voChild(moov, stbl, 'stsd'), stts = voChild(moov, stbl, 'stts'), stsc = voChild(moov, stbl, 'stsc');
+    var stsz = voChild(moov, stbl, 'stsz') || voChild(moov, stbl, 'stz2'), stco = voChild(moov, stbl, 'stco'), co64 = voChild(moov, stbl, 'co64');
+    if (!stsd || !stts || !stsc || !stsz || !(stco || co64)) return null;
+    // Encrypted samples cannot be decoded from a copy.
+    var entries = voBoxes(moov, stsd.body + 8, stsd.end);
+    for (var e = 0; e < entries.length; e++) if (entries[e].type === 'enca') return null;
+    // Sample sizes.
+    var sizes = [], p, n;
+    if (stsz.type === 'stsz') {
+      var fixed = voU32(moov, stsz.body + 4); n = voU32(moov, stsz.body + 8);
+      if (n > 5000000) return null;
+      for (p = 0; p < n; p++) sizes.push(fixed || voU32(moov, stsz.body + 12 + p * 4));
+    } else {
+      var field = moov[stsz.body + 3]; n = voU32(moov, stsz.body + 4);
+      if (n > 5000000 || (field !== 4 && field !== 8 && field !== 16)) return null;
+      for (p = 0; p < n; p++) {
+        if (field === 4) { var b4 = moov[stsz.body + 8 + (p >> 1)]; sizes.push(p & 1 ? b4 & 15 : b4 >> 4); }
+        else if (field === 8) sizes.push(moov[stsz.body + 8 + p]);
+        else sizes.push((moov[stsz.body + 8 + p * 2] << 8) | moov[stsz.body + 9 + p * 2]);
+      }
+    }
+    // Chunk offsets.
+    var offs = [], co = stco || co64, cn = voU32(moov, co.body + 4);
+    for (p = 0; p < cn; p++) offs.push(stco ? voU32(moov, co.body + 8 + p * 4) : voU32(moov, co.body + 8 + p * 8) * 4294967296 + voU32(moov, co.body + 12 + p * 8));
+    // Samples per chunk.
+    var sc = [], sn = voU32(moov, stsc.body + 4);
+    for (p = 0; p < sn; p++) sc.push({ first: voU32(moov, stsc.body + 8 + p * 12), per: voU32(moov, stsc.body + 12 + p * 12) });
+    if (!sc.length) return null;
+    // Walk chunks in file order, gathering each chunk's samples and where they land in the copy.
+    var chunks = [], s = 0;
+    for (var c = 0; c < offs.length; c++) {
+      var per = sc[0].per;
+      for (var q = 0; q < sc.length; q++) if (sc[q].first <= c + 1) per = sc[q].per;
+      var len = 0;
+      for (var k = 0; k < per && s + k < sizes.length; k++) len += sizes[s + k];
+      chunks.push({ off: offs[c], len: len, first: s, count: Math.min(per, sizes.length - s) });
+      s += per;
+    }
+    if (s < sizes.length) return null;
+    var order = chunks.map(function (_, ix) { return ix; }).sort(function (a, b) { return chunks[a].off - chunks[b].off; });
+    var parts = [], total = 0, newOff = new Array(chunks.length), pos = 0;
+    for (var oi = 0; oi < order.length; oi++) {
+      var ch = chunks[order[oi]];
+      if (ch.off + ch.len > file.size) return null;
+      newOff[order[oi]] = pos; pos += ch.len;
+      if (ch.len) { parts.push([ch.off, ch.off + ch.len]); total += ch.len; }
+    }
+    if (!total) return { none: true };
+    // Merge neighbouring reads.
+    var reads = [];
+    parts.forEach(function (r) {
+      var last = reads[reads.length - 1];
+      if (last && r[0] - last[1] < 65536 && r[1] - last[0] < 32 * 1024 * 1024) last[1] = r[1]; else reads.push([r[0], r[1]]);
+    });
+    var data = new Uint8Array(total), w = 0;
+    // Copy in chunk order (which is file order here), skipping the gaps between reads.
+    var spans = [];
+    for (var ci = 0; ci < order.length; ci++) { var cc = chunks[order[ci]]; if (cc.len) spans.push(cc); }
+    var ri = 0, buf = null, bufStart = 0;
+    for (var si = 0; si < spans.length; si++) {
+      var sp = spans[si];
+      while (ri < reads.length && !(reads[ri][0] <= sp.off && sp.off + sp.len <= reads[ri][1])) ri++;
+      if (ri >= reads.length) return null;
+      if (!buf || bufStart !== reads[ri][0]) { buf = await voReadSlice(file, reads[ri][0], reads[ri][1]); bufStart = reads[ri][0]; }
+      data.set(buf.subarray(sp.off - bufStart, sp.off + sp.len - bufStart), w); w += sp.len;
+    }
+    buf = null;
+    // Rebuild: ftyp + moov (movie header, the audio track only, chunk offsets moved) + mdat.
+    var ftypBox = null;
+    for (var fi = 0; fi < top.length; fi++) if (top[fi].type === 'ftyp') { ftypBox = top[fi]; break; }
+    var ftyp = ftypBox && ftypBox.end - ftypBox.start <= 1024 ? await voReadSlice(file, ftypBox.start, ftypBox.end) : null;
+    if (!ftyp) { ftyp = new Uint8Array([0,0,0,20,0x66,0x74,0x79,0x70,0x4d,0x34,0x41,0x20,0,0,0,0,0x4d,0x34,0x41,0x20]); }
+    var mvhd = voChild(moov, moovB, 'mvhd');
+    if (!mvhd) return null;
+    var trakBytes = moov.slice(trak.start, trak.end);
+    // Point the copy's chunk offsets at the new mdat. co64 becomes stco when every offset fits.
+    var tB = { body: trak.body - trak.start, end: trakBytes.length };
+    var tStbl = voChild(trakBytes, voChild(trakBytes, voChild(trakBytes, tB, 'mdia'), 'minf'), 'stbl');
+    var tCo = voChild(trakBytes, tStbl, 'stco') || voChild(trakBytes, tStbl, 'co64');
+    if (!tCo) return null;
+    var mdatHdr = total + 8 > 0xffffffff ? 16 : 8;
+    var coLen = 8 + (tCo.end - tCo.body) ;
+    var newCoLen = 16 + offs.length * 4;
+    var moovLen = 8 + (mvhd.end - mvhd.start) + trakBytes.length - coLen + newCoLen;
+    var dataStart = ftyp.length + moovLen + mdatHdr;
+    var out = new Uint8Array(dataStart + total), dv = new DataView(out.buffer), at = 0;
+    out.set(ftyp, 0); at = ftyp.length;
+    dv.setUint32(at, moovLen); out.set([0x6d, 0x6f, 0x6f, 0x76], at + 4); at += 8;
+    out.set(moov.subarray(mvhd.start, mvhd.end), at); at += mvhd.end - mvhd.start;
+    var trakAt = at;
+    out.set(trakBytes.subarray(0, tCo.start), at); at += tCo.start;
+    dv.setUint32(at, newCoLen); out.set([0x73, 0x74, 0x63, 0x6f], at + 4); dv.setUint32(at + 8, 0); dv.setUint32(at + 12, offs.length);
+    for (var oi2 = 0; oi2 < offs.length; oi2++) {
+      var v = dataStart + newOff[oi2];
+      if (v > 0xffffffff) return null;
+      dv.setUint32(at + 16 + oi2 * 4, v);
+    }
+    at += newCoLen;
+    out.set(trakBytes.subarray(tCo.end), at); at += trakBytes.length - tCo.end;
+    // The track box length changes with its chunk table.
+    dv.setUint32(trakAt, trakBytes.length - coLen + newCoLen);
+    if (coLen !== newCoLen) {
+      // The chunk table changed size: every box around it changes with it.
+      var delta = newCoLen - coLen;
+      var walk = { body: trakAt + 8, end: trakAt + trakBytes.length + delta };
+      for (var depth = 0; depth < 3; depth++) {
+        var kids = voBoxes(out, walk.body, walk.end), next = null;
+        for (var ki = 0; ki < kids.length; ki++) if (kids[ki].type === ['mdia', 'minf', 'stbl'][depth]) next = kids[ki];
+        if (!next) break;
+        dv.setUint32(next.start, next.end - next.start + delta);
+        walk = next;
+      }
+    }
+    if (mdatHdr === 16) { dv.setUint32(at, 1); out.set([0x6d, 0x64, 0x61, 0x74], at + 4); dv.setUint32(at + 8, 0); dv.setUint32(at + 12, total + 16); }
+    else { dv.setUint32(at, total + 8); out.set([0x6d, 0x64, 0x61, 0x74], at + 4); }
+    at += mdatHdr;
+    out.set(data, at);
+    return { bytes: out };
+  } catch (e) { return null; }
+}
 // The recording as 16 kHz mono samples, or null when this browser cannot decode it.
 async function voTcDecode(file) {
+  try { return await voTcDecodeBytes(await file.arrayBuffer()); } catch (e) { return null; }
+}
+async function voTcDecodeBytes(raw) {
   try {
     var ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, VO_TC_RATE);
-    var raw = await file.arrayBuffer();
     var buf = await new Promise(function (res, rej) { var p = ctx.decodeAudioData(raw, res, rej); if (p && p.then) p.then(res, rej); });
     if (!buf || !buf.length || buf.sampleRate !== VO_TC_RATE) return null;
     var pcm = buf.getChannelData(0);
@@ -30589,6 +30790,24 @@ async function voTcDecode(file) {
     }
     return pcm;
   } catch (e) { return null; }
+}
+// A video's sound as 16 kHz mono samples: { pcm }, { none: true } when the video has no audio
+// track, { tooBig: true } when its sound cannot be separated and the file is too large to
+// decode whole, or null when no audio could be decoded on this device.
+async function voTcVideoSound(file) {
+  var mp4ish = /\.(mp4|mov|m4v)$/i.test(file.name || '') || /mp4|quicktime/i.test(file.type || '');
+  if (mp4ish) {
+    var ex = await voMp4AudioOnly(file);
+    if (ex && ex.none) return { none: true };
+    if (ex && ex.bytes) {
+      var pcm = await voTcDecodeBytes(ex.bytes.buffer);
+      ex = null;
+      if (pcm) return { pcm: pcm };
+    }
+  }
+  if (file.size > VO_VIDEO_WHOLE_DECODE_MAX) return { tooBig: true };
+  var whole = await voTcDecode(file);
+  return whole ? { pcm: whole } : null;
 }
 // One request: { text }, or { note } with the reason, and stop when the hour is used up.
 async function voTcSend(bytes, name) {
@@ -30625,6 +30844,7 @@ async function voTcSend(bytes, name) {
 // The whole recording: { parts, note }. parts is null when no piece gave any words. A piece
 // that fails is tried once more, then named with its times; the others are kept.
 async function voTranscribe(file, plan, say) {
+  if (plan.video) return voTranscribeVideo(file, plan, say);
   var pcm = plan.seconds ? await voTcDecode(file) : null, parts = [];
   if (!pcm && file.size > 6 * 1024 * 1024) return { parts: null, note: 'not transcribed — it is over 6 MB and this browser could not open it to cut it into pieces' };
   if (!pcm) {
@@ -30644,6 +30864,35 @@ async function voTranscribe(file, plan, say) {
   return any ? { parts: parts, note: null } : { parts: null, note: parts[0].note };
 }
 
+// A video: its sound is decoded here and sent as 16 kHz mono WAV pieces. The sealed video is
+// never sent and never changed. A video whose sound cannot be decoded is still sealed; the
+// report says why it has no transcript.
+async function voTranscribeVideo(file, plan, say) {
+  var sound = null;
+  try { sound = await voTcVideoSound(file); } catch (eS) { sound = null; }
+  if (sound && sound.none) return { parts: null, note: 'not transcribed: the video has no audio track' };
+  if (sound && sound.tooBig) return { parts: null, note: 'not transcribed: the audio track could not be separated from this video on this device, and the video is too large to decode whole here' };
+  var pcm = sound && sound.pcm;
+  if (!pcm) return { parts: null, note: 'not transcribed: no audio track could be decoded on this device' };
+  var seconds = pcm.length / VO_TC_RATE;
+  if (seconds > VO_TC_MAX_SECONDS) return { parts: null, note: 'not transcribed — it is over 30 minutes long; seal it, then cut a copy into shorter recordings to have them transcribed' };
+  var parts = [];
+  if (seconds <= 65 && pcm.length * 2 + 44 <= 6 * 1024 * 1024 && !plan.big) {
+    say(1, 1);
+    var one = await voTcSend(voTcWav(pcm, 0, pcm.length), file.name.replace(/\.[^.]+$/, '') + '.wav');
+    return one.text ? { parts: [one], note: null } : { parts: null, note: one.note };
+  }
+  var cuts = voTcCuts(pcm, plan.seconds || 60);
+  for (var i = 0; i < cuts.length; i++) {
+    say(i + 1, cuts.length);
+    var wav = voTcWav(pcm, cuts[i][0], cuts[i][1]), got = await voTcSend(wav, file.name.replace(/\.[^.]+$/, '') + '.wav');
+    if (got.again) got = await voTcSend(wav, file.name.replace(/\.[^.]+$/, '') + '.wav');
+    parts.push({ from: cuts[i][0] / VO_TC_RATE, to: cuts[got.stop ? cuts.length - 1 : i][1] / VO_TC_RATE, text: got.text || null, note: got.note || null });
+    if (got.stop) break;
+  }
+  var any = parts.some(function (x) { return x.text; });
+  return any ? { parts: parts, note: null } : { parts: null, note: parts[0].note };
+}
 // The forensic service answers /api/v1/site/health with JSON; a host with no
 // API (the old Pages copy, the March mock-up) answers with HTML or 405. Only
 // a JSON {ok:true} clears forensic mode. Never called in Seal document mode.
