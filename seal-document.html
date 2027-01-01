@@ -30348,6 +30348,43 @@ function voReceiptFor(digestHex, otsResult) {
   try { return VoOts.buildPendingReceipt(digestHex, [otsResult.calendar]); } catch (eP) { return null; }
 }
 
+async function voBuildRecordingsZip(entries, password) {
+  return password ? await voLockedZip(entries, password) : voZipBundle(entries);
+}
+// True when the ZIP holds an entry with this name (and, for an unlocked ZIP, these exact bytes).
+// Reads only the ZIP directory at the end of the file, never the whole archive.
+async function voZipHolds(zip, entry, locked) {
+  try {
+    if (locked) {
+      var info = window.VoSealShareBundle.inspectZip(new Uint8Array(await zip.arrayBuffer()));
+      return info.some(function (x) { return x.name === entry.name; });
+    }
+    var size = zip.size, tailLen = Math.min(size, 65557);
+    var tail = new Uint8Array(await zip.slice(size - tailLen).arrayBuffer()), dv = new DataView(tail.buffer), eocd = -1;
+    for (var i = tail.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return false;
+    var count = dv.getUint16(eocd + 10, true), cdSize = dv.getUint32(eocd + 12, true), cdOff = dv.getUint32(eocd + 16, true);
+    var cd = new Uint8Array(await zip.slice(cdOff, cdOff + cdSize).arrayBuffer()), cv = new DataView(cd.buffer), o = 0;
+    var dec = new TextDecoder();
+    for (var n = 0; n < count && o + 46 <= cd.length; n++) {
+      if (cv.getUint32(o, true) !== 0x02014b50) return false;
+      var nl = cv.getUint16(o + 28, true), el = cv.getUint16(o + 30, true), cl = cv.getUint16(o + 32, true);
+      var name = dec.decode(cd.subarray(o + 46, o + 46 + nl));
+      if (name === entry.name) {
+        var csize = cv.getUint32(o + 20, true), lho = cv.getUint32(o + 42, true);
+        if (csize !== entry.bytes.length) return false;
+        var lh = new Uint8Array(await zip.slice(lho, lho + 30).arrayBuffer()), lv = new DataView(lh.buffer);
+        var start = lho + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+        var data = new Uint8Array(await zip.slice(start, start + csize).arrayBuffer());
+        if (data.length !== entry.bytes.length) return false;
+        for (var k = 0; k < data.length; k++) if (data[k] !== entry.bytes[k]) return false;
+        return true;
+      }
+      o += 46 + nl + el + cl;
+    }
+    return false;
+  } catch (e) { return false; }
+}
 async function voSealAudioBatch() {
   var files = selectedAudioFiles.slice(0, VO_AUDIO_MAX_FILES);
   if (!files.length) return;
@@ -30469,8 +30506,14 @@ async function voSealAudioBatch() {
   }
   // The Voice-Note Evidence Report: built from the sealed items, then itself
   // sealed through the standard report path (QR + footer + self-integrity).
-  var voiceReportUrl = null, voiceReceipt = null;
-  var reportName = reportItems.some(function (x) { return x.isVideo; }) ? 'Audio and Video Evidence Report' : 'Voice-Note Evidence Report';
+  var voiceReportUrl = null, voiceReceipt = null, reportForZip = null;
+  var batchHasVideo = reportItems.some(function (x) { return x.isVideo; });
+  var reportName = batchHasVideo ? 'Audio and Video Evidence Report' : 'Voice-Note Evidence Report';
+  // Download names: a batch with video says what it holds, so the report is easy to find in the ZIP.
+  var reportFileBase = batchHasVideo ? 'audio-video-evidence-report' : 'voice-note-evidence-report';
+  var reportFileName = reportFileBase + '-sealed.pdf';
+  var zipFileName = batchHasVideo ? 'recordings-sealed.zip' : 'voice-notes-sealed.zip';
+  var privZipFileName = batchHasVideo ? 'recordings-PRIVATE-certificates-do-not-share.zip' : 'voice-notes-PRIVATE-certificates-do-not-share.zip';
   if (reportItems.length) {
     try {
       status.textContent = 'Building ' + reportName + '…';
@@ -30481,13 +30524,14 @@ async function voSealAudioBatch() {
       var vrSealed = (window.VerumReport && typeof window.VerumReport.seal === 'function')
         ? await window.VerumReport.seal(vrBytes, { sealId: vrSealId, sha512: vrSha512, qrDataURL: vrQr, otsDigestScheme: VO_OTS_DELIVERED_FILE_SCHEME, sourceName: 'voice-note batch (' + reportItems.length + ' recordings)' })
         : vrBytes;
-      shareEntries.push({ name: 'voice-note-evidence-report-sealed.pdf', bytes: new Uint8Array(vrSealed) });
+      shareEntries.push({ name: reportFileName, bytes: new Uint8Array(vrSealed) });
+      reportForZip = { name: reportFileName, bytes: new Uint8Array(vrSealed) };
       // The report holds the transcript, so it gets its own receipt, for the exact file delivered.
       status.textContent = 'Anchoring the ' + reportName + '…';
       var vrDigest = await computeSHA256(new Uint8Array(vrSealed));
       var vrReceipt = voReceiptFor(vrDigest, await submitToOTS(vrDigest));
       if (vrReceipt) {
-        voiceReceipt = { name: 'voice-note-evidence-report-' + vrSealId + '.ots', bytes: new Uint8Array(vrReceipt) };
+        voiceReceipt = { name: reportFileBase + '-' + vrSealId + '.ots', bytes: new Uint8Array(vrReceipt) };
         shareEntries.push(voiceReceipt);
       } else {
         anyPending = true;
@@ -30504,19 +30548,40 @@ async function voSealAudioBatch() {
   }
   var out = ['<div style="margin-top:10px;">'];
   if (voiceReportUrl) {
-    out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="voice-note-evidence-report-sealed.pdf">⬇ Download ' + reportName + ' (sealed PDF)</a>');
+    out.push('<a class="download-btn" href="' + voiceReportUrl + '" download="' + reportFileName + '">⬇ Download ' + reportName + ' (sealed PDF)</a>');
     if (voiceReceipt) out.push('<a class="download-btn" href="' + URL.createObjectURL(new Blob([voiceReceipt.bytes], { type: 'application/octet-stream' })) + '" download="' + voiceReceipt.name + '">⬇ Download the report\'s .ots receipt</a>');
   }
   if (shareEntries.length) {
-    var shareZip = zipPassword ? await voLockedZip(shareEntries, zipPassword) : voZipBundle(shareEntries);
-    if (shareZip) out.push('<a class="download-btn" href="' + URL.createObjectURL(shareZip) + '" download="voice-notes-sealed.zip">⬇ Download sealed voice notes (ZIP' + (zipPassword ? ', password-locked' : '') + ': audio + certificates + receipts)</a>');
+    // The ZIP is built only now, after the report is sealed, and is checked to hold the report
+    // and its .ots receipt before it is offered. If either is missing it is put back and the ZIP rebuilt.
+    var zipMissing = [];
+    var shareZip = await voBuildRecordingsZip(shareEntries, zipPassword);
+    if (shareZip && reportForZip) {
+      var wanted = [reportForZip].concat(voiceReceipt ? [voiceReceipt] : []);
+      for (var wi = 0; wi < wanted.length; wi++) {
+        if (!(await voZipHolds(shareZip, wanted[wi], !!zipPassword))) zipMissing.push(wanted[wi]);
+      }
+      if (zipMissing.length) {
+        zipMissing.forEach(function (w) { if (!shareEntries.some(function (e) { return e.name === w.name; })) shareEntries.push(w); });
+        shareZip = await voBuildRecordingsZip(shareEntries, zipPassword);
+        zipMissing = [];
+        for (var wj = 0; wj < wanted.length; wj++) {
+          if (!shareZip || !(await voZipHolds(shareZip, wanted[wj], !!zipPassword))) zipMissing.push(wanted[wj]);
+        }
+      }
+    }
+    var zipHasReport = !!reportForZip && !zipMissing.length;
+    if (shareZip) out.push('<a class="download-btn" href="' + URL.createObjectURL(shareZip) + '" download="' + zipFileName + '">⬇ Download sealed ' + (batchHasVideo ? 'recordings' : 'voice notes') + ' (ZIP' + (zipPassword ? ', password-locked' : '') + ': ' + (batchHasVideo ? 'video and audio' : 'audio') + ' + certificates + receipts' + (zipHasReport ? ' + the ' + reportName + ' and its .ots receipt' : '') + ')</a>');
+    if (reportForZip) out.push('<div style="font-size:12.5px;color:' + (zipHasReport ? '#8ea3b5' : '#D4A843') + ';margin-top:6px;line-height:1.6;">' + (zipHasReport
+      ? 'The ZIP includes the ' + reportName + ' (' + reportFileName + ')' + (voiceReceipt ? ' and its .ots receipt' : '') + '.'
+      : 'The ' + reportName + ' could not be confirmed inside the ZIP. Download it with its own button above and keep it with the ZIP.') + '</div>');
     if (zipPassword) out.push('<div style="font-size:13px;color:#D4A843;margin-top:8px;line-height:1.6;">' + (shareZip
       ? '&#128274; The ZIP is locked with your password (AES-256). Send the password in a separate message. File names can be seen without it. Some phones need an app such as ZArchiver, 7-Zip or WinZip to open it. The report above is not locked: it is your own copy.'
       : 'The password lock could not be applied, so no ZIP is offered. Try again, or use another browser.') + '</div>');
   }
   if (privEntries.length) {
     var privUrl = URL.createObjectURL(voZipBundle(privEntries));
-    out.push('<a class="download-btn" href="' + privUrl + '" download="voice-notes-PRIVATE-certificates-do-not-share.zip">⬇ Download PRIVATE certificates (your records only)</a>');
+    out.push('<a class="download-btn" href="' + privUrl + '" download="' + privZipFileName + '">⬇ Download PRIVATE certificates (your records only)</a>');
   }
   out.push('<div style="font-size:12px;color:#8ea3b5;margin-top:8px;line-height:1.6;">Keep each audio file together with its certificate and .ots receipt, and the report together with its own .ots receipt — the audio bytes are the evidence and were not modified. The certificate preserves the exact file state and makes later alteration detectable. A seal proves the truth of the record: the sealed original is an exact, byte-for-byte copy of the evidence as it existed at the anchored timestamp, and it can never be changed afterwards. Verum Omnis never accuses. It never gives a verdict. Verdicts belong to the court.' +
     (privEntries.length ? ' The PRIVATE ZIP carries your identity details — never place it in a shared folder.' : '') +

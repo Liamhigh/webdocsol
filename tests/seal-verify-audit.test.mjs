@@ -49,7 +49,11 @@ const run = (code, names, ctx) => { vm.createContext(ctx); vm.runInContext(code 
   ok(await voLockedZip(entries, 'long enough') === null, 'a ZIP that did not come out locked is not handed over');
   const batch = cut(html, 'async function voSealAudioBatch(', '\nfunction ');
   ok(batch.indexOf('zipPassword = voChosenPassword()') > 0 && batch.indexOf('zipPassword = voChosenPassword()') < batch.indexOf('computeSHA512'), 'the password is checked before any recording is sealed');
-  ok(/zipPassword \? await voLockedZip\(shareEntries, zipPassword\) : voZipBundle\(shareEntries\)/.test(batch), 'the ZIP to send is locked when a password is set');
+  ok(/await voBuildRecordingsZip\(shareEntries, zipPassword\)/.test(batch)
+    && /return password \? await voLockedZip\(entries, password\) : voZipBundle\(entries\);/.test(html), 'the ZIP to send is locked when a password is set');
+  ok(batch.indexOf('shareEntries.push({ name: reportFileName') < batch.indexOf('await voBuildRecordingsZip(shareEntries, zipPassword)'),
+    'the recordings ZIP is built only after the sealed report is added to it');
+  ok(/voZipHolds\(shareZip, wanted\[wi\]/.test(batch), 'the ZIP is checked to hold the report before it is offered');
 }
 
 // 3. A recording with no speech in it got "I'm sorry" about a hundred times as its transcript.
