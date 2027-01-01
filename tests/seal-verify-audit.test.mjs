@@ -111,7 +111,9 @@ ok(/currentCustodyReceipt\.sealId !== 'NONE'/.test(verify), 'a file with no seal
   ok(one(7.2 * MB, 470).seconds === 60 && one(2 * MB, 470).seconds === 60, 'a long recording is read in pieces, whatever its size');
   ok(one(0.1 * MB, 40).seconds === 0 && one(2 * MB, null).seconds === 0, 'a short one, or a small one of unknown length, is sent as it is');
   ok(one(9 * MB, 1500).seconds > 60 && /30 minutes/.test(one(30 * MB, 1900).why), 'a longer one gets longer pieces; one over 30 minutes is not opened in the phone\'s memory');
-  ok(/could not open/.test(one(9 * MB, null).why) && /video/.test(one(1 * MB, 30, true).why), 'what cannot be cut, and a video, say why');
+  ok(/could not open/.test(one(9 * MB, null).why), 'what cannot be cut says why');
+  ok(one(1 * MB, 30, true).video === true && !one(1 * MB, 30, true).why && /30 minutes/.test(one(30 * MB, 1900, true).why),
+    'a video is planned for transcription from its sound; one over 30 minutes says why');
   const batch = Array.from({ length: 15 }, () => ({ size: 2 * MB, duration: 180 }));
   ok(plan(batch).every((p) => p.seconds === 0), 'a batch that would use up the hour in pieces is sent whole, as before');
   // 200 seconds of sound with a silence at 55 s and at 112 s.

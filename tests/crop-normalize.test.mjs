@@ -545,8 +545,18 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
   ok(!videoRe.test('doc.pdf') && !videoRe.test('note.opus'), 'non-video not misrouted');
   ok(/voIsAudioFile\(fi\) \|\| voIsVideoFile\(fi\)/.test(html),
     'videos route into the as-is media batch');
-  ok(/video recordings are sealed as-is; transcription covers voice notes only/.test(html),
-    'a video is never sent to the transcription service');
+  ok(!/transcription covers voice notes only/.test(html),
+    'videos are no longer excluded from transcription');
+  ok(/if \(plan\.video\) return voTranscribeVideo\(file, plan, say\);/.test(html)
+    && /voTcSend\(voTcWav\(pcm/.test(html.slice(html.indexOf('async function voTranscribeVideo'))),
+    'a video is transcribed from its decoded sound, sent as WAV pieces, never as the video file');
+  ok(/not transcribed: no audio track could be decoded on this device/.test(html)
+    && /not transcribed: the video has no audio track/.test(html),
+    'a video whose sound cannot be decoded says so, and the seal stands');
+  ok(/AUDIO AND VIDEO EVIDENCE REPORT/.test(html) && /'VOICE-NOTE EVIDENCE REPORT'/.test(html),
+    'a batch with video gets the Audio and Video Evidence Report title; audio-only keeps Voice-Note');
+  ok(/shareEntries\.push\(\{ name: f\.name, bytes: bytes \}\)/.test(batch),
+    'the sealed video bytes are the original bytes');
 
   // Watermark + court time: every report page carries the globe layer, and
   // times print device-local WITH the IANA zone name alongside UTC. The zone
@@ -589,7 +599,7 @@ ok(/voNormalizeSealPageBoxes/.test(html) && /voCropHidesContent/.test(html),
     'without transcripts the no-transcription statement stands');
   ok(/MACHINE TRANSCRIPT — reading aid, not evidence/.test(html),
     'each transcript renders under the machine-transcript banner');
-  ok(/verify every quoted word against the sealed audio/.test(html)
+  ok(/verify every quoted word against the sealed ' \+ sealedWord \+ ', which is the evidence/.test(html)
     && /Nothing in this transcript identifies who is speaking/.test(html),
     'the per-transcript disclaimer names the sealed audio as the evidence and refuses speaker attribution');
 }

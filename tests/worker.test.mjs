@@ -604,7 +604,7 @@ ok(!/at \/|\.js:\d+/.test(body), 'error responses do not leak stack traces');
   ok(!/id="voTranscribeOptIn"/.test(page2), 'no transcription tick box exists');
   ok(/the audio leaves this device for that step/.test(page2),
     'the consent copy states that the audio leaves the device');
-  ok(/voice-note audio leave this device to Cloudflare Workers AI/.test(page2) || /voice-note audio for transcription/.test(page2),
+  ok(/voice-note audio leave this device to Cloudflare Workers AI/.test(page2) || /voice-note and video audio for transcription/.test(page2),
     'the mode card and the disclosure name voice-note audio among what leaves the device');
   ok(/var tcOn = \(typeof sealMode !== 'undefined' && sealMode === 'forensic'\);\s*if \(tcOn\) \{/.test(page2), 'the transcription pass is gated on the forensic mode');
 }
